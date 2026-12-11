@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Check: Health check template</title>
+<meta name="description" content="The sovereign health check: 18 general wellbeing questions, a plain summary, your history and export. Runs in demo mode with test data.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/check/">
+<meta property="og:title" content="Check: Health check template">
+<meta property="og:description" content="The sovereign health check: 18 general wellbeing questions, a plain summary, your history and export. Runs in demo mode with test data.">
+<meta property="og:image" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Check: Health check template">
+<meta name="twitter:description" content="The sovereign health check: 18 general wellbeing questions, a plain summary, your history and export. Runs in demo mode with test data.">
+<meta name="twitter:image" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://sovereignwebsite.github.io/Site__Template__Health-Check/check/">
+<link rel="stylesheet" href="../assets/health.css">
+<script type="module" src="../js/check-page.mjs"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="name" href="../">Health check template</a>
+  <nav aria-label="This site">
+    <a href="../check/" aria-current="page">Check</a>
+    <a href="../demo/">Demo</a>
+    <a href="../how-it-works/">How it works</a>
+    <a href="../privacy/">Privacy</a>
+    <a href="../terms/">Terms</a>
+  </nav>
+</header>
+<main id="main">
+<p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
+<h1>Health check</h1>
+<p id="mode" class="panel">Demo mode: nothing leaves this page. Your answers live in this page's memory and are gone when you close or reload it.</p>
+<noscript><p class="panel">The check needs JavaScript to run. Nothing here is sent anywhere.</p></noscript>
+<p>Eighteen general wellbeing questions. Answers marked confidential are encrypted with your own key before they are saved. The summary is for reflection, not advice.</p>
+<form id="check" aria-label="Health check questions">
+<div id="questions"><p>Loading the questions...</p></div>
+<fieldset class="section">
+<legend>Your key</legend>
+<label for="passphrase">Passphrase for your key</label>
+<p class="hint" id="passphrase-hint">Use a test passphrase only. It wraps the key that encrypts your confidential answers and is never saved. "Fill with a synthetic user" fills in a made-up one.</p>
+<input type="password" id="passphrase" name="passphrase" autocomplete="new-password" aria-describedby="passphrase-hint">
+</fieldset>
+<div class="actions">
+<button type="button" id="fill" class="secondary" disabled>Fill with a synthetic user</button>
+<button type="submit" id="save" disabled>Save</button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</form>
+<section id="results" aria-labelledby="results-title" hidden>
+<h2 id="results-title" tabindex="-1">Your summary</h2>
+<div id="summary"></div>
+</section>
+<section aria-labelledby="history-title">
+<h2 id="history-title">History</h2>
+<div id="history-box"><p>No saved responses yet.</p></div>
+<div class="actions">
+<button type="button" id="export-json" class="secondary">Export as JSON</button>
+<button type="button" id="export-csv" class="secondary">Export as CSV</button>
+</div>
+<p class="hint">Exports are made in this page and saved to your device. Nothing is sent over the network.</p>
+</section>
+</main>
+<footer>
+<nav aria-label="About this site">
+  <a href="../">Home</a>
+  <a href="../privacy/">Privacy</a>
+  <a href="../terms/">Terms</a>
+  <a href="mailto:agent@riskmandate.ai">Contact us</a>
+</nav>
+A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+</footer>
+</body>
+</html>

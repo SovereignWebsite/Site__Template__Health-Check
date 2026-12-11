@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Demo: Health check template</title>
+<meta name="description" content="A walkthrough with five synthetic people: their answers saved to a twin of a Google Sheet, the wrapped key in a twin app data folder, and a confidential column decrypted.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/demo/">
+<meta property="og:title" content="Demo: Health check template">
+<meta property="og:description" content="A walkthrough with five synthetic people: their answers saved to a twin of a Google Sheet, the wrapped key in a twin app data folder, and a confidential column decrypted.">
+<meta property="og:image" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Demo: Health check template">
+<meta name="twitter:description" content="A walkthrough with five synthetic people: their answers saved to a twin of a Google Sheet, the wrapped key in a twin app data folder, and a confidential column decrypted.">
+<meta name="twitter:image" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://sovereignwebsite.github.io/Site__Template__Health-Check/demo/">
+<link rel="stylesheet" href="../assets/health.css">
+<script type="module" src="../js/demo-page.mjs"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="name" href="../">Health check template</a>
+  <nav aria-label="This site">
+    <a href="../check/">Check</a>
+    <a href="../demo/" aria-current="page">Demo</a>
+    <a href="../how-it-works/">How it works</a>
+    <a href="../privacy/">Privacy</a>
+    <a href="../terms/">Terms</a>
+  </nav>
+</header>
+<main id="main">
+<p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
+<h1>Demo walkthrough</h1>
+<p class="lead">Five synthetic people answer the check. Their responses go into an in-memory twin of the spreadsheet and of the Drive app data folder that the Google mode will use. Nothing leaves this page.</p>
+<p>The passphrase used here is made up: <code>test passphrase for the demo (synthetic)</code>. One twin sheet holds all five people so you can see them side by side; in real use each person has their own sheet in their own Drive, and their own key.</p>
+<div class="actions"><button type="button" id="rerun" disabled>Run again with a new seed</button></div>
+<p id="demo-status" class="status" role="status" aria-live="polite">Loading the demo...</p>
+<section aria-labelledby="s1">
+<h2 id="s1">Step 1: five synthetic people</h2>
+<p>Made by a seeded generator, so the same seed always gives the same people and answers. None of them is real.</p>
+<ul id="people"><li>Waiting for the demo to run.</li></ul>
+</section>
+<section aria-labelledby="s2">
+<h2 id="s2">Step 2: the key, in the twin app data folder</h2>
+<p>A new AES-GCM key is made in the browser, wrapped with the passphrase (PBKDF2-SHA256, 600,000 iterations), and only the wrapped key is saved. The clear key is never stored or shown.</p>
+<pre id="appdata">Waiting for the demo to run.</pre>
+</section>
+<section aria-labelledby="s3">
+<h2 id="s3">Step 3: the twin sheet</h2>
+<p id="sheet-note">A header row, then one row per response.</p>
+<div class="scroll" role="region" aria-label="Twin sheet, scrollable" tabindex="0">
+<table id="sheet">
+<caption>Twin of the person's spreadsheet, exactly as stored</caption>
+<thead><tr id="sheet-head"><th scope="col">Columns appear when the demo runs</th></tr></thead>
+<tbody id="sheet-body"></tbody>
+</table>
+</div>
+</section>
+<section aria-labelledby="s4">
+<h2 id="s4">Step 4: the round trip</h2>
+<p>The wrapped key is read back from the twin app data folder and opened with the passphrase; then the confidential column <code>alcohol_units</code> is decrypted and compared with what was saved.</p>
+<div class="scroll" role="region" aria-label="Round trip, scrollable" tabindex="0">
+<table>
+<caption>Decrypting one confidential column</caption>
+<thead><tr><th scope="col">Person</th><th scope="col">Stored cell</th><th scope="col">Decrypted</th><th scope="col">Matches what was saved</th></tr></thead>
+<tbody id="trip-body"></tbody>
+</table>
+</div>
+<p id="trip-note"></p>
+</section>
+</main>
+<footer>
+<nav aria-label="About this site">
+  <a href="../">Home</a>
+  <a href="../privacy/">Privacy</a>
+  <a href="../terms/">Terms</a>
+  <a href="mailto:agent@riskmandate.ai">Contact us</a>
+</nav>
+A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+</footer>
+</body>
+</html>

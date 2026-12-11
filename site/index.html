@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Health check template</title>
-<meta name="description" content="A template site for a health check: placeholder content only; a real customer's site is made from a copy once the owner agrees.">
+<meta name="description" content="A sovereign health check template: general wellbeing questions whose answers stay only in the person's own Google account. Runs in demo mode with test data.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Health check template">
 <meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/">
 <meta property="og:title" content="Health check template">
-<meta property="og:description" content="A template site for a health check: placeholder content only; a real customer's site is made from a copy once the owner agrees.">
+<meta property="og:description" content="A sovereign health check template: general wellbeing questions whose answers stay only in the person's own Google account. Runs in demo mode with test data.">
 <meta property="og:image" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/assets/share/card-1200x630.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -18,7 +20,7 @@
 <meta property="og:image:alt" content="Health check template">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Health check template">
-<meta name="twitter:description" content="A template site for a health check: placeholder content only; a real customer's site is made from a copy once the owner agrees.">
+<meta name="twitter:description" content="A sovereign health check template: general wellbeing questions whose answers stay only in the person's own Google account. Runs in demo mode with test data.">
 <meta name="twitter:image" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://sovereignwebsite.github.io/Site__Template__Health-Check/">
 <style>
@@ -60,6 +62,9 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);font-si
 h2{font-size:1.25rem;margin:2rem 0 .5rem}ol,ul.plain{color:var(--muted);padding-left:1.2rem}li{margin:.35rem 0}
 pre{background:rgba(127,127,127,.1);padding:.8rem 1rem;border-radius:6px;white-space:pre-wrap;font-size:.9rem;color:var(--fg)}
 code{font-size:.9em}main a,main code{overflow-wrap:anywhere}
+.notice{background:#fff4d6;color:#5a4300;border:1px solid currentColor;border-radius:8px;padding:.6rem .9rem;margin:0 0 1.2rem;font-weight:600}
+@media (prefers-color-scheme:dark){.notice{background:#2e2712;color:#f3dd9b}}
+.links{display:flex;flex-wrap:wrap;gap:.4rem 1.25rem;font-weight:600}
 @media (max-width:599px){footer,.family-credit,.family,.site-links{font-size:15px}}
 </style>
 </head>
@@ -83,17 +88,35 @@ code{font-size:.9em}main a,main code{overflow-wrap:anywhere}
   </ul>
 </details>
 <header class="top">
-  <a class="name" href="/">Health check template</a>
+  <a class="name" href="./">Health check template</a>
   <nav class="own" aria-label="This site">
-    <a href="/start/">Start here</a>
-    <a href="/agents/">Use with your AI</a>
+    <a href="check/">Check</a>
+    <a href="demo/">Demo</a>
+    <a href="how-it-works/">How it works</a>
   </nav>
 </header>
 <main id="main">
-<div class="mark">sovereignwebsite.github.io/Site__Template__Health-Check</div>
-<h1>Health check template</h1>
-<p>A template site for a health check: placeholder content only; a real customer's site is made from a copy once the owner agrees.</p>
-<p>This site was made by one request to the Sovereign Website pipeline. Its files, its history and its address are in a repository its owner controls, and can move anywhere.</p>
+<p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
+<div class="mark">Sovereign health check</div>
+<h1>A health check that keeps your answers in your own account</h1>
+<p>A template for a short, general wellbeing check: eighteen questions about sleep, activity, food and drink, habits and how you feel. You get a plain summary, your history and an export. It is not medical advice and makes no diagnosis.</p>
+<h2>The principle</h2>
+<p>All of a person's data is stored only in their own Google account: a spreadsheet in their Drive, plus the Drive app data folder. We hold nothing. Sharing with a doctor comes later.</p>
+<h2>How it works, in three steps</h2>
+<ol>
+<li><strong>Sign in with Google.</strong> The page gets a short-lived token, kept in memory only. Today it runs in demo mode instead, with no Google calls at all.</li>
+<li><strong>Answer the questions.</strong> Confidential answers, such as alcohol, smoking, stress and mood, are encrypted in your browser with a key only your passphrase can open.</li>
+<li><strong>Save to your own Drive.</strong> One row goes into your own spreadsheet and your wrapped key into the app's private data folder. You see a summary for reflection and can export everything.</li>
+</ol>
+<h2>Try it</h2>
+<p class="links">
+<a href="check/">Take the check</a>
+<a href="demo/">See the demo</a>
+<a href="how-it-works/">How it works</a>
+<a href="privacy/">Privacy</a>
+<a href="terms/">Terms</a>
+</p>
+<p>Status: demo mode. Everything runs in the page with synthetic or test data; Google mode waits on the site's own OAuth client.</p>
 <footer>
 <nav class="site-links" aria-label="About this site">
   <a href="/start/">Start here</a>

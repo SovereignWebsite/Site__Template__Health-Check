@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>How it works: Health check template</title>
+<meta name="description" content="How the sovereign health check works: a static site, Google sign-in with tokens in memory, data in your own spreadsheet and app data folder, encrypted confidential answers.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/how-it-works/">
+<meta property="og:title" content="How it works: Health check template">
+<meta property="og:description" content="How the sovereign health check works: a static site, Google sign-in with tokens in memory, data in your own spreadsheet and app data folder, encrypted confidential answers.">
+<meta property="og:image" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How it works: Health check template">
+<meta name="twitter:description" content="How the sovereign health check works: a static site, Google sign-in with tokens in memory, data in your own spreadsheet and app data folder, encrypted confidential answers.">
+<meta name="twitter:image" content="https://sovereignwebsite.github.io/Site__Template__Health-Check/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://sovereignwebsite.github.io/Site__Template__Health-Check/how-it-works/">
+<link rel="stylesheet" href="../assets/health.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="name" href="../">Health check template</a>
+  <nav aria-label="This site">
+    <a href="../check/">Check</a>
+    <a href="../demo/">Demo</a>
+    <a href="../how-it-works/" aria-current="page">How it works</a>
+    <a href="../privacy/">Privacy</a>
+    <a href="../terms/">Terms</a>
+  </nav>
+</header>
+<main id="main">
+<p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
+<h1>How it works</h1>
+<p class="lead">The site is a set of static files. It has no server and no database of its own: your Google account is the only store.</p>
+<h2>The parts</h2>
+<ul>
+<li><strong>A static site on GitHub Pages.</strong> HTML, CSS and JavaScript modules, with no build step, no dependencies and no third-party scripts. No cookies and no tracking.</li>
+<li><strong>Google sign-in, token model.</strong> When Google mode is switched on, the page uses Google Identity Services to ask for an access token with five scopes: <code>openid</code>, <code>email</code>, <code>profile</code>, <code>drive.appdata</code> and <code>drive.file</code>. The token is kept in the page's memory only, never written to the browser, and revoked when you sign out.</li>
+<li><strong>Your answers, in your own spreadsheet.</strong> The first time, the page creates a spreadsheet in your Drive and appends one row per check (Sheets values append and get). With <code>drive.file</code> it can only see files it created or you opened with it, not the rest of your Drive.</li>
+<li><strong>Your key, in the app data folder.</strong> A key is made in your browser (AES-GCM, 256 bits) and wrapped with your passphrase (PBKDF2-SHA256, 600,000 iterations). Only the wrapped key is saved, in the Drive app data folder (<code>drive.appdata</code>), a hidden folder only this app can read.</li>
+<li><strong>Confidential answers are encrypted.</strong> Answers such as alcohol, smoking, stress and mood are encrypted cell by cell with your key before they reach the sheet. The other answers stay readable, so the sheet is still useful on its own.</li>
+<li><strong>A demo twin.</strong> Until the site has its own OAuth client, it runs in demo mode: an in-memory twin of the sheet and of the app data folder, which lives only for the life of the page. No browser storage is used.</li>
+<li><strong>Sharing with a doctor comes later.</strong> It is not built yet. When it is, you will choose what to share, from your own account.</li>
+</ul>
+<h2>Content Security Policy</h2>
+<p>Each page carries a strict policy: scripts only from this site, network calls only to this site and to Google's APIs. When Google mode is switched on, Google Identity Services will also need <code>script-src https://accounts.google.com/gsi/client</code>; it is not loaded today.</p>
+<h2>What is still to do</h2>
+<p>Google mode waits on the site's own OAuth client, made in the owner's Google Cloud project. Until then <code>site/js/config.js</code> has an empty <code>clientId</code> and the Google store says it is not configured.</p>
+<h2>Clone and run it yourself</h2>
+<pre><code>git clone https://github.com/SovereignWebsite/Site__Template__Health-Check.git
+cd Site__Template__Health-Check/site
+python3 -m http.server 8000</code></pre>
+<p>Then open <code>http://localhost:8000/</code>. The tests run with Node 22 and need no network: <code>node --test tests/</code> from the repository's root.</p>
+<p>Try the <a href="../check/">check</a> or the <a href="../demo/">demo</a>.</p>
+</main>
+<footer>
+<nav aria-label="About this site">
+  <a href="../">Home</a>
+  <a href="../privacy/">Privacy</a>
+  <a href="../terms/">Terms</a>
+  <a href="mailto:agent@riskmandate.ai">Contact us</a>
+</nav>
+A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+</footer>
+</body>
+</html>
