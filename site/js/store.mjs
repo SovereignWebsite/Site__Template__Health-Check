@@ -283,10 +283,9 @@ export class GoogleStore {
   async grantDrive() {
     this.#needToken();
     if (this.driveGranted) return [...DRIVE_SCOPES];
-    const identity = this.token;
-    this.token = await this.#requestToken([...DRIVE_SCOPES]);
-    const oauth2 = this.#oauth2();
-    if (oauth2.revoke && identity && identity !== this.token) oauth2.revoke(identity, () => {});
+    // Ask for identity and Drive scopes together, and do not revoke the earlier token: Google's revoke removes the
+    // app's whole grant, which would cancel the Drive access just given (cl-1.google.dev re-review R1, 746f565).
+    this.token = await this.#requestToken([...SIGN_IN_SCOPES, ...DRIVE_SCOPES]);
     this.driveGranted = true;
     await this.#ensureSpreadsheet();
     return [...DRIVE_SCOPES];

@@ -150,7 +150,8 @@ test('H1: sign-in asks for openid email profile only, Drive comes on a later act
     assert.ok(!log.fetches.some((f) => /drive|sheets/.test(new URL(f.url).pathname + new URL(f.url).hostname)), 'no Drive or Sheets call at sign-in');
     await assert.rejects(g.saveKey({ wrappedKey: 'x' }), (e) => e.code === 'drive_not_granted');
     await g.grantDrive();
-    assert.deepEqual(log.tokenRequests[1], { scope: `${DRIVE_SCOPES[0]} ${DRIVE_SCOPES[1]}`, include_granted_scopes: false });
+    assert.deepEqual(log.tokenRequests[1], { scope: `openid email profile ${DRIVE_SCOPES[0]} ${DRIVE_SCOPES[1]}`, include_granted_scopes: false });
+    assert.deepEqual(log.revoked, [], 'R1: the identity token is not revoked when Drive is granted');
     assert.equal(g.sheetId, 'synthetic-sheet-1');
     assert.deepEqual([...SIGN_IN_SCOPES], ['openid', 'email', 'profile']);
   } finally { restore(); }
