@@ -39,3 +39,7 @@ code{font-size:.9em}main a,main code{overflow-wrap:anywhere}
 /* The build's version chip sits in the muted footer; a site's build may also fade it. Kept at full contrast so the page passes axe (design.d and chiswick-cheese-market.d, 22 Nov 2026). */
 footer .sws-version{opacity:1;color:var(--fg)}
 @media (max-width:599px){footer,.family-credit,.family,.site-links{font-size:15px}}
+/* The home page's notice and link row (moved here from its inline style block, so no page needs style-src 'unsafe-inline'). */
+.notice{background:#fff4d6;color:#5a4300;border:1px solid currentColor;border-radius:8px;padding:.6rem .9rem;margin:0 0 1.2rem;font-weight:600}
+@media (prefers-color-scheme:dark){.notice{background:#2e2712;color:#f3dd9b}}
+.links{display:flex;flex-wrap:wrap;gap:.4rem 1.25rem;font-weight:600}

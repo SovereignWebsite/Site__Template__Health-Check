@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Check: Health check template</title>
 <meta name="description" content="The sovereign health check: 18 general wellbeing questions, a plain summary, your history and export. Runs in demo mode with test data.">
@@ -49,7 +49,7 @@
 <fieldset class="section">
 <legend>Your key</legend>
 <label for="passphrase">Passphrase for your key</label>
-<p class="hint" id="passphrase-hint">Use a test passphrase only. It wraps the key that encrypts your confidential answers and is never saved. "Fill with a synthetic user" fills in a made-up one.</p>
+<p class="hint" id="passphrase-hint">Use a test passphrase only, at least 12 characters long. It wraps the key that encrypts your confidential answers and is never saved. "Fill with a synthetic user" fills in a made-up one.</p>
 <input type="password" id="passphrase" name="passphrase" autocomplete="new-password" aria-describedby="passphrase-hint">
 </fieldset>
 <div class="actions">

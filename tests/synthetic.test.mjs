@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { questions } from './helpers.mjs';
 import { syntheticUsers, seededRandom } from '../site/js/synthetic.mjs';
 import { validateAnswers } from '../site/js/questionnaire.mjs';
+import { checkPassphrase, MIN_PASSPHRASE_LENGTH } from '../site/js/crypto.mjs';
 
 test('the generator is deterministic for a seed', () => {
   assert.deepEqual(syntheticUsers(questions, 5, 42), syntheticUsers(questions, 5, 42));
@@ -27,4 +28,12 @@ test('synthetic people are clearly fictional and labelled synthetic', () => {
     assert.equal(person.synthetic, true);
     assert.match(person.label, /\(synthetic\)$/);
   });
+});
+
+test('H6: every synthetic person has a compliant, made-up passphrase', () => {
+  for (const { person } of syntheticUsers(questions, 20, 2026)) {
+    assert.ok(person.passphrase.length >= MIN_PASSPHRASE_LENGTH, person.passphrase);
+    assert.doesNotThrow(() => checkPassphrase(person.passphrase));
+    assert.match(person.passphrase, /^test passphrase for Test Person \d{2}$/);
+  }
 });

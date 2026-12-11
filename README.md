@@ -11,7 +11,7 @@ All of a person's data is stored only in their own Google account: a spreadsheet
 ## Status
 
 - **Demo mode works now.** Everything runs in the page: an in-memory twin of the spreadsheet and of the app data folder, which lives only for the life of the page. No browser storage, no cookies, no tracking, no Google calls.
-- **Google mode waits on the site's own OAuth client.** `site/js/config.js` has `clientId: ""` and `mode: "demo"`. `GoogleStore` in `site/js/store.mjs` outlines the calls it will make (Google Identity Services token model; scopes `openid email profile https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file`; Sheets values append and get on a spreadsheet it creates; Drive files in `appDataFolder`; tokens in memory only) and throws "not configured: needs the site's own OAuth client" until a client id is set. It has not been run against Google yet. Switching it on also needs `https://accounts.google.com/gsi/client` added to each page's `script-src`.
+- **Google mode waits on the site's own OAuth client.** `site/js/config.js` has `clientId: ""` and `mode: "demo"`. `GoogleStore` in `site/js/store.mjs` outlines the calls it will make (Google Identity Services token model, incremental: sign-in asks for `openid email profile` only, and `https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file` are asked for on the first save, with `include_granted_scopes: false`; a token holding any other scope is refused; the token goes only to `www.googleapis.com` and `sheets.googleapis.com`; Sheets values append and get on a spreadsheet it creates; Drive files in `appDataFolder`; tokens in memory only) and throws "not configured: needs the site's own OAuth client" until a client id is set. It has not been run against Google yet. Switching it on also needs `https://accounts.google.com/gsi/client` added to each page's `script-src`.
 - The summary is for reflection, not advice: counts, averages, and answers outside the ranges the form itself calls typical. No diagnosis, no clinical thresholds.
 
 ## Clone and run
@@ -34,7 +34,7 @@ node --test tests/*.test.mjs
 
 (Node 22 does not take a bare directory such as `tests/`; give the glob, or run `node --test` with no argument.)
 
-They check the questions against the schema rules, the synthetic generator, the crypto round trip, the demo store, the Google store stub and its scopes, that `site/js` uses no browser storage, cookies, eval or remote scripts, and that every page carries the notice (and the new pages the Content-Security-Policy). Before a push, `bash tools/check.sh` runs every check the deploy runs.
+They check the questions against the schema rules, the synthetic generator, the crypto round trip, the demo store, the Google store stub (incremental scopes, scope refusal, the host allow-list, error codes) against a stand-in for Google, the passphrase length and key derivation bounds, that a moved encrypted cell fails to open, that `site/js` uses no browser storage, cookies, eval or remote scripts, that every page carries the notice and the Content-Security-Policy without `'unsafe-inline'`, and that no page has inline styles or root-absolute links. Before a push, `bash tools/check.sh` runs every check the deploy runs.
 
 ## Layout
 

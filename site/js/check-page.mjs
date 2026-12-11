@@ -2,7 +2,7 @@
 import { config } from './config.js';
 import { loadQuestions, renderForm, validateAnswers, collectAnswers, fillForm, showErrors } from './questionnaire.mjs';
 import { createStore } from './store.mjs';
-import { createUserKey, unwrapUserKey } from './crypto.mjs';
+import { createUserKey, unwrapUserKey, MIN_PASSPHRASE_LENGTH } from './crypto.mjs';
 import { syntheticUsers } from './synthetic.mjs';
 import { renderSummary, renderHistory, toCSV, toJSON, download } from './results.mjs';
 
@@ -23,6 +23,7 @@ async function main() {
   let next = 0;
   let filled = null; // the synthetic person whose answers are in the form, until someone edits it
   let keyReady = false;
+  let driveReady = false;
 
   $('fill').addEventListener('click', () => {
     const { person, response } = people[next++ % people.length];
@@ -42,16 +43,25 @@ async function main() {
     const v = validateAnswers(questions, answers);
     showErrors(box, questions, v.errors);
     if (!v.ok) { status(`Please check ${v.errors.length} answer${v.errors.length === 1 ? '' : 's'}.`); return; }
+    const pass = $('passphrase').value;
+    if (!keyReady && [...pass].length < MIN_PASSPHRASE_LENGTH) {
+      status(pass
+        ? `Your passphrase is too short: please use at least ${MIN_PASSPHRASE_LENGTH} characters (a test one).`
+        : `Please enter a passphrase for your key, at least ${MIN_PASSPHRASE_LENGTH} characters (a test one).`);
+      $('passphrase').focus();
+      return;
+    }
     const save = $('save');
     save.disabled = true;
     try {
+      // Drive access is asked for here, on Save, not at sign-in. It runs first, inside the click, so Google's
+      // pop-up is allowed to open.
+      if (!driveReady) { await store.grantDrive(); driveReady = true; }
       if (!keyReady) {
-        const pass = $('passphrase').value;
-        if (!pass) { status('Please enter a passphrase for your key (a test one).'); $('passphrase').focus(); return; }
         status('Opening your key (this takes a moment)...');
         const stored = await store.loadKey();
-        if (stored) store.useKey(await unwrapUserKey(stored, pass));
-        else { const made = await createUserKey(pass); await store.saveKey(made.wrapped); store.useKey(made.key); }
+        if (stored) store.useKey(await unwrapUserKey(stored, pass, store.keyOwner));
+        else { const made = await createUserKey(pass, store.keyOwner); await store.saveKey(made.wrapped); store.useKey(made.key); }
         keyReady = true;
       }
       const resp = { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: filled ? filled.label : 'Test entry (typed by hand)', answers };

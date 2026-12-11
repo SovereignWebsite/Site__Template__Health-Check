@@ -3,13 +3,23 @@
 // - The user key is AES-GCM 256. It is generated once, wrapped straight away with a key derived from the person's
 //   passphrase (PBKDF2-SHA256, 600000 iterations, random 16-byte salt), and only the wrapped form is ever stored
 //   (in the Drive app data folder, or its demo twin). The key used on the page is non-extractable.
-// - Confidential answers are encrypted one cell at a time with AES-GCM and a fresh 12-byte IV. The question id is
-//   bound in as additional data, so a cell cannot be moved to another column unnoticed.
-// - A stored cell reads "enc1:<iv base64>:<ciphertext base64>".
+// - The passphrase has at least 12 characters. Opening a wrapped key refuses PBKDF2 iteration counts outside
+//   600000 to 2000000, so a doctored key file cannot make the derivation trivially cheap or hang the page.
+// - The wrap binds additional data: "health-check/user-key/v1", a newline, then the key's owner (the Google
+//   account's sub, or "demo"). A wrapped key copied to another account fails to open.
+// - Confidential answers are encrypted one cell at a time with AES-GCM and a fresh 12-byte IV. The additional data
+//   binds the spreadsheet id (or "demo"), the response id and the question id, so a cell copied to another row,
+//   another column or another sheet fails to decrypt.
+// - A stored cell reads "enc2:<iv base64>:<ciphertext base64>".
 
 const subtle = globalThis.crypto.subtle;
 export const PBKDF2_ITERATIONS = 600000;
-export const CELL_PREFIX = 'enc1:';
+export const PBKDF2_MIN_ITERATIONS = 600000;
+export const PBKDF2_MAX_ITERATIONS = 2000000;
+export const MIN_PASSPHRASE_LENGTH = 12;
+export const KEY_WRAP_CONTEXT = 'health-check/user-key/v1';
+export const CELL_CONTEXT = 'health-check/cell/v1';
+export const CELL_PREFIX = 'enc2:';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -22,63 +32,102 @@ export const toBase64 = (bytes) => {
 export const fromBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const randomBytes = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
 
+// An error with a short machine-readable code, so a page can tell one failure from another.
+export class CryptoError extends Error {
+  constructor(message, code) { super(message); this.name = 'CryptoError'; this.code = code; }
+}
+
+export function checkPassphrase(passphrase) {
+  if (typeof passphrase !== 'string' || passphrase.length === 0) throw new CryptoError('a passphrase is needed', 'passphrase_missing');
+  if ([...passphrase].length < MIN_PASSPHRASE_LENGTH) {
+    throw new CryptoError(`the passphrase is too short: use at least ${MIN_PASSPHRASE_LENGTH} characters`, 'passphrase_too_short');
+  }
+}
+
+const checkOwner = (owner) => {
+  if (typeof owner !== 'string' || owner.length === 0) throw new CryptoError("the key's owner is needed (the account's sub, or \"demo\")", 'owner_missing');
+};
+export const keyWrapData = (owner) => { checkOwner(owner); return `${KEY_WRAP_CONTEXT}\n${owner}`; };
+
+// The additional data for one cell: which sheet, which response (row) and which question (column).
+export function cellData({ sheet, responseId, fieldId } = {}) {
+  for (const [name, v] of [['sheet', sheet], ['responseId', responseId], ['fieldId', fieldId]]) {
+    if (typeof v !== 'string' || v.length === 0) throw new CryptoError(`a cell needs its ${name}`, 'cell_context_missing');
+  }
+  return [CELL_CONTEXT, sheet, responseId, fieldId].join('\n');
+}
+
 async function passphraseKey(passphrase, salt, iterations) {
-  if (typeof passphrase !== 'string' || passphrase.length === 0) throw new Error('a passphrase is needed');
+  checkPassphrase(passphrase);
   const base = await subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
   return subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
 }
 
 // Make a new user key. Returns { key, wrapped }: key is non-extractable (for use on this page), wrapped is a plain
 // object safe to store (it holds no clear key).
-export async function createUserKey(passphrase) {
+// owner: the Google account's sub, or "demo".
+export async function createUserKey(passphrase, owner) {
+  checkPassphrase(passphrase);
+  const additionalData = enc.encode(keyWrapData(owner));
   const temp = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
   const salt = randomBytes(16);
   const iv = randomBytes(12);
   const kek = await passphraseKey(passphrase, salt, PBKDF2_ITERATIONS);
-  const wrappedKey = await subtle.wrapKey('raw', temp, kek, { name: 'AES-GCM', iv });
+  const wrappedKey = await subtle.wrapKey('raw', temp, kek, { name: 'AES-GCM', iv, additionalData });
   const wrapped = {
-    version: 1,
+    version: 2,
     kind: 'health-check-user-key',
     kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: PBKDF2_ITERATIONS, salt: toBase64(salt) },
-    wrap: { name: 'AES-GCM', iv: toBase64(iv) },
+    wrap: { name: 'AES-GCM', iv: toBase64(iv), additionalData: KEY_WRAP_CONTEXT },
     key: { name: 'AES-GCM', length: 256 },
     wrappedKey: toBase64(wrappedKey),
     created: new Date().toISOString(),
   };
   // Hand back a non-extractable copy for use; the extractable one goes out of scope here.
-  const key = await unwrapUserKey(wrapped, passphrase);
+  const key = await unwrapUserKey(wrapped, passphrase, owner);
   return { key, wrapped };
 }
 
-// Open a wrapped key with the passphrase. Throws on a wrong passphrase or a damaged blob.
-export async function unwrapUserKey(wrapped, passphrase) {
-  if (!wrapped || wrapped.version !== 1 || !wrapped.kdf || !wrapped.wrap) throw new Error('not a wrapped user key');
-  const kek = await passphraseKey(passphrase, fromBase64(wrapped.kdf.salt), wrapped.kdf.iterations);
+// Open a wrapped key with the passphrase, for the same owner it was made for. Throws on a wrong passphrase, another
+// owner, a damaged blob, or key derivation settings outside the allowed bounds.
+export async function unwrapUserKey(wrapped, passphrase, owner) {
+  if (!wrapped || wrapped.version !== 2 || !wrapped.kdf || !wrapped.wrap) throw new CryptoError('not a wrapped user key', 'key_format');
+  const { name, hash, iterations } = wrapped.kdf;
+  if (name !== 'PBKDF2' || hash !== 'SHA-256') throw new CryptoError('the key uses an unknown key derivation', 'kdf_unknown');
+  if (!Number.isInteger(iterations) || iterations < PBKDF2_MIN_ITERATIONS || iterations > PBKDF2_MAX_ITERATIONS) {
+    throw new CryptoError(`the key asks for ${iterations} PBKDF2 iterations; only ${PBKDF2_MIN_ITERATIONS} to ${PBKDF2_MAX_ITERATIONS} are accepted`, 'kdf_iterations');
+  }
+  if (wrapped.wrap.name !== 'AES-GCM' || wrapped.wrap.additionalData !== KEY_WRAP_CONTEXT) throw new CryptoError('the key uses an unknown wrap', 'wrap_unknown');
+  const additionalData = enc.encode(keyWrapData(owner));
+  const kek = await passphraseKey(passphrase, fromBase64(wrapped.kdf.salt), iterations);
   try {
-    return await subtle.unwrapKey('raw', fromBase64(wrapped.wrappedKey), kek, { name: 'AES-GCM', iv: fromBase64(wrapped.wrap.iv) },
+    return await subtle.unwrapKey('raw', fromBase64(wrapped.wrappedKey), kek, { name: 'AES-GCM', iv: fromBase64(wrapped.wrap.iv), additionalData },
       { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   } catch {
-    throw new Error('could not open the key: wrong passphrase or damaged key');
+    throw new CryptoError('could not open the key: wrong passphrase, another account or damaged key', 'key_open_failed');
   }
 }
 
 export const isEncrypted = (cell) => typeof cell === 'string' && cell.startsWith(CELL_PREFIX);
 
-// Encrypt one answer (any JSON value) for the column fieldId.
-export async function encryptField(key, fieldId, value) {
+// Encrypt one answer (any JSON value) for one cell: ctx = { sheet, responseId, fieldId }.
+export async function encryptField(key, ctx, value) {
+  const additionalData = enc.encode(cellData(ctx));
   const iv = randomBytes(12);
-  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(String(fieldId)) }, key, enc.encode(JSON.stringify(value)));
+  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, enc.encode(JSON.stringify(value)));
   return `${CELL_PREFIX}${toBase64(iv)}:${toBase64(ct)}`;
 }
 
-// Decrypt one cell made by encryptField for the same column.
-export async function decryptField(key, fieldId, cell) {
-  if (!isEncrypted(cell)) throw new Error(`${fieldId}: not an encrypted cell`);
+// Decrypt one cell made by encryptField for the same sheet, response and question.
+export async function decryptField(key, ctx, cell) {
+  const additionalData = enc.encode(cellData(ctx));
+  const fieldId = ctx.fieldId;
+  if (!isEncrypted(cell)) throw new CryptoError(`${fieldId}: not an encrypted cell`, 'cell_format');
   const [iv, ct] = cell.slice(CELL_PREFIX.length).split(':');
   try {
-    const clear = await subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv), additionalData: enc.encode(String(fieldId)) }, key, fromBase64(ct));
+    const clear = await subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv), additionalData }, key, fromBase64(ct));
     return JSON.parse(dec.decode(clear));
   } catch {
-    throw new Error(`${fieldId}: could not decrypt (wrong key, wrong column or damaged cell)`);
+    throw new CryptoError(`${fieldId}: could not decrypt (wrong key, or the cell was moved to another row, column or sheet, or damaged)`, 'cell_open_failed');
   }
 }

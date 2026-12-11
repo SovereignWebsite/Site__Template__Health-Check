@@ -25,7 +25,8 @@ async function run(questions, seed) {
     // 2. Sign in to the twin and make the key: only the wrapped key is saved to the twin app data folder.
     const store = new DemoStore({ questions });
     await store.signIn();
-    const made = await createUserKey(PASSPHRASE);
+    await store.grantDrive();
+    const made = await createUserKey(PASSPHRASE, store.keyOwner);
     await store.saveKey(made.wrapped);
     store.useKey(made.key);
     $('appdata').textContent = `${KEY_FILE}\n${JSON.stringify(JSON.parse(store.snapshot().appData[KEY_FILE]), null, 2)}`;
@@ -43,13 +44,13 @@ async function run(questions, seed) {
     $('sheet-note').textContent = `${snap.rows.length} rows under a header row. Confidential columns (${confidential.join(', ')}) hold ciphertext; the rest are clear.`;
 
     // 4. Round trip: open the wrapped key from app data with the passphrase, decrypt one confidential column.
-    const key = await unwrapUserKey(JSON.parse(snap.appData[KEY_FILE]), PASSPHRASE);
+    const key = await unwrapUserKey(JSON.parse(snap.appData[KEY_FILE]), PASSPHRASE, store.keyOwner);
     const col = snap.header.indexOf(ROUND_TRIP);
     const rows = [];
     let ok = 0;
     for (let i = 0; i < snap.rows.length; i++) {
       const cell = snap.rows[i][col];
-      const clear = await decryptField(key, ROUND_TRIP, cell);
+      const clear = await decryptField(key, { sheet: store.sheetId, responseId: users[i].response.id, fieldId: ROUND_TRIP }, cell);
       const same = clear === users[i].response.answers[ROUND_TRIP];
       if (same) ok++;
       const tr = document.createElement('tr');
@@ -58,7 +59,7 @@ async function run(questions, seed) {
     }
     $('trip-body').replaceChildren(...rows);
     let wrong;
-    try { await unwrapUserKey(JSON.parse(snap.appData[KEY_FILE]), 'not the passphrase'); wrong = 'A wrong passphrase opened the key: this should not happen.'; }
+    try { await unwrapUserKey(JSON.parse(snap.appData[KEY_FILE]), 'not the passphrase', store.keyOwner); wrong = 'A wrong passphrase opened the key: this should not happen.'; }
     catch (err) { wrong = `A wrong passphrase is refused, as it should be ("${err.message}").`; }
     $('trip-note').textContent = `${ok} of ${snap.rows.length} decrypted values match what was saved. ${wrong}`;
     status.textContent = `Done with seed ${seed}: 5 synthetic responses saved to the twin.`;
