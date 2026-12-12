@@ -12,6 +12,9 @@ const TEST_NOTICE = 'A template, not medical advice. Please enter test data only
 const CHECK = 'check/index.html';
 const GOOGLE = 'google/index.html';
 const REHEARSAL = 'visit/index.html';
+const LAB = 'designs/lab/index.html';
+const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
+const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL].map(p => join(site, p)));
 const GIS = 'https://accounts.google.com/gsi/client';
 const GIS_STYLE = 'https://accounts.google.com/gsi/style';
@@ -21,7 +24,7 @@ const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'sel
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const ADMIN_AGENTS = 'admin/agents/index.html';
 const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
-const ROUTE_POLICIES = new Map([[CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
+const ROUTE_POLICIES = new Map([[CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP], [LAB, LAB_CSP]]);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
@@ -74,13 +77,13 @@ test('no HTML page embeds a script from another host', () => {
 
 test('every HTML page carries the exact notice for its route', () => {
   for (const f of htmlFiles()) {
-    const notice = TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
+    const notice = f === join(site, LAB) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
     assert.ok(readFileSync(f, 'utf8').includes(notice), f);
   }
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
@@ -104,6 +107,25 @@ test('the rehearsal loads local assets and explicitly selects the offline visit'
   for (const [tag] of offline.matchAll(/<(?:link|img|source|video|audio|object|embed)\b[^>]*>/gi)) {
     if (/\brel="canonical"/i.test(tag)) continue;
     assert.doesNotMatch(tag, /(?:src|href|data|srcset)\s*=\s*["']?\s*(?:https?:|\/\/)/i);
+  }
+});
+
+test('the design lab uses bundled assets and keeps fictional answers offline', () => {
+  const html = readFileSync(join(site, LAB), 'utf8');
+  assert.doesNotMatch(html, /accounts\.google\.com|googleapis\.com|<(?:iframe|object|embed|base)\b/i);
+  assert.match(html, /<script\b[^>]*\bsrc=/i);
+  assert.match(html, /<link\b[^>]*\brel=["']stylesheet["']/i);
+  for (const [tag] of html.matchAll(/<(?:script|link|img|source|video|audio)\b[^>]*>/gi)) {
+    if (/\brel=["']canonical["']/i.test(tag)) continue;
+    const path = tag.match(/\s(?:src|href)=["']([^"'?#]+)(?:[?#][^"']*)?["']/i)?.[1];
+    assert.ok(path && /^(?:\.\/)?[\w.-]+(?:\/[\w.-]+)*$/.test(path) && !path.split('/').includes('..'), tag);
+    assert.ok(readFileSync(join(site, 'designs/lab', path)).length, tag);
+  }
+  for (const file of walk(join(site, 'designs/lab'))) {
+    if (!/\.m?js$/i.test(file)) continue;
+    const js = readFileSync(file, 'utf8');
+    assert.doesNotMatch(js, /\b(?:fetch|sendBeacon|WebSocket|XMLHttpRequest|EventSource)\s*\(|loadGis|accounts\.google\.com|googleapis\.com/i, file);
+    assert.doesNotMatch(js, /\b(?:localStorage|sessionStorage|indexedDB|cookieStore)\b|document\s*\.\s*cookie/i, file);
   }
 });
 

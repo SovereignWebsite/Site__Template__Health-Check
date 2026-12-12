@@ -1,0 +1,96 @@
+
+'use strict'
+// Execute the real UI functions against a minimal document surface. This exercises
+// rendered content and state transitions. It cannot test CSS, pointer or focus.
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const vm = require('node:vm')
+const {join} = require('node:path')
+const read = file=>fs.readFileSync(join(__dirname,'../../site/designs/lab',file),'utf8')
+const health=fs.existsSync(join(__dirname,'../../site/designs/lab','health.js'))
+const list=health?['health-data.js','garden.js','health.js']:['run.js','map.js','app.js']
+const source=['tokens.js',...list,'common.js','start.js'].map(read).join('\n')
+function page(search=''){
+ const elems={}
+ const element=k=>elems[k]??={dataset:{},style:{},addEventListener(){},querySelector:element,
+ querySelectorAll(){return []},focus(){},getBoundingClientRect(){return {top:0,bottom:200}},
+ showModal(){this.open=true},close(){this.open=false},scrollIntoView(){}}
+ const context=vm.createContext({URLSearchParams,location:{search},matchMedia:()=>({matches:false}),
+  document:{querySelector:element,documentElement:element('html'),addEventListener(){}},
+  requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),window:{innerHeight:820,scrollTo(){}}})
+ vm.runInContext(source,context)
+ return code=>vm.runInContext(code,context)
+}
+test('25 combinations use 5 distinct instructions, preserve one main heading and expose the chooser',()=>{
+ const first=new Set()
+ for(let i=1;i<=5;i++)for(const t of ['clay','lagoon','lilac','carbon','ink']){
+  const ui=page('?theme='+t+'&design='+i)
+  const html=ui('root.innerHTML')
+  assert.equal(ui('theme'),t)
+  assert.equal(ui('design'),i-1)
+  assert.equal((html.match(/<h1[ >]/g)||[]).length,1)
+  assert.doesNotMatch(html,/undefined|NaN|<script/)
+  first.add(html.match(/<h1[^>]*>(.*?)<\/h1>/s)[1])
+  assert.match(html,/Choose a design/)
+  ui('choose(true)')
+  assert.equal((ui('modal.innerHTML').match(/class="mirror bodyframe"/g)||[]).length,5)
+ }
+ assert.equal(first.size,5)
+})
+test('No automated external I/O in the demo modules',()=>{
+ assert.doesNotMatch(source,/\b(fetch|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|WebSocket|indexedDB|eval)\b/)
+})
+test('Developer, customer and palette drawers open separately',()=>{
+ const ui=page()
+ for (const fn of ['showFork','custom','palette']) {
+  ui(fn+'()')
+  assert.ok(ui('modal.open && modal.innerHTML.length>200'))
+  ui('closeBox()')
+ }
+})
+if(health){
+ test('An edit survives design changes. A shared report is a fixed subset. Reset clears state.',()=>{
+  const ui=page(), click=a=>ui("act('"+a+"')")
+  click('begin');click('plus-0');click('continue')
+  assert.equal(ui('answers.sleep_hours'),8)
+  click('review');click('save');click('report');click('samplepair');click('previewshare');click('grant')
+  assert.equal(ui('Object.keys(shared).length'),2)
+  assert.equal(ui('shared.sleep_hours'),8)
+  click('begin');click('minus-0')
+  assert.equal(ui('shared.sleep_hours'),8)
+  assert.equal(ui('answers.sleep_hours'),7.5)
+  click('report');click('read')
+  assert.doesNotMatch(ui('modal.innerHTML'),/alcohol|vape|mood|stress/i)
+  click('revoke');assert.equal(ui('shared'),null)
+  click('restart');assert.ok(ui('!saved&&!edited&&!shared&&!marked.size'))
+ })
+ test('All five illustrated chapters, journal entries and summary render',()=>{
+  const ui=page()
+  for(let i=0;i<=5;i++)assert.doesNotMatch(ui('chapter='+i+';view(0)'),/undefined|NaN/)
+  for(let i=0;i<=6;i++)assert.doesNotMatch(ui('visit='+i+';view(1)'),/undefined|NaN/)
+  ui("act('answer-2-1')");assert.equal(ui('answers.wake_rested'),'No')
+ })
+}else{
+ test('All scenarios render across five views through confirmation, including retries',()=>{
+  for (const key of ['shared','denied','isolated','control','partial','delay']) {
+   const ui=page()
+   ui("run=createRun(7,'"+key+"')")
+   for(let step=0;step<9;step++){
+    for(let i=0;i<5;i++)assert.doesNotMatch(ui('view('+i+')'),/undefined|NaN/)
+    if(ui('run.snapshot().stage')===6)break
+    ui("act('next',{dataset:{rev:run.snapshot().revision}})")
+    if(ui('modal.open'))ui("act('confirm')")
+   }
+   assert.equal(ui('run.snapshot().stage'),6)
+   assert.equal(ui('run.snapshot().files.length'),2)
+  }
+ })
+ test('Closing a paused or unfinished comparison cannot imply a completed check',()=>{
+  const ui=page()
+  ui("run=createRun(8,'denied');run.next(0);run.next(1);clean();act('confirm')")
+  assert.match(ui('view(0)'),/Run closed/)
+  assert.doesNotMatch(ui('view(0)'),/Match account|Check C before/)
+ })
+}
+
