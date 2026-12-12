@@ -3,7 +3,7 @@
 import { deviceKey } from './device.mjs';
 import { GoogleStore } from './store.mjs';
 import { checkPassphrase, createUserKey, unwrapUserKey } from './crypto.mjs';
-import { generateRecoveryPhrase } from '../vendor/g17/v0.1.1/index.mjs';
+import { generateRecoveryPhrase } from '../vendor/g17/v0.2.0/index.mjs';
 import { DriveStoreError } from './report-file.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { config } from './config.js';

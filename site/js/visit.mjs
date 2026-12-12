@@ -10,12 +10,22 @@ import { reportText, recipientEmail } from './visit-model.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 
+// Only the local rehearsal can opt in. Never accept an answer, visit or asset URL here.
+function digitalMeEnabled(doc, live) {
+  const { hostname, search, protocol } = doc.location;
+  return !live && doc.body?.dataset.mode === 'rehearsal' &&
+    ['http:', 'https:'].includes(protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(hostname) &&
+    new URLSearchParams(search).get('digitalMe') === '1';
+}
+
 export function mountVisit(doc, questions, live = false) {
   const screen = doc.getElementById('screen');
   const steps = doc.getElementById('steps');
   const session = doc.getElementById('session');
   const status = doc.getElementById('status');
   const groups = sections(questions);
+  const digitalMe = digitalMeEnabled(doc, live);
+  let closePortrait;
   const sim = live ? null : createRehearsal();
   const clientId = driveClientId;
   const layout = doc.querySelector?.('.layout');
@@ -100,6 +110,8 @@ export function mountVisit(doc, questions, live = false) {
     status.textContent = '';
     const nav = [['Questionnaire', questionnaire], ['Review', review], ['History', history],
       ['Sharing', sharing], ['Advanced', inspect]];
+    closePortrait?.();
+    closePortrait = null;
     steps.replaceChildren(...nav.map(([label, fn], i) => h('button', {
       type: 'button', 'aria-current': tab === i ? 'step' : null, onclick: () => run(fn),
     }, h('span', { 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')), label)));
@@ -201,6 +213,28 @@ export function mountVisit(doc, questions, live = false) {
       box('row', title(g.name), editable && quiet('Edit ' + g.name, () => question(i))),
       g.questions.map(q => box('answer', h('span', {}, q.text), h('strong', {}, formatValue(q, item.answers[q.id]))))));
   }
+  function digitalAction(tab, source, back) {
+    if (!digitalMe || !source.length) return null;
+    async function pick() {
+      const { selection, project, portrait } = await import('./digital-me.mjs');
+      const visits = source.map((row, i) => ({
+        label: row.savedAt ? 'Check ' + (i + 1) + ' · ' + new Date(row.savedAt).toLocaleString('en-GB') : 'Current answers',
+        answers: row.answers,
+      }));
+      const cancel = () => run(back);
+      const panel = selection(doc, questions, visits, rows => run(() => {
+        const snapshot = project(questions, rows);
+        const { frame, dispose } = portrait(doc, snapshot);
+        show(tab, 'Local rehearsal', 'Digital Me',
+          actions(alt('Change selection', () => { showPicker(); panel.edit(); }), quiet('Close Digital Me', back)), frame,
+          p('The figure groups your selected answers by topic. It does not assess your health.', 'hint'));
+        closePortrait = dispose;
+      }), cancel);
+      function showPicker() { show(tab, 'Local rehearsal', 'Digital Me', panel); }
+      showPicker();
+    }
+    return alt('Digital Me', pick);
+  }
   function review() {
     const issue = validateAnswers(questions, answers).errors[0];
     if (issue) {
@@ -210,6 +244,7 @@ export function mountVisit(doc, questions, live = false) {
     const saved = pending && rows.find(row => row.id === pending.id);
     if (saved) return savedCheck(saved);
     show(1, 'Completed  /  18 of 18', 'Review your check',
+      digitalAction(1, [{ answers }], review),
       p('Check each answer before saving. All 18 values will be encrypted in ' +
         (live ? 'your private Google spreadsheet.' : 'a simulated spreadsheet in this tab.') + ' Sharing comes later.', 'lede'),
       live && !exists && trusted && p('Keep your recovery phrase privately before saving. This browser will try to remember your key.', 'note'),
@@ -372,6 +407,7 @@ export function mountVisit(doc, questions, live = false) {
     selected.clear();
     show(2, 'Encrypted history', 'Your saved check',
       p('Read back all 18 answers from ' + (live ? 'Drive.' : 'the simulated Drive.') + ' Sharing a report leaves the source spreadsheet unchanged.', 'lede'),
+      digitalAction(2, [item], () => savedCheck(item)),
       p('Saved · ' + new Date(item.savedAt).toLocaleString('en-GB')),
       actions(btn('Choose answers to share', selectReport), alt('Inspect stored cells', inspect), quiet('All checks', history)),
       live && generated && h('details', {},
@@ -417,6 +453,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   function displayHistory() {
     show(2, 'Private history', 'Your checks',
+      digitalAction(2, rows, displayHistory),
       p(rows.length ? 'Open a check to view it or share selected answers.' : 'No checks saved yet.', 'lede'),
       rows.length > 0 && dashboard(doc,h,rows),
       actions(alt('View spreadsheet', inspect)),
