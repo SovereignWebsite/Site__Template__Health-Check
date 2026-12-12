@@ -210,7 +210,9 @@ test('sheet write and read round trip: confidential columns are ciphertext in th
     for (const q of questions) {
       const cell = row[header.indexOf(q.id)];
       const want = users[i].response.answers[q.id];
-      if (q.confidential) { assert.ok(isEncrypted(cell), q.id); assert.ok(!cell.includes(String(want)) || String(want).length < 2); } else assert.equal(cell, q.type === 'boolean' ? (want ? 'yes' : 'no') : String(want), q.id);
+      // The envelope is enc2, a 16-character IV and a base64 payload, nothing else: no clear field can hide in it.
+      // (A substring check on the base64 was flaky: "30" appears in about 0.7% of random ciphertexts.)
+      if (q.confidential) { assert.ok(isEncrypted(cell), q.id); assert.match(cell, /^enc2:[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]+={0,2}$/, q.id); assert.ok(!cell.split(':').includes(String(want)), q.id); } else assert.equal(cell, q.type === 'boolean' ? (want ? 'yes' : 'no') : String(want), q.id);
     }
   });
 
