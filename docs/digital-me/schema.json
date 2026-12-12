@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Health Check Digital Me 1.0.0",
+  "description": "The host additionally enforces Visit 1..N in order, the same keys as questions in every answers map and at least one selected question per visit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "questions", "visits"],
+  "properties": {
+    "version": {"const": "1.0.0"},
+    "questions": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"enum": [
+        {"id":"sleep_hours","section":"Sleep","text":"On a usual night, how many hours do you sleep?","type":"number","unit":"hours","min":0,"max":16,"step":0.5},
+        {"id":"sleep_quality","section":"Sleep","text":"How would you rate your sleep quality?","type":"scale","unit":"1 to 5","min":1,"max":5,"step":1},
+        {"id":"wake_rested","section":"Sleep","text":"Do you usually wake feeling rested?","type":"boolean","unit":""},
+        {"id":"exercise_days","section":"Activity","text":"On how many days a week do you exercise for 30 minutes or more?","type":"number","unit":"days a week","min":0,"max":7,"step":1},
+        {"id":"steps_estimate","section":"Activity","text":"Roughly how many steps do you walk on a usual day?","type":"number","unit":"steps a day","min":0,"max":40000,"step":500},
+        {"id":"sitting_hours","section":"Activity","text":"How many hours a day do you spend sitting?","type":"number","unit":"hours a day","min":0,"max":20,"step":0.5},
+        {"id":"fruit_veg_portions","section":"Food and drink","text":"How many portions of fruit and vegetables do you eat on a usual day?","type":"number","unit":"portions a day","min":0,"max":15,"step":1},
+        {"id":"water_glasses","section":"Food and drink","text":"How many glasses of water do you drink on a usual day?","type":"number","unit":"glasses a day","min":0,"max":20,"step":1},
+        {"id":"caffeine_drinks","section":"Food and drink","text":"How many caffeinated drinks do you have on a usual day?","type":"number","unit":"drinks a day","min":0,"max":15,"step":1},
+        {"id":"meal_pattern","section":"Food and drink","text":"How regular are your mealtimes?","type":"choice","unit":"","options":[{"value":"regular","label":"Mostly regular"},{"value":"mixed","label":"Sometimes regular"},{"value":"irregular","label":"Mostly irregular"}]},
+        {"id":"alcohol_units","section":"Habits","text":"How many units of alcohol do you drink in a usual week?","type":"number","unit":"units a week","min":0,"max":100,"step":1},
+        {"id":"smoking","section":"Habits","text":"Do you currently smoke or vape?","type":"boolean","unit":""},
+        {"id":"screen_time_hours","section":"Habits","text":"Outside work, how many hours a day do you spend on screens?","type":"number","unit":"hours a day","min":0,"max":20,"step":0.5},
+        {"id":"stress","section":"Wellbeing","text":"Over the last two weeks, how stressed have you felt?","type":"scale","unit":"1 to 5","min":1,"max":5,"step":1},
+        {"id":"mood","section":"Wellbeing","text":"Over the last two weeks, how would you rate your mood?","type":"scale","unit":"1 to 5","min":1,"max":5,"step":1},
+        {"id":"energy","section":"Wellbeing","text":"How would you rate your energy on a usual day?","type":"scale","unit":"1 to 5","min":1,"max":5,"step":1},
+        {"id":"social_contact","section":"Wellbeing","text":"How often do you talk with friends or family?","type":"choice","unit":"","options":[{"value":"most_days","label":"Most days"},{"value":"weekly","label":"A few times a week"},{"value":"rarely","label":"Rarely"}]},
+        {"id":"outdoor_minutes","section":"Wellbeing","text":"How many minutes a day do you spend outdoors?","type":"number","unit":"minutes a day","min":0,"max":600,"step":5}
+      ]}
+    },
+    "visits": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "answers"],
+        "properties": {
+          "label": {"type": "string", "pattern": "^Visit [1-9][0-9]*$"},
+          "answers": {"$ref": "#/$defs/answers"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "answers": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "allOf": [{"additionalProperties": {"$ref": "#/$defs/cell"}}],
+      "properties": {
+        "sleep_hours": {"properties":{"value":{"type":"number","minimum":0,"maximum":16,"multipleOf":0.5}}},
+        "sleep_quality": {"properties":{"value":{"type":"number","minimum":1,"maximum":5,"multipleOf":1}}},
+        "wake_rested": {"properties":{"value":{"type":"boolean"}}},
+        "exercise_days": {"properties":{"value":{"type":"number","minimum":0,"maximum":7,"multipleOf":1}}},
+        "steps_estimate": {"properties":{"value":{"type":"number","minimum":0,"maximum":40000,"multipleOf":500}}},
+        "sitting_hours": {"properties":{"value":{"type":"number","minimum":0,"maximum":20,"multipleOf":0.5}}},
+        "fruit_veg_portions": {"properties":{"value":{"type":"number","minimum":0,"maximum":15,"multipleOf":1}}},
+        "water_glasses": {"properties":{"value":{"type":"number","minimum":0,"maximum":20,"multipleOf":1}}},
+        "caffeine_drinks": {"properties":{"value":{"type":"number","minimum":0,"maximum":15,"multipleOf":1}}},
+        "meal_pattern": {"properties":{"value":{"enum":["regular","mixed","irregular"]}}},
+        "alcohol_units": {"properties":{"value":{"type":"number","minimum":0,"maximum":100,"multipleOf":1}}},
+        "smoking": {"properties":{"value":{"type":"boolean"}}},
+        "screen_time_hours": {"properties":{"value":{"type":"number","minimum":0,"maximum":20,"multipleOf":0.5}}},
+        "stress": {"properties":{"value":{"type":"number","minimum":1,"maximum":5,"multipleOf":1}}},
+        "mood": {"properties":{"value":{"type":"number","minimum":1,"maximum":5,"multipleOf":1}}},
+        "energy": {"properties":{"value":{"type":"number","minimum":1,"maximum":5,"multipleOf":1}}},
+        "social_contact": {"properties":{"value":{"enum":["most_days","weekly","rarely"]}}},
+        "outdoor_minutes": {"properties":{"value":{"type":"number","minimum":0,"maximum":600,"multipleOf":5}}}
+      }
+    },
+    "cell": {
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["state"],
+          "properties": {"state": {"enum": ["missing", "withheld"]}}
+        },
+        {
+          "additionalProperties": false,
+          "required": ["state", "value"],
+          "properties": {"state": {"const": "value"}, "value": true}
+        }
+      ]
+    }
+  }
+}
