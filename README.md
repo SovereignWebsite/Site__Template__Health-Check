@@ -11,7 +11,9 @@ All of a person's data is stored only in their own Google account: a spreadsheet
 ## Status
 
 - **Demo mode works now.** Everything runs in the page: an in-memory twin of the spreadsheet and of the app data folder, which lives only for the life of the page. No browser storage, no cookies, no tracking, no Google calls.
-- **Google mode waits on the site's own OAuth client.** `site/js/config.js` has `clientId: ""` and `mode: "demo"`. `GoogleStore` in `site/js/store.mjs` outlines the calls it will make (Google Identity Services token model, incremental: sign-in asks for `openid email profile` only, and `https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file` are asked for on the first save, with `include_granted_scopes: false`; a token holding any other scope is refused; the token goes only to `www.googleapis.com` and `sheets.googleapis.com`; Sheets values append and get on a spreadsheet it creates; Drive files in `appDataFolder`; tokens in memory only) and throws "not configured: needs the site's own OAuth client" until a client id is set. It has not been run against Google yet. Switching it on also needs `https://accounts.google.com/gsi/client` added to each page's `script-src`.
+- **Google mode is available on the check page.** The page starts in demo mode; the person chooses "My Google account (your own Drive and Sheets)", reads what will be stored where, and signs in. Google's sign-in script (`https://accounts.google.com/gsi/client`) is added to the page only at that moment. `site/js/config.js` holds the site's own public OAuth client ID (a Web client in the sovereign-web-platform Google Cloud project; the consent screen shows "Sovereign Web Platform") and `mode: "demo"`.
+- **GoogleStore runs on G17 v0.1.1**, the Google cell's library from [Site__Tool__Google__Appdata](https://github.com/SovereignWebsite/Site__Tool__Google__Appdata) (`site/api/v0/v0.1/v0.1.1/`, commit 1692308), vendored byte for byte in `site/vendor/g17/v0.1.1/` and checked against its `manifest.json` by `tests/vendor.test.mjs`. Never edit those files; move to a new version by copying a new folder. G17 gives the token model (sign-in asks for `openid email profile` only; `drive.appdata` and `drive.file` are asked for with identity on the first save, nothing revoked; `include_granted_scopes: false`; a token with more than was asked is refused; tokens in memory only, sent only to `www.googleapis.com` and `sheets.googleapis.com`), the app data folder and Sheets. The site keeps its own, stricter parts: confidential answers are encrypted by `site/js/crypto.mjs` (bound to spreadsheet, response and question, under a passphrase-wrapped key bound to the account; G17's own encrypted columns are not used), every token address also passes `assertApiUrl` (no port, no user info), a token with a scope beyond the five is revoked as well as refused, and a Drive grant from another account than the one signed in stops the save. It has been tested against a stand-in for Google, not yet end to end with a real account.
+- The check page's Content-Security-Policy allows exactly `script-src 'self' https://accounts.google.com/gsi/client`, `connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/` and `frame-src https://accounts.google.com/gsi/`, with `style-src 'self'` (no `'unsafe-inline'`: the token model opens Google's own pop-up window and draws nothing in this page. Tested in Chromium: the GIS script tries to add a style element for its sign-in button, which this site does not use; the policy blocks it and sign-in still opens Google's pop-up).
 - The summary is for reflection, not advice: counts, averages, and answers outside the ranges the form itself calls typical. No diagnosis, no clinical thresholds.
 
 ## Clone and run
@@ -34,7 +36,7 @@ node --test tests/*.test.mjs
 
 (Node 22 does not take a bare directory such as `tests/`; give the glob, or run `node --test` with no argument.)
 
-They check the questions against the schema rules, the synthetic generator, the crypto round trip, the demo store, the Google store stub (incremental scopes, scope refusal, the host allow-list, error codes) against a stand-in for Google, the passphrase length and key derivation bounds, that a moved encrypted cell fails to open, that `site/js` uses no browser storage, cookies, eval or remote scripts, that every page carries the notice and the Content-Security-Policy without `'unsafe-inline'`, and that no page has inline styles or root-absolute links. Before a push, `bash tools/check.sh` runs every check the deploy runs.
+They check the questions against the schema rules, the synthetic generator, the crypto round trip, the demo store, the vendored G17 files against their manifest (size, sha256, sha384), the Google store on G17 against a stand-in for Google Identity Services and the Drive and Sheets APIs (incremental scopes, no revoke on grant, scope refusal, the account check, the host allow-list, a sheet round trip with confidential cells encrypted, the key saved wrapped to `appDataFolder` only), that the client ID is the public one and no client secret is in the repository, the passphrase length and key derivation bounds, that a moved encrypted cell fails to open, that `site/js` uses no browser storage, cookies, eval or remote scripts, that every page carries the notice and the Content-Security-Policy without `'unsafe-inline'`, and that no page has inline styles or root-absolute links. Before a push, `bash tools/check.sh` runs every check the deploy runs.
 
 ## Layout
 
@@ -49,9 +51,11 @@ site/
   assets/health.css        shared styles (light and dark)
   data/questions.json      18 synthetic, general wellbeing questions
   data/questions.schema.json
-  js/config.js             mode and OAuth client id (empty)
+  js/config.js             mode (demo) and the public OAuth client ID
   js/questionnaire.mjs     render the form, validate, collect answers
-  js/store.mjs             DemoStore (in-memory twin) and GoogleStore (stub)
+  js/store.mjs             DemoStore (in-memory twin) and GoogleStore (on G17)
+  js/gis.mjs               adds Google's sign-in script, only when Google mode is chosen
+  vendor/g17/v0.1.1/       G17, vendored byte for byte with its manifest.json
   js/crypto.mjs            AES-GCM user key, wrapped with PBKDF2-SHA256 (600000 iterations); field encryption
   js/synthetic.mjs         seeded generator of synthetic people and answers
   js/results.mjs           summary, history, JSON and CSV export

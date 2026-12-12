@@ -9,6 +9,10 @@ const walk = (d, out = []) => { for (const e of readdirSync(d, { withFileTypes: 
 const site = join(root, 'site');
 const NOTICE = 'A template, not medical advice. Please enter test data only. Your data stays in your own Google account.';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'";
+// The one page that can enter Google mode: Google's sign-in script only, the Google API hosts, the revoke host, and
+// GIS's own paths for connect and frames. Nothing else outside the site.
+const GOOGLE_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'";
+const GOOGLE_PAGES = ['check/index.html'];
 const NEW_PAGES = ['index.html', 'check/index.html', 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
@@ -18,10 +22,26 @@ test('site/js uses no browser storage, cookies, eval or remote scripts', () => {
     /import\s*\(\s*['"`]https?:/, /from\s+['"]https?:/, /createElement\(\s*['"]script['"]\s*\)/, /\.src\s*=\s*['"`]https?:/, /<script[^>]+src=["']?https?:/i];
   const files = walk(join(site, 'js'));
   assert.ok(files.length >= 6);
+  const GIS_LOADER = join(site, 'js', 'gis.mjs');
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
-    for (const re of banned) assert.ok(!re.test(s), `${f}: ${re}`);
+    // gis.mjs alone may add a script element, and only for Google's sign-in script, when Google mode is chosen.
+    for (const re of banned) if (!(f === GIS_LOADER && String(re).includes('createElement'))) assert.ok(!re.test(s), `${f}: ${re}`);
   }
+  const gis = readFileSync(GIS_LOADER, 'utf8');
+  assert.deepEqual([...new Set(gis.match(/https?:\/\/[^'"`\s]+/g))], ['https://accounts.google.com/gsi/client']);
+  assert.match(gis, /s\.src = GIS_URL;/);
+});
+
+test('the check page loads Google sign-in only when Google mode is chosen, and has the mode switch and explanation', () => {
+  const html = readFileSync(join(site, 'check/index.html'), 'utf8');
+  assert.ok(!/<script[^>]*accounts\.google\.com/.test(html), 'no GIS script element in the HTML');
+  assert.ok(html.includes('Demo (nothing leaves this page)'));
+  assert.ok(html.includes('My Google account (your own Drive and Sheets)'));
+  for (const words of ['A spreadsheet in your Drive', 'hidden app data folder', 'Nothing is stored with us', 'Sovereign Web Platform']) assert.ok(html.includes(words), words);
+  const page = readFileSync(join(site, 'js/check-page.mjs'), 'utf8');
+  assert.match(page, /await loadGis\(\)/);
+  for (const f of walk(join(site, 'js'))) if (!f.endsWith('check-page.mjs') && !f.endsWith('gis.mjs')) assert.ok(!/loadGis|gis\.mjs/.test(readFileSync(f, 'utf8')), f);
 });
 
 test('no page loads a script from another host', () => {
@@ -37,7 +57,7 @@ test('every HTML page carries the notice', () => {
 test('the new and seeded pages carry the Content-Security-Policy meta, and their own og:url and canonical', () => {
   for (const p of [...NEW_PAGES, ...SEEDED_PAGES]) {
     const s = readFileSync(join(site, p), 'utf8');
-    assert.ok(s.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP}">`), `${p}: CSP`);
+    assert.ok(s.includes(`<meta http-equiv="Content-Security-Policy" content="${GOOGLE_PAGES.includes(p) ? GOOGLE_CSP : CSP}">`), `${p}: CSP`);
     const url = `https://health-check.template.sovereignweb.site/${p.replace(/index\.html$/, '')}`;
     assert.ok(s.includes(`<meta property="og:url" content="${url}">`), `${p}: og:url`);
     assert.ok(s.includes(`<link rel="canonical" href="${url}">`), `${p}: canonical`);

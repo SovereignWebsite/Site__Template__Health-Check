@@ -61,7 +61,7 @@
 <p>All of a person's data is stored only in their own Google account: a spreadsheet in their Drive, plus the Drive app data folder. We hold nothing. Sharing with a doctor comes later.</p>
 <h2>How it works, in three steps</h2>
 <ol>
-<li><strong>Sign in with Google.</strong> The page gets a short-lived token, kept in memory only. Today it runs in demo mode instead, with no Google calls at all.</li>
+<li><strong>Sign in with Google.</strong> The page gets a short-lived token, kept in memory only. The check starts in demo mode, with no Google calls at all; you choose Google mode on the check page.</li>
 <li><strong>Answer the questions.</strong> Confidential answers, such as alcohol, smoking, stress and mood, are encrypted in your browser with a key only your passphrase can open.</li>
 <li><strong>Save to your own Drive.</strong> One row goes into your own spreadsheet and your wrapped key into the app's private data folder. You see a summary for reflection and can export everything.</li>
 </ol>
@@ -73,7 +73,7 @@
 <a href="privacy/">Privacy</a>
 <a href="terms/">Terms</a>
 </p>
-<p>Status: demo mode. Everything runs in the page with synthetic or test data; Google mode waits on the site's own OAuth client.</p>
+<p>Status: demo mode by default, with synthetic or test data. Google mode is available on the check page, through the site's own sign-in client (Google's consent screen shows "Sovereign Web Platform"); it has not yet been run end to end with a real account.</p>
 <footer>
 <nav class="site-links" aria-label="About this site">
   <a href="start/">Start here</a>

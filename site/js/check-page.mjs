@@ -1,29 +1,91 @@
-// The check page: the questionnaire, saving to the store, the summary, the history and export.
+// The check page: the mode switch, the questionnaire, saving to the store, the summary, the history and export.
 import { config } from './config.js';
 import { loadQuestions, renderForm, validateAnswers, collectAnswers, fillForm, showErrors } from './questionnaire.mjs';
 import { createStore } from './store.mjs';
 import { createUserKey, unwrapUserKey, MIN_PASSPHRASE_LENGTH } from './crypto.mjs';
 import { syntheticUsers } from './synthetic.mjs';
 import { renderSummary, renderHistory, toCSV, toJSON, download } from './results.mjs';
+import { loadGis } from './gis.mjs';
 
 const $ = (id) => document.getElementById(id);
 const status = (text) => { $('status').textContent = text; };
+const googleStatus = (text) => { $('google-status').textContent = text; };
+const MODE_TEXT = {
+  demo: 'Demo mode: nothing leaves this page. Your answers live in this page\'s memory, in a twin of a Google Sheet, and are gone when you close or reload it.',
+  google: 'Google mode: your answers go to a spreadsheet in your own Google Drive, and your wrapped key to its hidden app data folder. Nothing is stored with us.',
+};
 
 async function main() {
   const questions = await loadQuestions();
   const box = $('questions');
   renderForm(box, questions);
-  const store = createStore(config, questions);
-  $('mode').textContent = store.mode === 'demo'
-    ? 'Demo mode: nothing leaves this page. Your answers live in this page\'s memory, in a twin of a Google Sheet, and are gone when you close or reload it.'
-    : 'Google mode: your answers go to a spreadsheet in your own Google Drive.';
-  await store.signIn();
+
+  let store = null;
+  let signedIn = false;
+  let keyReady = false;
+  let driveReady = false;
+
+  const refreshHistory = async () => {
+    if (!signedIn) { $('history-box').replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Sign in to see your history.' })); return; }
+    renderHistory($('history-box'), questions, await store.listResponses());
+  };
+
+  // Switch between the demo twin and the person's own Google account. Each switch starts afresh: nothing held in
+  // memory for one mode is carried to the other.
+  const setMode = async (mode) => {
+    if (store) await store.signOut();
+    signedIn = false; keyReady = false; driveReady = false;
+    $('results').hidden = true;
+    store = createStore({ ...config, mode }, questions);
+    $('mode').textContent = MODE_TEXT[store.mode];
+    const google = store.mode === 'google';
+    $('google-panel').hidden = !google;
+    $('google-sign-in').hidden = false;
+    $('google-sign-out').hidden = true;
+    if (!google) {
+      await store.signIn();
+      signedIn = true;
+      await refreshHistory();
+      status('Demo mode. Ready.');
+      return;
+    }
+    await refreshHistory();
+    status('Google mode: please read the panel above, then sign in.');
+    $('google-sign-in').disabled = true;
+    googleStatus('Loading Google sign-in...');
+    try {
+      await loadGis();
+      $('google-sign-in').disabled = false;
+      googleStatus('Ready to sign in.');
+    } catch (err) {
+      googleStatus(`Google sign-in is not available: ${err.message}`);
+    }
+  };
+
+  for (const r of document.querySelectorAll('input[name="mode"]')) {
+    r.checked = r.value === (config.mode === 'google' ? 'google' : 'demo');
+    r.addEventListener('change', () => { if (r.checked) setMode(r.value).catch((err) => status(`Could not switch: ${err.message}`)); });
+  }
+
+  $('google-sign-in').addEventListener('click', async () => {
+    const b = $('google-sign-in');
+    b.disabled = true;
+    try {
+      const me = await store.signIn();
+      signedIn = true;
+      googleStatus(`Signed in as ${me.email}. Drive access is asked for when you first save.`);
+      b.hidden = true;
+      $('google-sign-out').hidden = false;
+      await refreshHistory();
+    } catch (err) {
+      googleStatus(`Not signed in: ${err.message}`);
+    } finally { b.disabled = false; }
+  });
+  $('google-sign-out').addEventListener('click', () => setMode('google').then(() => googleStatus('Signed out. Your token was revoked and forgotten.')));
 
   const people = syntheticUsers(questions, 20, 2026);
   let next = 0;
   let filled = null; // the synthetic person whose answers are in the form, until someone edits it
-  let keyReady = false;
-  let driveReady = false;
 
   $('fill').addEventListener('click', () => {
     const { person, response } = people[next++ % people.length];
@@ -35,10 +97,9 @@ async function main() {
   box.addEventListener('input', (e) => { if (e.isTrusted) filled = null; });
   box.addEventListener('change', (e) => { if (e.isTrusted) filled = null; });
 
-  const refreshHistory = async () => renderHistory($('history-box'), questions, await store.listResponses());
-
   $('check').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!signedIn) { status('Please sign in with Google first (in the panel above), or choose demo mode.'); return; }
     const answers = collectAnswers(box, questions);
     const v = validateAnswers(questions, answers);
     showErrors(box, questions, v.errors);
@@ -79,7 +140,7 @@ async function main() {
   });
 
   const exportAs = async (kind) => {
-    const list = await store.listResponses();
+    const list = signedIn ? await store.listResponses() : [];
     if (!list.length) { status('Nothing to export yet: save a response first.'); return; }
     const stamp = new Date().toISOString().slice(0, 10);
     if (kind === 'json') download(document, `health-check-${stamp}.json`, toJSON(questions, list), 'application/json');
@@ -89,7 +150,7 @@ async function main() {
   $('export-json').addEventListener('click', () => exportAs('json'));
   $('export-csv').addEventListener('click', () => exportAs('csv'));
 
-  await refreshHistory();
+  await setMode(config.mode === 'google' ? 'google' : 'demo');
   $('save').disabled = false;
   $('fill').disabled = false;
   status('Ready.');

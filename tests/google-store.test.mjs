@@ -1,0 +1,259 @@
+// GoogleStore (on the vendored G17 v0.1.1) against an in-memory stand-in for Google: google.accounts.oauth2 and the
+// Drive and Sheets APIs. No network: the real fetch is replaced by one that throws.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { questions } from './helpers.mjs';
+import { GoogleStore, StoreError, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE } from '../site/js/store.mjs';
+import { createUserKey, unwrapUserKey, isEncrypted } from '../site/js/crypto.mjs';
+import { syntheticUsers } from '../site/js/synthetic.mjs';
+import { config } from '../site/js/config.js';
+
+const PASS = 'test passphrase (synthetic)';
+const APPDATA = DRIVE_SCOPES[0], FILE = DRIVE_SCOPES[1];
+
+let realFetch;
+beforeEach(() => { realFetch = globalThis.fetch; globalThis.fetch = () => { throw new Error('no network in tests'); }; });
+afterEach(() => { globalThis.fetch = realFetch; });
+
+// The stand-in. grant(scope) says what Google grants for a request; account(n) says which account answers the nth
+// token request (1-based).
+function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0001' } = {}) {
+  const log = { tokenRequests: [], fetches: [], revoked: [] };
+  const tokens = new Map(); // token -> account sub
+  const files = new Map(); // app data: id -> { name, content }
+  const sheets = new Map(); // spreadsheet id -> rows
+  let n = 0, ids = 0;
+  const gis = {
+    initTokenClient(cfg) {
+      return { requestAccessToken() {
+        log.tokenRequests.push({ scope: cfg.scope, include_granted_scopes: cfg.include_granted_scopes, client_id: cfg.client_id });
+        const t = `token-${++n}`;
+        tokens.set(t, account(n));
+        cfg.callback({ access_token: t, expires_in: 3599, scope: grant(cfg.scope), token_type: 'Bearer' });
+      } };
+    },
+    revoke(t, done) { log.revoked.push(t); tokens.delete(t); done?.(); },
+  };
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
+  const fetch = async (url, init = {}) => {
+    const u = new URL(url);
+    const auth = new Headers(init.headers).get('Authorization') || '';
+    const method = init.method || 'GET';
+    log.fetches.push({ url, method, auth, body: init.body });
+    const who = tokens.get(auth.replace(/^Bearer /, ''));
+    if (!who) return json({ error: { code: 401, message: 'invalid token' } }, 401);
+    const path = decodeURIComponent(u.pathname);
+    if (path === '/oauth2/v3/userinfo') return json({ sub: who, email: `${who}@example.invalid`, name: 'Test Person 01' });
+    if (path === '/drive/v3/files' && method === 'GET') {
+      assert.equal(u.searchParams.get('spaces'), 'appDataFolder');
+      const name = /^name = '([^']+)' and trashed = false$/.exec(u.searchParams.get('q'))[1];
+      return json({ files: [...files].filter(([, f]) => f.name === name).map(([id, f]) => ({ id, name: f.name })) });
+    }
+    if (path.startsWith('/drive/v3/files/') && u.searchParams.get('alt') === 'media') return json(JSON.parse(files.get(path.split('/').pop()).content));
+    if (path === '/upload/drive/v3/files' && method === 'POST') {
+      const boundary = /boundary=(.+)$/.exec(new Headers(init.headers).get('Content-Type'))[1];
+      const parts = init.body.split(`--${boundary}`).slice(1, 3).map((p) => p.split('\r\n\r\n')[1].replace(/\r\n$/, ''));
+      const meta = JSON.parse(parts[0]);
+      const id = `file-${++ids}`;
+      files.set(id, { name: meta.name, parents: meta.parents, content: parts[1] });
+      return json({ id, name: meta.name });
+    }
+    if (path.startsWith('/upload/drive/v3/files/') && method === 'PATCH') { files.get(path.split('/').pop()).content = init.body; return json({ id: path.split('/').pop() }); }
+    if (path === '/v4/spreadsheets' && method === 'POST') {
+      const id = `synthetic-sheet-${++ids}`;
+      sheets.set(id, []);
+      return json({ spreadsheetId: id, spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}` });
+    }
+    const m = /^\/v4\/spreadsheets\/([^/]+)\/values\/(.+)$/.exec(path);
+    if (m) {
+      const rows = sheets.get(m[1]);
+      if (m[2].endsWith(':append')) {
+        assert.equal(u.searchParams.get('valueInputOption'), 'RAW');
+        rows.push(...JSON.parse(init.body).values);
+        return json({ updates: { updatedRows: 1 } });
+      }
+      if (m[2] === 'data!1:1') return json({ values: rows.slice(0, 1) });
+      assert.equal(u.searchParams.get('valueRenderOption'), 'UNFORMATTED_VALUE');
+      return json({ values: rows });
+    }
+    return json({ error: { code: 404, message: 'not found here' } }, 404);
+  };
+  return { log, env: { gis, fetch }, files, sheets };
+}
+
+const newStore = (fake, extra = {}) => new GoogleStore({ clientId: config.clientId, ...extra }, { questions, env: fake.env });
+
+test('sign-in asks for openid email profile only, with include_granted_scopes false and no Drive call', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  const me = await g.signIn();
+  assert.equal(me.email, 'synthetic-sub-0001@example.invalid');
+  assert.equal(g.keyOwner, 'synthetic-sub-0001');
+  assert.deepEqual(fake.log.tokenRequests, [{ scope: 'openid email profile', include_granted_scopes: false, client_id: config.clientId }]);
+  assert.deepEqual(fake.log.fetches.map((f) => new URL(f.url).pathname), ['/oauth2/v3/userinfo']);
+  await assert.rejects(g.saveKey({ wrappedKey: 'x' }), (e) => e.code === 'drive_not_granted');
+  assert.deepEqual([...SIGN_IN_SCOPES], ['openid', 'email', 'profile']);
+});
+
+test('the Drive grant asks for identity, drive.appdata and drive.file together, and revokes nothing', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  await g.signIn();
+  await g.grantDrive();
+  assert.equal(fake.log.tokenRequests.length, 2);
+  assert.deepEqual(fake.log.tokenRequests[1].scope.split(' ').sort(), ['openid', 'email', 'profile', APPDATA, FILE].sort());
+  assert.equal(fake.log.tokenRequests[1].include_granted_scopes, false);
+  assert.deepEqual(fake.log.revoked, [], 'no revoke on grant (R1)');
+  assert.match(g.sheetId, /^synthetic-sheet-/);
+  // The spreadsheet pointer is in the app data folder.
+  assert.deepEqual([...fake.files.values()].map((f) => [f.name, f.parents]), [[CONFIG_FILE, ['appDataFolder']]]);
+});
+
+test('a token with a scope beyond the five is refused and revoked; one beyond what was asked is refused', async () => {
+  let fake = fakeGoogle({ grant: (s) => `${s} https://www.googleapis.com/auth/drive` });
+  let g = newStore(fake);
+  await assert.rejects(g.signIn(), (e) => e instanceof StoreError && e.code === 'scope_refused' && /auth\/drive/.test(e.message));
+  assert.deepEqual(fake.log.revoked, ['token-1']);
+  assert.equal(fake.log.fetches.length, 0, 'the refused token was never used');
+  assert.equal(g.user, null);
+  // Within the five but more than sign-in asked for: G17 refuses it.
+  fake = fakeGoogle({ grant: (s) => `${s} ${FILE}` });
+  g = newStore(fake);
+  await assert.rejects(g.signIn(), (e) => e.code === 'scope_refused' && /more access than was asked/.test(e.message));
+  assert.equal(fake.log.fetches.length, 0);
+});
+
+test('a Drive grant missing a scope fails with a clear message and touches no file', async () => {
+  const fake = fakeGoogle({ grant: (s) => s.split(' ').filter((x) => x !== FILE).join(' ') });
+  const g = newStore(fake);
+  await g.signIn();
+  await assert.rejects(g.grantDrive(), (e) => e.code === 'scope_missing' && /files this app makes \(drive\.file\)/.test(e.message));
+  assert.equal(g.driveGranted, false);
+  assert.ok(!fake.log.fetches.some((f) => /drive|spreadsheets/.test(f.url)));
+});
+
+test('if another account gives Drive access, the save stops before any file is touched', async () => {
+  const fake = fakeGoogle({ account: (n) => (n === 1 ? 'synthetic-sub-0001' : 'synthetic-sub-0002') });
+  const g = newStore(fake);
+  await g.signIn();
+  await assert.rejects(g.grantDrive(), (e) => e.code === 'account_mismatch');
+  assert.equal(g.driveGranted, false);
+  assert.ok(!fake.log.fetches.some((f) => /drive\/v3|upload|spreadsheets/.test(f.url)));
+});
+
+test('the token goes only to the two API hosts, over https, and is held in memory only', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  await g.signIn();
+  await g.grantDrive();
+  const made = await createUserKey(PASS, g.keyOwner);
+  await g.saveKey(made.wrapped);
+  g.useKey(made.key);
+  await g.saveResponse(syntheticUsers(questions, 1, 5)[0].response);
+  await g.listResponses();
+  assert.deepEqual([...API_HOSTS], ['www.googleapis.com', 'sheets.googleapis.com']);
+  for (const f of fake.log.fetches) {
+    const u = new URL(f.url);
+    assert.equal(u.protocol, 'https:');
+    assert.ok(API_HOSTS.includes(u.hostname), f.url);
+    assert.match(f.auth, /^Bearer token-\d+$/);
+  }
+  // No property of the store holds the token.
+  const seen = JSON.stringify(g, (k, v) => (typeof v === 'object' && v && !Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype && !(v instanceof GoogleStore) ? undefined : v));
+  assert.ok(!/token-\d/.test(seen), seen);
+  for (const v of Object.values(g)) assert.ok(!/token-\d/.test(String(v)));
+  // And the site's modules use no browser storage for it (static.test.mjs checks site/js; G17 keeps it in a closure).
+  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.1.1/', import.meta.url));
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.mjs'))) assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(readFileSync(join(dir, f), 'utf8')), f);
+});
+
+test('the site refuses a port or user info on an API host, where G17 alone would send the token', async () => {
+  const fake = fakeGoogle();
+  // G17 by itself checks the host name only.
+  const { createSession } = await import('../site/vendor/g17/v0.1.1/index.mjs');
+  const s = createSession({ clientId: config.clientId, env: fake.env });
+  await s.signIn();
+  await s.fetch('https://www.googleapis.com:8443/oauth2/v3/userinfo');
+  assert.equal(fake.log.fetches.length, 1);
+  // The site checks every address GoogleStore and G17's modules send the token to (assertApiUrl, wired as the
+  // session's fetch for createAppData and createSheets).
+  const { assertApiUrl } = await import('../site/js/store.mjs');
+  for (const bad of ['https://www.googleapis.com:8443/x', 'https://user@sheets.googleapis.com/x', 'https://oauth2.googleapis.com/token', 'https://accounts.google.com/gsi/x', 'http://www.googleapis.com/x']) {
+    assert.throws(() => assertApiUrl(bad), (e) => e.code === 'host_refused', bad);
+  }
+  const store = readFileSync(fileURLToPath(new URL('../site/js/store.mjs', import.meta.url)), 'utf8');
+  assert.match(store, /fetch: \(url, init\) => \{ assertApiUrl\(url\); return s\.fetch\(url, init\); \}/);
+});
+
+test('sheet write and read round trip: confidential columns are ciphertext in the sheet, the key is saved wrapped only to appDataFolder', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  await g.signIn();
+  await g.grantDrive();
+  assert.equal(await g.loadKey(), null);
+  const made = await createUserKey(PASS, g.keyOwner);
+  await g.saveKey(made.wrapped);
+  g.useKey(made.key);
+  await assert.rejects(g.saveKey({ raw: 'clear key' }), (e) => e.code === 'key_not_wrapped');
+  const users = syntheticUsers(questions, 3, 2026);
+  for (const u of users) await g.saveResponse(u.response);
+
+  // The sheet: G17's _row column, then the site's columns; confidential cells are enc2: ciphertext, the rest clear.
+  const [rows] = [...fake.sheets.values()];
+  const [header, ...body] = rows;
+  assert.deepEqual(header.slice(0, 4), ['_row', 'response_id', 'saved_at', 'label']);
+  assert.equal(body.length, 3);
+  body.forEach((row, i) => {
+    for (const q of questions) {
+      const cell = row[header.indexOf(q.id)];
+      const want = users[i].response.answers[q.id];
+      if (q.confidential) { assert.ok(isEncrypted(cell), q.id); assert.ok(!cell.includes(String(want)) || String(want).length < 2); } else assert.equal(cell, q.type === 'boolean' ? (want ? 'yes' : 'no') : String(want), q.id);
+    }
+  });
+
+  // App data: exactly the wrapped key and the spreadsheet pointer, both in appDataFolder; the key opens only with the passphrase.
+  const app = [...fake.files.values()];
+  assert.deepEqual(app.map((f) => f.name).sort(), [CONFIG_FILE, KEY_FILE].sort());
+  for (const f of app) assert.deepEqual(f.parents, ['appDataFolder']);
+  const stored = JSON.parse(app.find((f) => f.name === KEY_FILE).content);
+  assert.ok(stored.wrappedKey && !('raw' in stored) && !('k' in stored));
+  assert.equal(stored.kdf.iterations, 600000);
+  await assert.rejects(unwrapUserKey(stored, PASS, 'synthetic-sub-0002'), (e) => e.code === 'key_open_failed');
+
+  // Read back, decrypted.
+  assert.deepEqual((await g.listResponses()).map((r) => r.answers), users.map((u) => u.response.answers));
+
+  // A second session (same account, new page): restores the key from app data and reads every answer with its type.
+  const g2 = newStore(fake);
+  await g2.signIn();
+  await g2.grantDrive();
+  assert.equal(g2.sheetId, g.sheetId, 'the same spreadsheet, found through app data');
+  g2.useKey(await unwrapUserKey(await g2.loadKey(), PASS, g2.keyOwner));
+  assert.deepEqual((await g2.listResponses()).map((r) => r.answers), users.map((u) => u.response.answers));
+
+  // A confidential cell moved to another row fails to decrypt (bound to sheet, response and question).
+  const col = header.indexOf('mood');
+  body[1][col] = body[0][col];
+  await assert.rejects(g2.listResponses(), (e) => e.code === 'cell_open_failed');
+});
+
+test('without the GIS script, sign-in fails with a plain message; with no client ID, "not configured"', async () => {
+  const g = new GoogleStore({ clientId: config.clientId }, { questions, env: { fetch: fakeGoogle().env.fetch } });
+  delete globalThis.google;
+  await assert.rejects(g.signIn(), (e) => e.code === 'gis_missing');
+  const none = new GoogleStore({ clientId: '' }, { questions });
+  await assert.rejects(none.signIn(), (e) => e.code === 'not_configured');
+});
+
+test('the client ID is the public one, and no client secret appears anywhere in the repository', () => {
+  assert.equal(config.clientId, '374618197906-2s8j54sf9ggcdmodhl1mdlvk0o3a6b8r.apps.googleusercontent.com');
+  assert.match(config.clientId, /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const skip = new Set(['.git', 'node_modules', '_site']);
+  const walk = (d, out = []) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (skip.has(e.name)) continue; const p = join(d, e.name); e.isDirectory() ? walk(p, out) : out.push(p); } return out; };
+  const secret = new RegExp(['GOCSPX', '-'].join(''));
+  for (const f of walk(root)) if (/\.(html|mjs|js|json|md|txt|css|sh|yml|yaml)$/.test(f)) assert.ok(!secret.test(readFileSync(f, 'utf8')), f);
+});
