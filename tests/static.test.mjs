@@ -19,7 +19,9 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CHECK_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'";
 const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'self' ${GIS_STYLE}; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'`;
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const ROUTE_POLICIES = new Map([[CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP]]);
+const ADMIN_AGENTS = 'admin/agents/index.html';
+const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
+const ROUTE_POLICIES = new Map([[CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
@@ -78,7 +80,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
