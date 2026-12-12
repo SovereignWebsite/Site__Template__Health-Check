@@ -1,0 +1,58 @@
+/* The full questionnaire shares the visit's colours, typography and page grid. */
+[hidden] { display: none !important }
+:where(section, form, details, h2) { scroll-margin-top: 1.5rem }
+.rail { position: sticky; top: 2rem }
+.rail nav { display: grid; gap: .25rem }
+.rail a { display: block; padding: .75rem; border-radius: .65rem; font-weight: 600; text-decoration: none; color: white }
+.rail a:hover, .rail a:focus-visible { color: var(--deep); background: var(--mint) }
+.notice { padding: 1.25rem .75rem 0; font-size: .9rem; color: #def4ea; border-top: 1px solid #477073; margin: 1.5rem 0 0 }
+h1 { margin: 0 0 .75rem; font: 500 clamp(2.1rem, 4.1vw, 3.35rem)/1.1 Georgia, serif; letter-spacing: -.035em }
+h2 { font-size: clamp(1.8rem, 3.7vw, 2.45rem) }
+.chapter { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 2rem }
+fieldset { min-width: 0; border: none; padding: 0; margin: 0 }
+legend { font-weight: 650 }
+#key-settings, #advanced, #open-history, #inspect { margin-top: 1rem }
+#key-settings legend { font-size: 1.2rem; margin-bottom: .5rem }
+#data-status:not(:empty), #fill-status:not(:empty) { font-size: .95rem; font-weight: 600; color: var(--deep) }
+#advanced > summary { cursor: pointer; color: var(--sea); font-weight: 700; padding: .85rem 1rem; border-radius: .65rem; background: var(--wash) }
+#google-panel h2 { font: 650 1.3rem/1.35 system-ui, sans-serif; letter-spacing: -.02em }
+#google-panel ul, #summary ul, #history-box ul { padding-left: 1.3rem }
+#google-panel li, #summary li, #history-box li { margin-bottom: .5rem }
+#google-panel .actions { margin-top: .75rem }
+#questions .section { margin: 2.25rem 0 0 }
+#questions .section > legend { width: 100%; padding-bottom: .5rem; border-bottom: 1px solid var(--line); font-size: 1.25rem; color: var(--sea) }
+#questions .q:last-child { margin-bottom: 0 }
+.choice { position: relative; min-width: 0 }
+.choices .choice label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.875rem;
+  min-width: 2.875rem;
+  padding: .55rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 2rem;
+  font-weight: 550;
+}
+#mode-switch label { border-radius: .7rem }
+.choice label:hover { background: var(--wash); border-color: var(--sea) }
+.choice input:checked + label { background: var(--deep); color: white; border-color: var(--deep); font-weight: 700 }
+.choice input:focus-visible + label { outline: 3px solid #3361bf; outline-offset: 3px }
+.err { color: var(--danger); font-size: .95rem }
+.scroll { max-width: 100%; overflow-x: auto }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: .95rem; font-variant-numeric: tabular-nums }
+#history-box table { min-width: 32rem }
+#history-box caption { text-align: left; margin-bottom: .6rem; font-weight: 650 }
+#history-box th, #history-box td { padding: .65rem; border-bottom: 1px solid var(--line) }
+#history-box th { background: var(--wash) }
+@media (max-width: 46rem) {
+  .rail { position: static }
+  .rail nav { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .rail a { padding: .6rem; font-size: .925rem }
+  .notice { padding: .75rem .6rem 0; margin-top: .6rem }
+  #mode-switch .choice { width: 100% }
+  #mode-switch label { justify-content: flex-start }
+}
+@media (forced-colors: active) {
+  .choice input:checked + label { border: 3px solid Highlight; text-decoration: underline }
+}

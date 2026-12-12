@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Health check template</title>
 <meta name="description" content="Try a fictional check, review your answers and choose what to share. Rehearse offline or connect test Google accounts.">
@@ -24,9 +24,13 @@
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/">
 <link rel="stylesheet" href="policy/policy.css">
+<link rel="stylesheet" href="assets/visit.css">
+<link rel="stylesheet" href="assets/inspector.css">
+<link rel="stylesheet" href="assets/home.css">
+<script type="module" src="js/visit-page.mjs"></script>
 </head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
+<body data-mode="rehearsal">
+<a class="skip" href="#main">Skip to the visit</a>
 <details class="family-credit">
   <summary>Sovereign Website</summary>
   <ul>
@@ -44,37 +48,40 @@
     <li><a href="https://newsroom.sgit.ai/">Newsroom</a></li>
   </ul>
 </details>
-<header class="top">
-  <a class="name" href="./">Health check template</a>
-  <nav class="own" aria-label="This site">
-    <a href="visit/">Rehearse</a>
-    <a href="demo/">Demo</a>
-    <a href="how-it-works/">How it works</a>
-  </nav>
+<header class="mast">
+  <a class="brand" href="./">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="how-it-works/">How it works</a><a href="privacy/">Privacy</a></nav>
 </header>
 <main id="main">
-<p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
-<div class="mark">Health check &nbsp; / &nbsp; Test visit</div>
-
-<h1>Your health check in Google Drive</h1>
-<p>Try 18 wellbeing questions as a fictional patient. Review the answers, save them in your own Google Drive and choose what a test doctor can see.</p>
-<p class="links"><a href="google/">Start a Google Drive visit</a><a href="visit/">Rehearse without an account</a></p>
-<h2>Save and reopen a visit</h2>
-<p>Sign in to Google and connect Drive when you are ready. The visit encrypts all 18 answers before saving them in your spreadsheet. Keep your recovery phrase private. Use it to open your history on another device.</p>
-<p>Already used <a href="check/">the original check</a> with “My Google account”? Choose the same account and use your existing passphrase. Both pages let you open the same history without saving another check. The original check starts in demo mode and encrypts four answers when you save. <a href="privacy/">See which answers stay readable</a>.</p>
-<h2>Share only what you choose</h2>
-<p>Preview a separate, readable report and grant access to one test account you control. The app sends no automatic notification. Copy the report link and give it to your test reader yourself. You can remove their access later.</p>
-<h2>Try it without Google</h2>
-<p>Choose “Fill with sample answers” in the <a href="visit/">rehearsal</a>. Save a check, select a few answers, see what the fictional reader can open and remove their access. Reloading clears the exercise.</p>
-<p class="links"><a href="check/">Original check</a><a href="demo/">Encryption demo</a><a href="how-it-works/">How it works</a><a href="privacy/">Privacy</a><a href="terms/">Terms</a></p>
-<footer>
-<nav class="site-links" aria-label="About this site">
-  <a href="start/">Start here</a>
-  <a href="agents/">Use with your AI</a>
-  <a href="admin/">How this site was made</a>
-  <a href="policy/">How this site is governed</a>
-</nav>
-A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.</footer>
+  <div class="banner">
+    <strong>Rehearsal</strong>
+    <span>Try a fictional check here, or start a separate visit to save or open your checks in Drive.</span>
+    <a class="use-drive" href="google/">Use Google Drive <span aria-hidden="true">→</span></a>
+  </div>
+  <h1 class="sr">Health check visit</h1>
+  <div class="layout">
+    <aside>
+      <p class="eyebrow">Your visit</p>
+      <nav aria-label="Visit steps" id="steps"></nav>
+      <div id="session"></div>
+    </aside>
+    <div class="paper">
+      <p role="status" aria-live="polite" id="status"></p>
+      <div id="screen" tabindex="-1"><p>Opening the questionnaire…</p></div>
+      <noscript>This visit needs JavaScript. No data has been saved. <a href="how-it-works/">Read how the visit works</a>.</noscript>
+    </div>
+  </div>
+  <p class="footnote">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
 </main>
+<footer>
+  <nav aria-label="More ways to use the template">
+    <a href="check/">Original check</a><a href="visit/">Rehearsal</a><a href="demo/">Encryption demo</a>
+    <a href="terms/">Terms</a><a href="admin/agents/">Development activity</a>
+    <a href="policy/">Governance</a><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a>
+  </nav>
+</footer>
 </body>
 </html>

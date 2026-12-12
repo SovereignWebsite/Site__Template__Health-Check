@@ -7,6 +7,7 @@ import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail } from './visit-model.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
+import { renderInspector } from './inspector.mjs';
 
 export function mountVisit(doc, questions, live = false) {
   const screen = doc.getElementById('screen');
@@ -19,6 +20,12 @@ export function mountVisit(doc, questions, live = false) {
   let busy = false, page = 0, index = 0, answers = {}, pending, current;
   let drive, owner, granted = false, phrase, generated, exists = false;
   let rows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
+  // Only describe completed actions in this tab. Keep values, addresses and credentials out of the timeline.
+  const events = [];
+  function record(action) {
+    events.push(new Date().toLocaleTimeString('en-GB') + ' · ' + action);
+    if (events.length > 60) events.shift();
+  }
   const h = (tag, attrs = {}, ...children) => {
     const el = doc.createElement(tag);
     for (const [name, value] of Object.entries(attrs)) {
@@ -79,14 +86,14 @@ export function mountVisit(doc, questions, live = false) {
     page++;
     status.textContent = '';
     const nav = [['Questionnaire', questionnaire], ['Review', review], ['History', history],
-      ['Sharing', sharing]];
+      ['Sharing', sharing], ['Advanced', inspect]];
     steps.replaceChildren(...nav.map(([label, fn], i) => h('button', {
       type: 'button', 'aria-current': tab === i ? 'step' : null, onclick: () => run(fn),
     }, h('span', { 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')), label)));
     session.replaceChildren(p(live ? 'Google test' : 'Offline rehearsal'),
       ...(owner ? [p('Drive · ' + owner.email)] : []),
       quiet('End session', confirmEnd));
-    screen.replaceChildren(p(kicker, 'eyebrow'), h('h2', {}, heading), ...content.flat().filter(Boolean));
+    screen.replaceChildren(...(heading ? [p(kicker, 'eyebrow'), h('h2', {}, heading)] : []), ...content.flat().filter(Boolean));
   }
   function clearVisit() {
     current = pending = phrase = generated = owner = null;
@@ -96,6 +103,7 @@ export function mountVisit(doc, questions, live = false) {
     rows = [];
     selected.clear();
     shares = [];
+    events.length = 0;
     recipient = sim?.recipient || '';
     drive = null;
   }
@@ -115,12 +123,18 @@ export function mountVisit(doc, questions, live = false) {
   function start() {
     show(0, '18 questions  /  5 sections', 'A check-up you can share',
       p('Try the visit as a fictional patient. Use sample answers for a quick tour or fill in the questionnaire yourself.', 'lede'),
+      live && box('drive-entry',
+        p(owner ? 'Your Drive history' : 'Already have a saved check?', 'eyebrow'),
+        p(owner ? 'Open your existing data without saving a new response.' :
+          'Sign in for your name and email. Then choose whether to connect Drive to open your previous checks.'),
+        actions(owner ? btn('Open Drive history', history) : btn('Sign in for Drive', () => signIn(history)),
+          quiet('Inspect stored data', inspect))),
       actions(btn('Fill with sample answers', sample), alt('Start questionnaire', () => question(0))),
       h('ol', { class: 'journey' },
         journey('Check in', 'Review your answers and save an encrypted copy.'),
         journey('Share a report', 'Choose exactly what the test doctor can read.'),
         journey('Check access', 'Review what the reader sees and remove access.')),
-      live ? actions(alt('Open Drive history', history)) :
+      live ? p('Only a confirmed save writes your answers to Drive.', 'note') :
         p('Everything happens in this tab. You can inspect the test doctor’s view after sharing.', 'note'));
   }
   function sample() {
@@ -195,6 +209,22 @@ export function mountVisit(doc, questions, live = false) {
     }
     return true;
   }
+  async function signIn(next) {
+    if (!onOrigin()) return;
+    drive = createDriveStore({ questions, clientId });
+    owner = await drive.signIn();
+    record('Google sign-in confirmed. No Drive data requested.');
+    return connectDrive(next);
+  }
+  async function inspect() {
+    if (!granted) return connectDrive(inspect);
+    const snapshot = await drive.inspectStorage();
+    record('Read the sheet reference and key file status. Found ' + snapshot.rows.length + ' saved checks. No changes made.');
+    show(4, null, null,
+      actions(alt('Refresh stored data', inspect), btn(exists && !phrase ? 'Unlock saved checks' : 'Open history', history),
+        quiet('Back to questionnaire', questionnaire)),
+      renderInspector(doc, snapshot, { questions, responses: rows, live, events }));
+  }
   async function connectDrive(next) {
     if (granted) return next();
     if (sim) {
@@ -203,6 +233,7 @@ export function mountVisit(doc, questions, live = false) {
       ({ exists } = await drive.grantDrive());
       granted = true;
       phrase = drive.generatePhrase();
+      record('Started an in-memory rehearsal. No connection to Google.');
       return next();
     }
     if (!owner) {
@@ -212,23 +243,22 @@ export function mountVisit(doc, questions, live = false) {
         h('details', {}, h('summary', {}, 'Drive settings'),
           field('Public web client ID for this origin', input('text', { value: clientId, spellcheck: 'false',
             oninput: e => { clientId = e.target.value.trim(); } }))),
-        actions(btn('Sign in for Drive', async () => {
-          if (!onOrigin()) return;
-          drive = createDriveStore({ questions, clientId });
-          owner = await drive.signIn();
-          return connectDrive(next);
-        }), alt('Back to visit', questionnaire)));
+        actions(btn('Sign in for Drive', () => signIn(next)), alt('Back to visit', questionnaire)));
       return;
     }
+    const connect = async then => {
+      ({ exists } = await drive.grantDrive());
+      granted = true;
+      if (!exists) phrase = null;
+      record(exists ? 'Connected Drive. Found the spreadsheet and wrapped key.' : 'Connected Drive. No recovery key found.');
+      return then();
+    };
     show(2, 'Google Drive', 'Connect your private history',
       p('Storage account · ' + owner.email, 'note'),
       p('Allow access to the app’s private data folder and files it creates or opens. This checks for an existing record. Saving is a separate step.'),
-      actions(btn('Connect Drive', async () => {
-        ({ exists } = await drive.grantDrive());
-        granted = true;
-        if (!exists) phrase = null;
-        return next();
-      })));
+      p('Advanced shows the original cells before unlock. Older checks may contain readable answers.', 'note'),
+      actions(btn('Connect Drive', () => connect(next)),
+        next !== inspect && alt('Connect and inspect', () => connect(inspect))));
   }
   function unlock(next) {
     if (!exists) {
@@ -254,7 +284,7 @@ export function mountVisit(doc, questions, live = false) {
           key.value = '';
           await refresh();
           return next === save ? review() : displayHistory();
-        })));
+        }), alt('Inspect stored cells', inspect)));
     }
   }
   function lockRows() {
@@ -266,6 +296,7 @@ export function mountVisit(doc, questions, live = false) {
     lockRows();
     try {
       rows = await drive.history(phrase);
+      record('Read ' + rows.length + ' saved checks for this account.');
     } catch (err) {
       if (['phrase', 'unlock'].includes(err.code)) phrase = null;
       throw err;
@@ -277,7 +308,8 @@ export function mountVisit(doc, questions, live = false) {
     pending ||= { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: 'Synthetic test visit', answers: { ...answers } };
     lockRows();
     try {
-      await drive.save(pending, phrase);
+      const result = await drive.save(pending, phrase);
+      record(result.created ? 'Appended one row with all 18 answers encrypted.' : 'Matched an existing check. No duplicate row added.');
       exists = true;
       generated = null;
       await refresh();
@@ -293,6 +325,7 @@ export function mountVisit(doc, questions, live = false) {
     if (!stored || questions.some(q => stored.answers[q.id] !== pending.answers[q.id])) {
       return alertUser('Could not verify the saved check. Open history before trying again.');
     }
+    record('Verified all 18 answers by reading back the saved row.');
     savedCheck(stored);
   }
   function savedCheck(item) {
@@ -301,7 +334,7 @@ export function mountVisit(doc, questions, live = false) {
     show(2, 'Encrypted history', 'Your saved check',
       p('Read back all 18 answers from ' + (live ? 'Drive.' : 'the simulated Drive.') + ' Sharing a report leaves the source spreadsheet unchanged.', 'lede'),
       p('Saved · ' + new Date(item.savedAt).toLocaleString('en-GB')),
-      actions(btn('Choose answers to share', selectReport), alt('All checks', history)),
+      actions(btn('Choose answers to share', selectReport), alt('Inspect stored cells', inspect), quiet('All checks', history)),
       details(item, false), p('A download contains readable answers. Keep the file private.', 'warning'),
       actions(alt('Download JSON', () => download(doc, 'test-check.json', toJSON(questions, [item]), 'application/json'))));
   }
@@ -324,6 +357,7 @@ export function mountVisit(doc, questions, live = false) {
   function displayHistory() {
     show(2, 'Private history', 'Your checks',
       p(rows.length ? 'Open a check to view it or share selected answers.' : 'No checks saved yet.', 'lede'),
+      actions(alt('Inspect stored cells', inspect)),
       rows.slice().reverse().map((r, i) => box('row', p(new Date(r.savedAt).toLocaleString('en-GB')),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),
       actions(btn('New check', () => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); }),
@@ -367,6 +401,7 @@ export function mountVisit(doc, questions, live = false) {
         if (!confirm.checked) return alertUser('Confirm the test address and fictional answers first.');
         confirm.checked = false;
         const report = await drive.shareSnapshot({ recipient: target, text });
+        record('Created a separate readable report and granted one account access.');
         shares.unshift({ ...report, text, recipient: target });
         selected.clear();
         manageShares();
@@ -387,6 +422,7 @@ export function mountVisit(doc, questions, live = false) {
           }),
           btn('Revoke access', async () => {
             await drive.revokeShare(share);
+            record('Removed the reader’s access to a report.');
             share.revoked = true;
             manageShares();
           }, 'danger')))),

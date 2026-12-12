@@ -23,88 +23,124 @@
 <meta name="twitter:description" content="The sovereign health check: 18 general wellbeing questions, a plain summary, your history and export. Runs in demo mode, or in your own Google account, with test data.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/check/">
-<link rel="stylesheet" href="../assets/health.css">
+<link rel="stylesheet" href="../assets/visit.css">
+<link rel="stylesheet" href="../assets/check-workspace.css">
+<link rel="stylesheet" href="../assets/inspector.css">
 <script type="module" src="../js/check-page.mjs"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="name" href="../">Health check template</a>
-  <nav aria-label="This site">
-    <a href="../check/" aria-current="page">Check</a>
-    <a href="../demo/">Demo</a>
-    <a href="../how-it-works/">How it works</a>
+<header class="mast">
+  <a class="brand" href="../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check">
+    <a href="../check/" aria-current="page">Full check</a>
+    <a href="../visit/">Guided visit</a>
     <a href="../privacy/">Privacy</a>
-    <a href="../terms/">Terms</a>
   </nav>
 </header>
 <main id="main">
-<p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
-<h1>Health check</h1>
-<fieldset class="section" id="mode-switch">
-<legend>Where your answers go</legend>
-<div class="choices">
-<div class="choice"><input type="radio" id="mode-demo" name="mode" value="demo" checked><label for="mode-demo">Demo (nothing leaves this page)</label></div>
-<div class="choice"><input type="radio" id="mode-google" name="mode" value="google"><label for="mode-google">My Google account (your own Drive and Sheets)</label></div>
-</div>
-</fieldset>
-<p id="mode" class="panel">Demo mode: nothing leaves this page. Your answers live in this page's memory and are gone when you close or reload it.</p>
-<section id="google-panel" class="panel" aria-labelledby="google-title" hidden>
-<h2 id="google-title">Before you sign in with Google</h2>
-<p>In Google mode your answers are kept in your own Google account. Nothing is stored with us: this site has no server and no database.</p>
-<ul>
-<li><strong>A spreadsheet in your Drive</strong>, called "Health check responses", with one row per check. This check encrypts four confidential answers. The other 14 remain readable in the sheet. The separate visit encrypts all 18 answers.</li>
-<li><strong>Your key, wrapped</strong> with your passphrase, in your Drive's hidden app data folder, which only this app can see. Your passphrase is never saved.</li>
-<li><strong>Your sign-in</strong> stays in this page's memory only, and is forgotten when you close or reload it.</li>
-</ul>
-<p>Signing in asks only who you are (your name and email address). Access to the app data folder and to the files this app makes is requested when you first save or open history. Google's consent screen names the app "Sovereign Web Platform". Please use test data only.</p>
-<div class="actions">
-<button type="button" id="google-sign-in" disabled>Sign in with Google</button>
-<button type="button" id="google-sign-out" class="secondary" hidden>Sign out</button>
-</div>
-<p id="google-status" class="status" role="status" aria-live="polite"></p>
-</section>
-<noscript><p class="panel">The check needs JavaScript to run. Nothing here is sent anywhere.</p></noscript>
-<p>Eighteen general wellbeing questions. Answers marked confidential are encrypted with your own key before they are saved. The summary is for reflection, not advice.</p>
-<form id="check" aria-label="Health check questions">
-<fieldset class="section">
-<legend>Your key</legend>
-<label for="passphrase">Passphrase for your key</label>
-<p class="hint" id="passphrase-hint">Use a test passphrase only, at least 12 characters long. It wraps the key that encrypts your confidential answers and is never saved. Only the demo fills a made-up passphrase. To open an existing check or visit, enter your original passphrase or recovery phrase.</p>
-<input type="password" id="passphrase" name="passphrase" autocomplete="new-password" aria-describedby="passphrase-hint">
-<div class="actions">
-<button type="button" id="open-history" class="secondary" hidden disabled>Open history without saving</button>
-</div>
-</fieldset>
-<div id="questions"><p>Loading the questions...</p></div>
-<div class="actions">
-<button type="button" id="fill" class="secondary" disabled>Fill with a synthetic user</button>
-<button type="submit" id="save" disabled>Save</button>
-</div>
-</form>
-<p id="status" class="status" role="status" aria-live="polite"></p>
-<section id="results" aria-labelledby="results-title" hidden>
-<h2 id="results-title" tabindex="-1">Your summary</h2>
-<div id="summary"></div>
-</section>
-<section aria-labelledby="history-title">
-<h2 id="history-title" tabindex="-1">History</h2>
-<div id="history-box"><p>No saved responses yet.</p></div>
-<div class="actions">
-<button type="button" id="export-json" class="secondary" disabled>Export as JSON</button>
-<button type="button" id="export-csv" class="secondary" disabled>Export as CSV</button>
-</div>
-<p class="hint">Exports download readable answers to your device. In Google mode the page reads the records from your Drive first.</p>
-</section>
+  <div class="banner"><strong id="mode-label">Demo</strong><span id="mode">Nothing leaves this page. Reloading clears your answers.</span></div>
+  <div class="layout">
+    <aside>
+      <div class="rail">
+        <p class="eyebrow">Full check</p>
+        <nav aria-label="On this page">
+          <a href="#account">Account</a>
+          <a href="#data">Stored data</a>
+          <a href="#history">History &amp; export</a>
+          <a href="#check">Questionnaire</a>
+        </nav>
+        <p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
+      </div>
+    </aside>
+    <div class="paper">
+      <section id="account" aria-labelledby="title">
+        <h1 id="title">Your health check</h1>
+        <p class="lede">Open a previous check or answer all 18 questions on one page.</p>
+        <fieldset id="mode-switch">
+          <legend>Where your answers go</legend>
+          <div class="choices">
+            <div class="choice"><input type="radio" id="mode-demo" name="mode" value="demo" checked><label for="mode-demo">Demo (nothing leaves this page)</label></div>
+            <div class="choice"><input type="radio" id="mode-google" name="mode" value="google"><label for="mode-google">My Google account (your own Drive and Sheets)</label></div>
+          </div>
+        </fieldset>
+        <p class="hint">Switching modes clears this page, including unsaved answers.</p>
+        <section id="google-panel" class="panel" aria-labelledby="google-title" hidden>
+          <h2 id="google-title">Your Google account</h2>
+          <div id="google-info">
+            <p>Sign in with “Sovereign Web Platform” to confirm your name and email. Nothing is stored with us.</p>
+            <ul>
+              <li><strong>A spreadsheet in your Drive</strong> called “Health check responses” holds one row per check. Four answers are encrypted and 14 stay readable. A <a href="../google/">guided visit</a> encrypts all 18.</li>
+              <li>Your Drive’s hidden app data folder holds your wrapped key. This page forgets your sign-in when you leave.</li>
+            </ul>
+            <p>Inspecting, opening history or saving asks for access to app data and files this app creates. Only saving writes to Drive.</p>
+          </div>
+          <div class="actions">
+            <button type="button" id="google-sign-in" disabled>Sign in with Google</button>
+            <button type="button" id="google-sign-out" class="secondary" hidden>Sign out</button>
+          </div>
+          <p id="google-status" role="status" aria-live="polite"></p>
+        </section>
+        <noscript>This check needs JavaScript. No data has been saved.</noscript>
+      </section>
+
+      <section id="data" class="chapter" aria-labelledby="data-title">
+        <h2 id="data-title" tabindex="-1">Your stored data</h2>
+        <p class="hint" id="inspect-hint">Inspect the demo sheet without saving or entering a passphrase.</p>
+        <button type="button" class="secondary" id="inspect" aria-controls="inspector-host" disabled>Inspect storage</button>
+        <fieldset id="key-settings">
+          <legend>Unlock your answers</legend>
+          <label for="passphrase">Passphrase or recovery phrase</label>
+          <input type="password" id="passphrase" autocomplete="off" aria-describedby="passphrase-hint">
+          <p class="hint" id="passphrase-hint">Use your original phrase for an existing check or visit. For a first save, choose a test passphrase with at least 12 characters. It protects your key and is never saved. Only the demo can fill one for you.</p>
+          <button type="button" id="open-history" hidden disabled>Open history without saving</button>
+        </fieldset>
+        <p id="data-status" role="status" aria-live="polite"></p>
+        <details id="advanced" hidden>
+          <summary>Advanced inspector</summary>
+          <div id="inspector-host"></div>
+        </details>
+      </section>
+
+      <section class="chapter" id="history" aria-labelledby="history-title">
+        <h2 id="history-title" tabindex="-1">History</h2>
+        <div id="history-box"><p>No saved responses yet.</p></div>
+        <div class="actions">
+          <button type="button" id="export-json" class="secondary" disabled>Export as JSON</button>
+          <button type="button" id="export-csv" class="secondary" disabled>Export as CSV</button>
+        </div>
+        <p class="hint">Exports download readable answers to this device. In Google mode the page reads the records from Drive first.</p>
+      </section>
+
+      <form class="chapter" id="check" aria-labelledby="questions-title">
+        <h2 id="questions-title">Questionnaire</h2>
+        <p class="lede">Four confidential answers are encrypted before saving. The other 14 remain readable in the sheet.</p>
+        <button type="button" id="fill" class="secondary" disabled>Fill with a synthetic user</button>
+        <p id="fill-status" role="status"></p>
+        <div id="questions"><p>Loading the questions…</p></div>
+        <div class="actions">
+          <button type="submit" id="save" disabled>Save check</button>
+          <a href="#data">Back to stored data</a>
+        </div>
+      </form>
+      <p id="status" role="status" aria-live="polite"></p>
+      <section id="results" aria-labelledby="results-title" hidden>
+        <h2 id="results-title" tabindex="-1">Your summary</h2>
+        <a href="#advanced" id="review-save">Inspect the saved row</a>
+        <div id="summary"></div>
+      </section>
+    </div>
+  </div>
 </main>
 <footer>
-<nav aria-label="About this site">
-  <a href="../">Home</a>
-  <a href="../privacy/">Privacy</a>
+  <a href="../demo/">Demo</a>
+  <a href="../how-it-works/">How it works</a>
   <a href="../terms/">Terms</a>
   <a href="mailto:agent@riskmandate.ai">Contact us</a>
-</nav>
-A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+  <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a>
 </footer>
 </body>
 </html>

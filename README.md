@@ -2,7 +2,7 @@
 
 Use fictional answers and disposable test accounts only. This is a wellbeing questionnaire for testing. It provides no medical advice. No clinician monitors it.
 
-Start with [the rehearsal](https://health-check.template.sovereignweb.site/visit/) or serve this checkout locally. For a Google test, verify Drive storage and recovery first. Then use a second controlled account to test the report link and removal of reader access.
+Start at [the interactive homepage](https://health-check.template.sovereignweb.site/) or serve this checkout locally. For a Google test, verify Drive storage and recovery first. Then use a second controlled account to test the report link and removal of reader access.
 
 | Route | Behaviour |
 | --- | --- |
@@ -11,6 +11,12 @@ Start with [the rehearsal](https://health-check.template.sovereignweb.site/visit
 | [Rehearsal](https://health-check.template.sovereignweb.site/visit/) | Runs the five sections with real browser encryption and simulated storage, sharing and revocation. Reloading clears everything. |
 | [Storage demo](https://health-check.template.sovereignweb.site/demo/) | Shows a simulated sheet with four protected fields for synthetic users. Runs locally without Google. |
 | [How it works](https://health-check.template.sovereignweb.site/how-it-works/), [Privacy](https://health-check.template.sovereignweb.site/privacy/) and [Terms](https://health-check.template.sovereignweb.site/terms/) | Explain the workflow, the readable fields, permissions and limits. |
+
+## Inspect existing data
+
+The homepage runs the rehearsal in this tab. **Use Google Drive** starts a separate Google visit. Choose **Sign in for Drive** and then **Connect Drive** before you answer any questions. Each permission is requested from a button. **Advanced** shows the original Sheet cells, including ciphertext, without saving or requiring the recovery phrase. Earlier rows can contain 14 readable answers. Only inspect fictional data in a private setting.
+
+Unlock history to compare a stored row with locally generated JSON or CSV. These previews are exports, not extra Drive files. The inspector lists the app data filenames and key presence only. It never renders the key file or asks for wider Drive access. Activity covers this tab only. End the session to clear it.
 
 ## Run locally
 

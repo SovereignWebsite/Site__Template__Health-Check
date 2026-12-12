@@ -327,3 +327,16 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.65 ui-
 @media (forced-colors: active) {
   .choices input:checked + span, #steps button[aria-current=step] { border: 3px solid Highlight; text-decoration: underline }
 }
+
+.drive-entry {
+  padding: 1rem 1.2rem;
+  margin: 1.3rem 0;
+  background: var(--wash);
+  border: 1px solid #bddfce;
+  border-radius: .85rem;
+}
+.drive-entry p { margin: 0 0 .5rem }
+.drive-entry .actions { margin: .8rem 0 0 }
+@media (max-width: 46rem) {
+  #steps button:last-child:nth-child(odd) { grid-column: 1 / -1 }
+}
