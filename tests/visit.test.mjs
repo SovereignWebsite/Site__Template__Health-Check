@@ -247,3 +247,53 @@ test('Configured client: save, recover in a clean tab without another write, gra
   assert.ok(second.find('Open check 1'));
   assert.ok(!second.find('Open check 2'));
 });
+
+test('Advanced opens straight after sign-in and can inspect again without saving or repeating consent', async t => {
+  const { prompts, writes } = mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in for Drive');
+  assert.deepEqual(prompts, ['openid email profile']);
+  await ui.click('Connect and inspect');
+  assert.match(ui.screen.textContent, /No spreadsheet found/);
+  await ui.click('Refresh stored data');
+  await ui.click('History');
+  assert.match(ui.screen.textContent, /No checks saved/);
+  await ui.click('Advanced');
+  assert.match(ui.screen.textContent, /No saved rows/);
+  assert.equal(prompts.length, 2);
+  assert.deepEqual(writes, []);
+});
+
+test('Advanced can compare a locked row with its local previews after unlock and clears on exit', async t => {
+  const { prompts, writes } = mockGoogle(t);
+  const first = await visit(t, true);
+  await first.click('Fill with sample answers');
+  await first.click('Save encrypted check');
+  await first.click('Sign in for Drive');
+  await first.click('Connect Drive');
+  const phrase = first.screen.controls().find(e => e.tagName === 'PRE').textContent;
+  first.tick(first.checks()[0]);
+  await first.click('Continue to save');
+  await first.click('Save encrypted check');
+  const count = writes.length;
+  await first.click('Inspect stored cells');
+  assert.match(first.screen.textContent, /Verified all 18/);
+  assert.match(first.screen.textContent, /Preview CSV/);
+  await first.click('End session');
+  await first.click('End and clear');
+  assert.doesNotMatch(first.screen.textContent, /enc2|Preview CSV|Verified all/);
+  const next = await visit(t, true);
+  await next.click('Sign in for Drive');
+  await next.click('Connect and inspect');
+  assert.match(next.screen.textContent, /18 encrypted/);
+  assert.match(next.screen.textContent, /Open in Google Sheets/);
+  assert.doesNotMatch(next.screen.textContent, /Preview CSV|Preview JSON/);
+  assert.ok(!next.screen.textContent.includes(phrase));
+  await next.click('Unlock saved checks');
+  next.enter(phrase, 'password');
+  await next.click('Unlock history');
+  await next.click('Advanced');
+  assert.match(next.screen.textContent, /Preview JSON/);
+  assert.equal(prompts.length, 4);
+  assert.equal(writes.length, count);
+});

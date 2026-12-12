@@ -1,0 +1,30 @@
+/* The root keeps the site's credit menu but uses the same visit canvas as /google/ and /visit/. */
+:root { --family-top: 2.15rem }
+main { max-width: none; padding: 0; margin-block: 0 }
+.mast { padding-top: 2.25rem }
+.skip:focus { left: .75rem; z-index: 51 }
+main p, main ol, footer .sws-version { color: inherit }
+main li { margin: 0 }
+.use-drive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  margin-left: auto;
+  flex: none;
+  padding: .65rem 1rem;
+  min-height: 2.85rem;
+  border-radius: .65rem;
+  background: var(--deep);
+  color: white;
+  text-decoration: none;
+  font-weight: 700;
+}
+.use-drive:hover { background: var(--sea) }
+footer { margin-top: 1rem; border: 0 }
+footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.2rem }
+footer a { font-size: .85rem }
+@media (max-width: 46rem) {
+  .use-drive { margin: .55rem 0 0; width: 100% }
+  .mast { padding-top: 2rem }
+}
