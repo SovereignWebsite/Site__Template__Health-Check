@@ -101,3 +101,12 @@ button.selected:focus-visible{outline-offset:3px}.swatch{display:flex}.swatch i{
 
 
 @media(min-width:721px) and (max-width:845px){.hidetab{display:none}.nav .wideonly{display:none}}
+
+.head a.feedback{padding:.45rem .6rem;font-size:.91rem;color:var(--accent);background:var(--accent-soft);gap:.4rem}
+.head .feedback .ic{display:block}.head .nav button,.head a.feedback{flex-shrink:0}
+@media(max-width:1120px){.nav .wideonly{display:none}}
+@media(max-width:1020px){.head .feedback span{display:none}.head a.feedback{padding:.35rem}}
+@media(min-width:846px) and (max-width:900px){.nav .hidetab{display:none}}
+@media(max-width:620px){.nav .fork{display:none}}
+@media(max-width:410px){.head .brand svg{display:none}.head .nav button[data-act=designs] .ic{display:none}.head>.row{gap:.1rem}.head>.row button{padding:.35rem}}
+@media(max-width:350px){.head .brand{font-size:.9rem}.head .nav button[data-act=designs] .ic{display:block}.head .nav .mini{display:none}.head .nav .feedback .ic{display:block}}
