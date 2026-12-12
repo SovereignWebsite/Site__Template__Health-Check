@@ -2,17 +2,17 @@
 
 > A template site for a health check: placeholder content only; a real customer's site is made from a copy once the owner agrees.
 
-This file is for AI agents and the people using them. The site is https://sovereignwebsite.github.io/Site__Template__Health-Check/, static files in the public repository https://github.com/SovereignWebsite/Site__Template__Health-Check (served from site/ on the dev branch). Pick the section that matches who you are acting for, read it in full, then follow it.
+This file is for AI agents and the people using them. The site is https://health-check.template.sovereignweb.site/, static files in the public repository https://github.com/SovereignWebsite/Site__Template__Health-Check (served from site/ on the dev branch). Pick the section that matches who you are acting for, read it in full, then follow it.
 
 ## If you act for a visitor (read-only)
 
-- Read the site's pages, starting at https://sovereignwebsite.github.io/Site__Template__Health-Check/.
+- Read the site's pages, starting at https://health-check.template.sovereignweb.site/.
 - Answer from what the site says, with a link for each point. When the site does not say something, say so plainly; never fill the gap with a guess.
 - Do not change anything.
 
 ## If you act for the site's owner
 
-- The owner changes the site through the repository. You need write access, which the owner gets by accepting the repository invitation: https://sovereignwebsite.github.io/Site__Template__Health-Check/start/
+- The owner changes the site through the repository. You need write access, which the owner gets by accepting the repository invitation: https://health-check.template.sovereignweb.site/start/
 - Work on the dev branch only; main is locked. Read the repository's CLAUDE.md first and follow it.
 - Keep the site static: no server code, no cookies, no tracking. Never invent a fact, a price or a customer.
 - Every push to dev publishes the site in a minute or two.
@@ -20,7 +20,7 @@ This file is for AI agents and the people using them. The site is https://sovere
 
 ## More
 
-- Use this site with AI: https://sovereignwebsite.github.io/Site__Template__Health-Check/agents/
-- Start here (for the owner): https://sovereignwebsite.github.io/Site__Template__Health-Check/start/
-- How this site was made: https://sovereignwebsite.github.io/Site__Template__Health-Check/admin/
-- The agents that work on this site: https://sovereignwebsite.github.io/Site__Template__Health-Check/data/agents.json
+- Use this site with AI: https://health-check.template.sovereignweb.site/agents/
+- Start here (for the owner): https://health-check.template.sovereignweb.site/start/
+- How this site was made: https://health-check.template.sovereignweb.site/admin/
+- The agents that work on this site: https://health-check.template.sovereignweb.site/data/agents.json

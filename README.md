@@ -1,6 +1,6 @@
 # Site__Template__Health-Check
 
-sovereignwebsite.github.io/Site__Template__Health-Check: a template for a **sovereign health check**, a short, general wellbeing check whose answers stay in the person's own Google account. A real customer's site is made from a copy once the owner agrees.
+health-check.template.sovereignweb.site: a template for a **sovereign health check**, a short, general wellbeing check whose answers stay in the person's own Google account. A real customer's site is made from a copy once the owner agrees.
 
 A template, not medical advice. Please enter test data only. Your data stays in your own Google account.
 

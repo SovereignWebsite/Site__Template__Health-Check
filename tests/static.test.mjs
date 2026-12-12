@@ -38,7 +38,7 @@ test('the new and seeded pages carry the Content-Security-Policy meta, and their
   for (const p of [...NEW_PAGES, ...SEEDED_PAGES]) {
     const s = readFileSync(join(site, p), 'utf8');
     assert.ok(s.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP}">`), `${p}: CSP`);
-    const url = `https://sovereignwebsite.github.io/Site__Template__Health-Check/${p.replace(/index\.html$/, '')}`;
+    const url = `https://health-check.template.sovereignweb.site/${p.replace(/index\.html$/, '')}`;
     assert.ok(s.includes(`<meta property="og:url" content="${url}">`), `${p}: og:url`);
     assert.ok(s.includes(`<link rel="canonical" href="${url}">`), `${p}: canonical`);
   }
