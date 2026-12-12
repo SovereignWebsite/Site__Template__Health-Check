@@ -1,0 +1,70 @@
+/* Both check layouts supply the text, border and accent colours. */
+.inspector {
+  --inspect-accent: var(--sea, var(--accent));
+  --inspect-wash: var(--wash, var(--panel));
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inspector .eyebrow { color: var(--inspect-accent); margin-top: 0 }
+.inspector .inspect-files {
+  display: grid;
+  grid-template-columns: minmax(7rem, 30%) minmax(0, 1fr);
+  margin: 1.35rem 0 .65rem;
+  background: var(--inspect-wash);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+}
+.inspect-files dt, .inspect-files dd { margin: 0; padding: .85rem 1rem }
+.inspect-files dt { font-weight: 650 }
+.inspect-files :is(dt, dd):nth-child(n+3) { border-top: 1px solid var(--line) }
+.inspect-files p { margin: .1rem 0; font-size: .925rem }
+.inspector label { display: block; font-weight: 650 }
+.inspector select {
+  display: block;
+  width: 100%;
+  min-height: 2.875rem;
+  margin-block: .5rem 1rem;
+  font: inherit;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.inspector table { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: .93rem }
+.inspector caption {
+  text-align: left;
+  padding: .8rem;
+  font-weight: 650;
+  background: var(--inspect-wash);
+  border-radius: .65rem .65rem 0 0;
+}
+.inspector th, .inspector td {
+  vertical-align: top;
+  padding: .7rem .8rem;
+  border-bottom: 1px solid var(--line);
+  white-space: normal;
+  text-align: left;
+  background: transparent;
+}
+.inspector th:first-child { width: 36% }
+.inspector code { white-space: pre-wrap; font: .875rem/1.5 ui-monospace, Consolas, monospace }
+.inspector summary { color: var(--inspect-accent); font-weight: 650; cursor: pointer; padding-block: .65rem }
+.inspector td summary { margin-block: -.65rem }
+.inspector td details[open] summary { margin-bottom: 0 }
+.inspect-clear { display: block; font-size: .85rem; color: var(--muted); font-weight: 650 }
+.inspect-warning {
+  padding: .75rem 1rem;
+  background: var(--warn-bg, #fff5e7);
+  border-left: .25rem solid var(--amber, currentColor);
+  color: var(--warn-fg, #753611);
+}
+.inspector pre { max-height: 20rem; overflow: auto; margin: .25rem 0 1rem }
+.inspect-exports details, .inspector > details { padding-block: .25rem; border-bottom: 1px solid var(--line) }
+.inspect-exports button { margin-bottom: .75rem }
+@media (max-width: 36rem) {
+  .inspector .inspect-files { display: block }
+  .inspect-files dt { padding-bottom: .25rem }
+  .inspect-files dd { padding-top: 0 }
+  .inspect-files dd:nth-child(n+3) { border-top: 0 }
+  .inspector th, .inspector td { padding-inline: .35rem }
+  .inspector code { font-size: .8rem }
+}
+@media print { .inspector { display: none } }

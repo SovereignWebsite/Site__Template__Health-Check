@@ -20,8 +20,10 @@ legend{padding:0;font-weight:620;line-height:1.38;margin-bottom:.7rem;max-width:
 .historyFrame{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.metrics{gap:.25rem}.metrics button{padding-inline:.65rem}
 .historyFrame section:last-child{background:var(--wash);align-content:center}.metricVal{font-size:5.5rem;line-height:.9}
 .bars{display:flex;gap:.3rem;border-bottom:1px solid var(--field-border);padding:.7rem 0}
-.bar{display:flex;flex-direction:column;flex:1;justify-content:flex-end;align-items:center;gap:.55rem;padding:.2rem 0;min-width:0;height:15rem}
-.bar span{width:70%;background:var(--other);border-radius:8px 8px 0 0;flex-shrink:1}.bar strong,.bar small{flex-shrink:0}
+/* Give every column the same plotting area after reserving space for both labels. */
+.bar{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);flex:1;justify-items:center;gap:.55rem;padding:.2rem 0;min-width:0;height:15rem}
+.bar span{align-self:end;width:70%;background:var(--other);border-radius:8px 8px 0 0}
+.bar .level-0{height:0}.bar .level-1{height:1%}
 .bar.cur span{background:var(--accent)}.bar.cur{color:var(--accent);background:var(--accent-soft)}
 .atlas{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1rem;margin:1rem 0 1.6rem}
 .postcard{grid-column:span 2;display:block;padding:0;border:1px solid var(--line);border-radius:1rem;background:var(--surface);text-align:left}

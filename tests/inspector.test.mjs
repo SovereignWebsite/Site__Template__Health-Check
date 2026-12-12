@@ -1,0 +1,114 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { renderInspector } from '../site/js/inspector.mjs';
+import { toCSV } from '../site/js/results.mjs';
+import { questions } from './helpers.mjs';
+import { syntheticUsers } from '../site/js/synthetic.mjs';
+import { createRehearsal } from '../site/js/rehearsal.mjs';
+import { GoogleStore } from '../site/js/store.mjs';
+import { createUserKey } from '../site/js/crypto.mjs';
+
+class Element {
+  children = [];
+  attrs = {};
+  handlers = {};
+  constructor(tag) { this.tag = tag; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  set textContent(value) { this.replaceChildren(String(value)); }
+  get textContent() { return this.children.map(x => x.textContent ?? x).join(''); }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  addEventListener(type, fn) { this.handlers[type] = fn; }
+  click() { this.handlers.click?.(); this.clicked = true; }
+  remove() { this.removed = true; }
+  all(tag) { return [...(this.tag === tag ? [this] : []), ...this.children.flatMap(x => x instanceof Element ? x.all(tag) : [])]; }
+}
+const document = () => ({ createElement: tag => new Element(tag), body: new Element('body') });
+
+test('inspection before unlock shows the real stored values for both layouts without exposing the key', async t => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('Inspector contacted the network'));
+  const sim = createRehearsal();
+  const store = new GoogleStore({ clientId: sim.driveClientId }, { questions, env: sim.driveEnv });
+  await store.signIn();
+  await store.grantDrive();
+  const { key, wrapped } = await createUserKey('Synthetic test phrase', store.keyOwner);
+  await store.saveKey(wrapped);
+  store.useKey(key);
+  const [first, second] = syntheticUsers(questions, 2);
+  await store.saveResponse(first.response);
+  await store.saveResponse(second.response, { encryptAll: true });
+  store.useKey(null);
+  const snapshot = await store.inspectStorage();
+  const panel = renderInspector(document(), snapshot, { questions, responses: await store.listResponses() });
+  assert.match(panel.textContent, /File present/);
+  assert.match(panel.textContent, /health-check-config\.json/);
+  assert.match(panel.textContent, /health-check-key\.json/);
+  assert.ok(!panel.textContent.includes(wrapped.wrappedKey));
+  assert.equal(panel.all('a').length, 0);
+  assert.equal(panel.all('button').length, 0);
+  const columns = () => panel.all('th').filter(x => x.attrs.scope === 'row').map(x => x.textContent);
+  const values = () => panel.all('td').map(td => td.all('code')[0].textContent);
+  assert.equal(columns()[0], '_row');
+  assert.deepEqual(columns(), snapshot.headers);
+  assert.deepEqual(values(), snapshot.rows[1].map(String));
+  assert.match(panel.textContent, /Row 3 · 18 encrypted · 4 clear/);
+  assert.equal(panel.all('details').length, 18);
+  assert.match(panel.textContent, /unlock this response/);
+  const [select] = panel.all('select');
+  assert.equal(select.value, '1');
+  select.value = '0';
+  select.handlers.change();
+  assert.deepEqual(values(), snapshot.rows[0].map(String));
+  assert.equal(panel.all('button').length, 0);
+});
+
+const snapshot = {
+  tab: 'data', sheetId: 'abc_123-xy', keyFile: 'k.json', configFile: 'c.json', hasKey: false,
+  headers: ['response_id', 'saved_at', 'label', 'x'],
+  rows: [['other', '2026-01-02', 'Other', 'enc2:iv:two'], ['id', '2026-01-01', 'Synthetic', 'enc2:iv:one']],
+};
+test('only a live sheet with a valid ID gets a link, and untrusted text stays inert', () => {
+  const live = renderInspector(document(), snapshot, { questions, live: true, events: ['<img src=x>', 'Loaded'] });
+  assert.equal(live.all('img').length, 0);
+  assert.equal(live.all('li')[0].textContent, '<img src=x>');
+  assert.match(live.textContent, /File absent/);
+  assert.equal(live.all('a').length, 1);
+  assert.deepEqual(live.all('a')[0].attrs, {
+    href: 'https://docs.google.com/spreadsheets/d/abc_123-xy/edit', target: '_blank', rel: 'noopener noreferrer',
+  });
+  for (const sheetId of [null, 'demo', '../other', 'x?file=123', 'x#tag', 'https://example.org', 'x'.repeat(257)]) {
+    const empty = renderInspector(document(), { ...snapshot, sheetId, rows: [] }, { questions, live: true });
+    assert.equal(empty.all('a').length, 0);
+    assert.match(empty.textContent, /No saved rows/);
+    assert.equal(empty.all('select').length, 0);
+  }
+});
+
+test('only matching unlocked answers become local JSON and CSV, and each download equals its preview', async t => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected network request'));
+  const blobs = [];
+  t.mock.method(URL, 'createObjectURL', blob => { blobs.push(blob); return 'blob:fake'; });
+  t.mock.method(globalThis, 'setTimeout', fn => fn());
+  const doc = document();
+  const item = { id: 'id', savedAt: '2026-01-01', label: 'Synthetic', answers: { x: '=text' } };
+  const fields = [{ id: 'x', text: 'Test field' }];
+  const render = response => renderInspector(doc, snapshot, { questions: fields, responses: [response] });
+  for (const change of [{ savedAt: 'later' }, { label: 'changed' }, { locked: ['x'] }, { answers: { x: 'enc2:hidden' } }, { answers: {} }]) {
+    assert.equal(render({ ...item, ...change }).all('pre').length, 0);
+  }
+  const panel = render(item);
+  assert.equal(blobs.length, 0);
+  const [json, csv] = panel.all('pre').map(node => node.textContent);
+  assert.deepEqual(JSON.parse(json).responses, [item]);
+  assert.equal(csv, toCSV(fields, [item]));
+  assert.match(csv, /'=text/);
+  for (const button of panel.all('button')) button.click();
+  assert.deepEqual(await Promise.all(blobs.map(blob => blob.text())), [json, csv]);
+  assert.deepEqual(doc.body.all('a').map(a => a.download), ['health-check.json', 'health-check.csv']);
+  assert.ok(doc.body.all('a').every(a => a.clicked && a.removed));
+  const [select] = panel.all('select');
+  select.value = '0';
+  select.handlers.change();
+  assert.equal(panel.all('pre').length, 0);
+  assert.equal(panel.all('button').length, 0);
+});

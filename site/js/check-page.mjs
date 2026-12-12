@@ -6,13 +6,14 @@ import { createUserKey, unwrapUserKey, MIN_PASSPHRASE_LENGTH } from './crypto.mj
 import { syntheticUsers } from './synthetic.mjs';
 import { renderSummary, renderHistory, toCSV, toJSON, download } from './results.mjs';
 import { loadGis } from './gis.mjs';
+import { renderInspector } from './inspector.mjs';
 
 const $ = (id) => document.getElementById(id);
 const status = (text) => { $('status').textContent = text; };
 const googleStatus = (text) => { $('google-status').textContent = text; };
 const MODE_TEXT = {
-  demo: 'Demo mode: nothing leaves this page. Your answers live in this page\'s memory, in a twin of a Google Sheet, and are gone when you close or reload it.',
-  google: 'Google mode: your answers go to a spreadsheet in your own Google Drive, and your wrapped key to its hidden app data folder. Nothing is stored with us.',
+  demo: 'This page keeps a temporary sheet in memory. Reloading clears it.',
+  google: 'Saving adds a row to your own Drive spreadsheet. Use test data only.',
 };
 
 export async function openHistory(store, pass) {
@@ -40,18 +41,54 @@ export async function main() {
   const modes = document.querySelectorAll('input[name="mode"]');
   const people = syntheticUsers(questions, 20, 2026);
   let store, filled, next = 0, busy = false;
+  const panel = $('inspector-host');
+  const advanced = $('advanced');
+  const dataStatus = text => { $('data-status').textContent = text; };
+  const clearInspector = () => {
+    panel.replaceChildren();
+    advanced.hidden = true;
+    advanced.open = false;
+    $('review-save').hidden = true;
+    dataStatus('');
+  };
+  const inspect = async (events, responses = [], expand = true) => {
+    const snapshot = await store.inspectStorage();
+    panel.replaceChildren(renderInspector(document, snapshot, {
+      questions, responses: store.key ? responses : [], live: store.mode === 'google', events,
+    }));
+    advanced.hidden = false;
+    advanced.open = expand;
+    $('review-save').hidden = false;
+    return snapshot.rows.length;
+  };
+  const controls = () => {
+    const signedIn = Boolean(store?.user);
+    const live = store?.mode === 'google';
+    $('mode-switch').disabled = busy;
+    $('check').inert = busy;
+    advanced.inert = busy;
+    $('key-settings').disabled = busy || !signedIn;
+    $('inspect').disabled = busy || !signedIn;
+    $('google-sign-in').disabled = busy || !globalThis.google?.accounts?.oauth2;
+    $('google-sign-out').disabled = busy;
+    $('open-history').disabled = busy || !signedIn;
+    $('export-json').disabled = $('export-csv').disabled = busy || !signedIn || !store?.key;
+    $('google-info').hidden = live && signedIn;
+    $('inspect').textContent = live ? 'Inspect Drive without saving' : 'Inspect demo storage';
+    $('inspect-hint').textContent = live
+      ? (signedIn ? 'See the sheet and app data files without a passphrase. Encrypted cells stay locked until you open history.' : 'Sign in to inspect your files or open a previous check.')
+      : 'Inspect the demo sheet without saving or entering a passphrase.';
+  };
 
   // Serialise all account changes and operations, including a pending consent prompt.
-  const run = async fn => {
+  const run = async (fn, fallback) => {
     if (busy) return;
     busy = true;
-    $('mode-switch').disabled = true;
-    $('check').inert = true;
-    for (const id of ['google-sign-in', 'google-sign-out', 'export-json', 'export-csv']) $(id).disabled = true;
+    controls();
     try {
       await fn();
     } catch (err) {
-      let message = 'Could not complete this step. Check your account and passphrase. Open history before retrying a save.';
+      let message = fallback || 'Could not complete this step. Check your account and passphrase. Open history before retrying a save.';
       if (['sign_in_cancelled', 'scope_missing', 'scope_refused'].includes(err.code)) {
         message = 'Google consent was cancelled or incomplete. Your answers remain in this tab.';
       } else if (err.code === 'account_mismatch' || err.code === 'not_signed_in' || err.status === 401) {
@@ -60,21 +97,18 @@ export async function main() {
       } else if (['key_open_failed', 'passphrase_missing', 'passphrase_too_short'].includes(err.code)) {
         message = 'Could not unlock history. Check the original passphrase or recovery phrase.';
       }
+      dataStatus(message);
       if (store?.mode === 'google') googleStatus(message);
       status(message);
     } finally {
       busy = false;
-      $('check').inert = false;
-      $('mode-switch').disabled = false;
-      $('google-sign-in').disabled = !globalThis.google?.accounts?.oauth2;
-      $('google-sign-out').disabled = false;
-      $('open-history').disabled = !store?.user;
-      $('export-json').disabled = $('export-csv').disabled = !store?.user || !store?.key;
+      controls();
       for (const r of modes) r.checked = r.value === store?.mode;
     }
   };
 
   const clearResults = () => {
+    clearInspector();
     $('results').hidden = true;
     $('summary').replaceChildren();
     $('history-box').replaceChildren();
@@ -84,6 +118,7 @@ export async function main() {
     passphrase.value = '';
     filled = null;
     next = 0;
+    $('fill-status').textContent = '';
     renderForm(box, questions);
     status('');
     googleStatus('');
@@ -91,6 +126,8 @@ export async function main() {
     store = createStore({ ...config, mode }, questions);
     $('mode').textContent = MODE_TEXT[store.mode];
     const google = store.mode === 'google';
+    $('main').setAttribute('data-mode', store.mode);
+    $('mode-label').textContent = google ? 'Google Drive' : 'Demo';
     $('google-panel').hidden = $('open-history').hidden = !google;
     $('google-sign-in').hidden = false;
     $('google-sign-out').hidden = true;
@@ -118,21 +155,40 @@ export async function main() {
     if (store.mode !== 'google' || store.user) return;
     const me = await store.signIn();
     status('');
-    googleStatus(`Signed in as ${me.email}. Enter your passphrase to open history or save a new check.`);
+    googleStatus(`Signed in as ${me.email}. Inspect Drive or unlock your history below.`);
     $('google-sign-in').hidden = true;
     $('google-sign-out').hidden = false;
+    $('data-title').focus?.();
   }));
   $('google-sign-out').addEventListener('click', () => run(() => setMode('google')));
+
+  $('review-save').addEventListener('click', () => { advanced.open = true; });
+  $('inspect').addEventListener('click', () => run(async () => {
+    if (!store.user) return;
+    clearResults();
+    dataStatus('Reading stored data…');
+    await store.grantDrive({ create: false });
+    const rows = store.key ? await store.listResponses() : [];
+    const count = await inspect(['Read the stored sheet and checked for a wrapped key. No files were changed.'], rows);
+    if (store.key) renderHistory($('history-box'), questions, rows);
+    else $('history-box').textContent = count ? 'Enter your phrase and open history to see saved checks.' : 'No saved checks yet.';
+    if (store.mode === 'google') googleStatus(`Signed in as ${store.user.email}.`);
+    dataStatus(count ? 'Storage inspected. Nothing was written.' : 'No saved checks yet. Nothing was written.');
+    status('');
+  }, 'Could not inspect storage. Check the connection and your Drive files. Nothing was written.'));
 
   $('open-history').addEventListener('click', () => run(async () => {
     if (!store.user || store.mode !== 'google') return;
     clearResults();
     const pass = passphrase.value;
     passphrase.value = '';
+    dataStatus('Opening history…');
     const rows = await openHistory(store, pass);
     googleStatus(`Signed in as ${store.user.email}.`);
     renderHistory($('history-box'), questions, rows);
-    status(rows.length ? 'Opened history without saving.' : 'No saved checks yet. Nothing was written.');
+    const message = rows.length ? 'Opened history without saving. Inspect storage for a readable preview of each row.' : 'No saved checks yet. Nothing was written.';
+    dataStatus(message);
+    status(message);
     $('history-title').focus();
   }));
 
@@ -142,7 +198,7 @@ export async function main() {
     fillForm(box, questions, response.answers);
     if (store.mode === 'demo' && !passphrase.value) passphrase.value = person.passphrase;
     filled = person;
-    status(`Filled with ${person.label}. Every answer is made up.`);
+    $('fill-status').textContent = `Filled with ${person.label}. Every answer is made up.`;
   });
   box.addEventListener('input', (e) => { if (e.isTrusted) filled = null; });
   box.addEventListener('change', (e) => { if (e.isTrusted) filled = null; });
@@ -150,7 +206,11 @@ export async function main() {
   $('check').addEventListener('submit', e => {
     e.preventDefault();
     if (busy) return;
-    if (!store.user) { status('Please sign in with Google first or choose demo mode.'); return; }
+    if (!store.user) {
+      status('Please sign in with Google first or choose demo mode.');
+      $('google-sign-in').focus();
+      return;
+    }
     const answers = collectAnswers(box, questions);
     const v = validateAnswers(questions, answers);
     showErrors(box, questions, v.errors);
@@ -158,11 +218,15 @@ export async function main() {
     const pass = passphrase.value;
     if (!store.key && [...pass].length < MIN_PASSPHRASE_LENGTH) {
       status(`Please enter your test passphrase of at least ${MIN_PASSPHRASE_LENGTH} characters.`);
+      dataStatus(`Enter a test passphrase of at least ${MIN_PASSPHRASE_LENGTH} characters to save.`);
       passphrase.focus();
       return;
     }
     return run(async () => {
       // Save may initialise an empty sheet after an earlier read-only grant.
+      clearResults();
+      status('Saving your check…');
+      const events = [];
       await store.grantDrive();
       if (!store.key) {
         const stored = await store.loadKey();
@@ -170,16 +234,31 @@ export async function main() {
         else {
           const made = await createUserKey(pass, store.keyOwner);
           await store.saveKey(made.wrapped);
+          events.push('Saved the wrapped key in app data.');
           store.useKey(made.key);
         }
       }
       if (store.mode === 'google') passphrase.value = '';
       const resp = { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: filled ? filled.label : 'Test entry (typed by hand)', answers };
       await store.saveResponse(resp);
+      if (store.mode === 'google') googleStatus(`Signed in as ${store.user.email}.`);
+      events.push('Added one row. Four answers are encrypted and 14 remain readable.');
       renderSummary($('summary'), questions, resp);
       $('results').hidden = false;
-      renderHistory($('history-box'), questions, await store.listResponses());
-      status('Saved. Your summary is below.');
+      try {
+        const rows = await store.listResponses();
+        renderHistory($('history-box'), questions, rows);
+        await inspect(events, rows, false);
+        status('Saved one row. Open the inspector to see what changed.');
+        dataStatus('Saved one check. Expand the inspector to review the stored cells.');
+      } catch (err) {
+        if (err.status === 401 || err.code === 'not_signed_in') {
+          await setMode('google');
+          googleStatus('Saved one row. Sign in again to inspect it.');
+          return;
+        }
+        status('Saved one row. The storage view could not refresh. Inspect storage before trying another save.');
+      }
       $('results-title').focus();
     });
   });

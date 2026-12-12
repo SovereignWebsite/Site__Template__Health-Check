@@ -24,7 +24,8 @@ const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'sel
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const ADMIN_AGENTS = 'admin/agents/index.html';
 const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
-const ROUTE_POLICIES = new Map([[CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP], [LAB, LAB_CSP]]);
+const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
+ROUTE_POLICIES.set(LAB, LAB_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
@@ -168,5 +169,19 @@ test('no root-absolute links: every href and src is relative or an external http
       assert.ok(!v.startsWith('/'), `${f}: root-absolute or protocol-relative ${v}`);
       if (/^[a-z][a-z0-9+.-]*:/i.test(v)) assert.match(v, /^(https:|mailto:)/, `${f}: ${v}`);
     }
+  }
+});
+
+test('the root mounts the same private rehearsal as the visit, with explicit Google entry', () => {
+  const home = readFileSync(join(site, 'index.html'), 'utf8');
+  assert.match(home, /<body data-mode="rehearsal">/);
+  assert.match(home, /href="google\/">Use Google Drive/);
+  assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com/);
+  for (const [path, up] of [['index.html', ''], [REHEARSAL, '../'], [GOOGLE, '../']]) {
+    const html = readFileSync(join(site, path), 'utf8');
+    for (const asset of ['assets/visit.css', 'assets/inspector.css', 'js/visit-page.mjs']) {
+      assert.ok(html.includes('"' + up + asset + '"'));
+    }
+    for (const id of ['steps', 'screen', 'session', 'status']) assert.equal(html.split('id="' + id + '"').length, 2);
   }
 });

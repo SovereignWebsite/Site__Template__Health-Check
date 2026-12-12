@@ -65,6 +65,21 @@ if(health){
   click('revoke');assert.equal(ui('shared'),null)
   click('restart');assert.ok(ui('!saved&&!edited&&!shared&&!marked.size'))
  })
+ test('The journal scales bars to the largest value and shows zero without a minimum height',()=>{
+  const ui=page()
+  ui('answers.sleep_hours=0')
+  const levels=[...ui('view(1)').matchAll(/class="level-(\d+)"/g)].map(m=>Number(m[1]))
+  assert.deepEqual(levels,[81,88,94,100,75,88,0])
+ })
+ test('The locked answer list stays reachable when all selection buttons are disabled',()=>{
+  const ui=page()
+  ui("act('report');act('samplepair');act('grant')")
+  const html=ui('root.innerHTML')
+  assert.match(html,/<div class="checklist" role="region" aria-label="[^"]+" tabindex="0">/)
+  assert.equal((html.match(/data-act="mark-[^"]+"[^>]* disabled/g)||[]).length,18)
+  ui("act('revoke')")
+  assert.doesNotMatch(ui('root.innerHTML'),/class="checklist"[^>]*tabindex/)
+ })
  test('All five illustrated chapters, journal entries and summary render',()=>{
   const ui=page()
   for(let i=0;i<=5;i++)assert.doesNotMatch(ui('chapter='+i+';view(0)'),/undefined|NaN/)

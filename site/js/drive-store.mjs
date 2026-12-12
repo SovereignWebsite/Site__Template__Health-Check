@@ -119,6 +119,10 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       await store.grantDrive({ create: false });
       return { exists: Boolean(await readKey()) };
     }),
+    inspectStorage: () => exclusive(async () => {
+      requireAccess();
+      return store.inspectStorage();
+    }),
     history: phrase => exclusive(async () => {
       opened = false;
       const previous = await open(phrase, false);

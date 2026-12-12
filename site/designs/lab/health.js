@@ -46,7 +46,7 @@ function summary(){
 function historyView(){
  const q=question(metrics[activeMetric]),series=[...visits,answers],mx=Math.max(...series.map(a=>a[q.id]),1)
  return `<div class="intro"><div>${stamp()}<h1>Sam’s journal</h1><p>Compare six fictional visits with the current draft.</p></div>${B('resume','Open current visit '+ic('arrow'),'main')}</div><div class="historyFrame"><section class="card pad stack"><div class="row metrics">${labels.map((v,j)=>B('metric-'+j,v,j===activeMetric?'selected':'','aria-pressed="'+(j===activeMetric)+'"')).join('')}</div>
- <div class="bars">${series.map((s,i)=>B('visit-'+i,'<strong>'+s[q.id]+'</strong><span class="level-'+Math.round(Math.max(2,100*s[q.id]/mx))+'"></span><small>'+(i===6?'Now':'V'+(i+1))+'</small>','bar '+(visit===i?'cur':''),'aria-label="'+(i===6?'Draft':'Visit '+(i+1))+', '+fmt(q,s[q.id])+'" aria-pressed="'+(visit===i)+'"')).join('')}</div>
+ <div class="bars">${series.map((s,i)=>B('visit-'+i,'<strong>'+s[q.id]+'</strong><span class="level-'+Math.round(100*s[q.id]/mx)+'"></span><small>'+(i===6?'Now':'V'+(i+1))+'</small>','bar '+(visit===i?'cur':''),'aria-label="'+(i===6?'Draft':'Visit '+(i+1))+', '+fmt(q,s[q.id])+'" aria-pressed="'+(visit===i)+'"')).join('')}</div>
  <p class="small">${q.label} · ${q.unit}</p></section><section class="card pad stack"><span class="kicker">${visit===6?'Current draft':'Visit 0'+(visit+1)}</span><h2 class="metricVal">${series[visit][q.id]}</h2><div>${q.unit}</div><p class="small">Sample values only. These entries have no clinical interpretation.</p>${B('inspect','See this entry','line')}</section></div>`
 }
 function atlas(){
@@ -59,7 +59,7 @@ function projected(){
 function split(){
  const ready=shared!==null,selected=ready?shared:projected(),ids=Object.keys(selected)
  return `<div class="intro"><div>${stamp()}<h1>${ready?'A reader’s copy':'What can a reader see?'}</h1><p>${ready?'This snapshot stays fixed, even if you edit the original.':'Choose answers to include in a separate fictional report.'}</p></div>${B('privacy',ic('lock')+' Data handling','line')}</div>
- <div class="split"><section class="card pad stack"><div class="between"><h2>Sam’s visit</h2><small>18 answers</small></div><div class="checklist">${groups.map((g,i)=>`<fieldset><legend>${g}</legend>${qset(i).map(q=>B('mark-'+q.id,'<span class="check">'+(ids.includes(q.id)?'✓':'')+'</span><span>'+q.label+'<small>'+fmt(q,answers[q.id])+'</small></span>','checkrow','aria-pressed="'+ids.includes(q.id)+'"'+(ready?' disabled':''))).join('')}</fieldset>`).join('')}</div></section>
+ <div class="split"><section class="card pad stack"><div class="between"><h2>Sam’s visit</h2><small>18 answers</small></div><div class="checklist"${ready?' role="region" aria-label="Sam’s answers" tabindex="0"':''}>${groups.map((g,i)=>`<fieldset><legend>${g}</legend>${qset(i).map(q=>B('mark-'+q.id,'<span class="check">'+(ids.includes(q.id)?'✓':'')+'</span><span>'+q.label+'<small>'+fmt(q,answers[q.id])+'</small></span>','checkrow','aria-pressed="'+ids.includes(q.id)+'"'+(ready?' disabled':''))).join('')}</fieldset>`).join('')}</div></section>
  <section class="paperCopy pad stack"><div class="between"><div class="kicker">${ready?'Reader access on':'Reader preview'}</div><strong>${ids.length} / 18</strong></div><h2>${ready?'Simulated report':ids.length?'Selected answers':'Nothing selected'}</h2>
  ${ids.length?answerList(selected,ids):'<p>The reader starts with no access. Tick an answer to preview the copy.</p>'}
  <p class="small">${18-ids.length} answers excluded. No message or link is sent.</p>
