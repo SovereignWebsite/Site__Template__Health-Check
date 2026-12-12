@@ -22,7 +22,7 @@ function openPack(i,focus=false){
  packIndex=i
  const d=packData(i), art=d.assets, txt=x=>esc(x)
  const ruleList=items=>'<ul>'+items.map(t=>'<li>'+txt(t)+'</li>').join('')+'</ul>'
- const artLinks=art.map(file=>`<a download href="${file}">${ic('export')}${file}</a>`).join('')
+ const artLinks=art.map(file=>`<a download href="${txt(file)}">${ic('export')}${txt(file)}</a>`).join('')
  const demo=wellbeing?['Try a sample visit','Compare visits','Pick a topic','Review report','Print sample'][i]:['Create test file','Start a run','Inspect file','View request','Record prediction'][i]
  document.documentElement.dataset.theme=d.theme
  document.documentElement.dataset.design=String(i+1)
@@ -31,21 +31,21 @@ function openPack(i,focus=false){
  if(old?.prepend)old.querySelector('#labcredits')?.remove()
  root.innerHTML=`<header><div class="wrap head"><div class="brand">${glyph}<span>Design packs</span></div><div class="row"><span class="small hidetab">Admin &nbsp; / &nbsp; ${product}</span>${B('pack-back',ic('back')+' Demo','line')}</div></div></header>
  <main class="wrap pk" id="main" tabindex="-1">
- <nav class="pkSide" aria-label="Design packs">${concepts.map(([n],j)=>B('pack-'+j,'<span>0'+(j+1)+'</span><b>'+n+'</b>','','aria-label="Pack '+(j+1)+' · '+n+'"'+(j===i?' aria-current="page"':''))).join('')}</nav>
+ <nav class="pkSide" aria-label="Design packs">${concepts.map(([n],j)=>B('pack-'+j,'<span>0'+(j+1)+'</span><b>'+txt(n)+'</b>','','aria-label="Pack '+(j+1)+' · '+txt(n)+'"'+(j===i?' aria-current="page"':''))).join('')}</nav>
  <article class="pkBody" data-style="${packKind[i]}">
- <div class="pkIntro"><div class="stack"><div class="kicker">0${i+1} &nbsp; / &nbsp; ${d.direction} · ${d.themeName}</div><h1>${d.name}</h1>
+ <div class="pkIntro"><div class="stack"><div class="kicker">0${i+1} &nbsp; / &nbsp; ${txt(d.direction)} · ${txt(d.themeName)}</div><h1>${txt(d.name)}</h1>
  <p class="aim">${txt(d.aim)}</p><p class="small">${txt(d.audience)}</p><div class="row">${B('pack-try','Try this design '+ic('arrow'),'main') }${B('pack-json','Brief JSON '+ic('export'),'line')}</div></div>
  <figure><img src="${art[0]}" alt="${txt(d.mood.join(', '))}" width="800" height="500"></figure></div>
  <section><div class="between"><h2>Mood board</h2><span class="hint">${d.mood.map(txt).join(' &nbsp; · &nbsp; ')}</span></div>
  <div class="samples"><div class="typeplate"><span class="hint">Type &amp; action</span><strong>Aa 01</strong><span class="exampleAction">${demo} ${ic('arrow')}</span></div>
- <div class="paletteGrid">${['bg','surface','fg','muted','accent','on-accent','other','wash'].map(k=>`<div><i class="p-${k}"></i><div><small>${k}</small><code>${d.tokens[k]}</code></div></div>`).join('')}</div>
+ <div class="paletteGrid">${['bg','surface','fg','muted','accent','on-accent','other','wash'].map(k=>`<div><i class="p-${k}"></i><div><small>${k}</small><code>${txt(d.tokens[k])}</code></div></div>`).join('')}</div>
  ${art[1]?`<figure><img src="${art[1]}" alt="Sleep, activity, food and habits miniatures" width="500" height="500"></figure>`:''}</div>
  <div class="between">${B('pack-css','Download CSS tokens '+ic('export'),'line')}<div class="row pkFiles">${artLinks}</div></div>
  </section>
  <section><h2>Brand &amp; composition</h2><div class="pkRules">${[['Voice',d.voice],['Typography',d.type],['Layout',d.composition],['Artwork',d.imagery],['Motion',d.motion],['Use in a fork','Use the artwork above for the cover or a chapter opener. Keep sample values in live HTML or SVG. Preserve the palette roles across all five themes.']].map(([n,s])=>`<div><h3>${n}</h3><p>${txt(s)}</p></div>`).join('')}</div></section>
  <section class="pkRules"><div><h2>Do</h2>${ruleList(d.do)}</div><div><h2>Avoid</h2>${ruleList(d.avoid)}</div></section>
  <section class="pkTest"><h2>Try this with a user</h2><p>${txt(d.test)}</p>${B('pack-try','Open the example '+ic('arrow'),'main')}</section>
- <section><h2>Shared design principles</h2><div class="pkRules">${sharedRules.map(([a,b])=>`<div><h3>${a}</h3><p>${b}</p></div>`).join('')}</div>
+ <section><h2>Shared design principles</h2><div class="pkRules">${sharedRules.map(([a,b])=>`<div><h3>${txt(a)}</h3><p>${txt(b)}</p></div>`).join('')}</div>
  <details class="pkFinding"><summary>Interaction example · A stable menu</summary>
  <p>In Full check, choosing Account scrolled the whole page to #account. The masthead and mode disappeared. Select a section here and watch the menu stay put.</p>
  <div class="pkProof"><div class="proofTabs" role="group" aria-label="Stable navigation example">${['Account','Stored data','History','Questions'].map((name,j)=>B('proof-'+j,name,'','aria-pressed="'+(j===0)+'"')).join('')}</div><div class="proofView" aria-live="polite">${proof(0)}</div></div>

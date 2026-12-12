@@ -150,3 +150,16 @@ test('HC4-L1: schema labels, units and options are escaped before they reach HTM
  assert.ok(!/<img|<x-/.test(views),'raw markup from the schema reached a view')
  assert.ok(views.includes('&lt;x-s&gt;'))
 })
+
+test('Design packs escape every brief, name, rule and token before they reach HTML',()=>{
+ const ui=page('?pack=1')
+ ui("const mark=v=>typeof v==='string'?'<s>'+v:Array.isArray(v)?v.map(mark):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,mark(x)])):v;"+
+  "briefs.forEach((b,i)=>{const m=mark(b);for(const k of Object.keys(b))if(k!=='references')b[k]=m[k]});"+
+  "concepts.forEach(c=>{c[0]='<s>'+c[0]});sharedRules.forEach(r=>{r[0]='<s>'+r[0];r[1]='<s>'+r[1]})")
+ for(let i=0;i<5;i++){
+  ui('openPack('+i+')')
+  const html=ui('root.innerHTML')
+  assert.doesNotMatch(html,/<s>/,'raw markup in pack '+(i+1))
+  assert.match(html,/&lt;s&gt;/)
+ }
+})
