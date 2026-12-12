@@ -5,7 +5,7 @@ import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { createDriveStore } from '../site/js/drive-store.mjs';
 import { isEncrypted } from '../site/js/crypto.mjs';
 import { CONFIG_FILE, KEY_FILE } from '../site/js/store.mjs';
-import { SCOPES, SIGN_IN_SCOPES } from '../site/vendor/g17/v0.1.1/index.mjs';
+import { SCOPES, SIGN_IN_SCOPES } from '../site/vendor/g17/v0.2.0/index.mjs';
 
 const [{ response }, { response: another }] = syntheticUsers(questions, 2, 2026);
 const recipient = 'reader@example.test';
@@ -30,6 +30,7 @@ function testDrive() {
         grants.push(scope);
         return { requestAccessToken() {
           if (!state.consent) return error_callback({ type: 'popup_closed' });
+          if (state.denied) return callback({ error: 'access_denied' });
           account = drive ? grantAs : subject;
           callback({ scope, expires_in: state.expires, access_token: state.missing ? '' : 'test-' + account });
         } };
@@ -163,6 +164,18 @@ test('Drive: explicit staged consent, empty history never writes, sign-out clear
   await store.signOut();
   await assert.rejects(store.history(''), error('sign_in'));
   assert.ok(calls.every(c => c.method === 'GET'));
+});
+
+test('Drive: Cancel at Google (access_denied) on the Drive grant shows the consent message, not "access expired"', async () => {
+  const { browser, calls, state } = testDrive();
+  const store = browser();
+  state.denied = true;
+  await assert.rejects(store.signIn(), error('sign_in'));
+  state.denied = false;
+  await store.signIn();
+  state.denied = true;
+  await assert.rejects(store.grantDrive(), error('consent'));
+  assert.deepEqual(calls, []);
 });
 
 test('Drive: reject a changed subject before any file access and refuse expired requests', async () => {

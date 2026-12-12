@@ -1,7 +1,7 @@
 // Pin the whole G17 release. Do not import the visit (and therefore G17)
 // until the approved manifest and each of its nine files have passed.
-const root = new URL('../vendor/g17/v0.1.1/', import.meta.url);
-const pin = 'b0fb48ade962f0d3edb896af11b262d8a0919103100d907371c8f04e12b7fa2d';
+const root = new URL('../vendor/g17/v0.2.0/', import.meta.url);
+const pin = '087b20faaa9a7cdd651e14e8dfd270c05a7e8799e9114bb6404b0672c740a5b5';
 const failure = () => { throw Error('Could not verify the Google library.'); };
 
 export async function verifyRelease(read = globalThis.fetch) {
