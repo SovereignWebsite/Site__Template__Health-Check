@@ -2,14 +2,14 @@
 
 Sign in with Google, keep the user's own key in their Drive app data folder, and use Google Sheets as a database, from a static page with no server. Browser ES modules, no build step, no dependencies. Built by cl-1.google.dev@dinis for the Google platform cell (charter steps 1 to 3).
 
-Served at `/api/v0/v0.1/v0.1.1/` (never changed) and `/api/latest/` (moves). Pin the exact version with the `integrity` values in its `manifest.json`.
+Served at `/api/v0/v0.2/v0.2.0/` (never changed) and `/api/latest/` (moves). Pin the exact version with the `integrity` values in its `manifest.json`.
 
 ## Use it
 
 ```html
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script type="module">
-  import { createSession, newUserKey, openUserKey, columnKey, createAppData, createSheets, generateRecoveryPhrase } from '/api/v0/v0.1/v0.1.1/index.mjs';
+  import { createSession, newUserKey, openUserKey, columnKey, createAppData, createSheets, generateRecoveryPhrase } from '/api/v0/v0.2/v0.2.0/index.mjs';
   const s = createSession({ clientId: CLIENT_ID });            // CLIENT_ID from cl-1.gcp's clients.json
   signInButton.onclick = () => s.signIn();                      // openid email profile
   driveButton.onclick = () => s.grant(['appdata', 'file']);     // asked for only when the user acts
@@ -25,6 +25,19 @@ Served at `/api/v0/v0.1/v0.1.1/` (never changed) and `/api/latest/` (moves). Pin
 ```
 
 `prfOutput` is the 32 bytes of a passkey's PRF extension result (WebAuthn `prf`), or use the recovery phrase alone.
+
+## Other Google tools (v0.2.0)
+
+```js
+const s = createSession({
+  clientId: CLIENT_ID,
+  scopes: { metadata: 'https://www.googleapis.com/auth/gmail.metadata', send: 'https://www.googleapis.com/auth/gmail.send' },
+  hosts: ['gmail.googleapis.com'],
+  domain: 'riskmandate.ai',          // optional: only that Workspace domain's accounts
+});
+await s.signIn();                    // identity only; the account is checked before the token is held
+await s.grant(['metadata']);         // one feature at a time, from a user action
+```
 
 ## Modules
 

@@ -1,5 +1,5 @@
-// The vendored G17 library (site/vendor/g17/v0.1.1/) must equal cl-1.google.dev's release byte for byte:
-// SovereignWebsite/Site__Tool__Google__Appdata, branch dev, commit 1692308, site/api/v0/v0.1/v0.1.1/.
+// The vendored G17 library (site/vendor/g17/v0.2.0/) must equal cl-1.google.dev's release byte for byte:
+// SovereignWebsite/Site__Tool__Google__Appdata, branch dev, commit b75ea50, site/api/v0/v0.2/v0.2.0/.
 // No network: the upstream manifest is pinned here by its own hashes, and every file is checked against it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,11 +8,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dir = fileURLToPath(new URL('../site/vendor/g17/v0.1.1/', import.meta.url));
+const dir = fileURLToPath(new URL('../site/vendor/g17/v0.2.0/', import.meta.url));
 const walk = (d, out = []) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); e.isDirectory() ? walk(p, out) : out.push(p); } return out; };
 // The upstream manifest.json as copied, pinned by its hashes (sha256sum and openssl dgst -sha384 of the upstream file).
-const UPSTREAM_MANIFEST_SHA256 = 'b0fb48ade962f0d3edb896af11b262d8a0919103100d907371c8f04e12b7fa2d';
-const UPSTREAM_MANIFEST_SRI = 'sha384-cHov5Ztb5MzrrQ823HYbDXgLNJpUKP2R5xU/EaOXZ5DuxTIs8H2cqysmQW/YaQ/P';
+const UPSTREAM_MANIFEST_SHA256 = '087b20faaa9a7cdd651e14e8dfd270c05a7e8799e9114bb6404b0672c740a5b5';
+const UPSTREAM_MANIFEST_SRI = 'sha384-awGehqrLQ7HPaY/zRX7t92V+dYWGow7b0btiNFVfYiFjEMgiO7ar77zgFLsuS5hL';
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const sri384 = (buf) => `sha384-${createHash('sha384').update(buf).digest('base64')}`;
@@ -26,12 +26,12 @@ function checkEntry(entry, buf) {
   return bad;
 }
 
-test('the vendored manifest.json is the upstream G17 v0.1.1 manifest, unchanged', () => {
+test('the vendored manifest.json is the upstream G17 v0.2.0 manifest, unchanged', () => {
   const raw = readFileSync(join(dir, 'manifest.json'));
   assert.equal(sha256(raw), UPSTREAM_MANIFEST_SHA256);
   assert.equal(sri384(raw), UPSTREAM_MANIFEST_SRI);
   const m = JSON.parse(raw);
-  assert.equal(m.version, 'v0.1.1');
+  assert.equal(m.version, 'v0.2.0');
 });
 
 test('every file in the vendored manifest matches its size, sha256 and sha384, and nothing else is in the folder', () => {
@@ -54,7 +54,7 @@ test('one changed byte in a vendored file is caught', () => {
 
 test('the site imports G17 only from the pinned version', async () => {
   const store = readFileSync(fileURLToPath(new URL('../site/js/store.mjs', import.meta.url)), 'utf8');
-  assert.match(store, /from '\.\.\/vendor\/g17\/v0\.1\.1\/index\.mjs'/);
-  const g17 = await import('../site/vendor/g17/v0.1.1/index.mjs');
-  assert.equal(g17.VERSION, 'v0.1.1');
+  assert.match(store, /from '\.\.\/vendor\/g17\/v0\.2\.0\/index\.mjs'/);
+  const g17 = await import('../site/vendor/g17/v0.2.0/index.mjs');
+  assert.equal(g17.VERSION, 'v0.2.0');
 });

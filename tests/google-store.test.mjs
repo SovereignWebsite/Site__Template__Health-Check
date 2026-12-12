@@ -1,4 +1,4 @@
-// GoogleStore (on the vendored G17 v0.1.1) against an in-memory stand-in for Google: google.accounts.oauth2 and the
+// GoogleStore (on the vendored G17 v0.2.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
 // Drive and Sheets APIs. No network: the real fetch is replaced by one that throws.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -166,18 +166,20 @@ test('the token goes only to the two API hosts, over https, and is held in memor
   assert.ok(!/token-\d/.test(seen), seen);
   for (const v of Object.values(g)) assert.ok(!/token-\d/.test(String(v)));
   // And the site's modules use no browser storage for it (static.test.mjs checks site/js; G17 keeps it in a closure).
-  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.1.1/', import.meta.url));
+  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.2.0/', import.meta.url));
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.mjs'))) assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(readFileSync(join(dir, f), 'utf8')), f);
 });
 
-test('the site refuses a port or user info on an API host, where G17 alone would send the token', async () => {
+test('the site refuses a port or user info on an API host, and so does G17 itself since v0.2.0', async () => {
   const fake = fakeGoogle();
-  // G17 by itself checks the host name only.
-  const { createSession } = await import('../site/vendor/g17/v0.1.1/index.mjs');
+  // G17 v0.2.0 refuses a port or user info itself, before any request is made.
+  const { createSession } = await import('../site/vendor/g17/v0.2.0/index.mjs');
   const s = createSession({ clientId: config.clientId, env: fake.env });
   await s.signIn();
-  await s.fetch('https://www.googleapis.com:8443/oauth2/v3/userinfo');
-  assert.equal(fake.log.fetches.length, 1);
+  for (const bad of ['https://www.googleapis.com:8443/oauth2/v3/userinfo', 'https://user@sheets.googleapis.com/x', 'https://user:pw@www.googleapis.com/x']) {
+    await assert.rejects(s.fetch(bad), (e) => e.status === 0 && /^refused: the token is never sent to /.test(e.message), bad);
+  }
+  assert.equal(fake.log.fetches.length, 0);
   // The site checks every address GoogleStore and G17's modules send the token to (assertApiUrl, wired as the
   // session's fetch for createAppData and createSheets).
   const { assertApiUrl } = await import('../site/js/store.mjs');
@@ -240,6 +242,22 @@ test('sheet write and read round trip: confidential columns are ciphertext in th
   const col = header.indexOf('mood');
   body[1][col] = body[0][col];
   await assert.rejects(g2.listResponses(), (e) => e.code === 'cell_open_failed');
+});
+
+test('Cancel at Google (access_denied, G17 v0.2.0 "Sign-in was cancelled") is sign_in_cancelled, not an expired session', async () => {
+  const fake = fakeGoogle();
+  let deny = true;
+  const gis = fake.env.gis;
+  const env = { ...fake.env, gis: { ...gis, initTokenClient: (cfg) => (deny ? { requestAccessToken: () => cfg.callback({ error: 'access_denied' }) } : gis.initTokenClient(cfg)) } };
+  const g = new GoogleStore({ clientId: config.clientId }, { questions, env });
+  const cancelled = (e) => e instanceof StoreError && e.code === 'sign_in_cancelled' && e.status === 401 && /^Sign-in was cancelled/.test(e.message);
+  await assert.rejects(g.signIn(), cancelled);
+  deny = false;
+  await g.signIn();
+  deny = true;
+  await assert.rejects(g.grantDrive(), cancelled);
+  assert.equal(g.driveGranted, false);
+  assert.deepEqual(fake.log.fetches.map((f) => new URL(f.url).pathname), ['/oauth2/v3/userinfo']);
 });
 
 test('without the GIS script, sign-in fails with a plain message; with no client ID, "not configured"', async () => {

@@ -55,6 +55,7 @@ async function wrapOne(privateKey, wrapper) {
 }
 
 async function unwrapOne(entry, wrapper) {
+  if (entry.kind !== wrapper.kind) throw new GoogleApiError(0, `wrapper kind does not match the entry: ${wrapper.kind}`);
   const want = entry.kind === 'phrase' ? 'PBKDF2-SHA256' : 'HKDF-SHA256';
   if (entry.kdf !== want) throw new GoogleApiError(0, `key derivation not supported: ${entry.kdf}`);
   if (entry.kind === 'phrase' && !(Number.isInteger(entry.iterations) && entry.iterations >= PBKDF2_MIN && entry.iterations <= PBKDF2_MAX)) {

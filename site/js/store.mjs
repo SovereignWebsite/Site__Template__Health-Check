@@ -24,7 +24,7 @@
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, decryptField, isEncrypted } from './crypto.mjs';
 import { shareSnapshot, revokeShare } from './report-file.mjs';
-import { createSession, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.1.1/index.mjs';
+import { createSession, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.2.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
@@ -205,8 +205,8 @@ export class DemoStore {
   }
 }
 
-// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.1.1,
-// vendored byte for byte in ../vendor/g17/v0.1.1/ (its manifest.json is checked by tests/vendor.test.mjs).
+// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.2.0,
+// vendored byte for byte in ../vendor/g17/v0.2.0/ (its manifest.json is checked by tests/vendor.test.mjs).
 //
 // What G17 does here:
 // - token.mjs createSession: the GIS token model, the token in memory only (inside G17's closure, never on this
@@ -224,9 +224,10 @@ export class DemoStore {
 //   at least 12 characters; PBKDF2 600000 to 2000000). G17's own confidential columns (enc:v1:, bound to spreadsheet
 //   id, column name and a random row id, keyed from an ECDH key pair) are not used: every column is declared clear to
 //   G17 and the site hands it cells that are already ciphertext.
-// - Every address the token goes to also passes assertApiUrl (no port, no user info), which is stricter than G17's
-//   host check.
-// - A token holding any scope beyond the five is revoked at Google as well as refused (G17 refuses and drops it).
+// - Every address the token goes to also passes assertApiUrl (no port, no user info), the same rule G17 applies
+//   itself since v0.2.0, kept here as a second check.
+// - A token holding any scope beyond the five is revoked at Google as well as refused (G17 also revokes it since
+//   v0.2.0, so it may be revoked twice, which is harmless).
 // - After the Drive grant, the account is checked again: if it is not the one that signed in, the save stops before
 //   any file is touched.
 
@@ -234,18 +235,19 @@ export { G17_VERSION };
 export const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 
 // A G17 error as a StoreError with the site's codes, so the page reads one kind of error.
+// Matched without regard to case: since v0.2.0, Cancel at Google (access_denied) reads "Sign-in was cancelled, ...".
 export function fromG17(err) {
   if (!(err instanceof G17Error)) return err;
   const m = err.message;
   // An answer from a Google API (G17's check()): keep its HTTP status and Google's own message.
-  if (err.detail !== undefined || (err.status >= 100 && !/^(sign-in|token has|access not granted|not signed in)/.test(m))) {
+  if (err.detail !== undefined || (err.status >= 100 && !/^(sign-in|token has|access not granted|not signed in)/i.test(m))) {
     return new GoogleApiError(err.status, err.detail?.error?.message || m, m.split(':')[0]);
   }
   const code = /more access than was asked|scope not allowed/.test(m) ? 'scope_refused'
     : /access not granted/.test(m) ? 'scope_missing'
       : /never sent to/.test(m) ? 'host_refused'
         : /not signed in/.test(m) ? 'not_signed_in'
-          : /sign-in (refused|did not finish)/.test(m) ? 'sign_in_cancelled'
+          : /sign-in (was cancelled|refused|did not finish)/i.test(m) ? 'sign_in_cancelled'
             : /Identity Services is not loaded/.test(m) ? 'gis_missing'
               : /no client ID/.test(m) ? 'not_configured'
                 : 'store_error';
