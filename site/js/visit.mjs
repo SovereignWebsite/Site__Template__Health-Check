@@ -1,13 +1,12 @@
 // The visit lives in one tab. Network operations always start from a button.
-// The rehearsal passes in-memory services to both production adapters.
+// The rehearsal passes an in-memory Google service to the shared store.
 import { sections, validateAnswers } from './questionnaire.mjs';
 import { formatValue, download, toJSON } from './results.mjs';
 import { syntheticUsers } from './synthetic.mjs';
 import { createDriveStore, DriveStoreError } from './drive-store.mjs';
-import { createMailStore, MailError } from './mail-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
-import { reportText, recipientEmail, messageFor, validateDraft } from './visit-model.mjs';
-import { clients, liveOrigin } from './visit-config.mjs';
+import { reportText, recipientEmail } from './visit-model.mjs';
+import { driveClientId, liveOrigin } from './visit-config.mjs';
 
 export function mountVisit(doc, questions, live = false) {
   const screen = doc.getElementById('screen');
@@ -16,10 +15,10 @@ export function mountVisit(doc, questions, live = false) {
   const status = doc.getElementById('status');
   const groups = sections(questions);
   const sim = live ? null : createRehearsal();
-  const ids = { ...clients };
+  let clientId = driveClientId;
   let busy = false, page = 0, index = 0, answers = {}, pending, current;
   let drive, owner, granted = false, phrase, generated, exists = false;
-  let mail, sender, rows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
+  let rows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
   const h = (tag, attrs = {}, ...children) => {
     const el = doc.createElement(tag);
     for (const [name, value] of Object.entries(attrs)) {
@@ -52,20 +51,16 @@ export function mountVisit(doc, questions, live = false) {
     try {
       await fn();
     } catch (error) {
-      if (error instanceof MailError && ['account_changed', 'workspace', 'sign_in'].includes(error.code)) {
-        sender = null;
-        messages();
-      }
       if (error instanceof DriveStoreError) {
         if (error.code === 'account_changed') {
           clearVisit();
           start();
         } else if (error.code === 'expired' || error.status === 401) {
-          granted = false;
-          connectDrive(history);
+          clearVisit();
+          await connectDrive(history);
         }
       }
-      alertUser(error instanceof DriveStoreError || error instanceof MailError ? error.message :
+      alertUser(error instanceof DriveStoreError ? error.message :
         'This step could not finish. Check your browser and connection before trying again.');
       if (live && error instanceof DriveStoreError && error.webViewLink) status.append(' ', driveLink(error.webViewLink));
     } finally {
@@ -84,18 +79,17 @@ export function mountVisit(doc, questions, live = false) {
     page++;
     status.textContent = '';
     const nav = [['Questionnaire', questionnaire], ['Review', review], ['History', history],
-      ['Sharing', sharing], ['Messages', messages]];
-    if (live) nav.push(['Google setup', setup]);
+      ['Sharing', sharing]];
     steps.replaceChildren(...nav.map(([label, fn], i) => h('button', {
       type: 'button', 'aria-current': tab === i ? 'step' : null, onclick: () => run(fn),
     }, h('span', { 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')), label)));
     session.replaceChildren(p(live ? 'Google test' : 'Offline rehearsal'),
-      ...(owner ? [p('Drive · ' + owner.email)] : []), ...(sender ? [p('Gmail · ' + sender.email)] : []),
+      ...(owner ? [p('Drive · ' + owner.email)] : []),
       quiet('End session', confirmEnd));
     screen.replaceChildren(p(kicker, 'eyebrow'), h('h2', {}, heading), ...content.flat().filter(Boolean));
   }
   function clearVisit() {
-    current = pending = phrase = generated = owner = sender = null;
+    current = pending = phrase = generated = owner = null;
     exists = granted = false;
     answers = {};
     index = 0;
@@ -103,13 +97,12 @@ export function mountVisit(doc, questions, live = false) {
     selected.clear();
     shares = [];
     recipient = sim?.recipient || '';
-    mail?.signOut();
-    mail = drive = null;
+    drive = null;
   }
   function confirmEnd() {
     show(-1, 'Session', 'End this visit?', p(live ?
-      'This clears the tab, including your recovery phrase. Files, messages and Drive grants remain. Keep your phrase safe and manage earlier shares in Drive.' :
-      'This clears the fictional history, reports and messages in this tab.', 'lede'),
+      'This clears the tab, including your recovery phrase. Files and Drive grants remain. Keep your phrase safe and manage earlier shares in Drive.' :
+      'This clears the fictional history and reports in this tab.', 'lede'),
     actions(btn('End and clear', async () => {
       await drive?.signOut();
       clearVisit();
@@ -126,9 +119,9 @@ export function mountVisit(doc, questions, live = false) {
       h('ol', { class: 'journey' },
         journey('Check in', 'Review your answers and save an encrypted copy.'),
         journey('Share a report', 'Choose exactly what the test doctor can read.'),
-        journey('Follow up', 'Send a link, open the reply and remove access.')),
-      live ? actions(alt('Set up Google', setup), quiet('Send a test invitation', () => compose('invite'))) :
-        p('Everything happens in this tab. The test doctor has a simulated inbox.', 'note'));
+        journey('Check access', 'Review what the reader sees and remove access.')),
+      live ? actions(alt('Open Drive history', history)) :
+        p('Everything happens in this tab. You can inspect the test doctor’s view after sharing.', 'note'));
   }
   function sample() {
     current = null;
@@ -195,29 +188,12 @@ export function mountVisit(doc, questions, live = false) {
       details({ answers }, true), actions(btn('Save encrypted check', save)));
   }
 
-  function clientField(key) {
-    const storage = key === 'drive';
-    return field(storage ? 'Drive and Sheets · public web client ID' : 'Gmail · public web client ID',
-      input('text', { value: ids[key], spellcheck: 'false', readonly: storage ? Boolean(owner) : Boolean(sender),
-        placeholder: (storage ? '374618197906' : '235486550409') + '-….apps.googleusercontent.com',
-        oninput: e => { ids[key] = e.target.value.trim(); } }));
-  }
   function onOrigin() {
     if (live && doc.location.origin !== liveOrigin) {
       alertUser('Google testing is available only at ' + liveOrigin + '. Use the rehearsal here.');
       return false;
     }
     return true;
-  }
-  function setup() {
-    show(5, 'This tab only', 'Google setup',
-      p('The Drive client is prefilled. Add the public Gmail client ID to test email. Never enter a secret or token. End the session to change a connected account.', 'lede'),
-      p('Both clients must allow ' + liveOrigin + ' as a JavaScript origin.', 'note'),
-      box('panel', title('Private storage'), p('Use the Health Check web client in sovereign-web-platform.'),
-        clientField('drive'), actions(alt(owner ? 'Open history' : 'Set up Drive', history))),
-      box('panel', title('Test email'), p('Use the RiskMandate Internal client and a dedicated riskmandate.ai test account.'),
-        clientField('mail'), actions(alt(sender ? 'Open messages' : 'Set up Gmail', messages))),
-      actions(quiet('Back to questionnaire', questionnaire)));
   }
   async function connectDrive(next) {
     if (granted) return next();
@@ -232,12 +208,16 @@ export function mountVisit(doc, questions, live = false) {
     if (!owner) {
       show(2, 'Google Drive', 'Choose a storage account',
         p('Sign in for your name and email. Drive access will be requested separately.', 'lede'),
-        clientField('drive'), actions(btn('Sign in for Drive', async () => {
+        p('The Drive client is preconfigured. If you used the original check, choose the same Google account.', 'note'),
+        h('details', {}, h('summary', {}, 'Drive settings'),
+          field('Public web client ID for this origin', input('text', { value: clientId, spellcheck: 'false',
+            oninput: e => { clientId = e.target.value.trim(); } }))),
+        actions(btn('Sign in for Drive', async () => {
           if (!onOrigin()) return;
-          drive = createDriveStore({ questions, clientId: ids.drive });
+          drive = createDriveStore({ questions, clientId });
           owner = await drive.signIn();
           return connectDrive(next);
-        }), alt('Google setup', setup)));
+        }), alt('Back to visit', questionnaire)));
       return;
     }
     show(2, 'Google Drive', 'Connect your private history',
@@ -264,9 +244,11 @@ export function mountVisit(doc, questions, live = false) {
           return review();
         })));
     } else {
-      const key = input('password', { spellcheck: 'false', maxlength: 100 });
+      const key = input('password', { spellcheck: 'false', autocomplete: 'off' });
       show(2, 'Existing history', 'Unlock your checks',
-        p('Drive · ' + owner.email), field('Recovery phrase', key),
+        p('Drive · ' + owner.email),
+        p('Use the passphrase from the original check, or the exact eight groups shown on your first visit.'),
+        field('Passphrase or recovery phrase', key),
         actions(btn('Unlock history', async () => {
           phrase = key.value;
           key.value = '';
@@ -363,7 +345,7 @@ export function mountVisit(doc, questions, live = false) {
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
       p('Tick only the answers to include in a separate readable file. Your history and recovery phrase stay private.', 'lede'),
       p('Saved · ' + new Date(current.savedAt).toLocaleString('en-GB')),
-      field('Test doctor’s email address', to),
+      field('Test doctor’s Google account email address', to),
       groups.map(g => box('section', title(g.name),
         g.questions.map(q => tick(input('checkbox', { name: q.id, checked: selected.has(q.id),
           onchange: e => e.target.checked ? selected.add(q.id) : selected.delete(q.id) }),
@@ -393,86 +375,23 @@ export function mountVisit(doc, questions, live = false) {
   function manageShares() {
     show(3, 'Reports  /  This session', 'Reader access',
       p('Removing access cannot recall copies. ' + (live ? 'After leaving this tab, manage access in Drive.' : 'You can inspect the simulated reader’s view below.'), 'lede'),
-      shares.map(share => box('panel', title(share.recipient),
+      shares.map((share, i) => box('panel', title('Report ' + (shares.length - i) + ' · ' + share.recipient),
         p(share.revoked ? 'Access removed' : 'Can read · separate report'),
         live ? driveLink(share.webViewLink) : pre(sim.readerCopy(share.fileId) ?? 'The reader can no longer open the report.'),
-        !share.revoked && actions(btn('Draft email with link', () => compose('report', share)),
+        live && !share.revoked && field('Restricted link for this reader', input('text', { readonly: true, value: share.webViewLink })),
+        !share.revoked && actions(live && btn('Copy report link', async () => {
+          try {
+            await doc.defaultView.navigator.clipboard.writeText(share.webViewLink);
+            alertUser('Copied the restricted report link. Give it only to your test reader.');
+          } catch { alertUser('Select and copy the restricted link shown under the reader’s address.'); }
+          }),
           btn('Revoke access', async () => {
             await drive.revokeShare(share);
             share.revoked = true;
             manageShares();
           }, 'danger')))),
-      actions(alt('New report', selectReport), alt('Open messages', messages)));
+      actions(alt('New report', selectReport), alt('Open history', history)));
   }
 
-  async function connectMail(next) {
-    if (sender) return next();
-    async function signIn() {
-      if (!onOrigin()) return;
-      mail = createMailStore({ clientId: sim?.mailClientId || ids.mail, env: sim?.mailEnv });
-      sender = await mail.signIn();
-      return next();
-    }
-    if (sim) return signIn();
-    show(4, 'Gmail  /  RiskMandate Internal', 'Choose the sending account',
-      p('Use a dedicated riskmandate.ai test account. This sign-in checks identity. Sending and reading require separate approval.', 'lede'),
-      clientField('mail'), actions(btn('Sign in for Gmail', signIn), alt('Google setup', setup)));
-  }
-  function compose(kind, share, original, edited) {
-    if (!sender) return connectMail(() => compose(kind, share, original, edited));
-    const draft = edited || messageFor(kind, share?.recipient || recipient, share, original);
-    const fixed = kind === 'report' || kind === 'reply';
-    const to = input('email', { value: draft.to, readonly: !live || fixed });
-    const subject = input('text', { value: draft.subject, maxlength: 150, readonly: fixed });
-    const body = h('textarea', { rows: 7, maxlength: 8000, readonly: kind === 'report' }, draft.body);
-    show(4, 'Gmail  /  Draft', kind === 'reply' ? 'Reply to the sender' : 'Write a test email',
-      p('From · ' + sender.email, 'note'), field('To', to), field('Subject', subject), field('Message', body),
-      p('Keep the [Health Check test] prefix. Use fictional content only. Never send a recovery phrase.', 'hint'),
-      actions(btn('Review email', () => {
-        const item = { ...draft, subject: subject.value, body: body.value, to: to.value.trim() };
-        try { validateDraft(item); } catch (err) { return alertUser(err.message); }
-        if (fixed && item.to !== draft.to) return alertUser('The test recipient has changed.');
-        const confirm = input('checkbox');
-        show(4, 'Gmail  /  Review', 'Check before sending',
-          p('From · ' + sender.email), p('To · ' + item.to, 'note'), title(item.subject), pre(item.body),
-          p(live ? 'The next step requests Gmail send access and sends this message.' : 'Delivery and any reply are simulated.', 'warning'),
-          tick(confirm, 'I control this test address and reviewed the email.'),
-          actions(btn('Send test email', async () => {
-            if (!confirm.checked) return alertUser('Confirm the recipient and message first.');
-            confirm.checked = false;
-            if (share?.revoked) return alertUser('This report is no longer shared.');
-            await mail.authoriseSend();
-            await mail.send(item);
-            messages(live ? 'Gmail accepted the message. Check for a response when the recipient has replied.' :
-              kind === 'reply' ? 'Your simulated reply was sent in the same thread.' : 'Message simulated. Check the inbox for a fictional reply.');
-          }), alt('Back to draft', () => compose(kind, share, original, item))));
-      }), quiet('Cancel', messages)));
-  }
-  function messages(notice, list, previousFilter = '') {
-    if (!sender) return connectMail(messages);
-    const filter = input('email', { value: sim?.recipient || previousFilter, readonly: !live });
-    show(4, 'Gmail  /  ' + sender.email, 'Test messages',
-      notice && p(notice, 'note'),
-      actions(btn('Write a message', () => compose('note')), alt('Invite to a blank check', () => compose('invite'))),
-      title('Test inbox'),
-      p(live ? 'Gmail read access covers the entire mailbox. This view checks up to five recent matching inbox messages with the [Health Check test] subject prefix. Refresh manually.' :
-        'Check the simulated inbox to read a reply from the fictional doctor.', live ? 'warning' : 'hint'),
-      live && field('Filter by test sender (optional)', filter),
-      actions(alt('Check test inbox', async () => {
-        let address = '';
-        if (filter.value.trim()) {
-          try { address = recipientEmail(filter.value); } catch (err) { return alertUser(err.message); }
-        }
-        await mail.authoriseRead();
-        const result = await mail.inbox(address);
-        messages(result.length ? 'Only plain-text test messages are shown.' : 'No matching test messages yet.', result, address);
-      })),
-      list?.map(row => box('row', p(row.from), alt(row.subject, async () => {
-        const item = await mail.read(row.id);
-        show(4, 'Test inbox', item.subject,
-          p('From · ' + item.from), p('Sender details are unverified. Check the address before replying.', 'warning'),
-          pre(item.body), actions(btn('Reply', () => compose('reply', null, item)), alt('Back to messages', messages)));
-      }))));
-  }
   start();
 }

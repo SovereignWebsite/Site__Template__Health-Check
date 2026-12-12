@@ -9,34 +9,64 @@ const walk = (d, out = []) => { for (const e of readdirSync(d, { withFileTypes: 
 const site = join(root, 'site');
 const NOTICE = 'A template, not medical advice. Please enter test data only. Your data stays in your own Google account.';
 const TEST_NOTICE = 'A template, not medical advice. Please enter test data only. Share only with a test account you control.';
+const CHECK = 'check/index.html';
 const GOOGLE = 'google/index.html';
 const REHEARSAL = 'visit/index.html';
 const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL].map(p => join(site, p)));
 const GIS = 'https://accounts.google.com/gsi/client';
 const GIS_STYLE = 'https://accounts.google.com/gsi/style';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'";
-const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'self' ${GIS_STYLE}; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com/gsi/ https://openidconnect.googleapis.com https://gmail.googleapis.com; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'`;
+const CHECK_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'";
+const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'self' ${GIS_STYLE}; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'`;
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const NEW_PAGES = ['index.html', 'check/index.html', 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
+const ROUTE_POLICIES = new Map([[CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP]]);
+const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
 
-test('site/js uses no browser storage, cookies, eval or remote scripts', () => {
+test('site/js uses no browser storage, cookies or eval and only gis.mjs can create a script', () => {
   const banned = [/\blocalStorage\b/, /\bsessionStorage\b/, /\bindexedDB\b/i, /document\s*\.\s*cookie/, /\bcookieStore\b/, /\beval\s*\(/, /\bnew\s+Function\s*\(/,
-    /import\s*\(\s*['"`]https?:/, /from\s+['"]https?:/, /createElement\(\s*['"]script['"]\s*\)/, /\.src\s*=\s*['"`]https?:/, /<script[^>]+src=["']?https?:/i];
+    /import\s*\(\s*['"`]https?:/, /from\s+['"]https?:/, /\.src\s*=\s*['"`]https?:/, /<script[^>]+src=["']?https?:/i];
   const files = walk(join(site, 'js'));
+  const loader = join(site, 'js/gis.mjs');
+  const canUseGis = new Set([loader, join(site, 'js/check-page.mjs'), join(site, 'js/visit-page.mjs')]);
   assert.ok(files.length >= 6);
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
     for (const re of banned) assert.ok(!re.test(s), `${f}: ${re}`);
+    const scripts = s.match(/createElement\s*\(\s*['"`]script['"`]\s*\)/gi) ?? [];
+    assert.equal(scripts.length, f === loader ? 1 : 0, f);
+    if (!canUseGis.has(f)) assert.doesNotMatch(s, /loadGis|gis\.mjs/, f);
   }
+  const gis = readFileSync(loader, 'utf8');
+  assert.deepEqual([...new Set(gis.match(/https?:\/\/[^'"`\s]+/g))], [GIS]);
+  assert.deepEqual(gis.match(/\b\w+\.src\s*=[^;]*;/g), ['s.src = GIS_URL;']);
 });
 
-test('only the Google test page loads the Google Identity Services script, exactly once', () => {
+test('the check page loads Google sign-in only after choosing Google mode and explains both modes', () => {
+  const html = readFileSync(join(site, CHECK), 'utf8');
+  assert.doesNotMatch(html, /<script[^>]*accounts\.google\.com/);
+  assert.ok(html.includes('Demo (nothing leaves this page)'));
+  assert.ok(html.includes('My Google account (your own Drive and Sheets)'));
+  for (const words of ['A spreadsheet in your Drive', 'hidden app data folder', 'Nothing is stored with us', 'Sovereign Web Platform']) assert.ok(html.includes(words), words);
+  const page = readFileSync(join(site, 'js/check-page.mjs'), 'utf8');
+  assert.match(page, /if \(!google\) \{[\s\S]*?return;[\s\S]*?await loadGis\(\)/);
+  assert.equal(page.match(/\bloadGis\(/g)?.length, 1);
+});
+
+test('the visit entry loads GIS only on the Google route at the registered origin', () => {
+  const entry = readFileSync(join(site, 'js/visit-page.mjs'), 'utf8');
+  const config = readFileSync(join(site, 'js/visit-config.mjs'), 'utf8');
+  assert.match(config, /export const liveOrigin = 'https:\/\/health-check\.template\.sovereignweb\.site';/);
+  assert.match(entry, /if \(document\.body\.dataset\.mode === 'google' && location\.origin === liveOrigin\)\s*(?:\{\s*)?await loadGis\(\)/);
+  assert.equal(entry.match(/\bloadGis\(/g)?.length, 1);
+});
+
+test('no HTML page embeds a script from another host', () => {
   for (const f of htmlFiles()) {
     const tags = readFileSync(f, 'utf8').match(/<script\b[^>]*>/gi) ?? [];
     const external = tags.filter(tag => /\bsrc\s*=\s*["']?\s*(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(tag));
-    assert.deepEqual(external, f === join(site, GOOGLE) ? [`<script src="${GIS}" async defer>`] : [], f);
+    assert.deepEqual(external, [], f);
   }
 });
 
@@ -47,10 +77,12 @@ test('every HTML page carries the exact notice for its route', () => {
   }
 });
 
-test('the new and seeded pages carry the Content-Security-Policy meta, and their own og:url and canonical', () => {
-  for (const p of [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE]) {
+test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE];
+  assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
+  for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
-    const policy = p === GOOGLE ? GOOGLE_CSP : p === REHEARSAL ? REHEARSAL_CSP : CSP;
+    const policy = ROUTE_POLICIES.get(p) ?? CSP;
     assert.deepEqual(s.match(/<meta\b[^>]*http-equiv=["']Content-Security-Policy["'][^>]*>/gi),
       [`<meta http-equiv="Content-Security-Policy" content="${policy}">`], `${p}: CSP`);
     const url = `https://health-check.template.sovereignweb.site/${p.replace(/index\.html$/, '')}`;
@@ -65,7 +97,7 @@ test('the rehearsal loads local assets and explicitly selects the offline visit'
   assert.match(offline, /<body data-mode="rehearsal">/);
   assert.match(live, /<body data-mode="google">/);
   assert.deepEqual(offline.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">']);
-  assert.ok(live.includes('<script type="module" src="../js/visit-page.mjs">'));
+  assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">']);
   assert.doesNotMatch(offline, /accounts\.google\.com|googleapis\.com|<iframe\b/i);
   for (const [tag] of offline.matchAll(/<(?:link|img|source|video|audio|object|embed)\b[^>]*>/gi)) {
     if (/\brel="canonical"/i.test(tag)) continue;

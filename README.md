@@ -1,15 +1,16 @@
 # Health Check on GitHub Pages
 
-Use fictional answers and disposable test accounts only. This template provides no medical advice. No clinician monitors the site.
+Use fictional answers and disposable test accounts only. This is a wellbeing questionnaire for testing. It provides no medical advice. No clinician monitors it.
 
-Start with the [rehearsal](https://health-check.template.sovereignweb.site/visit/) after deployment, or serve this checkout locally. A successful rehearsal demonstrates the browser workflow with simulated Google services. Live OAuth, cross-browser recovery and delivery to a second account need separate verification.
+Start with [the rehearsal](https://health-check.template.sovereignweb.site/visit/) or serve this checkout locally. For a Google test, verify Drive storage and recovery first. Then use a second controlled account to test the report link and removal of reader access.
 
-| Route | What it does |
+| Route | Behaviour |
 | --- | --- |
-| `/visit/` | Runs the 18-question workflow, uses real browser encryption and simulates storage, a reader grant, mail and replies in page memory. Reload clears the exercise. |
-| `/google/` | Opts into Google Identity Services. Once configured, it can change real Drive files, share a report with one address and send or read test mail. |
-| `/check/` and `/demo/` | Keep the original in-memory examples with four encrypted fields. They need no OAuth client. |
-| `/how-it-works/`, `/privacy/` and `/terms/` | Explain the workflow, permissions and limits. |
+| [Google visit](https://health-check.template.sovereignweb.site/google/) | Saves all 18 answers encrypted in Drive. Open your history without saving and choose which answers to share. Opening this route loads Google Identity Services. |
+| [Original check](https://health-check.template.sovereignweb.site/check/) | Starts in demo mode. Choosing **My Google account** loads Google Identity Services. In Google mode it uses the same key and spreadsheet as the visit. You can open history without saving. New rows from this page encrypt four answers. |
+| [Rehearsal](https://health-check.template.sovereignweb.site/visit/) | Runs the five sections with real browser encryption and simulated storage, sharing and revocation. Reloading clears everything. |
+| [Storage demo](https://health-check.template.sovereignweb.site/demo/) | Shows a simulated sheet with four protected fields for synthetic users. Runs locally without Google. |
+| [How it works](https://health-check.template.sovereignweb.site/how-it-works/), [Privacy](https://health-check.template.sovereignweb.site/privacy/) and [Terms](https://health-check.template.sovereignweb.site/terms/) | Explain the workflow, the readable fields, permissions and limits. |
 
 ## Run locally
 
@@ -20,40 +21,38 @@ node --test tests/*.test.mjs
 python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open [the local rehearsal](http://127.0.0.1:8000/visit/). No Google account, web client or package installation is needed for this route.
+Open [the local rehearsal](http://127.0.0.1:8000/visit/). This route needs no account, OAuth client or package installation. Try **Fill with sample answers**, save, choose one answer for a report, confirm the fictional reader, inspect the simulated reader’s view and remove access.
 
-The existing Pages workflow builds from `site/` on `dev`. Use `bash tools/check.sh` for the site checks and run the application tests above separately. The keeper reviews the proposed change before the signed squash to `dev`.
+The Pages workflow builds from `site/` on `dev`. Run `bash tools/check.sh` for build, preview, quality, HTML and accessibility checks in addition to the offline tests. The keeper reviews the change before the signed squash to `dev`.
 
-## Configure the Google test
+## Google Drive access
 
-The authorised JavaScript origin for both web clients is **`https://health-check.template.sovereignweb.site`**, with no path or wildcard. Keep the existing project branding. Ask the project owner to confirm the APIs, allowed audience, data access and exact origin for each client.
+The deployed site uses the existing public web client from `site/js/config.js`. Open the Google visit and sign in. There is no client configuration step for the tester. The original check starts in demo mode. Choose **My Google account** there to use the same Drive history.
 
-| Web client | Project | APIs and permissions |
-| --- | --- | --- |
-| Health Check storage | `sovereign-web-platform` · `374618197906` | Enable Drive and Sheets. Request `openid email profile` at sign-in. Request `drive.appdata` and `drive.file` separately for storage. |
-| Optional test mail | RiskMandate Internal · `235486550409` | Enable Gmail. Sign in with a riskmandate.ai Workspace test account. Request `gmail.send` for sending or `gmail.readonly` for reading, separately from Drive. |
+The authorised JavaScript origin is **`https://health-check.template.sovereignweb.site`**. The `sovereign-web-platform` project (`374618197906`) uses Drive and Sheets. The storage consent screen shows “Sovereign Web Platform”. Sign-in requests `openid email profile`. The separate Drive prompt requests `drive.appdata` and `drive.file`. Both Google routes allow the sign-in script at `https://accounts.google.com/gsi/client` through their Content Security Policies. The rehearsal and storage demo make no Google calls.
 
-The owner-supplied public Drive client ID is prefilled in `site/js/visit-config.mjs`. Its registered origin and enabled APIs still need a live check. Add the separate public Gmail **Web application** client ID for this origin in the [Google test](https://health-check.template.sovereignweb.site/google/) tab. Keep the IDs in their respective fields. The browser token flow uses a pop-up. Allow pop-ups for this origin. Never paste a client secret, access token or recovery phrase into an ID field. Leave the original demo settings in `site/js/config.js` unchanged.
-
-Only the Google route loads the external script `https://accounts.google.com/gsi/client`. Its Content Security Policy permits Google Identity Services and the API endpoints needed by the two clients. Keep the rehearsal and other pages free of external scripts. If sign-in fails, check the registered origin, browser pop-up settings and client project before changing the policy.
+If sign-in fails, check the registered origin, enabled APIs, project audience and browser pop-up permissions. Keep the default demo setting for the original check. Never put a client secret, token or passphrase in site configuration.
 
 ## How data moves
 
-- `site/js/drive-store.mjs` uses the pinned [G17 v0.1.1 modules](https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/tree/0367c5c23f321c7822f7ec3a2b43a21a90df94ce/site/api/v0/v0.1/v0.1.1) in `site/vendor/g17/v0.1.1/`. The visit loader checks the pinned manifest and verifies every release file with SHA-384 before loading the application. The browser encrypts all 18 answer values for the new workflow. The spreadsheet contains one row per check. Drive app data holds the wrapped key and sheet reference. Column headings and file metadata remain visible.
-- The user selects answers and reviews the report before granting one named reader access to a separate, readable text file. The app leaves the source spreadsheet private and suppresses the Drive notification. Revoking reader access cannot recall copies.
-- `site/js/mail-store.mjs` handles optional Gmail access. Sending a message is a separate action. The inbox filters by the `[Health Check test]` subject prefix and displays plain text. The `gmail.readonly` grant covers the mailbox, even though the app displays only matching messages. Use an isolated test mailbox.
-- The site keeps tokens in page memory. Signing out locally does not remove existing Drive grants, delete files or recall messages. Losing the recovery phrase or deleting the wrapped key can make saved responses unreadable. Keep the phrase out of mail, reports and test evidence.
+- Both Google paths use `GoogleStore` in `site/js/store.mjs` and the pinned [G17 v0.1.1 release](https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/tree/0367c5c23f321c7822f7ec3a2b43a21a90df94ce/site/api/v0/v0.1/v0.1.1) under `site/vendor/g17/v0.1.1/`. Keep the release byte-identical. Tests check the manifest. The visit loader checks the manifest pin and verifies each release file with SHA-384 before importing the application.
+- The storage session uses incremental consent with `include_granted_scopes: false`. The site checks the account after Drive consent, refuses unexpected scopes and restricts storage API calls to `www.googleapis.com` and `sheets.googleapis.com`. Tokens stay in page memory.
+- The account’s Drive app data holds the wrapped key in `health-check-key.json` and the sheet reference in `health-check-config.json`. The visit asks for the existing passphrase if a key exists. If the visit creates the key, keep the generated recovery phrase. Losing the phrase or deleting the wrapped key can make encrypted values unreadable.
+- Both pages use the same `enc2:` format from `site/js/crypto.mjs`. An account-bound wrapping key uses PBKDF2-SHA256 with 600,000 iterations at creation. Each AES-GCM ciphertext is tied to a spreadsheet, response and question. The original check encrypts alcohol, smoking, stress and mood. The visit encrypts all 18 answers. Each row keeps its original protection, including 14 readable values in rows saved through the original check. Titles, headings, row and response IDs, timestamps and labels stay readable. Downloads contain readable answers.
+- After explicit selection, preview and confirmation, the app grants one named test reader access to a separate **readable** text file containing the selected answers. The spreadsheet stays private. The Drive notification is suppressed. Revoking access cannot recall copies. A versioned SGit vault in Drive with a wrapped key in app data is the future H20 design. This implementation uses Sheets.
 
-## Two-account acceptance run
+## Test Drive and recovery
 
-Use test account A at riskmandate.ai as the owner and sender. Use another controlled account B as the recipient. Check Workspace sharing policy before using an external address. Use two clean browser profiles for the recovery step.
+1. In a clean browser profile, sign in to the Google visit as test account A. Cancel the Drive prompt once and confirm no files appeared. Grant access, save a fictional check and keep the generated recovery phrase privately.
+2. In a second clean profile, sign in as A, open history and try an incorrect phrase. Verify that nothing changed. Enter the correct phrase to restore all 18 values and types without adding a second row. Switching accounts during consent must stop file access.
+3. With another disposable account, save a fictional response through **My Google account** on the original check with a private test passphrase. Open the same account’s visit history with that passphrase. Save another fictional response through the visit. Check both rows and the respective four and 18 encrypted cells. Verify that account B cannot see A’s private history.
 
-1. In the first profile, sign in as A. Cancel the Drive prompt once and confirm no files were created. Grant access, save one fictional response and keep the generated recovery phrase privately.
-2. In the second profile, sign in as A. Open history without saving. A wrong phrase must leave the record intact. The correct phrase must restore the original 18 values and types, with a single response row. Switching accounts during consent must stop file access.
-3. Select a subset of answers, verify the preview and grant B reader access. Confirm no automatic email arrives. Check that B can open only the separate report and cannot see A’s private sheet or history.
-4. As A, authorise sending, inspect the recipient and link, then send one test message. As B, open the report from the email and reply in plain text without changing the subject. As A, grant read access and refresh the test inbox. Verify the reply and send a short response if needed.
-5. Revoke B’s reader access and verify the link no longer opens the file for B. If the tab closed, use Drive’s sharing controls. Remove the test report, sheet, app data, downloads and messages from the dedicated test accounts. Remove the app’s Google permissions when testing is complete.
+## Test sharing with one reader
 
-Use one writing tab at a time. If a save is interrupted, reopen history before retrying. A failure between creating the spreadsheet and recording its reference can leave an empty spreadsheet. If a send or share is unconfirmed, check Gmail Sent or the file’s permissions in Drive before retrying.
+1. Use a second controlled account B as the test reader. Check Workspace sharing policy before choosing an external address. As A, select a subset of answers, inspect the exact preview, verify B’s address and grant read access. The app suppresses Drive’s automatic notification.
+2. Copy the report link and give it to B yourself. Open it in B’s browser profile. Check that B can read only the selected answers in the separate report and cannot access the spreadsheet or private history.
+3. Revoke B’s reader access and verify the link no longer opens for B. If the tab closed, manage the report in Drive. Delete test reports, sheets, app data and downloads from the dedicated test accounts and remove the app’s Google permissions after testing.
+
+Use one writing tab at a time. If saving is interrupted, reopen history before retrying. An interruption after sheet creation can leave an empty sheet. If sharing is unconfirmed, check the report’s Drive permissions before retrying.
 
 Record the deployed revision, browser versions, step outcomes, answer and row counts, and cleanup status. Keep addresses, answers, identifiers, phrases, screenshots of accounts and credentials out of the evidence.

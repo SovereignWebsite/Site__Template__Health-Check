@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRehearsal } from '../site/js/rehearsal.mjs';
-import { liveOrigin } from '../site/js/visit-config.mjs';
+import { driveClientId, liveOrigin } from '../site/js/visit-config.mjs';
 import { questions } from './helpers.mjs';
 import { mountVisit } from '../site/js/visit.mjs';
 import { sections } from '../site/js/questionnaire.mjs';
@@ -120,7 +120,7 @@ test('Visit: manually complete all sections, including zero and No', async t => 
   assert.ok(ui.screen.textContent.includes(questions.find(q => q.type === 'boolean').text + 'No'));
 });
 
-test('Visit: save, select one answer, confirm access, confirm email, reply and revoke', async t => {
+test('Visit: save, select one answer, confirm access, inspect the file and revoke', async t => {
   const ui = await visit(t);
   await ui.click('Fill with sample answers');
   await ui.click('Save encrypted check');
@@ -137,41 +137,13 @@ test('Visit: save, select one answer, confirm access, confirm email, reply and r
   await ui.click('Grant read access');
   assert.match(ui.status.textContent, /Confirm the test address/);
   await ui.click('Sharing');
-  assert.ok(!ui.find('Draft email with link'));
   assert.ok(!ui.find('Revoke access'));
   await ui.click('Preview report');
   ui.tick(ui.checks()[0]);
   await ui.click('Grant read access');
   assert.ok(ui.screen.textContent.includes(questions[0].text));
   assert.ok(questions.slice(1).every(q => !ui.screen.textContent.includes(q.text)));
-  await ui.click('Draft email with link');
-  await ui.click('Review email');
-  assert.match(ui.screen.textContent, /doctor@example\.org/);
-  assert.match(ui.screen.textContent, /drive\.google\.com\/file\/d\//);
-  assert.ok(!ui.screen.textContent.includes(questions[0].text));
-  await ui.click('Send test email');
-  assert.match(ui.status.textContent, /Confirm the recipient/);
-  await ui.click('Messages');
-  await ui.click('Check test inbox');
-  assert.match(ui.screen.textContent, /No matching test messages/);
-  await ui.click('Sharing');
-  await ui.click('Draft email with link');
-  await ui.click('Review email');
-  ui.tick(ui.checks()[0]);
-  await ui.click('Send test email');
-  await ui.click('Check test inbox');
-  await ui.click(/Shared report/);
-  assert.match(ui.screen.textContent, /Simulated reply from a test doctor/);
-  await ui.click('Reply');
-  await ui.click('Review email');
-  await ui.click('Send test email');
-  assert.match(ui.status.textContent, /Confirm the recipient/);
-  ui.tick(ui.checks()[0]);
-  await ui.click('Send test email');
-  assert.match(ui.screen.textContent, /same thread/);
-  await ui.click('Sharing');
   await ui.click('Revoke access');
-  assert.ok(!ui.find('Draft email with link'));
   assert.ok(!ui.find('Revoke access'));
   assert.match(ui.screen.textContent, /The reader can no longer open the report/);
   assert.ok(!ui.screen.textContent.includes(questions[0].text));
@@ -185,14 +157,15 @@ function mockGoogle(t) {
   globalThis.google = { accounts: { oauth2: {
     initTokenClient(options) {
       prompts.push(options.scope);
-      return (options.client_id === sim.driveClientId ? sim.driveEnv : sim.mailEnv).gis.initTokenClient(options);
+      assert.ok([driveClientId, sim.driveClientId].includes(options.client_id));
+      return sim.driveEnv.gis.initTokenClient({ ...options, client_id: sim.driveClientId });
     },
   } } };
   t.mock.method(globalThis, 'fetch', (url, init) => {
     const host = new URL(url).hostname;
-    const adapter = ['gmail.googleapis.com', 'openidconnect.googleapis.com'].includes(host) ? sim.mailEnv : sim.driveEnv;
+    assert.ok(['sheets.googleapis.com', 'www.googleapis.com'].includes(host));
     if (init.method === 'POST') writes.push(host);
-    return adapter.fetch(url, init);
+    return sim.driveEnv.fetch(url, init);
   });
   return { sim, prompts, writes };
 }
@@ -206,41 +179,24 @@ test('Google setup accepts only the correct origin, with separate sign-in and se
   assert.match(wrong.status.textContent, /available only/);
   assert.equal(prompts.length, 0);
   const ui = await visit(t, true);
-  await ui.click('Google setup');
-  ui.enter(sim.driveClientId);
-  ui.enter(sim.mailClientId, 'text', 1);
-  await ui.click('Set up Gmail');
-  await ui.click('Sign in for Gmail');
-  assert.deepEqual(prompts, ['openid email profile']);
-  await ui.click('Invite to a blank check');
-  ui.enter(sim.recipient, 'email');
-  await ui.click('Review email');
-  assert.ok(ui.screen.textContent.includes(liveOrigin + '/google/'));
-  assert.equal(prompts.length, 1);
-  assert.equal(writes.length, 0);
-  ui.tick(ui.checks()[0]);
-  await ui.click('Send test email');
-  assert.match(prompts[1], /gmail\.send$/);
-  assert.deepEqual(writes, ['gmail.googleapis.com']);
-  await ui.click('Check test inbox');
-  assert.match(prompts[2], /gmail\.readonly$/);
-  assert.ok(ui.find(/Invitation/));
   await ui.click('History');
+  ui.enter(sim.driveClientId);
   await ui.click('Sign in for Drive');
-  assert.equal(prompts[3], 'openid email profile');
+  assert.equal(prompts[0], 'openid email profile');
   await ui.click('Connect Drive');
-  assert.match(prompts[4], /drive\.appdata .*drive\.file$/);
-  assert.deepEqual(writes, ['gmail.googleapis.com']);
+  assert.match(prompts[1], /drive\.appdata .*drive\.file$/);
+  assert.equal(prompts.length, 2);
+  assert.deepEqual(writes, []);
 });
 
-test('Google test screens require recovery acknowledgement, then restore in a clean tab without another write', async t => {
+test('Configured client: save, recover in a clean tab without another write, grant one reader and revoke', async t => {
   const { sim, writes } = mockGoogle(t);
   const first = await visit(t, true);
   await first.click('Fill with sample answers');
   await first.click('Save encrypted check');
   const preset = first.screen.controls().find(e => e.tagName === 'INPUT').value;
   assert.match(preset, /^374618197906-[a-z0-9_-]+\.apps\.googleusercontent\.com$/i);
-  first.enter(sim.driveClientId);
+  assert.equal(preset, driveClientId);
   await first.click('Sign in for Drive');
   await first.click('Connect Drive');
   const phrase = first.screen.controls().find(e => e.tagName === 'PRE').textContent;
@@ -259,7 +215,6 @@ test('Google test screens require recovery acknowledgement, then restore in a cl
   assert.ok(first.find('Fill with sample answers'));
   const second = await visit(t, true);
   await second.click('History');
-  second.enter(sim.driveClientId);
   await second.click('Sign in for Drive');
   await second.click('Connect Drive');
   second.enter('0000-'.repeat(7) + '0000', 'password');
@@ -271,4 +226,24 @@ test('Google test screens require recovery acknowledgement, then restore in a cl
   assert.ok(questions.every(q => second.screen.textContent.includes(q.text)));
   assert.ok(!second.screen.textContent.includes(phrase));
   assert.equal(writes.length, count);
+  await second.click('Choose answers to share');
+  second.enter(sim.recipient, 'email');
+  second.tick(second.checks()[0]);
+  await second.click('Preview report');
+  assert.ok(!second.screen.textContent.includes(phrase));
+  assert.ok(!second.screen.textContent.includes(questions[1].text));
+  second.tick(second.checks()[0]);
+  await second.click('Grant read access');
+  const link = second.screen.controls().find(e => e.tagName === 'INPUT' && e.attributes.has('readonly')).value;
+  const id = new URL(link).pathname.split('/')[3];
+  assert.ok(sim.readerCopy(id).includes(questions[0].text));
+  assert.ok(!sim.readerCopy(id).includes(questions[1].text));
+  await second.click('Copy report link');
+  assert.match(second.status.textContent, /Select and copy/);
+  await second.click('Revoke access');
+  assert.equal(sim.readerCopy(id), null);
+  assert.ok(!second.find('Copy report link'));
+  await second.click('History');
+  assert.ok(second.find('Open check 1'));
+  assert.ok(!second.find('Open check 2'));
 });

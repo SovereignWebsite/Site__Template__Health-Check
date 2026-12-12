@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { questions } from './helpers.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { createDriveStore } from '../site/js/drive-store.mjs';
-import { isEncryptedCell, SCOPES, SIGN_IN_SCOPES } from '../site/vendor/g17/v0.1.1/index.mjs';
+import { isEncrypted } from '../site/js/crypto.mjs';
+import { CONFIG_FILE, KEY_FILE } from '../site/js/store.mjs';
+import { SCOPES, SIGN_IN_SCOPES } from '../site/vendor/g17/v0.1.1/index.mjs';
 
 const [{ response }, { response: another }] = syntheticUsers(questions, 2, 2026);
 const recipient = 'reader@example.test';
@@ -15,7 +17,8 @@ function testDrive() {
   const calls = [], grants = [], accounts = new Map();
   const origin = 'https://www.googleapis.com';
   const files = '/drive/v3/files', upload = '/upload/drive/v3/files';
-  const state = { now: 100, consent: true };
+  const state = { now: 100, consent: true, expires: 3600, profiles: 0 };
+  const ids = { [CONFIG_FILE]: 'config', [KEY_FILE]: 'key' };
   function browser(subject = 'A', grantAs = subject) {
     let account;
     const gis = {
@@ -28,7 +31,7 @@ function testDrive() {
         return { requestAccessToken() {
           if (!state.consent) return error_callback({ type: 'popup_closed' });
           account = drive ? grantAs : subject;
-          callback({ scope, expires_in: 3600, access_token: state.missing ? '' : 'test-' + account });
+          callback({ scope, expires_in: state.expires, access_token: state.missing ? '' : 'test-' + account });
         } };
       },
       revoke() { assert.fail('Local sign-out must leave shared project consent alone'); },
@@ -41,22 +44,27 @@ function testDrive() {
       assert.equal(redirect, 'error');
       const { pathname: path, searchParams: query, origin: host } = new URL(url);
       if (host === origin && path === '/oauth2/v3/userinfo') {
+        state.profiles++;
         return Response.json({ sub: account, email: account + '@example.test', name: 'Test ' + account });
       }
       calls.push({ method, path, body, account });
-      if (!accounts.has(account)) accounts.set(account, { rows: [], reports: [] });
+      if (!accounts.has(account)) accounts.set(account, { rows: [], reports: [], appData: {} });
       const data = accounts.get(account);
       if (host === origin) {
         if (path === files && method === 'GET') {
           assert.equal(query.get('spaces'), 'appDataFolder');
           assert.match(query.get('q'), /^name = 'health-check-[\w.-]+\.json' and trashed = false$/);
-          const matches = 'record' in data ? [{ id: 'pointer', name: query.get('q').split("'")[1] }] : [];
+          const name = query.get('q').split("'")[1];
+          assert.ok(Object.hasOwn(ids, name), name);
+          const matches = name in data.appData ? [{ id: ids[name], name }] : [];
           if (state.duplicate) matches.push({ id: 'extra' });
           return Response.json({ files: matches });
         }
-        if (path === files + '/pointer' && method === 'GET') {
+        if (method === 'GET' && path.startsWith(files + '/')) {
           assert.equal(query.get('alt'), 'media');
-          return Response.json(data.record);
+          const name = Object.keys(ids).find(name => path === files + '/' + ids[name]);
+          assert.ok(name && name in data.appData);
+          return Response.json(data.appData[name]);
         }
         if (path === upload && method === 'POST') {
           assert.equal(query.get('uploadType'), 'multipart');
@@ -65,9 +73,10 @@ function testDrive() {
             .map(part => part.slice(part.indexOf('\r\n\r\n') + 4, -2));
           const meta = JSON.parse(metaPart);
           if (meta.parents?.[0] === 'appDataFolder') {
-            assert.ok(!('record' in data));
-            data.record = JSON.parse(content);
-            return Response.json({ id: 'pointer', name: meta.name });
+            assert.ok(Object.hasOwn(ids, meta.name));
+            assert.ok(!(meta.name in data.appData));
+            data.appData[meta.name] = JSON.parse(content);
+            return Response.json({ id: ids[meta.name], name: meta.name });
           }
           assert.equal(meta.mimeType, 'text/plain');
           assert.equal(meta.parents, undefined);
@@ -128,6 +137,12 @@ test('Drive: reject a different project and a missing grant before requesting pr
   const { browser, state, calls } = testDrive();
   state.missing = true;
   await assert.rejects(browser().signIn(), error('sign_in'));
+  state.missing = false;
+  for (const expiry of [0, -1, 'invalid']) {
+    state.expires = expiry;
+    await assert.rejects(browser().signIn(), error('sign_in'));
+  }
+  assert.equal(state.profiles, 0);
   assert.deepEqual(calls, []);
 });
 
@@ -168,12 +183,15 @@ test('Drive: restore typed synthetic answers across fresh sessions, refuse wrong
   const first = await connect(), phrase = first.generatePhrase();
   assert.deepEqual(await first.save(response, phrase), { created: true });
   await first.signOut();
-  const { rows, record } = accounts.get('A');
+  const { rows, appData } = accounts.get('A');
   assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], ['_row', 'response_id', 'saved_at', 'label', ...questions.map(q => q.id)]);
   assert.equal(rows[1].length, 22);
-  assert.ok(rows[1].slice(1).every(isEncryptedCell));
-  assert.ok(!JSON.stringify(record).includes(phrase));
-  assert.ok(!JSON.stringify(calls).includes(response.label));
+  assert.deepEqual(rows[1].slice(1, 4), [response.id, response.savedAt, response.label]);
+  assert.ok(rows[1].slice(4).every(isEncrypted));
+  assert.deepEqual(Object.keys(appData).sort(), [CONFIG_FILE, KEY_FILE].sort());
+  assert.ok(!JSON.stringify(appData).includes(phrase));
+  assert.ok(!JSON.stringify(calls).includes(phrase));
   const second = browser();
   await second.signIn();
   assert.deepEqual(await second.grantDrive(), { exists: true });
@@ -201,24 +219,45 @@ test('Drive: retry after a lost acknowledgement, reject conflicting IDs and allo
   assert.deepEqual(await second.history(phrase), [response, another]);
 });
 
-test('Drive: malformed state, missing pointer and unencrypted header never trigger replacement writes', async () => {
+test('Drive: malformed state, missing files and changed header never trigger replacement writes', async () => {
   const { connect, accounts, calls, state } = testDrive();
   const store = await connect(), phrase = store.generatePhrase();
   await store.save(response, phrase);
-  const account = accounts.get('A'), old = account.record;
+  const account = accounts.get('A');
   calls.length = 0;
   state.duplicate = true;
   await assert.rejects(store.history(phrase));
   state.duplicate = false;
-  for (const broken of [null, {}, { ...old, blob: {} }]) {
-    account.record = broken;
-    await assert.rejects(store.save(another, phrase));
+  for (const name of [CONFIG_FILE, KEY_FILE]) {
+    const original = account.appData[name];
+    for (const broken of [null, {}, { ...original, [name === KEY_FILE ? 'wrappedKey' : 'spreadsheetId']: '' }]) {
+      account.appData[name] = broken;
+      await assert.rejects(store.save(another, phrase), name + ' malformed');
+    }
+    delete account.appData[name];
+    await assert.rejects(store.save(another, phrase), name + ' missing');
+    account.appData[name] = original;
   }
-  delete account.record;
+  account.rows[0][4] = 'unexpected_header';
   await assert.rejects(store.save(another, phrase));
-  account.record = old;
-  account.rows[0][4] = 'sleep_hours';
-  await assert.rejects(store.save(another, phrase));
+  assert.ok(calls.every(c => c.method === 'GET'));
+});
+
+test('Drive: reject a clear replacement in an encrypted row and a copied cell from another question', async () => {
+  const { connect, accounts, calls } = testDrive();
+  const store = await connect(), phrase = store.generatePhrase();
+  await store.save(response, phrase);
+  const [header, row] = accounts.get('A').rows;
+  calls.length = 0;
+  for (const id of ['mood', 'sleep_hours']) {
+    const index = header.indexOf(id), original = row[index];
+    row[index] = String(response.answers[id]);
+    await assert.rejects(store.history(phrase), id + ' in the clear');
+    row[index] = row[header.indexOf('energy')];
+    await assert.rejects(store.history(phrase), id + ' from a different column');
+    row[index] = original;
+  }
+  assert.deepEqual(await store.history(phrase), [response]);
   assert.ok(calls.every(c => c.method === 'GET'));
 });
 

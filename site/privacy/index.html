@@ -6,13 +6,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Privacy: Health check template</title>
-<meta name="description" content="Where fictional answers, readable reports and test messages go in the rehearsal and Google workflows.">
+<meta name="description" content="How the check protects answers in Drive and what your chosen test reader can see.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Health check template">
 <meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://health-check.template.sovereignweb.site/privacy/">
 <meta property="og:title" content="Privacy: Health check template">
-<meta property="og:description" content="Where fictional answers, readable reports and test messages go in the rehearsal and Google workflows.">
+<meta property="og:description" content="How the check protects answers in Drive and what your chosen test reader can see.">
 <meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta property="og:image:alt" content="Health check template">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Privacy: Health check template">
-<meta name="twitter:description" content="Where fictional answers, readable reports and test messages go in the rehearsal and Google workflows.">
+<meta name="twitter:description" content="How the check protects answers in Drive and what your chosen test reader can see.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/privacy/">
 <link rel="stylesheet" href="../assets/health.css">
@@ -41,26 +41,52 @@
 <main id="main">
 <p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
 <h1>Privacy</h1>
-<p class="lead">Use fictional answers and test accounts you control. The Google test can create real files, grant access and send email.</p>
+<p class="lead">Use fictional answers and test accounts you control. The Google test can create real files and grant access to a report.</p>
+
 <h2>Choose where answers go</h2>
 <ul>
-<li>The <a href="../visit/">rehearsal</a> encrypts all 18 answers and simulates Drive, Sheets and Gmail in this tab. Reloading clears the exercise. Nobody receives a message.</li>
-<li>The original <a href="../check/">questionnaire</a> and <a href="../demo/">storage demo</a> also run in memory. They encrypt four example fields covering alcohol, smoking, stress and mood. The other 14 remain readable in the simulated sheet.</li>
-<li>The <a href="../google/">Google test</a> loads Google Identity Services. When you save, the browser encrypts all 18 answers and writes a row to a spreadsheet in your Drive. File names, column headings and some metadata remain visible. The app stores a wrapped key and a reference to the sheet in Drive app data.</li>
+<li>The <a href="../visit/">rehearsal</a>, the <a href="../demo/">storage demo</a> and the default mode of the <a href="../check/">original check</a> keep answers in page memory. Reloading clears the exercise. These modes make no Google calls.</li>
+<li>The original check loads Google Identity Services when you choose “My Google account”. The <a href="../google/">Google visit</a> loads it when you open the page. Both use the “Sovereign Web Platform” storage client.</li>
+<li>In Google mode the two pages use the same “Health check responses” spreadsheet in your Drive. A hidden app data folder holds a reference to the sheet and a key protected by your passphrase. The spreadsheet title, column headings, row and response identifiers, timestamp and label remain readable.</li>
 </ul>
-<p>GitHub Pages serves the site. The template has no application database or analytics. It keeps access tokens in page memory. Google handles sign-in and the services you choose. Downloaded exports are readable copies on your device.</p>
+<p>GitHub Pages serves the site. The template has no application database, tracking or analytics. It keeps access tokens in page memory. Google handles sign-in and the services you choose. Downloaded exports are readable copies on your device.</p>
+<h2>Which answers are encrypted</h2>
+<p>The <strong>Google visit</strong> encrypts all 18 answers in the browser before saving. The rehearsal applies the same protection in simulated storage. Opening a previously saved check does not change its protection.</p>
+<p>The <strong>original check</strong> and storage demo encrypt the following four answers before saving.</p>
+<ul>
+<li>units of alcohol in a usual week (<code>alcohol_units</code>)</li>
+<li>whether you smoke or vape (<code>smoking</code>)</li>
+<li>how stressed you have felt (<code>stress</code>)</li>
+<li>your mood (<code>mood</code>)</li>
+</ul>
+<p>The other 14 answers remain readable in rows saved by the original check. Google can read these values.</p>
+<ul>
+<li>hours of sleep (<code>sleep_hours</code>)</li>
+<li>sleep quality (<code>sleep_quality</code>)</li>
+<li>whether you wake rested (<code>wake_rested</code>)</li>
+<li>days of exercise a week (<code>exercise_days</code>)</li>
+<li>steps a day (<code>steps_estimate</code>)</li>
+<li>hours spent sitting (<code>sitting_hours</code>)</li>
+<li>portions of fruit and vegetables (<code>fruit_veg_portions</code>)</li>
+<li>glasses of water (<code>water_glasses</code>)</li>
+<li>caffeinated drinks (<code>caffeine_drinks</code>)</li>
+<li>how regular your mealtimes are (<code>meal_pattern</code>)</li>
+<li>screen time outside work (<code>screen_time_hours</code>)</li>
+<li>energy (<code>energy</code>)</li>
+<li>how often you talk with friends or family (<code>social_contact</code>)</li>
+<li>minutes outdoors (<code>outdoor_minutes</code>)</li>
+</ul>
 <h2>Google permissions</h2>
 <ul>
 <li>Sign-in uses <code>openid</code>, <code>email</code> and <code>profile</code> to identify the selected account.</li>
 <li>The separate Drive grant uses <code>drive.appdata</code> for the key record and <code>drive.file</code> for files created or opened with this app, including the sheet and any shared report.</li>
-<li>Gmail is optional and uses a separate internal RiskMandate client. Sending requires <code>gmail.send</code>. Checking replies requires <code>gmail.readonly</code>, which permits reading your mailbox. The page filters messages by test subject, but that filter does not limit the permission you give Google. Use a dedicated test mailbox.</li>
 </ul>
 <h2>What a recipient sees</h2>
-<p>Sharing creates a separate, readable file containing the selected answers. One named test account receives reader access. The private spreadsheet, wrapped key and recovery phrase stay out of the report. Email is a separate action. Review the address, link and message before sending.</p>
-<p>You can remove the reader from the report in Drive. Removing access cannot recall email or copies a recipient already made.</p>
+<p>Only when you choose answers, review the preview and confirm sharing does the site give a named test doctor’s Google account access to a separate, readable snapshot in Drive. Future changes to your check stay out of that copy. The private spreadsheet, wrapped key and recovery phrase stay out of the report. Check the reader’s address before confirming. The app sends no automatic notification. Copy the link and give it to the test reader yourself.</p>
+<p>Use “Revoke access” in the sharing tab or remove the reader in Drive after the tab closes. Removing access cannot recall copies a recipient already made.</p>
 <h2>Recovery and deletion</h2>
-<p>Keep the recovery phrase privately, away from email. The site cannot reset it. Losing the phrase or deleting the wrapped key can make the sheet unreadable.</p>
-<p>Closing a tab does not delete Google files, revoke consent or remove reader access. To clean up, remove the share, delete test files in Drive, clear the app’s hidden data only in a dedicated test account and delete test messages and downloads separately. Remove the app’s permissions in your Google account if you no longer need it.</p>
+<p>Keep your existing passphrase or the recovery phrase generated on your first visit private. Never put it in a report. The site cannot reset it. Losing the phrase or deleting the wrapped key can make encrypted answers unreadable.</p>
+<p>Closing a tab does not delete Google files, revoke consent or remove reader access. To clean up, remove the share, delete test files in Drive, clear the app’s hidden data only in a dedicated test account and delete any downloaded copies separately. Remove the app’s permissions in your Google account if you no longer need it.</p>
 <h2>Contact</h2>
 <p><a href="mailto:agent@riskmandate.ai">Contact us</a> about the template. Leave out answers, credentials and recovery phrases.</p>
 </main>

@@ -1,11 +1,9 @@
-// One in-memory rehearsal per page. The real stores handle consent, encryption, MIME and recovery.
+// One in-memory rehearsal per page. The shared store handles consent, encryption and recovery.
 // The injected services never fall through to network requests, even for unsupported operations.
 const driveClientId = '374618197906-rehearsal.apps.googleusercontent.com';
-const mailClientId = '235486550409-rehearsal.apps.googleusercontent.com';
 const recipient = 'doctor@example.org';
 const identity = {
-  sub: 'synthetic-demo', name: 'Test Person', email: 'test-user@riskmandate.ai',
-  hd: 'riskmandate.ai', email_verified: true,
+  sub: 'synthetic-demo', name: 'Test Person', email: 'patient@example.org',
 };
 const denied = () => Response.json({}, { status: 403 });
 const missing = () => Response.json({}, { status: 404 });
@@ -46,27 +44,11 @@ function uploadParts(headers, body) {
   return [JSON.parse(metadata), content];
 }
 
-function simulatedReply(subject, threadId, serial) {
-  const date = new Date(Date.UTC(2026, 11, 12, 9, serial)).toUTCString();
-  const title = /^re:/i.test(subject) || subject.length > 146 ? subject : 'Re: ' + subject;
-  const headers = {
-    From: recipient, Subject: title, Date: date, 'Message-ID': '<demo-' + serial + '@example.org>',
-  };
-  const reply = 'Simulated reply from a test doctor\n\nThank you for the test message. Please reply to confirm you can see this note. No person has received an email.';
-  return {
-    id: 'in' + serial, threadId, labelIds: ['INBOX'], sizeEstimate: 800,
-    payload: {
-      mimeType: 'text/plain',
-      headers: Object.entries(headers).map(([name, value]) => ({ name, value })),
-      body: { data: btoa(reply).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') },
-    },
-  };
-}
-
 export function createRehearsal() {
-  const reports = new Map(), inbox = [], rows = [];
-  const sheet = 'rehearsalSheet', files = '/drive/v3/files', messages = '/gmail/v1/users/me/messages';
-  let record, sent = 0, fileNumber = 0;
+  const reports = new Map(), rows = [];
+  const sheet = 'rehearsalSheet', files = '/drive/v3/files';
+  const appData = new Map(); // One entry per named file, just like the check page.
+  let fileNumber = 0;
 
   function drive({ origin, pathname, searchParams }, method, headers, body, grants) {
     if (!grants.has(scope('drive.file')) || !grants.has(scope('drive.appdata'))) return denied();
@@ -86,17 +68,22 @@ export function createRehearsal() {
     }
     if (origin !== 'https://www.googleapis.com') return denied();
     if (method === 'GET' && pathname === files && searchParams.get('spaces') === 'appDataFolder') {
-      const show = record && searchParams.get('q') === "name = '" + record.name + "' and trashed = false";
-      return Response.json({ files: show ? [{ id: 'pointer', name: record.name }] : [] });
+      const query = searchParams.get('q');
+      const matches = [...appData.values()].filter(({ name }) => query === "name = '" + name + "' and trashed = false");
+      return Response.json({ files: matches.map(({ id, name }) => ({ id, name })) });
     }
-    if (method === 'GET' && pathname === files + '/pointer' && record && searchParams.get('alt') === 'media') {
-      return Response.json(record.value);
+    if (method === 'GET' && pathname.startsWith(files + '/') && searchParams.get('alt') === 'media') {
+      const record = appData.get(pathname.slice(files.length + 1));
+      return record ? Response.json(record.value) : missing();
     }
     if (method === 'POST' && pathname === '/upload' + files && searchParams.get('uploadType') === 'multipart') {
       const [metadata, content] = uploadParts(headers, body);
-      if (metadata.parents?.[0] === 'appDataFolder' && !record) {
-        record = { name: metadata.name, value: JSON.parse(content) };
-        return Response.json({ id: 'pointer', name: record.name });
+      if (metadata.parents?.[0] === 'appDataFolder' && metadata.mimeType === 'application/json') {
+        const name = metadata.name;
+        if ([...appData.values()].some(file => file.name === name)) return denied();
+        const id = 'appdata-' + (appData.size + 1);
+        appData.set(id, { id, name, value: JSON.parse(content) });
+        return Response.json({ id, name });
       }
       if (metadata.mimeType !== 'text/plain' || metadata.parents) return denied();
       const id = 'rehearsalSnapshot' + (++fileNumber);
@@ -119,35 +106,9 @@ export function createRehearsal() {
     return missing();
   }
 
-  function mail({ origin, pathname, searchParams }, method, _headers, body, grants) {
-    if (origin !== 'https://gmail.googleapis.com') return denied();
-    if (method === 'POST' && pathname === messages + '/send' && grants.has(scope('gmail.send'))) {
-      const { raw, threadId } = JSON.parse(body);
-      const mime = atob(raw.replaceAll('-', '+').replaceAll('_', '/')).split('\r\n\r\n', 1)[0];
-      const subject = mime.match(/^Subject: ([^\r\n]+)/m)?.[1];
-      if (mime.match(/^To: ([^\r\n]+)/m)?.[1] !== recipient || !subject) return denied();
-      if (threadId && !inbox.some(item => item.threadId === threadId)) return missing();
-      sent++;
-      const thread = threadId || 'thread' + sent;
-      if (!threadId) inbox.unshift(simulatedReply(subject, thread, sent));
-      return Response.json({ id: 'out' + sent, threadId: thread });
-    }
-    if (method !== 'GET' || !grants.has(scope('gmail.readonly'))) return denied();
-    if (pathname === messages) {
-      const sender = searchParams.get('q')?.match(/from:([^\s]+)/)?.[1];
-      const items = sender && sender.toLowerCase() !== recipient ? [] : inbox.slice(0, 5);
-      return Response.json({ messages: items.map(({ id, threadId }) => ({ id, threadId })) });
-    }
-    const item = inbox.find(m => pathname === messages + '/' + m.id);
-    if (!item) return missing();
-    if (searchParams.get('format') === 'metadata') return Response.json({ ...item, payload: { headers: item.payload.headers } });
-    return searchParams.get('format') === 'full' ? Response.json(item) : denied();
-  }
-
   return {
-    driveClientId, mailClientId, recipient,
+    driveClientId, recipient,
     driveEnv: environment(driveClientId, 'https://www.googleapis.com/oauth2/v3/userinfo', drive),
-    mailEnv: environment(mailClientId, 'https://openidconnect.googleapis.com/v1/userinfo', mail),
     readerCopy(fileId) {
       const report = reports.get(fileId);
       return report?.permission ? report.content : null;

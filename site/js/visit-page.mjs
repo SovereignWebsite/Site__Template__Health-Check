@@ -1,9 +1,12 @@
+import { loadGis } from './gis.mjs';
+import { liveOrigin } from './visit-config.mjs';
 import { loadQuestions } from './questionnaire.mjs';
 import { verifyRelease, preloadRelease } from './verify-release.mjs';
 
 try {
   const release = await verifyRelease();
   await preloadRelease(document, release);
+  if (document.body.dataset.mode === 'google' && location.origin === liveOrigin) await loadGis();
   const { mountVisit } = await import('./visit.mjs');
   const questions = await loadQuestions();
   mountVisit(document, questions, document.body.dataset.mode === 'google');
