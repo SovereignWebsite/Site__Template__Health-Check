@@ -8,6 +8,7 @@
 //   useKey(cryptoKey)   the person's unwrapped user key, kept in memory only
 //   saveResponse(resp)  resp = { id, savedAt, label, answers: { <question id>: value } }
 //   listResponses()     -> [resp], confidential answers decrypted when the key is in memory
+//   inspectStorage()    the stored table and file names, without unlocking answers or returning key material
 //   saveKey(blob)       the WRAPPED user key (from crypto.mjs), never the clear key
 //   loadKey()           -> blob or null
 //
@@ -20,6 +21,7 @@
 //
 // Every error here is a StoreError with a short `code` (and, for an answer from Google, its HTTP `status`).
 
+import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, decryptField, isEncrypted } from './crypto.mjs';
 import { shareSnapshot, revokeShare } from './report-file.mjs';
 import { createSession, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.1.1/index.mjs';
@@ -192,6 +194,10 @@ export class DemoStore {
     const s = this.appData.get(KEY_FILE);
     return s ? JSON.parse(s) : null;
   }
+  async inspectStorage() {
+    this.#needDrive();
+    return inspection(this.questions, this.sheetId, this.sheet.values, this.appData.has(KEY_FILE), true);
+  }
   // For the demo page: a copy of the twin sheet and app data, exactly as stored.
   snapshot() {
     const [header = [], ...rows] = this.sheet.values;
@@ -251,6 +257,52 @@ function invalidRecord() {
 }
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(id);
 
+// Allow only the labels, identifiers, timestamp format and values written by the two
+// questionnaires. Inspection validates the ciphertext envelope, never its plaintext.
+const RESPONSE_LABEL = /^(?:Test Person [0-9]{2,6} \(synthetic\)|Test entry \(typed by hand\)|Synthetic test visit)$/;
+const UUID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
+
+function checkStoredAnswer(q, cell, encrypted) {
+  if (encrypted) {
+    if (!isEncrypted(cell) || !/^enc2:[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]{22,86}={0,2}$/.test(cell)) invalidRecord();
+    const payload = cell.split(':')[2];
+    try {
+      if (btoa(atob(payload)) !== payload) invalidRecord();
+    } catch { invalidRecord(); }
+    return;
+  }
+  if (typeof cell !== 'string' && typeof cell !== 'number') invalidRecord();
+  if (q.type === 'boolean' && cell !== 'yes' && cell !== 'no') invalidRecord();
+  const value = clearValue(q, cell);
+  if (typeof value === 'number' && String(value) !== String(cell)) invalidRecord();
+  if (!validateAnswers([q], { [q.id]: value }).ok) invalidRecord();
+}
+
+function inspection(questions, sheetId, values, hasKey, demo = false) {
+  const [headers = [], ...rows] = values;
+  const expected = demo ? headerRow(questions) : ['_row', ...headerRow(questions)];
+  if (sheetId && JSON.stringify(headers) !== JSON.stringify(expected)) invalidRecord();
+  const seen = new Set(), ids = new Set();
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== headers.length) invalidRecord();
+    if (!demo) {
+      if (typeof row[0] !== 'string' || !UUID.test(row[0]) || seen.has(row[0])) invalidRecord();
+      seen.add(row[0]);
+    }
+    const [id, timestamp, label, ...answers] = demo ? row : row.slice(1);
+    if (typeof id !== 'string' || !(UUID.test(id) || /^synthetic-\d{2,6}-r\d+$/.test(id)) || ids.has(id)) invalidRecord();
+    ids.add(id);
+    if (typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp)) ||
+        new Date(timestamp).toISOString() !== timestamp || typeof label !== 'string' || !RESPONSE_LABEL.test(label)) invalidRecord();
+    const full = questions.some((q, i) => !q.confidential && isEncrypted(answers[i]));
+    questions.forEach((q, i) => checkStoredAnswer(q, answers[i], full || q.confidential));
+  }
+  return {
+    sheetId, tab: demo ? SHEET_TAB : 'data', headers: [...headers], rows: rows.map(row => [...row]),
+    configFile: CONFIG_FILE, keyFile: KEY_FILE, hasKey,
+  };
+}
+
 // Refuse ambiguous app data and never replace the original key or spreadsheet pointer.
 // G17 calls find again inside write, so the refusal must cover that call too.
 function guardedData(session) {
@@ -277,7 +329,7 @@ function guardedData(session) {
 
 // Check G17's exact header read for both read() and append(). A changed column order
 // or encryption flag is a schema change, never an instruction to change the write.
-function guardedSheets(session, questions) {
+function guardedSheets(session, questions, inspect) {
   const header = JSON.stringify(['_row', ...headerRow(questions)]);
   return createSheets({
     has: session.has,
@@ -286,6 +338,7 @@ function guardedSheets(session, questions) {
       if (res.ok && !init.method) {
         const rows = (await res.clone().json()).values;
         if (!Array.isArray(rows) || JSON.stringify(rows[0]) !== header) invalidRecord();
+        inspect?.(rows);
       }
       return res;
     },
@@ -474,6 +527,30 @@ export class GoogleStore {
       out.push(await fromRow(this.questions, header, header.map((h) => r[h] ?? ''), this.key, this.sheetId));
     }
     return out;
+  }
+  async inspectStorage() {
+    this.#needDrive();
+    const session = this.#guarded;
+    try {
+      await this.refreshSpreadsheet();
+      if (session !== this.#guarded) invalidRecord();
+      const sheetId = this.#spreadsheetId;
+      const hasKey = Boolean(await this.#g17(() => this.#appData.find(KEY_FILE)));
+      if (session !== this.#guarded) invalidRecord();
+      if (!sheetId) return inspection(this.questions, null, [], hasKey);
+      // G17's public read() projects out _row and converts values to strings. Inspect
+      // the validated response clone from this read alone, before that projection.
+      let result;
+      const reader = guardedSheets(session, this.questions, values => {
+        result = inspection(this.questions, sheetId, values, hasKey);
+      });
+      await this.#g17(() => reader.read(sheetId));
+      if (!result || session !== this.#guarded) invalidRecord();
+      return result;
+    } catch (err) {
+      if (err.code === 'invalid_record') invalidRecord();
+      throw new StoreError('Could not inspect the stored check.', { code: 'inspection_failed', status: err.status });
+    }
   }
   // Only the WRAPPED key is ever saved, to the app data folder.
   async saveKey(blob) {
