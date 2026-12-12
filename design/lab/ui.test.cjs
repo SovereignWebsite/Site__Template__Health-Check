@@ -140,8 +140,13 @@ test('Admin design pack routes use the authored palette, sample-free exports and
 test('HC4-L1: schema labels, units and options are escaped before they reach HTML',()=>{
  if(!health)return
  const ui=page()
- ui("healthQuestions.forEach(q=>{q.label='<img src=x onerror=1>'+q.label;if(q.unit)q.unit='<i>'+q.unit;if(q.labels)q.labels={min:'<b>min',max:'<b>max'};if(q.options.length)q.options=q.options.map(o=>'<u>'+o)})")
+ ui("healthQuestions.forEach(q=>{q.label='<img src=x onerror=1>'+q.label;if(q.unit)q.unit='<x-i>'+q.unit;if(q.labels)q.labels={min:'<x-b>min',max:'<x-b>max'};if(q.options.length)q.options=q.options.map(o=>'<x-u>'+o)})")
+ ui("healthQuestions.forEach(q=>{q.group='<x-s>'+q.group});groups.splice(0,groups.length,...new Set(healthQuestions.map(q=>q.group)))")
  const html=ui("healthQuestions.map(questionUI).join('')+answerList(answers)")
- assert.ok(!/<img|<i>|<b>|<u>/.test(html),'raw markup from the schema reached the page')
+ assert.ok(!/<img|<x-/.test(html),'raw markup from the schema reached the page')
  assert.ok(html.includes('&lt;img src=x onerror=1&gt;'))
+ // Group names reach the chapter guide, the atlas, the split view and the summary.
+ const views=ui("[0,1,2,3,4].map(c=>{chapter=c;return view(0)}).join('')+view(2)+view(3)+(chapter=5,view(0))")
+ assert.ok(!/<img|<x-/.test(views),'raw markup from the schema reached a view')
+ assert.ok(views.includes('&lt;x-s&gt;'))
 })
