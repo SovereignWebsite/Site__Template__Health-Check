@@ -23,14 +23,14 @@ const CHECK_CSP = "default-src 'none'; script-src 'self' https://accounts.google
 const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'self' ${GIS_STYLE}; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'`;
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const ADMIN_AGENTS = 'admin/agents/index.html';
-const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
-const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
+const ADMIN_AGENTS_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
+const ROUTE_POLICIES = new Map([['index.html', GOOGLE_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
 
-test('site/js uses no browser storage, cookies or eval and only gis.mjs can create a script', () => {
+test('only meter and trusted device modules use browser storage, no cookies or eval and only gis.mjs can create a script', () => {
   const banned = [/\blocalStorage\b/, /\bsessionStorage\b/, /\bindexedDB\b/i, /document\s*\.\s*cookie/, /\bcookieStore\b/, /\beval\s*\(/, /\bnew\s+Function\s*\(/,
     /import\s*\(\s*['"`]https?:/, /from\s+['"]https?:/, /\.src\s*=\s*['"`]https?:/, /<script[^>]+src=["']?https?:/i];
   const files = walk(join(site, 'js'));
@@ -39,7 +39,9 @@ test('site/js uses no browser storage, cookies or eval and only gis.mjs can crea
   assert.ok(files.length >= 6);
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
-    for (const re of banned) assert.ok(!re.test(s), `${f}: ${re}`);
+    const rules = f === join(site, 'js/meter.mjs') ? banned.slice(2) :
+      f === join(site, 'js/device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) : banned;
+    for (const re of rules) assert.ok(!re.test(s), `${f}: ${re}`);
     const scripts = s.match(/createElement\s*\(\s*['"`]script['"`]\s*\)/gi) ?? [];
     assert.equal(scripts.length, f === loader ? 1 : 0, f);
     if (!canUseGis.has(f)) assert.doesNotMatch(s, /loadGis|gis\.mjs/, f);
@@ -102,8 +104,8 @@ test('the rehearsal loads local assets and explicitly selects the offline visit'
   const live = readFileSync(join(site, GOOGLE), 'utf8');
   assert.match(offline, /<body data-mode="rehearsal">/);
   assert.match(live, /<body data-mode="google">/);
-  assert.deepEqual(offline.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">']);
-  assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">']);
+  assert.deepEqual(offline.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
+  assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
   assert.doesNotMatch(offline, /accounts\.google\.com|googleapis\.com|<iframe\b/i);
   for (const [tag] of offline.matchAll(/<(?:link|img|source|video|audio|object|embed)\b[^>]*>/gi)) {
     if (/\brel="canonical"/i.test(tag)) continue;
@@ -143,7 +145,7 @@ test('HC-3 / H7: no page allows unsafe-inline, has a style element or a style at
     assert.ok(!s.includes('unsafe-inline'), `${f}: unsafe-inline`);
     assert.ok(!/<style\b/i.test(s), `${f}: <style>`);
     assert.ok(!/<[^>]*\sstyle\s*=/i.test(s), `${f}: style attribute`);
-    if (f === join(site, GOOGLE)) {
+    if (f === join(site, GOOGLE) || f === join(site, 'index.html')) {
       assert.ok(s.includes(`<meta http-equiv="Content-Security-Policy" content="${GOOGLE_CSP}">`), `${f}: GIS stylesheet only`);
     } else {
       assert.match(s, /<meta http-equiv="Content-Security-Policy" content="[^"]*style-src 'self';/, `${f}: CSP style-src 'self'`);
@@ -172,11 +174,16 @@ test('no root-absolute links: every href and src is relative or an external http
   }
 });
 
-test('the root mounts the same private rehearsal as the visit, with explicit Google entry', () => {
+test('the root opens sign-in and links to a separate example. Policy and Design lab stay unmetered', () => {
   const home = readFileSync(join(site, 'index.html'), 'utf8');
-  assert.match(home, /<body data-mode="rehearsal">/);
-  assert.match(home, /href="google\/">Use Google Drive/);
-  assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com/);
+  assert.match(home, /<body data-mode="google">/);
+  assert.ok(home.includes('href="visit/?example=1"'));
+  for (const f of htmlFiles()) {
+    const html = readFileSync(f,'utf8');
+    const unmetered = [join(site, LAB), join(site, 'policy/index.html')].includes(f);
+    assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
+    assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
+  }
   for (const [path, up] of [['index.html', ''], [REHEARSAL, '../'], [GOOGLE, '../']]) {
     const html = readFileSync(join(site, path), 'utf8');
     for (const asset of ['assets/visit.css', 'assets/inspector.css', 'js/visit-page.mjs']) {

@@ -24,6 +24,8 @@
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/how-it-works/">
 <link rel="stylesheet" href="../assets/health.css">
+<link rel="stylesheet" href="../assets/meter.css">
+<script type="module" src="../js/meter.mjs"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -37,19 +39,19 @@
     <a href="../privacy/">Privacy</a>
     <a href="../terms/">Terms</a>
   </nav>
+  <div id="hc-credit" data-page="how-it-works"></div>
 </header>
 <main id="main">
 <p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
 <h1>How it works</h1>
 
-<p class="lead">Start a <a href="../google/">Google Drive visit</a> with fictional answers, or try the <a href="../visit/">rehearsal</a> without an account. The rehearsal simulates Drive storage and a reader’s access in this tab. Reloading clears it.</p>
+<p class="lead">Start a <a href="../google/">Google visit</a> with fictional answers, or try the <a href="../visit/">rehearsal</a> without an account. The rehearsal simulates Drive storage and a reader’s access in this tab. Reloading clears it.</p>
 <h2>Save a visit in Drive</h2>
 <ol class="steps">
-<li><strong>Review the answers.</strong> Fill in five sections or use a sample. Correct any answer before saving.</li>
-<li><strong>Sign in.</strong> Opening the Google visit loads Google Identity Services. The site already has its own sign-in client. Look for “Sovereign Web Platform” on the storage consent screen. Sign-in asks for your identity first. Connecting Drive is a separate step.</li>
-<li><strong>Keep the phrase private.</strong> If you already saved a check in this Google account, enter the passphrase you used then. Otherwise, the visit generates a recovery phrase. Store it somewhere safe before confirming.</li>
-<li><strong>Save and check.</strong> Your browser encrypts all 18 answers before saving one row in your spreadsheet. It reads the row back to verify the answers.</li>
-<li><strong>Try another browser.</strong> Open the Google visit and choose History. Sign in to the same account, connect Drive and enter your phrase. You can open an earlier visit without saving a new response.</li>
+<li><strong>Sign in with Google.</strong> Choose your account and approve the permissions for “Sovereign Web Platform”. History opens immediately. When you choose to be remembered, the site tries to sign you in automatically next time. Your browser or Google may require a click.</li>
+<li><strong>Check in.</strong> Choose a new check or try sample answers. Review all 18 answers before saving. They are encrypted before the site adds a row and verifies it.</li>
+<li><strong>Save your recovery phrase privately.</strong> The first save generates it for you. You may need it on another device, after ending a session or if browser storage is cleared. Older encrypted answers need the original phrase until you unlock them here.</li>
+<li><strong>Explore your spreadsheet.</strong> Compare visits, select a cell or open a single row. Stored cells shows the original values. Under Advanced you can apply header colours, notes and column widths to an existing Google Sheet. Opening it alone changes nothing.</li>
 </ol>
 <h2>What the two pages share</h2>
 <p>The <a href="../check/">original check</a> starts in demo mode. It loads the Google sign-in script only when you choose “My Google account”. In Google mode, both pages use the same spreadsheet and key. You can open history from either page without saving a new response. The original check encrypts four answers when saving. The visit encrypts all 18. Opening history leaves earlier rows as they were. See <a href="../privacy/">which fields remain visible</a>.</p>

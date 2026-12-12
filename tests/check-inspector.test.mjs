@@ -82,6 +82,10 @@ async function page(t) {
 test('Check inspects without writes, reuses the Drive grant and clears old snapshots on sign-out or failed unlock', async t => {
   const { get, click, save, signIn, grants, writes } = await page(t);
   const view = () => get('inspector-host').textContent;
+  function details(node = get('inspector-host')) {
+    if (node.tag === 'button' && node.textContent === 'Row details') return node.handlers.click();
+    for (const child of node.children || []) details(child);
+  }
   const pass = 'test words for this check';
   await signIn();
   assert.equal(grants.length, 1);
@@ -99,6 +103,7 @@ test('Check inspects without writes, reuses the Drive grant and clears old snaps
   assert.equal(grants.length, 2);
   assert.match(view(), /4 encrypted/);
   assert.match(view(), /Added one row/);
+  details();
   assert.match(view(), /Preview JSON/);
   assert.doesNotMatch(view(), /test words for this check|simulation-/);
   const count = writes.length;
@@ -110,10 +115,12 @@ test('Check inspects without writes, reuses the Drive grant and clears old snaps
   await click('google-sign-in');
   await click('inspect');
   assert.match(view(), /4 encrypted/);
+  details();
   assert.doesNotMatch(view(), /Preview JSON/);
   get('passphrase').value = pass;
   await click('open-history');
   await click('inspect');
+  details();
   assert.match(view(), /Preview JSON/);
   get('passphrase').value = 'wrong phrase for this check';
   await click('open-history');

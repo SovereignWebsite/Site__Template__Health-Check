@@ -45,21 +45,29 @@ test('inspection before unlock shows the real stored values for both layouts wit
   assert.match(panel.textContent, /health-check-key\.json/);
   assert.ok(!panel.textContent.includes(wrapped.wrappedKey));
   assert.equal(panel.all('a').length, 0);
-  assert.equal(panel.all('button').length, 0);
+  assert.equal(panel.all('td').length,38);
+  panel.all('button').find(b => b.textContent === 'Stored cells').click();
+  assert.equal(panel.all('td').length,44);
+  panel.all('td')[0].all('button')[0].click();
+  assert.ok(panel.all('output')[0].textContent.includes(snapshot.rows[0][0]));
+  panel.all('button').find(b => b.textContent === 'Compare').click();
+  assert.match(panel.textContent,/Locked/);
+  panel.all('button').find(b => b.textContent === 'Row details').click();
+  assert.equal(panel.all('button').length, 4);
   const columns = () => panel.all('th').filter(x => x.attrs.scope === 'row').map(x => x.textContent);
   const values = () => panel.all('td').map(td => td.all('code')[0].textContent);
   assert.equal(columns()[0], '_row');
   assert.deepEqual(columns(), snapshot.headers);
   assert.deepEqual(values(), snapshot.rows[1].map(String));
   assert.match(panel.textContent, /Row 3 · 18 encrypted · 4 clear/);
-  assert.equal(panel.all('details').length, 18);
+  assert.equal(panel.all('details').length, 19);
   assert.match(panel.textContent, /unlock this response/);
   const [select] = panel.all('select');
   assert.equal(select.value, '1');
   select.value = '0';
   select.handlers.change();
   assert.deepEqual(values(), snapshot.rows[0].map(String));
-  assert.equal(panel.all('button').length, 0);
+  assert.equal(panel.all('button').length, 4);
 });
 
 const snapshot = {
@@ -92,7 +100,7 @@ test('only matching unlocked answers become local JSON and CSV, and each downloa
   const doc = document();
   const item = { id: 'id', savedAt: '2026-01-01', label: 'Synthetic', answers: { x: '=text' } };
   const fields = [{ id: 'x', text: 'Test field' }];
-  const render = response => renderInspector(doc, snapshot, { questions: fields, responses: [response] });
+  const render = response => renderInspector(doc, snapshot, { questions: fields, responses: [response], selectedIndex: 1 });
   for (const change of [{ savedAt: 'later' }, { label: 'changed' }, { locked: ['x'] }, { answers: { x: 'enc2:hidden' } }, { answers: {} }]) {
     assert.equal(render({ ...item, ...change }).all('pre').length, 0);
   }
@@ -102,7 +110,7 @@ test('only matching unlocked answers become local JSON and CSV, and each downloa
   assert.deepEqual(JSON.parse(json).responses, [item]);
   assert.equal(csv, toCSV(fields, [item]));
   assert.match(csv, /'=text/);
-  for (const button of panel.all('button')) button.click();
+  for (const button of panel.all('button').filter(b=>b.textContent.startsWith('Download'))) button.click();
   assert.deepEqual(await Promise.all(blobs.map(blob => blob.text())), [json, csv]);
   assert.deepEqual(doc.body.all('a').map(a => a.download), ['health-check.json', 'health-check.csv']);
   assert.ok(doc.body.all('a').every(a => a.clicked && a.removed));
@@ -110,5 +118,5 @@ test('only matching unlocked answers become local JSON and CSV, and each downloa
   select.value = '0';
   select.handlers.change();
   assert.equal(panel.all('pre').length, 0);
-  assert.equal(panel.all('button').length, 0);
+  assert.equal(panel.all('button').length, 4);
 });

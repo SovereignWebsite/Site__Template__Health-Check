@@ -21,6 +21,8 @@
 //
 // Every error here is a StoreError with a short `code` (and, for an answer from Google, its HTTP `status`).
 
+import { formatting } from './sheet-format.mjs';
+import { fingerprint } from './device.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, decryptField, isEncrypted } from './crypto.mjs';
 import { shareSnapshot, revokeShare } from './report-file.mjs';
@@ -380,7 +382,7 @@ export class GoogleStore {
   // google.accounts.oauth2, looked up when a token is asked for, wrapped so the site's own scope check runs first:
   // a token with a scope beyond the five is revoked and refused; one missing a scope asked for fails with a plain
   // message. G17's own checks run after it.
-  #gis() {
+  #gis(resume) {
     const real = () => {
       const o = this.env.gis ?? globalThis.google?.accounts?.oauth2;
       if (!o) throw new G17Error(0, 'Google Identity Services is not loaded');
@@ -391,6 +393,7 @@ export class GoogleStore {
         const oauth2 = real();
         return oauth2.initTokenClient({
           ...cfg,
+          ...(resume ? { prompt: 'none' } : {}),
           ...(this.user?.sub ? { login_hint: this.user.sub } : {}),
           include_granted_scopes: false,
           callback: (r) => {
@@ -411,10 +414,10 @@ export class GoogleStore {
       revoke: (t, done) => { const o = this.env.gis ?? globalThis.google?.accounts?.oauth2; if (o?.revoke) o.revoke(t, done); else done?.(); },
     };
   }
-  #start() {
+  #start(resume) {
     if (this.#session) return;
     const request = (url, init) => (this.env.fetch ?? globalThis.fetch)(url, { ...init, cache: 'no-store', redirect: 'error' });
-    this.#session = createSession({ clientId: this.config.clientId, env: { gis: this.#gis(), fetch: request, now: this.env.now } });
+    this.#session = createSession({ clientId: this.config.clientId, env: { gis: this.#gis(resume), fetch: request, now: this.env.now } });
     const s = this.#session;
     // What G17's app data and Sheets modules get: the same session, with every address checked by the site first.
     this.#guarded = { has: (n) => s.has(n), fetch: (url, init) => { assertApiUrl(url); return s.fetch(url, init); } };
@@ -435,6 +438,40 @@ export class GoogleStore {
     const me = await res.json();
     if (!me?.sub) throw new StoreError('Google did not say who is signed in', { code: 'no_user' });
     return me;
+  }
+
+  // A single visit grant includes identity. The original /check retains incremental consent.
+  async startVisit(resume) {
+    this.#ready();
+    this.endSession();
+    this.#start(resume);
+    try {
+      await this.#g17(() => this.#session.grant(['appdata', 'file']));
+      const me = await this.#whoAmI();
+      if (!me.email || (resume && await fingerprint(me.sub) !== resume)) {
+        throw new StoreError('Account changed', { code: 'account_mismatch' });
+      }
+      this.user = { sub: me.sub, email: me.email, name: me.name || me.email };
+      this.driveGranted = true;
+      await this.refreshSpreadsheet();
+      return { ...this.user };
+    } catch (error) { this.endSession(); throw error; }
+  }
+
+  async formatSheet() {
+    this.#needDrive();
+    const snapshot = await this.inspectStorage();
+    if (!snapshot.sheetId || snapshot.sheetId !== this.sheetId) invalidRecord();
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + this.sheetId;
+    const session = this.#guarded;
+    const meta = await session.fetch(base + '?fields=sheets(properties(sheetId,title))');
+    if (!meta.ok) throw new GoogleApiError(meta.status, '', 'sheet metadata');
+    const tab = (await meta.json()).sheets?.find(s => s.properties?.title === snapshot.tab)?.properties;
+    if (!Number.isInteger(tab?.sheetId) || tab.sheetId < 0 || session !== this.#guarded) invalidRecord();
+    const res = await session.fetch(base + ':batchUpdate', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests: formatting(tab.sheetId, this.questions) }) });
+    if (!res.ok) throw new GoogleApiError(res.status, '', 'sheet formatting');
   }
 
   // Sign in with openid email profile only. Call it from a user action (a click), so Google's pop-up may open.

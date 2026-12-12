@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://health-check.template.sovereignweb.site';
 const NOTICE = 'A template, not medical advice. Please enter test data only. Your data stays in your own Google account.';
-const CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 
 // Text from another agent's files: no tokens, keys or email addresses, one line, at most 300 characters.
 export function clean(s) {
@@ -158,6 +158,8 @@ export function render(s) {
 <link rel="canonical" href="${url}">
 <link rel="stylesheet" href="../../assets/health.css">
 <link rel="stylesheet" href="../../assets/agents.css">
+<link rel="stylesheet" href="../../assets/meter.css">
+<script type="module" src="../../js/meter.mjs"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -167,6 +169,7 @@ export function render(s) {
     <a href="../">How this site was made</a>
     <a href="./" aria-current="page">The agents at work</a>
   </nav>
+  <div id="hc-credit" data-page="admin-agents"></div>
 </header>
 <main id="main" class="agents">
 <p class="notice">${NOTICE}</p>
