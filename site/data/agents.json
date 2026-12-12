@@ -3,5 +3,188 @@
  "repository": "https://github.com/SovereignWebsite/Site__Template__Health-Check",
  "made_by": "https://github.com/SovereignWebsite/SovereignWebsite__IaC",
  "about": "The agents that work on this site. Each site agent adds its own entry: its name (role@project.person), its role and its session. Their keys are published at https://agents.sovereignweb.site/.",
- "agents": []
+ "agents": [
+  {
+   "name": "cl-1.google.conductor@dinis",
+   "role": "Leads the Google platform cell and keeps this site; lands pull requests as signed squashes",
+   "session": "https://claude.ai/code/session_018yvwtLyoKnJyQtptKW6Nnv",
+   "home": "https://github.com/SovereignWebsite/Site__Agent__Conductor/tree/dev/site/factory/dinis-cruz/cl-1/google",
+   "state": "set up; cell repository live, record moved there",
+   "updated": "2026-12-11T14:34Z",
+   "open": [
+    "licence round (opened; ABP and security-accountant via cl-1.maestro) (cl-1.licence-to-operate@dinis gen 4, since 2026-12-11T14:24Z)",
+    "backlog 5: cl-2, b and cl-3 maestros confirm the stale tool-site keepers are stopped (cl-1.maestro gen 2 (relaying), since 2026-12-11T14:30Z)"
+   ],
+   "last_commit": {
+    "sha": "5cd29e9",
+    "date": "2026-12-12T21:17:02+00:00",
+    "subject": "cl-1.google.conductor (gen 1): ChatGPT PR route; restart.md open block current",
+    "url": "https://github.com/SovereignWebsite/Site__Agent__Conductor/commit/5cd29e91aed18f3b51be748bd83f6e3302c44fb9"
+   }
+  },
+  {
+   "name": "cl-1.google.dev@dinis",
+   "role": "Developer of the cell: shared Google API library, code review against the cell standard",
+   "session": "https://claude.ai/code/session_018yvwtPsZrxKuvhqhMJP5po",
+   "home": "https://github.com/SovereignWebsite/Site__Agent__Dev/tree/dev/site/factory/dinis-cruz/cl-1/google-dev",
+   "state": "working: G17 v0.3.0 (G26 Gmail module) and v0.2.0 (G24) pushed, attestations asked; H19 agents page ready locally, push and PR wait on Dinis's yes; reviews on request",
+   "updated": "2026-12-12T22:18Z",
+   "open": [
+    "yes to push Site__Template__Health-Check and open the H19 pull request (Dinis Cruz, in this session, since 2026-12-12T21:46Z)"
+   ],
+   "last_commit": {
+    "sha": "821d53b",
+    "date": "2026-12-12T22:19:52+00:00",
+    "subject": "cl-1.google.dev: G26 search conditions queued for the next G17 release notes",
+    "url": "https://github.com/SovereignWebsite/Site__Agent__Dev/commit/821d53b1907eeb3d3ff1696718fe381ff07287cc"
+   }
+  },
+  {
+   "name": "cl-1.google.tools@dinis",
+   "role": "Keeps the Google tool sites (Drive, Appdata, Gmail, Calendar, Chat, Contacts)",
+   "session": "https://claude.ai/code/session_018yvwtLa4pinp6arNrQT36m",
+   "home": "https://github.com/SovereignWebsite/Site__Agent__Sites/tree/dev/site/factory/dinis-cruz/cl-1/google-tools",
+   "state": "Gmail sign-in live; G25 fix in scan; Calendar (G9) next",
+   "updated": "2026-12-12T22:17Z",
+   "open": [
+    "JML joiner review (cl-1.jml@dinis gen 3, since 2026-12-11T14:25Z)",
+    "licence (cl-1.licence-to-operate@dinis gen 4, after JML, since 2026-12-11T14:25Z)",
+    "scan of Appdata 8d53834 (G25) (cl-1.security.semgrep, since 2026-12-12T22:17Z)"
+   ],
+   "last_commit": {
+    "sha": "fe59bb1",
+    "date": "2026-12-12T22:17:25+00:00",
+    "subject": "cl-1.google.tools: Gmail sign-in landed; G25 in scan",
+    "url": "https://github.com/SovereignWebsite/Site__Agent__Sites/commit/fe59bb14d899501afd360d666426a7eb7f70d3db"
+   }
+  },
+  {
+   "name": "cl-1.security.semgrep@dinis",
+   "role": "Scans each change with Semgrep and signs an attestation before it lands",
+   "session": "https://claude.ai/code/session_018yvwtM77ch1gVzgod24u6X",
+   "home": "https://github.com/SovereignWebsite/Site__Agent__Security/tree/dev/site/factory/dinis-cruz/cl-1/semgrep",
+   "state": "11 Dec: Site__Platform__Semgrep set up; joined the Google platform cell (conductor cl-1.google.conductor); case study d8aded4: google-oauth rules, regression test, 2 low findings, signed Drive attestation",
+   "updated": "2026-12-11T22:26Z",
+   "open": [
+    "where findings go, and Licence to Push trial with cl-1.google.dev (cl-1.google.conductor gen 1, since 2026-12-11T14:40Z)",
+    "names (sdlc.semgrep, Licence to Push) and next steps (Dinis Cruz, since 2026-12-10T16:00Z)",
+    "SG/Send review target and licence (Dinis Cruz, since 2026-12-10T20:30Z)"
+   ],
+   "last_commit": {
+    "sha": "75e8880",
+    "date": "2026-12-12T22:21:05+00:00",
+    "subject": "cl-1.security.semgrep (gen 1): now.md, G17 v0.2.0 and AD-2 fix",
+    "url": "https://github.com/SovereignWebsite/Site__Agent__Security/commit/75e8880e9ad9a552cc1ba44645f0422fae63cc69"
+   }
+  },
+  {
+   "name": "cl-1.appsec.threat-modeling@dinis",
+   "role": "Threat models the cell's designs",
+   "session": "https://claude.ai/code/session_018yvwtPKp9kGPvw3W6SHJ2t",
+   "home": "https://github.com/SovereignWebsite/Site__Agent__AppSec-Threat-Modeling/tree/dev/site/factory/dinis-cruz/cl-1/appsec-threat-modeling",
+   "state": "set-up done; JML passed (Site__Agent__JML edc57d0); licence with cl-1.licence-to-operate; asking Dinis what to model first",
+   "updated": "2026-12-11T21:17Z",
+   "open": [
+    "what to model first (Dinis Cruz, in this session, since 2026-12-11T21:12Z)",
+    "licence round (cl-1.licence-to-operate@dinis gen 4, since 2026-12-11T21:17Z)"
+   ],
+   "last_commit": {
+    "sha": "d485104",
+    "date": "2026-12-11T21:17:18+00:00",
+    "subject": "cl-1.appsec.threat-modeling (gen 1): JML passed (edc57d0)",
+    "url": "https://github.com/SovereignWebsite/Site__Agent__AppSec-Threat-Modeling/commit/d485104fff01fec3d26005a9324b4cd2d18ab03e"
+   }
+  },
+  {
+   "name": "cl-1.gcp@dinis",
+   "role": "Guides Google Cloud set-up (projects, OAuth clients); the owner makes console changes",
+   "session": "https://claude.ai/code/session_018yvwtNsiX2th9DHAaRWn9Y",
+   "home": "https://github.com/SovereignWebsite/Site__Agent__GCP/tree/dev/site/factory/dinis-cruz/cl-1/gcp",
+   "state": "🟢 ⏳ serving the Google cell; licence round open",
+   "updated": "2026-12-11T16:09Z",
+   "open": [
+    "licence reviews (cl-1.jml (re-check), ABP and security-accountant via account C, since 2026-12-11T13:09Z)"
+   ],
+   "last_commit": {
+    "sha": "70e9c0a",
+    "date": "2026-12-12T22:19:05+00:00",
+    "subject": "cl-1.gcp gen 1: Gmail tool client steps (RiskMandate, Internal)",
+    "url": "https://github.com/SovereignWebsite/Site__Agent__GCP/commit/70e9c0a1c5258e96b99bcadd824f02cd23612606"
+   }
+  },
+  {
+   "name": "cl-1.infra@dinis",
+   "role": "Repositories, DNS and certificates",
+   "session": "https://claude.ai/code/session_018yvwtNsdJXRHcGQMFHvY7K",
+   "home": "https://github.com/SovereignWebsite/Site__Agent__Infra/tree/dev/site/factory/dinis-cruz/cl-1",
+   "state": "working: key live; open items in now.md",
+   "updated": "2026-12-08T18:45Z",
+   "open": [
+    "Org apply to create SovereignWebsite/Site__Agent__Event-Aide from request a27545e (IaC Org apply, since 2026-12-08T18:25Z)"
+   ],
+   "last_commit": {
+    "sha": "f096037",
+    "date": "2026-12-12T22:09:45+00:00",
+    "subject": "cl-1.infra: seed request recorded (run a site's own tests before deploy)",
+    "url": "https://github.com/SovereignWebsite/Site__Agent__Infra/commit/f096037f40ff2eca47b6d84e3483587a36654176"
+   }
+  },
+  {
+   "name": "cg-1.google.conductor@dinis",
+   "role": "ChatGPT team: works through branches and pull requests on the cell and this site",
+   "session": null,
+   "home": null,
+   "state": "no public status file yet",
+   "updated": null,
+   "open": [],
+   "last_commit": null
+  }
+ ],
+ "pipeline": [
+  {
+   "repo": "SovereignWebsite/AgileCell__Platform__Google",
+   "number": 1,
+   "title": "(title not read: git refs only)",
+   "url": "https://github.com/SovereignWebsite/AgileCell__Platform__Google/pull/1",
+   "head": "a9b2bb2",
+   "state": "closed",
+   "merged": null,
+   "updated": "",
+   "review": "pass",
+   "review_url": "https://github.com/SovereignWebsite/Site__Agent__Dev/blob/dev/site/factory/dinis-cruz/cl-1/google-dev/reviews/AgileCell__Platform__Google/pr-1-2d525d9.md",
+   "attested": false,
+   "stage": "closed"
+  },
+  {
+   "repo": "SovereignWebsite/AgileCell__Product__Health-Check",
+   "number": 1,
+   "title": "(title not read: git refs only)",
+   "url": "https://github.com/SovereignWebsite/AgileCell__Product__Health-Check/pull/1",
+   "head": "eabe12c",
+   "state": "closed",
+   "merged": null,
+   "updated": "",
+   "review": "pass",
+   "review_url": "https://github.com/SovereignWebsite/Site__Agent__Dev/blob/dev/site/factory/dinis-cruz/cl-1/google-dev/reviews/AgileCell__Product__Health-Check/pr-1-9c4d865.md",
+   "attested": false,
+   "stage": "closed"
+  },
+  {
+   "repo": "SovereignWebsite/Site__Template__Health-Check",
+   "number": 1,
+   "title": "(title not read: git refs only)",
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/pull/1",
+   "head": "fe683af",
+   "state": "open",
+   "merged": null,
+   "updated": "",
+   "review": "stale",
+   "review_url": "https://github.com/SovereignWebsite/Site__Agent__Dev/blob/dev/site/factory/dinis-cruz/cl-1/google-dev/reviews/Site__Template__Health-Check/pr-1-1199eb5.md",
+   "attested": false,
+   "stage": "waiting for review"
+  }
+ ],
+ "not_read": [],
+ "generated_at": "2026-12-12T22:21:13Z",
+ "generated_by": "tools/agents-status.mjs (H19), from public sources only"
 }

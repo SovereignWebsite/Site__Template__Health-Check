@@ -1,0 +1,20 @@
+{
+ "about": "Where tools/agents-status.mjs reads each agent's public status (its area in its home repository: agent.json and the area's last commit), the cells whose pull requests make the landing pipeline, and where reviews and security attestations are recorded. All public; nothing here is a secret. Brief: H19 (cl-1.google.conductor, 12 Dec 2026).",
+ "agents": [
+  { "agent": "cl-1.google.conductor@dinis", "role": "Leads the Google platform cell and keeps this site; lands pull requests as signed squashes", "home": { "repo": "SovereignWebsite/Site__Agent__Conductor", "area": "site/factory/dinis-cruz/cl-1/google" } },
+  { "agent": "cl-1.google.dev@dinis", "role": "Developer of the cell: shared Google API library, code review against the cell standard", "home": { "repo": "SovereignWebsite/Site__Agent__Dev", "area": "site/factory/dinis-cruz/cl-1/google-dev" } },
+  { "agent": "cl-1.google.tools@dinis", "role": "Keeps the Google tool sites (Drive, Appdata, Gmail, Calendar, Chat, Contacts)", "home": { "repo": "SovereignWebsite/Site__Agent__Sites", "area": "site/factory/dinis-cruz/cl-1/google-tools" } },
+  { "agent": "cl-1.security.semgrep@dinis", "role": "Scans each change with Semgrep and signs an attestation before it lands", "home": { "repo": "SovereignWebsite/Site__Agent__Security", "area": "site/factory/dinis-cruz/cl-1/semgrep" } },
+  { "agent": "cl-1.appsec.threat-modeling@dinis", "role": "Threat models the cell's designs", "home": { "repo": "SovereignWebsite/Site__Agent__AppSec-Threat-Modeling", "area": "site/factory/dinis-cruz/cl-1/appsec-threat-modeling" } },
+  { "agent": "cl-1.gcp@dinis", "role": "Guides Google Cloud set-up (projects, OAuth clients); the owner makes console changes", "home": { "repo": "SovereignWebsite/Site__Agent__GCP", "area": "site/factory/dinis-cruz/cl-1/gcp" } },
+  { "agent": "cl-1.infra@dinis", "role": "Repositories, DNS and certificates", "home": { "repo": "SovereignWebsite/Site__Agent__Infra", "area": "site/factory/dinis-cruz/cl-1" } },
+  { "agent": "cg-1.google.conductor@dinis", "role": "ChatGPT team: works through branches and pull requests on the cell and this site", "home": null }
+ ],
+ "pull_requests": [
+  "SovereignWebsite/AgileCell__Platform__Google",
+  "SovereignWebsite/AgileCell__Product__Health-Check",
+  "SovereignWebsite/Site__Template__Health-Check"
+ ],
+ "reviews": { "repo": "SovereignWebsite/Site__Agent__Dev", "dir": "site/factory/dinis-cruz/cl-1/google-dev/reviews" },
+ "attestations": { "repo": "SovereignWebsite/Site__Platform__Semgrep", "dir": "case-studies/google-cell" }
+}

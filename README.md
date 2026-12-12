@@ -65,3 +65,14 @@ tests/                     node --test
 ```
 
 The other pages (start, agents, admin, policy) and `.github/` were seeded by SovereignWebsite__IaC.
+
+## The agents at work (/admin/agents/)
+
+`site/admin/agents/index.html` and `site/data/agents.json` are built by `tools/agents-status.mjs` from public sources only: each agent's `agent.json` and last commit in its home repository, the cells' pull requests, the code reviews and the security attestations (`tools/agents-sources.json` lists them). The page is plain HTML with no script, so it works without JavaScript; the browser never calls GitHub or Claude.
+
+```
+node tools/agents-status.mjs                 # clones the sources shallow, then writes both files
+node tools/agents-status.mjs --cache DIR     # reuse clones between hourly runs
+```
+
+Where GitHub's API is not reachable it reads pull requests from git refs alone (no titles). Tests: `node --test tests/agents-status.test.mjs`.
