@@ -95,3 +95,35 @@ test('both fictional histories round-trip through the current 18 questions and p
     assert.deepEqual(project(questions, selections), data);
   }
 });
+
+test('HC5: exact frozen keys at every boundary for all 18 questions and all cell states', () => {
+  function keys(node, names) {
+    assert.ok(Object.isFrozen(node));
+    assert.deepEqual(Reflect.ownKeys(node).sort(), [...names].sort());
+  }
+  const ids = questions.map(q => q.id);
+  const selections = fixture('gaps').visits.map(({ answers }) => ({
+    id: 'internal', savedAt: 'private', label: 'private', credentials: {}, permissions: [], service() {},
+    ids: ids.filter(id => answers[id].state !== 'withheld'),
+    answers: Object.fromEntries(ids.map(id => [id, answers[id].value])),
+  }));
+  const result = project(questions, selections);
+  keys(result, ['version', 'questions', 'visits']);
+  const common = ['id', 'type', 'section', 'text', 'unit'];
+  const extra = { number: ['min', 'max', 'step'], scale: ['min', 'max', 'step'], boolean: [], choice: ['options'] };
+  assert.deepEqual(result.questions.map(q => q.id), ids);
+  for (const q of result.questions) {
+    keys(q, [...common, ...extra[q.type]]);
+    if (q.type === 'choice') for (const option of q.options) keys(option, ['value', 'label']);
+  }
+  const states = new Set();
+  for (const visit of result.visits) {
+    keys(visit, ['label', 'answers']);
+    keys(visit.answers, ids);
+    for (const cell of Object.values(visit.answers)) {
+      keys(cell, cell.state === 'value' ? ['state', 'value'] : ['state']);
+      states.add(cell.state);
+    }
+  }
+  assert.deepEqual(states, new Set(['value', 'missing', 'withheld']));
+});
