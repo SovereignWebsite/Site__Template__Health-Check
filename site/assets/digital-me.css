@@ -1,0 +1,21 @@
+.dm-selection fieldset {
+  min-width: 0;
+  margin: .8rem 0;
+  padding: .45rem;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+}
+.dm-selection legend { margin-inline: .35rem; padding-inline: .3rem; font-weight: 700; color: var(--deep) }
+.dm-selection .tick { padding: .65rem; border-radius: .5rem; line-height: 1.4 }
+.dm-selection .tick:hover, .dm-selection .tick:has(:checked) { background: var(--wash) }
+.dm-selection .tick input { margin-top: .08rem }
+.dm-selection .dm-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: .5rem 1rem;
+}
+.dm-selection .dm-topics fieldset { margin-block: .3rem }
+.dm-selection .dm-private { display: block; color: #753611; font-weight: 650; margin-top: .2rem }
+.dm-selection h4 { margin: 1.5rem 0 .25rem; color: var(--deep) }
+.dm-selection .actions { margin-top: .7rem }
+.dm-frame { display: block; width: 100%; border: 0; border-radius: .9rem; background: var(--deep); margin-top: 1rem }
