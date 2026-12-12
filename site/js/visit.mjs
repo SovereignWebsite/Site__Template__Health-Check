@@ -9,12 +9,12 @@ import { reportText, recipientEmail } from './visit-model.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 
-// Only the local rehearsal can opt in. Never accept an answer, visit or asset URL here.
+// Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay
+// in this tab, on the live site as well as locally. Never in Google mode until sharing and export are designed (H11).
+// Never accept an answer, visit or asset URL here.
 function digitalMeEnabled(doc, live) {
-  const { hostname, search, protocol } = doc.location;
-  return !live && doc.body?.dataset.mode === 'rehearsal' &&
-    ['http:', 'https:'].includes(protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(hostname) &&
-    new URLSearchParams(search).get('digitalMe') === '1';
+  return !live && doc.body?.dataset.mode === 'rehearsal' && ['http:', 'https:'].includes(doc.location.protocol) &&
+    new URLSearchParams(doc.location.search).get('digitalMe') !== '0';
 }
 
 export function mountVisit(doc, questions, live = false) {

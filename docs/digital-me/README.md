@@ -38,14 +38,14 @@ Run `node --test tests/digital-me-adapter.test.mjs` from the repository root to 
 
 ## Try it in Health Check
 
-From a checkout of the PR branch run `python3 -m http.server 8080 --bind 127.0.0.1 --directory site`. Open [the local rehearsal](http://127.0.0.1:8080/visit/?digitalMe=1). Use fictional test answers only.
+From a checkout of the PR branch run `python3 -m http.server 8080 --bind 127.0.0.1 --directory site`. Open [the local rehearsal](http://127.0.0.1:8080/visit/), or the live one at https://health-check.template.sovereignweb.site/visit/. Use fictional test answers only.
 
 1. Enter answers or choose **Fill with sample answers**. Edit Sleep to a recognisable number and return to **Review**. Open **Digital Me** without saving.
 2. Choose the current visit and a few questions. Even confidential questions start unchecked. Preview the exact values. Select **View in 3D**, turn the figure and switch topics. The text alongside the portrait carries the same values.
 3. Close the view and save the encrypted check. In **History**, choose **New check**, enter different values and save again. Open **History → Digital Me** and select both checks. Compare Visit 1 with Visit 2.
 4. Change selection to remove a question, then close and reopen. Closing clears the Digital Me selection and preserves the source checks. Rehearsal checks disappear on reload. The report picker is independent.
 
-Only a loopback rehearsal with `digitalMe=1` shows the control. Removing the toggle, using a public hostname or opening Google mode keeps the feature off. Nothing in this PR enables live records. The local reference renderer can be replaced by Knee VR's reviewed, pinned implementation of the same interface. No third-party scripts are loaded.
+The rehearsal shows the control, locally and on the live site (Dinis, 12 Dec 2026: Digital Me is part of the health check). Use `/visit/?digitalMe=0` to turn it off for a rehearsal. The switch only changes visibility and never selects an answer. Google mode keeps the feature off until sharing and export are designed. Nothing enables Google records. The local reference renderer can be replaced by Knee VR's reviewed, pinned implementation of the same interface. No third-party scripts are loaded.
 
 The host creates a sandboxed frame with scripts only, an opaque origin and a static document. The parent transfers a fresh MessagePort to that frame. After a ready signal the port delivers the projection once. The host accepts bounded height updates to avoid a nested scroll area. Closing or navigating removes the frame and closes the channel. The viewer can load local code and styles. Its policy blocks connections, workers, forms and embedded content. Review the code of any replacement renderer before bundling it.
 
