@@ -6,13 +6,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>How it works: Health check template</title>
-<meta name="description" content="How the sovereign health check works: a static site, Google sign-in with tokens in memory, data in your own spreadsheet and app data folder, encrypted confidential answers.">
+<meta name="description" content="Rehearse a health check, save encrypted test answers, choose what to share and review a reply.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Health check template">
 <meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://health-check.template.sovereignweb.site/how-it-works/">
 <meta property="og:title" content="How it works: Health check template">
-<meta property="og:description" content="How the sovereign health check works: a static site, Google sign-in with tokens in memory, data in your own spreadsheet and app data folder, encrypted confidential answers.">
+<meta property="og:description" content="Rehearse a health check, save encrypted test answers, choose what to share and review a reply.">
 <meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta property="og:image:alt" content="Health check template">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="How it works: Health check template">
-<meta name="twitter:description" content="How the sovereign health check works: a static site, Google sign-in with tokens in memory, data in your own spreadsheet and app data folder, encrypted confidential answers.">
+<meta name="twitter:description" content="Rehearse a health check, save encrypted test answers, choose what to share and review a reply.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/how-it-works/">
 <link rel="stylesheet" href="../assets/health.css">
@@ -30,6 +30,7 @@
 <header class="top">
   <a class="name" href="../">Health check template</a>
   <nav aria-label="This site">
+    <a href="../visit/">Rehearsal</a>
     <a href="../check/">Check</a>
     <a href="../demo/">Demo</a>
     <a href="../how-it-works/" aria-current="page">How it works</a>
@@ -38,29 +39,28 @@
   </nav>
 </header>
 <main id="main">
-<p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
+<p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
 <h1>How it works</h1>
-<p class="lead">The site is a set of static files. It has no server and no database of its own: your Google account is the only store.</p>
-<h2>The parts</h2>
-<ul>
-<li><strong>A static site on GitHub Pages.</strong> HTML, CSS and JavaScript modules, with no build step, no dependencies and no third-party scripts. No cookies and no tracking.</li>
-<li><strong>Google sign-in, token model.</strong> When Google mode is switched on, the page uses Google Identity Services in two steps. Sign-in asks only for <code>openid</code>, <code>email</code> and <code>profile</code>. Drive access, <code>drive.appdata</code> and <code>drive.file</code>, is asked for later, when you first save. Earlier grants are never folded in, and a token holding any scope beyond these five is refused. If you untick Drive on Google's screen, the page says so at once. Tokens are kept in the page's memory only, never written to the browser, sent only to <code>www.googleapis.com</code> and <code>sheets.googleapis.com</code>, and revoked when you sign out.</li>
-<li><strong>Your answers, in your own spreadsheet.</strong> The first time, the page creates a spreadsheet in your Drive and appends one row per check (Sheets values append and get). With <code>drive.file</code> it can only see files it created or you opened with it, not the rest of your Drive.</li>
-<li><strong>Your key, in the app data folder.</strong> A key is made in your browser (AES-GCM, 256 bits) and wrapped with your passphrase (at least 12 characters; PBKDF2-SHA256, 600,000 iterations), bound to your Google account. Only the wrapped key is saved, in the Drive app data folder (<code>drive.appdata</code>), a hidden folder only this app can read.</li>
-<li><strong>Confidential answers are encrypted.</strong> Answers such as alcohol, smoking, stress and mood are encrypted cell by cell with your key before they reach the sheet. Each cell is bound to its sheet, its row and its question, so a cell copied elsewhere will not open. The other answers stay readable, so the sheet is still useful on its own.</li>
-<li><strong>A demo twin.</strong> Until the site has its own OAuth client, it runs in demo mode: an in-memory twin of the sheet and of the app data folder, which lives only for the life of the page. No browser storage is used.</li>
-<li><strong>Sharing with a doctor comes later.</strong> It is not built yet. When it is, you will choose what to share, from your own account.</li>
-</ul>
-<h2>Content Security Policy</h2>
-<p>Each page carries a strict policy: scripts and styles only from this site, with no inline styles, network calls only to this site and to Google's APIs. When Google mode is switched on, Google Identity Services will also need <code>script-src https://accounts.google.com/gsi/client</code>; it is not loaded today.</p>
-<h2>What is still to do</h2>
-<p>Google mode waits on the site's own OAuth client, made in the owner's Google Cloud project. Until then <code>site/js/config.js</code> has an empty <code>clientId</code> and the Google store says it is not configured.</p>
-<h2>Clone and run it yourself</h2>
+<p class="lead">Start with the <a href="../visit/">rehearsal</a>. You can try the full exchange with a fictional doctor without connecting an account. Reload the tab to clear the rehearsal.</p>
+<h2>From questionnaire to reply</h2>
+<ol class="steps">
+<li><strong>Answer and review.</strong> Use fictional answers to the 18 questions. Check the summary and correct anything you want to change.</li>
+<li><strong>Save a private copy.</strong> The browser encrypts each answer before it reaches the sheet. Keep the recovery phrase somewhere private. You need it to reopen the saved answers.</li>
+<li><strong>Choose a report.</strong> Select the answers to include. Read the preview and check the test recipient. Sharing grants that account read access to a separate report. The original sheet stays private.</li>
+<li><strong>Send a message if you wish.</strong> Sharing the file sends no automatic email. You can include its link in a separate Gmail message. Check the address and text before you send.</li>
+<li><strong>Check replies.</strong> Refresh the test inbox to see matching messages. Open a plain-text reply. Remove the reader’s access when the exercise is over.</li>
+</ol>
+<h2>Testing with Google</h2>
+<p>Opening the <a href="../google/">Google test</a> loads Google Identity Services. This route requires authorised web clients. It can make real changes to the connected accounts. Use only disposable test accounts and fictional data.</p>
+<p>Sign in and grant Drive access separately. On a first save, the app creates a Google Sheet and stores the wrapped key and sheet reference in Drive app data. To test recovery, open the Google test in another browser, choose the same Drive account, open history and supply the phrase. You do not need to save a second response.</p>
+<p>Gmail uses its own client for riskmandate.ai Workspace accounts. Sending and reading each need your permission. You can use the questionnaire without Gmail. Read the <a href="../privacy/">privacy details</a> before granting access.</p>
+<h2>Other examples</h2>
+<p>The original <a href="../check/">questionnaire</a> and <a href="../demo/">storage demo</a> illustrate selective encryption of four example fields. The rehearsal and Google test encrypt all 18 answers.</p>
+<h2>Run a local rehearsal</h2>
 <pre><code>git clone https://github.com/SovereignWebsite/Site__Template__Health-Check.git
 cd Site__Template__Health-Check/site
-python3 -m http.server 8000</code></pre>
-<p>Then open <code>http://localhost:8000/</code>. The tests run with Node 22 and need no network: <code>node --test tests/</code> from the repository's root.</p>
-<p>Try the <a href="../check/">check</a> or the <a href="../demo/">demo</a>.</p>
+python3 -m http.server 8000 --bind 127.0.0.1</code></pre>
+<p>Open <code>http://127.0.0.1:8000/visit/</code>. From the repository root, run <code>node --test tests/*.test.mjs</code> for the offline tests. See the <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check/blob/dev/README.md">setup guide</a> for Google client configuration.</p>
 </main>
 <footer>
 <nav aria-label="About this site">

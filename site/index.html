@@ -6,13 +6,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Health check template</title>
-<meta name="description" content="A sovereign health check template: general wellbeing questions whose answers stay only in the person's own Google account. Runs in demo mode with test data.">
+<meta name="description" content="Try a fictional check, review your answers and choose what to share. Rehearse offline or connect test Google accounts.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Health check template">
 <meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://health-check.template.sovereignweb.site/">
 <meta property="og:title" content="Health check template">
-<meta property="og:description" content="A sovereign health check template: general wellbeing questions whose answers stay only in the person's own Google account. Runs in demo mode with test data.">
+<meta property="og:description" content="Try a fictional check, review your answers and choose what to share. Rehearse offline or connect test Google accounts.">
 <meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta property="og:image:alt" content="Health check template">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Health check template">
-<meta name="twitter:description" content="A sovereign health check template: general wellbeing questions whose answers stay only in the person's own Google account. Runs in demo mode with test data.">
+<meta name="twitter:description" content="Try a fictional check, review your answers and choose what to share. Rehearse offline or connect test Google accounts.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/">
 <link rel="stylesheet" href="policy/policy.css">
@@ -47,33 +47,23 @@
 <header class="top">
   <a class="name" href="./">Health check template</a>
   <nav class="own" aria-label="This site">
-    <a href="check/">Check</a>
+    <a href="visit/">Rehearse</a>
     <a href="demo/">Demo</a>
     <a href="how-it-works/">How it works</a>
   </nav>
 </header>
 <main id="main">
-<p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
-<div class="mark">Sovereign health check</div>
-<h1>A health check that keeps your answers in your own account</h1>
-<p>A template for a short, general wellbeing check: eighteen questions about sleep, activity, food and drink, habits and how you feel. You get a plain summary, your history and an export. It is not medical advice and makes no diagnosis.</p>
-<h2>The principle</h2>
-<p>All of a person's data is stored only in their own Google account: a spreadsheet in their Drive, plus the Drive app data folder. We hold nothing. Sharing with a doctor comes later.</p>
-<h2>How it works, in three steps</h2>
-<ol>
-<li><strong>Sign in with Google.</strong> The page gets a short-lived token, kept in memory only. Today it runs in demo mode instead, with no Google calls at all.</li>
-<li><strong>Answer the questions.</strong> Confidential answers, such as alcohol, smoking, stress and mood, are encrypted in your browser with a key only your passphrase can open.</li>
-<li><strong>Save to your own Drive.</strong> One row goes into your own spreadsheet and your wrapped key into the app's private data folder. You see a summary for reflection and can export everything.</li>
-</ol>
-<h2>Try it</h2>
-<p class="links">
-<a href="check/">Take the check</a>
-<a href="demo/">See the demo</a>
-<a href="how-it-works/">How it works</a>
-<a href="privacy/">Privacy</a>
-<a href="terms/">Terms</a>
-</p>
-<p>Status: demo mode. Everything runs in the page with synthetic or test data; Google mode waits on the site's own OAuth client.</p>
+<p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+<div class="mark">Health check &nbsp; / &nbsp; Test visit</div>
+<h1>From a check-up to a conversation</h1>
+<p>Answer 18 wellbeing questions as a fictional person. Review your results, save an encrypted record and choose which answers to share with a test doctor.</p>
+<p class="links"><a href="visit/">Rehearse a visit</a><a href="google/">Test with Google</a></p>
+<h2>Try the whole visit without an account</h2>
+<p>Choose “Fill with sample answers” in the rehearsal. Save a check, pick a few answers for a report and send a simulated message. Open the inbox to read a fictional reply. Nothing is sent to Google and the visit clears on reload.</p>
+<h2>Test with your own Google accounts</h2>
+<p>The Google test page loads Google Identity Services. The Drive client ID is prefilled. Gmail needs its own public client ID. Your encrypted responses go into a private spreadsheet. When you choose to share, a separate readable report goes to one named test account. Sending a message is a separate step. The Gmail pilot is for riskmandate.ai Workspace users.</p>
+<h2>Explore the template</h2>
+<p class="links"><a href="check/">Original local check</a><a href="demo/">Encryption demo</a><a href="how-it-works/">How it works</a><a href="privacy/">Privacy</a><a href="terms/">Terms</a></p>
 <footer>
 <nav class="site-links" aria-label="About this site">
   <a href="start/">Start here</a>

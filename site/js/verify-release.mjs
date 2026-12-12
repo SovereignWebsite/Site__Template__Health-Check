@@ -1,0 +1,41 @@
+// Pin the whole G17 release. Do not import the visit (and therefore G17)
+// until the approved manifest and each of its nine files have passed.
+const root = new URL('../vendor/g17/v0.1.1/', import.meta.url);
+const pin = 'b0fb48ade962f0d3edb896af11b262d8a0919103100d907371c8f04e12b7fa2d';
+const failure = () => { throw Error('Could not verify the Google library.'); };
+
+export async function verifyRelease(read = globalThis.fetch) {
+  async function bytes(name) {
+    const response = await read(new URL(name, root), { cache: 'no-cache', redirect: 'error', credentials: 'omit' });
+    if (!response.ok) failure();
+    return response.arrayBuffer();
+  }
+  const manifest = await bytes('manifest.json');
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', manifest));
+  if (Array.from(digest, b => b.toString(16).padStart(2, '0')).join('') !== pin) failure();
+  const { files } = JSON.parse(new TextDecoder().decode(manifest));
+  await Promise.all(files.map(async file => {
+    const data = await bytes(file.path);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-384', data));
+    if (data.byteLength !== file.size || 'sha384-' + btoa(String.fromCharCode(...hash)) !== file.integrity) failure();
+  }));
+  return files;
+}
+
+// Bind the browser's module map to the same digests on supporting browsers.
+// Preload dependencies first so the parent cannot fetch an unpinned child.
+export async function preloadRelease(doc, files) {
+  if (!doc.createElement('link').relList?.supports?.('modulepreload')) return;
+  for (const name of ['errors', 'keystore', 'appdata', 'token', 'sheets', 'index']) {
+    const { path, integrity } = files.find(file => file.path === name + '.mjs');
+    await new Promise((resolve, reject) => {
+      const link = doc.createElement('link');
+      link.rel = 'modulepreload';
+      link.integrity = integrity;
+      link.href = new URL(path, root).href;
+      link.onload = resolve;
+      link.onerror = reject;
+      doc.head.append(link);
+    });
+  }
+}
