@@ -56,14 +56,14 @@ with sync_playwright() as pw:
           values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(x=>[x.id,x.nodes[0].target])""")
         assert not issues, issues
 
-    for path in ['/visit/', '/google/?digitalMe=1', '/?digitalMe=0']:
+    for path in ['/google/?digitalMe=1']:
         page.goto(origin + path)
         page.locator('#screen button').first.wait_for()
         if button('Fill with sample answers').count():
             click('Fill with sample answers')
         assert not button('Digital Me').count()
     assert not any('/digital-me' in url and '/js/' in url for url in requests)
-    page.goto(origin + '/visit/?digitalMe=1')
+    page.goto(origin + '/visit/')
     click('Fill with sample answers')
     click('Edit Sleep')
     page.locator('[name=sleep_hours]').fill('0')
