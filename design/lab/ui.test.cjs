@@ -109,3 +109,12 @@ if(health){
  })
 }
 
+
+test('HC4-L1: schema labels, units and options are escaped before they reach HTML',()=>{
+ if(!health)return
+ const ui=page()
+ ui("healthQuestions.forEach(q=>{q.label='<img src=x onerror=1>'+q.label;if(q.unit)q.unit='<i>'+q.unit;if(q.labels)q.labels={min:'<b>min',max:'<b>max'};if(q.options.length)q.options=q.options.map(o=>'<u>'+o)})")
+ const html=ui("healthQuestions.map(questionUI).join('')+answerList(answers)")
+ assert.ok(!/<img|<i>|<b>|<u>/.test(html),'raw markup from the schema reached the page')
+ assert.ok(html.includes('&lt;img src=x onerror=1&gt;'))
+})

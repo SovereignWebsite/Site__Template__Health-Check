@@ -18,11 +18,11 @@ function questionUI(q){
  let input
  if(q.type==='choice'||q.labels){
   const values=q.labels?[1,2,3,4,5]:q.options
-  input=`<div class="options">${values.map((option,i)=>B('answer-'+row+'-'+i,option,option===v?'selected':'line','aria-pressed="'+(v===option)+'"')).join('')}</div>${q.labels?'<div class="between hint"><span>'+q.labels.min+'</span><span>'+q.labels.max+'</span></div>':''}`
+  input=`<div class="options">${values.map((option,i)=>B('answer-'+row+'-'+i,esc(option),option===v?'selected':'line','aria-pressed="'+(v===option)+'"')).join('')}</div>${q.labels?'<div class="between hint"><span>'+esc(q.labels.min)+'</span><span>'+esc(q.labels.max)+'</span></div>':''}`
  }else{
-  input=`<div class="counter">${B('minus-'+row,'−','line','aria-label="Decrease '+q.unit+'"'+(v<=q.min?' disabled':''))}<select aria-label="Sample ${q.unit}" data-number="${row}">${Array.from({length:1+(q.max-q.min)/q.step},(_,idx)=>q.min+q.step*idx).map(n=>'<option value="'+n+'"'+(n===v?' selected':'')+'>'+n.toLocaleString('en-GB')+' '+q.unit+'</option>').join('')}</select>${B('plus-'+row,'+','line','aria-label="Increase '+q.unit+'"'+(v>=q.max?' disabled':''))}</div>`
+  input=`<div class="counter">${B('minus-'+row,'−','line','aria-label="Decrease '+esc(q.unit)+'"'+(v<=q.min?' disabled':''))}<select aria-label="Sample ${esc(q.unit)}" data-number="${row}">${Array.from({length:1+(q.max-q.min)/q.step},(_,idx)=>q.min+q.step*idx).map(n=>'<option value="'+n+'"'+(n===v?' selected':'')+'>'+n.toLocaleString('en-GB')+' '+esc(q.unit)+'</option>').join('')}</select>${B('plus-'+row,'+','line','aria-label="Increase '+esc(q.unit)+'"'+(v>=q.max?' disabled':''))}</div>`
  }
- return `<fieldset class="question"><legend>${label}</legend>${input}</fieldset>`
+ return `<fieldset class="question"><legend>${esc(label)}</legend>${input}</fieldset>`
 }
 function guide(){
  if(chapter<0)return `<section class="sunrise card"><div class="welcome stack">${stamp()}<h1>A moment<br>to <em>check in.</em></h1><p>Follow Sam through 18 wellbeing questions. Choose what stays private and what a reader can see.</p><div class="row">${B('begin','Try a sample visit '+ic('arrow'),'main')}${B('review','See summary','flat')}</div><p class="hint">Use fictional answers only. This demo stays in this tab. It offers no medical advice.</p></div><div class="land">${art(0)}</div></section>
@@ -38,16 +38,16 @@ function privacyText(){
 function editGroup(g){
  box(groups[g]+' · Sample',qset(g).map(questionUI).join('')+'<div class="sr dialogstatus" role="status"></div>'+B('done','Done '+ic('tick'),'main'))
 }
-const answerList=(data,ids=healthQuestions.map(q=>q.id))=>ids.map(id=>{const q=question(id);return `<div class="answerpair"><span>${q.label}</span><strong>${fmt(q,data[id])}</strong></div>`}).join('')
+const answerList=(data,ids=healthQuestions.map(q=>q.id))=>ids.map(id=>{const q=question(id);return `<div class="answerpair"><span>${esc(q.label)}</span><strong>${esc(fmt(q,data[id]))}</strong></div>`}).join('')
 function summary(){
  return `<div class="intro"><div>${stamp()}<h1>Sam’s <em>visit</em></h1><p>${saved&&!edited?'Saved in this tab. Reloading clears this example.':'Review the sample answers before saving them in this tab.'}</p></div>${B(saved&&!edited?'report':'save',(saved&&!edited?'Choose what to share':'Save demo visit')+ic('arrow'),'main')}</div>
- <div class="summaryGrid">${groups.map((g,j)=>`<section class="card pad"><div class="between"><h2>${g}</h2>${B('edit-'+j,'Edit','flat','aria-label="Edit '+g+'"')}</div>${answerList(answers,qset(j).map(q=>q.id))}</section>`).join('')}<div class="card pad stack"><h2>Keep a copy</h2><p class="small">A download contains all 18 answers in readable form.</p>${B('export','Export sample JSON '+ic('export'),'line')}${B('history','View history','line')}${B('home','Back to start')}</div></div>`
+ <div class="summaryGrid">${groups.map((g,j)=>`<section class="card pad"><div class="between"><h2>${esc(g)}</h2>${B('edit-'+j,'Edit','flat','aria-label="Edit '+esc(g)+'"')}</div>${answerList(answers,qset(j).map(q=>q.id))}</section>`).join('')}<div class="card pad stack"><h2>Keep a copy</h2><p class="small">A download contains all 18 answers in readable form.</p>${B('export','Export sample JSON '+ic('export'),'line')}${B('history','View history','line')}${B('home','Back to start')}</div></div>`
 }
 function historyView(){
  const q=question(metrics[activeMetric]),series=[...visits,answers],mx=Math.max(...series.map(a=>a[q.id]),1)
  return `<div class="intro"><div>${stamp()}<h1>Sam’s journal</h1><p>Compare six fictional visits with the current draft.</p></div>${B('resume','Open current visit '+ic('arrow'),'main')}</div><div class="historyFrame"><section class="card pad stack"><div class="row metrics">${labels.map((v,j)=>B('metric-'+j,v,j===activeMetric?'selected':'','aria-pressed="'+(j===activeMetric)+'"')).join('')}</div>
- <div class="bars">${series.map((s,i)=>B('visit-'+i,'<strong>'+s[q.id]+'</strong><span class="level-'+Math.round(100*s[q.id]/mx)+'"></span><small>'+(i===6?'Now':'V'+(i+1))+'</small>','bar '+(visit===i?'cur':''),'aria-label="'+(i===6?'Draft':'Visit '+(i+1))+', '+fmt(q,s[q.id])+'" aria-pressed="'+(visit===i)+'"')).join('')}</div>
- <p class="small">${q.label} · ${q.unit}</p></section><section class="card pad stack"><span class="kicker">${visit===6?'Current draft':'Visit 0'+(visit+1)}</span><h2 class="metricVal">${series[visit][q.id]}</h2><div>${q.unit}</div><p class="small">Sample values only. These entries have no clinical interpretation.</p>${B('inspect','See this entry','line')}</section></div>`
+ <div class="bars">${series.map((s,i)=>B('visit-'+i,'<strong>'+s[q.id]+'</strong><span class="level-'+Math.round(100*s[q.id]/mx)+'"></span><small>'+(i===6?'Now':'V'+(i+1))+'</small>','bar '+(visit===i?'cur':''),'aria-label="'+(i===6?'Draft':'Visit '+(i+1))+', '+esc(fmt(q,s[q.id]))+'" aria-pressed="'+(visit===i)+'"')).join('')}</div>
+ <p class="small">${esc(q.label)} · ${esc(q.unit)}</p></section><section class="card pad stack"><span class="kicker">${visit===6?'Current draft':'Visit 0'+(visit+1)}</span><h2 class="metricVal">${series[visit][q.id]}</h2><div>${esc(q.unit)}</div><p class="small">Sample values only. These entries have no clinical interpretation.</p>${B('inspect','See this entry','line')}</section></div>`
 }
 function atlas(){
  return `<div class="intro"><div>${stamp()}<h1>Where shall we <em>begin?</em></h1><p>Choose a topic to edit Sam’s answers. Explore in any order.</p></div>${B('review','Review visit '+ic('arrow'),'main')}</div>
@@ -59,7 +59,7 @@ function projected(){
 function split(){
  const ready=shared!==null,selected=ready?shared:projected(),ids=Object.keys(selected)
  return `<div class="intro"><div>${stamp()}<h1>${ready?'A reader’s copy':'What can a reader see?'}</h1><p>${ready?'This snapshot stays fixed, even if you edit the original.':'Choose answers to include in a separate fictional report.'}</p></div>${B('privacy',ic('lock')+' Data handling','line')}</div>
- <div class="split"><section class="card pad stack"><div class="between"><h2>Sam’s visit</h2><small>18 answers</small></div><div class="checklist"${ready?' role="region" aria-label="Sam’s answers" tabindex="0"':''}>${groups.map((g,i)=>`<fieldset><legend>${g}</legend>${qset(i).map(q=>B('mark-'+q.id,'<span class="check">'+(ids.includes(q.id)?'✓':'')+'</span><span>'+q.label+'<small>'+fmt(q,answers[q.id])+'</small></span>','checkrow','aria-pressed="'+ids.includes(q.id)+'"'+(ready?' disabled':''))).join('')}</fieldset>`).join('')}</div></section>
+ <div class="split"><section class="card pad stack"><div class="between"><h2>Sam’s visit</h2><small>18 answers</small></div><div class="checklist"${ready?' role="region" aria-label="Sam’s answers" tabindex="0"':''}>${groups.map((g,i)=>`<fieldset><legend>${esc(g)}</legend>${qset(i).map(q=>B('mark-'+q.id,'<span class="check">'+(ids.includes(q.id)?'✓':'')+'</span><span>'+esc(q.label)+'<small>'+esc(fmt(q,answers[q.id]))+'</small></span>','checkrow','aria-pressed="'+ids.includes(q.id)+'"'+(ready?' disabled':''))).join('')}</fieldset>`).join('')}</div></section>
  <section class="paperCopy pad stack"><div class="between"><div class="kicker">${ready?'Reader access on':'Reader preview'}</div><strong>${ids.length} / 18</strong></div><h2>${ready?'Simulated report':ids.length?'Selected answers':'Nothing selected'}</h2>
  ${ids.length?answerList(selected,ids):'<p>The reader starts with no access. Tick an answer to preview the copy.</p>'}
  <p class="small">${18-ids.length} answers excluded. No message or link is sent.</p>
@@ -67,7 +67,7 @@ function split(){
  ${ready?B('read','Open as reader','line'):B('samplepair','Select two examples','flat')}</section></div>`
 }
 function sheet(){
- return `<div class="sheet"><div class="between">${stamp()}${B('print',ic('doc')+' Print sample','line')}</div><div class="intro"><div><h1>Wellbeing record</h1><p>Sam · 18 fictional answers · No clinical advice</p></div>${B('review','Review &amp; save '+ic('arrow'),'main')}</div><div class="sheetgrid">${groups.map((g,i)=>`<section><div class="between"><h2>0${i+1} / ${g}</h2>${B('edit-'+i,'Edit','flat','aria-label="Edit '+g+'"')}</div>${answerList(answers,qset(i).map(q=>q.id))}</section>`).join('')}</div></div>`
+ return `<div class="sheet"><div class="between">${stamp()}${B('print',ic('doc')+' Print sample','line')}</div><div class="intro"><div><h1>Wellbeing record</h1><p>Sam · 18 fictional answers · No clinical advice</p></div>${B('review','Review &amp; save '+ic('arrow'),'main')}</div><div class="sheetgrid">${groups.map((g,i)=>`<section><div class="between"><h2>0${i+1} / ${esc(g)}</h2>${B('edit-'+i,'Edit','flat','aria-label="Edit '+esc(g)+'"')}</div>${answerList(answers,qset(i).map(q=>q.id))}</section>`).join('')}</div></div>`
 }
 function view(i){return [guide,historyView,atlas,split,sheet][i]()+`<div class="tools between noprint"><span class="hint">${saved?(edited?'Edited since save':'Saved in memory'):'Sample visit'} · ${shared?'Reader access on':'No reader access'}</span><div class="row">${B('home','Start') }${B('history',ic('history')+' Journal')}${B('report','Reader view') }${B('reset',ic('reset')+' Reset')}</div></div>`}
 function devInfo(){
