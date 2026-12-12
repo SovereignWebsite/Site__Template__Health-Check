@@ -1,70 +1,61 @@
-# Site__Template__Health-Check
+# Health Check on GitHub Pages
 
-health-check.template.sovereignweb.site: a template for a **sovereign health check**, a short, general wellbeing check whose answers stay in the person's own Google account. A real customer's site is made from a copy once the owner agrees.
+Use fictional answers and disposable test accounts only. This is a wellbeing questionnaire for testing. It provides no medical advice. No clinician monitors it.
 
-A template, not medical advice. Please enter test data only. Your data stays in your own Google account.
+Start with [the rehearsal](https://health-check.template.sovereignweb.site/visit/) or serve this checkout locally. For a Google test, verify Drive storage and recovery first. Then use a second controlled account to test the report link and removal of reader access.
 
-## The principle
+| Route | Behaviour |
+| --- | --- |
+| [Google visit](https://health-check.template.sovereignweb.site/google/) | Saves all 18 answers encrypted in Drive. Open your history without saving and choose which answers to share. Opening this route loads Google Identity Services. |
+| [Original check](https://health-check.template.sovereignweb.site/check/) | Starts in demo mode. Choosing **My Google account** loads Google Identity Services. In Google mode it uses the same key and spreadsheet as the visit. You can open history without saving. New rows from this page encrypt four answers. |
+| [Rehearsal](https://health-check.template.sovereignweb.site/visit/) | Runs the five sections with real browser encryption and simulated storage, sharing and revocation. Reloading clears everything. |
+| [Storage demo](https://health-check.template.sovereignweb.site/demo/) | Shows a simulated sheet with four protected fields for synthetic users. Runs locally without Google. |
+| [How it works](https://health-check.template.sovereignweb.site/how-it-works/), [Privacy](https://health-check.template.sovereignweb.site/privacy/) and [Terms](https://health-check.template.sovereignweb.site/terms/) | Explain the workflow, the readable fields, permissions and limits. |
 
-All of a person's data is stored only in their own Google account: a spreadsheet in their Drive, plus the Drive app data folder. We hold nothing. Sharing with a doctor comes later.
+## Run locally
 
-## Status
+From the repository root, run the offline tests with Node 24, then serve the static files.
 
-- **Demo mode works now.** Everything runs in the page: an in-memory twin of the spreadsheet and of the app data folder, which lives only for the life of the page. No browser storage, no cookies, no tracking, no Google calls.
-- **Google mode is available on the check page.** The page starts in demo mode; the person chooses "My Google account (your own Drive and Sheets)", reads what will be stored where, and signs in. Google's sign-in script (`https://accounts.google.com/gsi/client`) is added to the page only at that moment. `site/js/config.js` holds the site's own public OAuth client ID (a Web client in the sovereign-web-platform Google Cloud project; the consent screen shows "Sovereign Web Platform") and `mode: "demo"`.
-- **GoogleStore runs on G17 v0.1.1**, the Google cell's library from [Site__Tool__Google__Appdata](https://github.com/SovereignWebsite/Site__Tool__Google__Appdata) (`site/api/v0/v0.1/v0.1.1/`, commit 1692308), vendored byte for byte in `site/vendor/g17/v0.1.1/` and checked against its `manifest.json` by `tests/vendor.test.mjs`. Never edit those files; move to a new version by copying a new folder. G17 gives the token model (sign-in asks for `openid email profile` only; `drive.appdata` and `drive.file` are asked for with identity on the first save, nothing revoked; `include_granted_scopes: false`; a token with more than was asked is refused; tokens in memory only, sent only to `www.googleapis.com` and `sheets.googleapis.com`), the app data folder and Sheets. The site keeps its own, stricter parts: confidential answers are encrypted by `site/js/crypto.mjs` (bound to spreadsheet, response and question, under a passphrase-wrapped key bound to the account; G17's own encrypted columns are not used), every token address also passes `assertApiUrl` (no port, no user info), a token with a scope beyond the five is revoked as well as refused, and a Drive grant from another account than the one signed in stops the save. It has been tested against a stand-in for Google, not yet end to end with a real account.
-- The check page's Content-Security-Policy allows exactly `script-src 'self' https://accounts.google.com/gsi/client`, `connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/` and `frame-src https://accounts.google.com/gsi/`, with `style-src 'self'` (no `'unsafe-inline'`: the token model opens Google's own pop-up window and draws nothing in this page. Tested in Chromium: the GIS script tries to add a style element for its sign-in button, which this site does not use; the policy blocks it and sign-in still opens Google's pop-up).
-- The summary is for reflection, not advice: counts, averages, and answers outside the ranges the form itself calls typical. No diagnosis, no clinical thresholds.
-
-## Clone and run
-
-```
-git clone https://github.com/SovereignWebsite/Site__Template__Health-Check.git
-cd Site__Template__Health-Check/site
-python3 -m http.server 8000
-```
-
-Then open http://localhost:8000/. Links between the new pages are relative, so the site works at a project path (as on GitHub Pages) and at the root.
-
-## Tests
-
-Node 22, no dependencies, no network, no browser:
-
-```
+```sh
 node --test tests/*.test.mjs
+python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-(Node 22 does not take a bare directory such as `tests/`; give the glob, or run `node --test` with no argument.)
+Open [the local rehearsal](http://127.0.0.1:8000/visit/). This route needs no account, OAuth client or package installation. Try **Fill with sample answers**, save, choose one answer for a report, confirm the fictional reader, inspect the simulated reader’s view and remove access.
 
-They check the questions against the schema rules, the synthetic generator, the crypto round trip, the demo store, the vendored G17 files against their manifest (size, sha256, sha384), the Google store on G17 against a stand-in for Google Identity Services and the Drive and Sheets APIs (incremental scopes, no revoke on grant, scope refusal, the account check, the host allow-list, a sheet round trip with confidential cells encrypted, the key saved wrapped to `appDataFolder` only), that the client ID is the public one and no client secret is in the repository, the passphrase length and key derivation bounds, that a moved encrypted cell fails to open, that `site/js` uses no browser storage, cookies, eval or remote scripts, that every page carries the notice and the Content-Security-Policy without `'unsafe-inline'`, and that no page has inline styles or root-absolute links. Before a push, `bash tools/check.sh` runs every check the deploy runs.
+The Pages workflow builds from `site/` on `dev`. Run `bash tools/check.sh` for build, preview, quality, HTML and accessibility checks in addition to the offline tests. The keeper reviews the change before the signed squash to `dev`.
 
-## Layout
+## Google Drive access
 
-```
-site/
-  index.html               what this is, the principle, three steps, links
-  check/index.html         the questionnaire: fill with a synthetic user, save, summary, history, export
-  demo/index.html          five synthetic people, the twin sheet, the twin app data, a decrypted column
-  how-it-works/index.html  the architecture, and how to run it locally
-  privacy/index.html       we store nothing; what the Google scopes allow
-  terms/index.html         a template, not medical advice
-  assets/health.css        shared styles (light and dark)
-  data/questions.json      18 synthetic, general wellbeing questions
-  data/questions.schema.json
-  js/config.js             mode (demo) and the public OAuth client ID
-  js/questionnaire.mjs     render the form, validate, collect answers
-  js/store.mjs             DemoStore (in-memory twin) and GoogleStore (on G17)
-  js/gis.mjs               adds Google's sign-in script, only when Google mode is chosen
-  vendor/g17/v0.1.1/       G17, vendored byte for byte with its manifest.json
-  js/crypto.mjs            AES-GCM user key, wrapped with PBKDF2-SHA256 (600000 iterations); field encryption
-  js/synthetic.mjs         seeded generator of synthetic people and answers
-  js/results.mjs           summary, history, JSON and CSV export
-  js/check-page.mjs        wires up the check page
-  js/demo-page.mjs         runs the demo walkthrough
-tests/                     node --test
-```
+The deployed site uses the existing public web client from `site/js/config.js`. Open the Google visit and sign in. There is no client configuration step for the tester. The original check starts in demo mode. Choose **My Google account** there to use the same Drive history.
 
-The other pages (start, agents, admin, policy) and `.github/` were seeded by SovereignWebsite__IaC.
+The authorised JavaScript origin is **`https://health-check.template.sovereignweb.site`**. The `sovereign-web-platform` project (`374618197906`) uses Drive and Sheets. The storage consent screen shows “Sovereign Web Platform”. Sign-in requests `openid email profile`. The separate Drive prompt requests `drive.appdata` and `drive.file`. Both Google routes allow the sign-in script at `https://accounts.google.com/gsi/client` through their Content Security Policies. The rehearsal and storage demo make no Google calls.
+
+If sign-in fails, check the registered origin, enabled APIs, project audience and browser pop-up permissions. Keep the default demo setting for the original check. Never put a client secret, token or passphrase in site configuration.
+
+## How data moves
+
+- Both Google paths use `GoogleStore` in `site/js/store.mjs` and the pinned [G17 v0.1.1 release](https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/tree/0367c5c23f321c7822f7ec3a2b43a21a90df94ce/site/api/v0/v0.1/v0.1.1) under `site/vendor/g17/v0.1.1/`. Keep the release byte-identical. Tests check the manifest. The visit loader checks the manifest pin and verifies each release file with SHA-384 before importing the application.
+- The storage session uses incremental consent with `include_granted_scopes: false`. The site checks the account after Drive consent, refuses unexpected scopes and restricts storage API calls to `www.googleapis.com` and `sheets.googleapis.com`. Tokens stay in page memory.
+- The account’s Drive app data holds the wrapped key in `health-check-key.json` and the sheet reference in `health-check-config.json`. The visit asks for the existing passphrase if a key exists. If the visit creates the key, keep the generated recovery phrase. Losing the phrase or deleting the wrapped key can make encrypted values unreadable.
+- Both pages use the same `enc2:` format from `site/js/crypto.mjs`. An account-bound wrapping key uses PBKDF2-SHA256 with 600,000 iterations at creation. Each AES-GCM ciphertext is tied to a spreadsheet, response and question. The original check encrypts alcohol, smoking, stress and mood. The visit encrypts all 18 answers. Each row keeps its original protection, including 14 readable values in rows saved through the original check. Titles, headings, row and response IDs, timestamps and labels stay readable. Downloads contain readable answers.
+- After explicit selection, preview and confirmation, the app grants one named test reader access to a separate **readable** text file containing the selected answers. The spreadsheet stays private. The Drive notification is suppressed. Revoking access cannot recall copies. A versioned SGit vault in Drive with a wrapped key in app data is the future H20 design. This implementation uses Sheets.
+
+## Test Drive and recovery
+
+1. In a clean browser profile, sign in to the Google visit as test account A. Cancel the Drive prompt once and confirm no files appeared. Grant access, save a fictional check and keep the generated recovery phrase privately.
+2. In a second clean profile, sign in as A, open history and try an incorrect phrase. Verify that nothing changed. Enter the correct phrase to restore all 18 values and types without adding a second row. Switching accounts during consent must stop file access.
+3. With another disposable account, save a fictional response through **My Google account** on the original check with a private test passphrase. Open the same account’s visit history with that passphrase. Save another fictional response through the visit. Check both rows and the respective four and 18 encrypted cells. Verify that account B cannot see A’s private history.
+
+## Test sharing with one reader
+
+1. Use a second controlled account B as the test reader. Check Workspace sharing policy before choosing an external address. As A, select a subset of answers, inspect the exact preview, verify B’s address and grant read access. The app suppresses Drive’s automatic notification.
+2. Copy the report link and give it to B yourself. Open it in B’s browser profile. Check that B can read only the selected answers in the separate report and cannot access the spreadsheet or private history.
+3. Revoke B’s reader access and verify the link no longer opens for B. If the tab closed, manage the report in Drive. Delete test reports, sheets, app data and downloads from the dedicated test accounts and remove the app’s Google permissions after testing.
+
+Use one writing tab at a time. If saving is interrupted, reopen history before retrying. An interruption after sheet creation can leave an empty sheet. If sharing is unconfirmed, check the report’s Drive permissions before retrying.
+
+Record the deployed revision, browser versions, step outcomes, answer and row counts, and cleanup status. Keep addresses, answers, identifiers, phrases, screenshots of accounts and credentials out of the evidence.
 
 ## The agents at work (/admin/agents/)
 

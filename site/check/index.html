@@ -53,11 +53,11 @@
 <h2 id="google-title">Before you sign in with Google</h2>
 <p>In Google mode your answers are kept in your own Google account. Nothing is stored with us: this site has no server and no database.</p>
 <ul>
-<li><strong>A spreadsheet in your Drive</strong>, called "Health check responses", with one row per check. Answers marked confidential are encrypted in this page before they are sent, so the sheet holds only scrambled text for them.</li>
+<li><strong>A spreadsheet in your Drive</strong>, called "Health check responses", with one row per check. This check encrypts four confidential answers. The other 14 remain readable in the sheet. The separate visit encrypts all 18 answers.</li>
 <li><strong>Your key, wrapped</strong> with your passphrase, in your Drive's hidden app data folder, which only this app can see. Your passphrase is never saved.</li>
 <li><strong>Your sign-in</strong> stays in this page's memory only, and is forgotten when you close or reload it.</li>
 </ul>
-<p>Signing in asks only who you are (your name and email address). Access to the app data folder and to the files this app makes is asked for when you first save. Google's consent screen names the app "Sovereign Web Platform". Please use test data only.</p>
+<p>Signing in asks only who you are (your name and email address). Access to the app data folder and to the files this app makes is requested when you first save or open history. Google's consent screen names the app "Sovereign Web Platform". Please use test data only.</p>
 <div class="actions">
 <button type="button" id="google-sign-in" disabled>Sign in with Google</button>
 <button type="button" id="google-sign-out" class="secondary" hidden>Sign out</button>
@@ -67,31 +67,34 @@
 <noscript><p class="panel">The check needs JavaScript to run. Nothing here is sent anywhere.</p></noscript>
 <p>Eighteen general wellbeing questions. Answers marked confidential are encrypted with your own key before they are saved. The summary is for reflection, not advice.</p>
 <form id="check" aria-label="Health check questions">
-<div id="questions"><p>Loading the questions...</p></div>
 <fieldset class="section">
 <legend>Your key</legend>
 <label for="passphrase">Passphrase for your key</label>
-<p class="hint" id="passphrase-hint">Use a test passphrase only, at least 12 characters long. It wraps the key that encrypts your confidential answers and is never saved. "Fill with a synthetic user" fills in a made-up one.</p>
+<p class="hint" id="passphrase-hint">Use a test passphrase only, at least 12 characters long. It wraps the key that encrypts your confidential answers and is never saved. Only the demo fills a made-up passphrase. To open an existing check or visit, enter your original passphrase or recovery phrase.</p>
 <input type="password" id="passphrase" name="passphrase" autocomplete="new-password" aria-describedby="passphrase-hint">
+<div class="actions">
+<button type="button" id="open-history" class="secondary" hidden disabled>Open history without saving</button>
+</div>
 </fieldset>
+<div id="questions"><p>Loading the questions...</p></div>
 <div class="actions">
 <button type="button" id="fill" class="secondary" disabled>Fill with a synthetic user</button>
 <button type="submit" id="save" disabled>Save</button>
 </div>
-<p id="status" class="status" role="status" aria-live="polite"></p>
 </form>
+<p id="status" class="status" role="status" aria-live="polite"></p>
 <section id="results" aria-labelledby="results-title" hidden>
 <h2 id="results-title" tabindex="-1">Your summary</h2>
 <div id="summary"></div>
 </section>
 <section aria-labelledby="history-title">
-<h2 id="history-title">History</h2>
+<h2 id="history-title" tabindex="-1">History</h2>
 <div id="history-box"><p>No saved responses yet.</p></div>
 <div class="actions">
-<button type="button" id="export-json" class="secondary">Export as JSON</button>
-<button type="button" id="export-csv" class="secondary">Export as CSV</button>
+<button type="button" id="export-json" class="secondary" disabled>Export as JSON</button>
+<button type="button" id="export-csv" class="secondary" disabled>Export as CSV</button>
 </div>
-<p class="hint">Exports are made in this page and saved to your device. Nothing is sent over the network.</p>
+<p class="hint">Exports download readable answers to your device. In Google mode the page reads the records from your Drive first.</p>
 </section>
 </main>
 <footer>

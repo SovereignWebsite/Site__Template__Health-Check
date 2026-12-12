@@ -1,0 +1,19 @@
+import { validateAnswers } from './questionnaire.mjs';
+import { formatValue } from './results.mjs';
+
+export function recipientEmail(value) {
+  const email = String(value ?? '').trim();
+  if (email.length > 254 || !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email) || email.includes('..')) {
+    throw Error('Enter one test email address.');
+  }
+  return email;
+}
+
+// Explicit selection only. Internal IDs, keys, the patient label and other answers stay out.
+export function reportText(questions, response, selected) {
+  if (!response || !validateAnswers(questions, response.answers).ok) throw Error('No complete response.');
+  const items = questions.filter(q => selected.has(q.id));
+  if (!items.length || items.length !== selected.size) throw Error('Choose one or more answers.');
+  return ['Health check | Synthetic test report', 'Fictional answers for testing only.',
+    '', ...items.map(q => q.text + '  ' + formatValue(q, response.answers[q.id]))].join('\n');
+}

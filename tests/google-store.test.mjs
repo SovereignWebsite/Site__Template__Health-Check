@@ -257,3 +257,81 @@ test('the client ID is the public one, and no client secret appears anywhere in 
   const secret = new RegExp(['GOCSPX', '-'].join(''));
   for (const f of walk(root)) if (/\.(html|mjs|js|json|md|txt|css|sh|yml|yaml)$/.test(f)) assert.ok(!secret.test(readFileSync(f, 'utf8')), f);
 });
+
+test('opening empty history never writes, and ending a visit leaves other project grants alone', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  await g.signIn();
+  await g.grantDrive({ create: false });
+  assert.equal(g.hasSheet, false);
+  assert.equal(await g.loadKey(), null);
+  assert.deepEqual(await g.listResponses(), []);
+  assert.ok(fake.log.fetches.every(f => f.method === 'GET'));
+  g.endSession();
+  assert.equal(g.driveGranted, false);
+  assert.equal(g.user, null);
+  assert.deepEqual(fake.log.revoked, []);
+  await assert.rejects(g.shareSnapshot({}), { code: 'not_signed_in' });
+  await assert.rejects(g.revokeShare({}), { code: 'not_signed_in' });
+});
+
+test('the check and visit can restore each other’s rows through one key and one sheet', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  await g.signIn();
+  await g.grantDrive({ create: false });
+  await g.ensureSpreadsheet();
+  const firstKey = await createUserKey(PASS, g.keyOwner);
+  await g.saveKey(firstKey.wrapped);
+  g.useKey(firstKey.key);
+  const [visit, check] = syntheticUsers(questions, 2, 2026).map(u => u.response);
+  await g.saveResponse(visit, { encryptAll: true });
+  g.endSession();
+
+  const k = newStore(fake);
+  await k.signIn();
+  await k.grantDrive();
+  k.useKey(await unwrapUserKey(await k.loadKey(), PASS, k.keyOwner));
+  assert.deepEqual((await k.listResponses())[0].answers, visit.answers);
+  await k.saveResponse(check);
+  assert.equal(fake.sheets.size, 1);
+  const [header, all, flags] = fake.sheets.get(k.sheetId);
+  for (const q of questions) {
+    assert.ok(isEncrypted(all[header.indexOf(q.id)]));
+    assert.equal(isEncrypted(flags[header.indexOf(q.id)]), q.confidential);
+  }
+  const reader = newStore(fake);
+  await reader.signIn();
+  await reader.grantDrive({ create: false });
+  assert.equal((await reader.listResponses())[0].locked.length, questions.length);
+  reader.useKey(await unwrapUserKey(await reader.loadKey(), PASS, reader.keyOwner));
+  assert.deepEqual((await reader.listResponses()).map(r => r.answers), [visit.answers, check.answers]);
+  assert.equal(fake.files.size, 2);
+  await assert.rejects(reader.saveKey(firstKey.wrapped), { code: 'invalid_record' });
+  assert.ok(!fake.log.fetches.some(f => f.method === 'PATCH'));
+});
+
+test('refuse changed or ambiguous sheet references, and check the header again before append', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  await g.signIn();
+  await g.grantDrive();
+  const [id, file] = [...fake.files][0];
+  const original = file.content;
+  for (const bad of [null, {}, { version: 1, spreadsheetId: '../bad' }, { version: 1, spreadsheetId: 'swapped' }]) {
+    file.content = JSON.stringify(bad);
+    await assert.rejects(g.refreshSpreadsheet(), { code: 'invalid_record' });
+  }
+  file.content = original;
+  fake.files.set('duplicate', file);
+  await assert.rejects(g.ensureSpreadsheet(), { code: 'invalid_record' });
+  fake.files.delete('duplicate');
+  fake.sheets.get(g.sheetId)[0].reverse();
+  await assert.rejects(g.listResponses(), { code: 'invalid_record' });
+  g.useKey((await createUserKey(PASS, g.keyOwner)).key);
+  await assert.rejects(g.saveResponse(syntheticUsers(questions, 1)[0].response), { code: 'invalid_record' });
+  assert.equal(fake.sheets.get(g.sheetId).length, 1);
+  fake.files.delete(id);
+  await assert.rejects(g.ensureSpreadsheet(), { code: 'invalid_record' });
+  assert.equal(fake.sheets.size, 1);
+});
