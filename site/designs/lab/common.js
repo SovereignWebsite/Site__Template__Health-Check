@@ -9,28 +9,39 @@ const names=['Clay','Lagoon','Iris','Carbon','High contrast']
 const glyph=`<svg aria-hidden="true" viewBox="0 0 36 36" fill="none"><path d="M2 22L17 30L33 22V27L17 35L2 27Z" fill="var(--fg)"/><path d="M2 14L17 22L33 14V19L17 27L2 19Z" fill="var(--fg)"/><path d="M2 10L17 2L33 10L17 18Z" fill="var(--accent)"/></svg>`
 const sw='https://sovereignwebsite.ai/',gh='https://github.com/SovereignWebsite/'
 const params=new URLSearchParams(location.search)
-let design=0, theme=matchMedia('(prefers-color-scheme: dark)').matches?'carbon':initialTheme,unique=0,lastFocus,compareMode=false
+// Each layout has an authored starting palette. Explicit changes belong to that layout.
+const defaultThemes=['clay','carbon','lilac','ink','lagoon']
+const byDesign=[...defaultThemes]
+const themeName=t=>names[Object.keys(colours).indexOf(t)]
+let design=0,unique=0,lastFocus,compareMode=false
 if(/^[1-5]$/.test(params.get('design')))design=Number(params.get('design'))-1
-if(Object.hasOwn(colours,params.get('theme')))theme=params.get('theme')
-
+if(Object.hasOwn(colours,params.get('theme')))byDesign[design]=params.get('theme')
+let theme=byDesign[design]
+function setDesign(i){design=i;theme=byDesign[i]}
+function setTheme(t){byDesign[design]=theme=t}
+function miniature(i,t){
+ const was=theme
+ try {theme=t;return view(i,true)} finally {theme=was}
+}
 function announce(msg){live.textContent='';setTimeout(()=>live.textContent=msg,40)}
 function draw(focus='',msg=''){
- const url=new URLSearchParams(location.search)
+ theme=byDesign[design]
+ const url=new URLSearchParams()
  url.set('design',design+1);url.set('theme',theme)
  if(typeof history!=='undefined'&&location.protocol.startsWith('http')){try{history.replaceState(null,'','?'+url.toString()+location.hash)}catch{}}
  document.documentElement.dataset.theme=theme
  document.documentElement.dataset.design=String(design+1)
  root.innerHTML=`<header><div class="wrap head"><a class="brand" href="#main">${glyph}${product}</a><nav class="nav" aria-label="Design and development">
  ${B('designs',ic('grid')+'<span class="fullword">Choose a design</span><span class="mini">Designs</span>','','aria-label="Choose a design"')}
- ${B('themes','<span class="themeDot" aria-hidden="true"></span><span class="hidetab">'+names[Object.keys(colours).indexOf(theme)]+'</span>'+ic('down'),'','aria-label="Choose a theme"')}
+ ${B('themes','<span class="themeDot" aria-hidden="true"></span><span class="hidetab paletteName">'+themeName(theme)+'</span>'+ic('down'),'','aria-label="Choose a theme"')}
  ${B('fork',ic('code')+'<span class="hidetab">API &amp; fork</span>','fork','aria-label="API and fork"')}
- ${B('custom','Customise '+ic('ext'),'wideonly')}</nav></div></header>
+ ${B('packs',ic('book')+'<span class="wideonly">Design pack</span>','','aria-label="Admin design pack"')}</nav></div></header>
  <main id="main" tabindex="-1" class="wrap bodyframe" data-design="${design}">${view(design)}</main>
  <div class="wrap between" id="labcredits"><div>Built by ${link(sw,'Sovereign Website')}<br><span class="hint">${disclaimer}</span></div>
- <div class="row">${B('compare','Compare designs')}${B('fork','API &amp; fork')}${B('custom','Get a custom version '+ic('ext'),'flat')}</div></div>`
+ <div class="row">${B('packs','Admin · Design packs')}${B('compare','Compare designs')}${B('fork','API &amp; fork')}${B('custom','Get a custom version '+ic('ext'),'flat')}</div></div>`
  const target=$('#sitefooter')
  if(target?.prepend){target.querySelector('#labcredits')?.remove();target.prepend($('#labcredits'))}
- if(focus){let el=root.querySelector(focus)||$('#main');if(el.disabled)el=el.closest('.counter')?.querySelector('button:not(:disabled)')||$('#main');el.focus({preventScroll:true});const r=el.getBoundingClientRect();if(r.top<0||r.bottom>window.innerHeight)el.scrollIntoView({block:'nearest'})}
+ if(focus){let el=root.querySelector(focus)||$('#main');if(el.disabled)el=el.closest('.counter')?.querySelector('button:not(:disabled)')||$('#main');el.focus({preventScroll:true});const r=el.getBoundingClientRect();if(r.top<0||r.bottom>window.innerHeight||(!focus.startsWith('[data-act="themes')&&r.top<76&&el.closest?.('main')))el.scrollIntoView({block:'nearest'})}
  if(msg)announce(msg)
 }
 function box(title,content,wide=false){
@@ -42,18 +53,21 @@ function box(title,content,wide=false){
  modal.querySelector('[autofocus]').focus({preventScroll:true})
 }
 function closeBox(){modal.close();const el=lastFocus?.isConnected?lastFocus:lastFocus?.dataset?.act&&root.querySelector('[data-act="'+lastFocus.dataset.act+'"]');if(el)el.focus({preventScroll:true})}
-function choose(compare=false){
+function choose(compare=false,fixed=false){
  compareMode=compare
  const original=beforeImage?`<div class="preview"><div class="shot"><img src="${beforeImage}" alt="Original five-button test, version 0.1.7"></div>${B('original','Before · v0.1.7<small>Open the supplied screenshot.</small>','pick')}</div>`:''
- const cards=concepts.map(([name,note],i)=>`<div class="preview ${i===design?'selected':''}"><div class="shot" inert aria-hidden="true"><div class="mirror bodyframe" data-design="${i}">${view(i,true)}</div></div>${B('design-'+i,(i+1)+' · '+name+'<small>'+note+'</small>','pick','aria-pressed="'+(i===design)+'"')}</div>`).join('')
- box(compare?'Compare designs':'Choose a design',`<p class="small">Live previews in ${names[Object.keys(colours).indexOf(theme)]}. Switch designs without losing your place.</p><div class="${compare?'compare':'chooser'}">${compare?original:''}${cards}</div>
- <div class="between">${B(compare?'designs':'compare',compare?'Design chooser':'All five, side by side '+ic('arrow'),'line') }${beforeImage?B('original','View original','flat'):B('fork','Template source','flat')}</div>`,true)
+ const cards=concepts.map(([name,note],i)=>{
+  const t=fixed?theme:byDesign[i]
+  return `<div class="preview ${i===design?'selected':''}" data-theme="${t}"><div class="shot" inert aria-hidden="true"><div class="mirror bodyframe" data-design="${i}">${miniature(i,t)}</div></div>${B((fixed?'fixed-':'design-')+i,'<span class="between"><b>'+name+'</b><span class="tname">'+themeName(t)+'</span></span><small>'+note+'</small>','pick','aria-pressed="'+(i===design)+'"')}</div>`
+ }).join('')
+ box(compare?'Compare designs':'Choose a design',`<div class="between"><p class="small">${fixed?'Comparing all layouts in '+themeName(theme)+'.':'Each design has its own palette. Your progress stays with you.'}</p>${B(fixed?'unpin':'pin',fixed?'Show individual palettes':'Compare all in '+themeName(theme),'line')}</div><div class="${compare?'compare':'chooser'}">${compare?original:''}${cards}</div>
+ <div class="between">${B(compare?'designs':'compare',compare?'Design chooser':'Larger previews '+ic('arrow'),'line')}${beforeImage?B('original','View original','flat'):''}${B('packs','Admin · Design packs '+ic('book'),'flat')}</div>`,true)
  const resize=()=>modal.querySelectorAll('.mirror').forEach(el=>{el.style.transform='scale('+(el.parentElement.clientWidth/1060)+')'})
  resize();requestAnimationFrame(resize)
  if(window.ResizeObserver){const observer=new ResizeObserver(resize);observer.observe(modal);modal.addEventListener('close',()=>observer.disconnect(),{once:true})}
 }
 function palette(){
- box('Choose a theme',`<p class="small">Colour changes independently of the layout. On the website, copy the address to share this combination.</p><div class="stack tight">${Object.entries(colours).map(([k,c],i)=>B('theme-'+k,'<span class="row"><span class="swatch" data-colours="'+k+'"><i></i><i></i><i></i><i></i></span>'+names[i]+'</span>'+(k===theme?ic('tick'):''),'choice','aria-pressed="'+(k===theme)+'"')).join('')}</div>`)
+ box('Choose a theme',`<p class="small">Choose a palette for ${concepts[design][0]}. Other designs keep their own settings.</p><div class="stack tight">${Object.entries(colours).map(([k,c],i)=>B('theme-'+k,'<span class="row"><span class="swatch" data-colours="'+k+'"><i></i><i></i><i></i><i></i></span>'+names[i]+(k===defaultThemes[design]?' · Default':'')+'</span>'+(k===theme?ic('tick'):''),'choice','aria-pressed="'+(k===theme)+'"')).join('')}</div>`)
 }
 function download(name,text,type='text/plain'){
  const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a')
@@ -80,12 +94,14 @@ document.addEventListener('click',e=>{
  if(!el||el.disabled||el.closest('[inert]'))return
  const a=el.dataset.act
  if(a==='close')return closeBox()
+ if(a==='pin'||a==='unpin')return choose(compareMode,a==='pin')
+ if(a.startsWith('proof-')||a==='packs'||a.startsWith('pack-'))return packAction(a)
  if(a==='designs'||a==='compare')return choose(a==='compare')
  if(a==='themes')return palette()
- if(a.startsWith('theme-')||a.startsWith('design-')){
+ if(a.startsWith('theme-')||a.startsWith('design-')||a.startsWith('fixed-')){
   const change=a.startsWith('theme-')
-  if(change)theme=a.slice(6);else design=Number(a.slice(7))
-  closeBox();draw(change?'[data-act="themes"]':'[data-act="designs"]',change?'Theme changed':concepts[design][0]);return
+  if(change)setTheme(a.slice(6));else {const t=theme;setDesign(Number(a.split('-')[1]));if(a.startsWith('fixed-'))setTheme(t)}
+  closeBox();if(!change)window.scrollTo(0,0);draw(change?'[data-act="themes"]':'[data-act="designs"]',change?'Theme changed':concepts[design][0]);return
  }
  if(a==='fork')return showFork()
  if(a==='custom')return custom()

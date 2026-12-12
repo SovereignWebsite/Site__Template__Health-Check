@@ -74,3 +74,30 @@ button.selected:focus-visible{outline-offset:3px}.swatch{display:flex}.swatch i{
 @media print{header,footer,.noprint,dialog,button,.btn,nav,.skip{display:none!important}main{padding:0}.wrap{width:100%}html,body{background:white;color:black}.card{break-inside:avoid}}
 .fullimg{width:100%}.reader::backdrop{background:var(--bg);backdrop-filter:none}
 @media print{html[data-theme]{--bg:#fff;--surface:#fff;--fg:#111;--muted:#333;--line:#aaa;--accent:#222;--accent-soft:#eee;--note:#eee;color-scheme:light}}
+
+/* Keep brand, theme, design and API controls at the same screen coordinates. */
+:root{--mast-h:calc(73px + env(safe-area-inset-top));scrollbar-gutter:stable;scroll-padding-top:calc(var(--mast-h) + 10px)}
+#root>header{position:sticky;inset-block-start:0;z-index:7}
+.paletteName{display:inline-block;width:7.1rem;text-align:left}
+.preview[data-theme]{background:var(--surface);color:var(--fg)}
+.preview.selected{outline:3px solid var(--accent);outline-offset:0}
+.preview.selected .pick b::before{content:"✓ ";color:var(--accent)}
+.tname{font-size:.83rem;padding:.24rem .5rem;border-radius:.5rem;background:var(--accent-soft);color:var(--accent);font-weight:650}
+.preview .pick:focus-visible{outline:3px solid var(--accent);outline-offset:-4px}
+.mirror .glassArt img{object-fit:cover}
+.mirror *{animation:none!important;transition:none!important}
+.mirror .paperCopy,.mirror .aside{position:static}
+@media(min-width:721px) and (max-width:940px){.nav button{padding-inline:.41rem}.paletteName{width:6.65rem}}
+@media(max-width:940px){:root{--mast-h:calc(65px + env(safe-area-inset-top))}}
+@media(max-width:720px){:root{--mast-h:calc(61px + env(safe-area-inset-top))}.paletteName{display:none}}
+@media(max-width:540px){.chooser{grid-template-columns:1fr}.nav button[data-act=packs]{display:none}.chooser .pick{padding:.85rem 1rem}.chooser .shot{aspect-ratio:1.65}}
+@media(max-width:370px){.nav [data-act=themes] .themeDot{display:inline-block}}
+@media(prefers-reduced-motion:no-preference){
+ .preview{transition:box-shadow .22s}
+ .preview:hover{box-shadow:0 .55rem 1.5rem #10182020}
+}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){button[aria-pressed=true],.selected{outline:3px solid Highlight;outline-offset:-3px}}
+
+
+@media(min-width:721px) and (max-width:845px){.hidetab{display:none}.nav .wideonly{display:none}}

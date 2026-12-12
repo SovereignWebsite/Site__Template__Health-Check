@@ -77,11 +77,11 @@ function gardenArt(index=0,theme='clay',key='garden') {
   <path d="M0 0H600V460H0Z" fill="${fill('sky')}"/>
   ${dark?list(65,()=>dot(Math.round(rand()*600),Math.round(rand()*195),(.45+rand()*.95).toFixed(1),glint,.68))+star(215,74,9,glint)+star(502,93,6,glint):''}
   ${i===4||i===6?list(i===6?2:5,k=>`<circle cx="${sx}" cy="${sy}" r="${sr+12+k*10}" stroke="${sun}" stroke-width="${i===4?1.5:2}" opacity="${.48-k*.065}" fill="none"/>`):''}
-  ${disc(fill('sun'))}
+  <g class="solar">${disc(fill('sun'))}
   <g clip-path="${fill('disc')}">
     ${p(`M0 ${sy}h600v140H0Z`,fill('cut'))}
 
-  </g>
+  </g></g>
   ${p('M-12 134Q121 121 309 140L-12 141Z M419 115Q550 100 612 103V115Z M396 125Q454 120 517 124Z M275 167Q340 165 383 168Z',haze,dark?.28:.68)}
   ${!night&&i!==5?bird(212,84,.9,-9)+bird(239,111,.57,9)+bird(249,57,.56,8):''}
   ${i===6?bird(286,86,.48,12)+bird(323,102,.52,-5)+bird(374,79,.79,-10):''}
@@ -90,7 +90,8 @@ function gardenArt(index=0,theme='clay',key='garden') {
   ${p('M0 167C98 155 161 209 262 223Q293 228 358 224Q322 255 205 255H-5Z',hill)}
   ${p('M600 175 C518 154 456 204 400 218Q356 228 311 227L272 240H609Z',hill)}
   ${p('M0 230H600V460H0Z',fill('sea'))}
-  ${list(28,k=>{const y=231+k*3.3,w=(8+rand()*49)*(1+k*.03),x=sx+(rand()-.5)*(49+k*2);return p(`M${Math.round(x-w/2)} ${y.toFixed(1)}l${Math.round(w*.45)} -1 ${Math.round(w*.55)} 1 -${Math.round(w*.4)} 1.7Z`,k%4===0?flame:'#fff9da',.86)})}
+  <g class="ripples">${list(28,k=>{const y=231+k*3.3,w=(8+rand()*49)*(1+k*.03),x=sx+(rand()-.5)*(49+k*2);return p(`M${Math.round(x-w/2)} ${y.toFixed(1)}l${Math.round(w*.45)} -1 ${Math.round(w*.55)} 1 -${Math.round(w*.4)} 1.7Z`,k%4===0?flame:'#fff9da',.86)})}
+  </g>
   ${p('M604 180 C518 187 472 212 415 228Q390 235 362 236L610 239Z',grove)}
   ${p('M-10 159C89 187 100 205 170 218C227 229 258 240 318 246Q178 255 -10 252Z',grove)}
   ${p('M-8 224 Q124 228 240 261Q200 271 -8 277Z',ridge)}

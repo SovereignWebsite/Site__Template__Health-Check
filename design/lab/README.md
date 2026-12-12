@@ -28,8 +28,14 @@ In the [actual visit](https://github.com/SovereignWebsite/Site__Template__Health
 
 Run `node --test design/lab/*.test.cjs` for the lab. Run `node --test tests/*.test.mjs` for the existing template and the amended route inventory. The additional static check requires an exact notice, a local-only policy, local assets and no network or browser persistence APIs. No existing route policy changes.
 
+## Admin and developer reuse
+
+Open **Admin → Design packs**, or use the book button in a demo. Daybreak uses Clay, Journal uses Carbon, Atlas uses Iris, Reader view uses High contrast and Visit sheet uses Lagoon. The URL keys for Iris and High contrast are lilac and ink. Open the chooser to compare individual palettes or hold one palette fixed.
+
+The [design handoff](PRINCIPLES.md) documents the new stable navigation rule, the original Health Check finding, review method, motion and artwork guidance. The admin link is the only change to existing user-facing HTML outside the new lab. Each pack exports a sample-free JSON brief and CSS tokens with the artwork linked alongside. These are visual and interaction references. The owning Cell implements the production adapters and original-route changes separately.
+
 ## Verification before promotion
 
-Run the normal site checks, browser accessibility scan and review on the exact PR head. Test 320 and 390 px, 820 × 1180 and 1180 × 820, narrow Split View and desktop. Check 200% zoom, large text, VoiceOver order, keyboard focus after dialogs, reduced motion, 44 px actions and no sideways page scroll. Capture both themes and exception states. The Node tests exercise state and generated markup, without simulating physical touch or Safari rendering. Change the default only after the owning cell and an independent reviewer agree.
+Run the normal site checks, browser accessibility scan and review on the exact PR head. Test 320 and 390 px, 820 × 1180 and 1180 × 820, narrow Split View and desktop. Check 200% zoom, large text, VoiceOver order, keyboard focus after dialogs, reduced motion, 44 px actions and no sideways page scroll. Capture all five starting themes and exception states. The Node tests exercise state and generated markup, without simulating physical touch or Safari rendering. Change the default only after the owning cell and an independent reviewer agree.
 
 This is a review contribution for the Google keeper to check, scan, sign and squash into dev. A new head requires a new review. The selection lives in the address, with no tracking or stored preferences.

@@ -29,29 +29,90 @@ function guide(){
  <div class="under between"><div class="row">${ic('lock')}<div><strong>You choose what leaves the visit.</strong><div class="small">Nothing goes to Google or a doctor in this demo.</div></div></div>${B('privacy','How storage works '+ic('arrow'),'line')}</div>`
  if(chapter===5)return summary()
  const g=chapter
- return `<div class="between checktop">${stamp()}${B('review','Review all 18 '+ic('arrow'))}</div><div class="guide"><div class="aside"><div class="land">${art(g+1)}</div><div class="stack pad"><div class="kicker">Chapter 0${g+1} / 05</div><h1>${groups[g]}</h1><p class="small">Sam’s sample answers are filled in. Try changing one.</p><div class="dots">${groups.map((name,i)=>B('chapter-'+i,i+1,i===g?'selected':'line','aria-label="'+name+'" aria-pressed="'+(g===i)+'"')).join('')}</div></div></div>
+ return `<div class="between checktop">${stamp()}${B('review','Review all 18 '+ic('arrow'))}</div><div class="guide"><div class="aside"><div class="land">${art(g+1)}</div><div class="stack pad"><div class="kicker">Chapter 0${g+1} / 05</div><h1>${esc(groups[g])}</h1><p class="small">Sam’s sample answers are filled in. Try changing one.</p><div class="dots">${groups.map((name,i)=>B('chapter-'+i,i+1,i===g?'selected':'line','aria-label="'+esc(name)+'" aria-pressed="'+(g===i)+'"')).join('')}</div></div></div>
  <section class="card pad stack">${qset(g).map(questionUI).join('')}<div class="between rule">${B('prev',ic('back')+' Back') }${B('continue',(g===4?'Review visit':'Continue')+ic('arrow'),'main')}</div></section></div>`
 }
 function privacyText(){
  return `<div class="stack"><p><b>This design demo</b> keeps sample answers in memory until reload. It does not encrypt, upload or send them. A downloaded copy is readable on your device.</p><div class="rule"><h3>How the repository differs</h3></div><p><b>Google visit</b> encrypts 18 answers in the browser. Spreadsheet labels, IDs and timestamps stay readable. The wrapped key and sheet reference live in hidden app data.</p><p><b>Original check</b> encrypts four answers when saved to Google. Alcohol, smoking or vaping, stress and mood are protected. The other 14 remain readable.</p><p><b>Reader report</b> is a separate, readable snapshot. Removing future access cannot recall a copy someone kept.</p></div>`
 }
 function editGroup(g){
- box(groups[g]+' · Sample',qset(g).map(questionUI).join('')+'<div class="sr dialogstatus" role="status"></div>'+B('done','Done '+ic('tick'),'main'))
+ box(esc(groups[g])+' · Sample',qset(g).map(questionUI).join('')+'<div class="sr dialogstatus" role="status"></div>'+B('done','Done '+ic('tick'),'main'))
 }
 const answerList=(data,ids=healthQuestions.map(q=>q.id))=>ids.map(id=>{const q=question(id);return `<div class="answerpair"><span>${esc(q.label)}</span><strong>${esc(fmt(q,data[id]))}</strong></div>`}).join('')
 function summary(){
  return `<div class="intro"><div>${stamp()}<h1>Sam’s <em>visit</em></h1><p>${saved&&!edited?'Saved in this tab. Reloading clears this example.':'Review the sample answers before saving them in this tab.'}</p></div>${B(saved&&!edited?'report':'save',(saved&&!edited?'Choose what to share':'Save demo visit')+ic('arrow'),'main')}</div>
  <div class="summaryGrid">${groups.map((g,j)=>`<section class="card pad"><div class="between"><h2>${esc(g)}</h2>${B('edit-'+j,'Edit','flat','aria-label="Edit '+esc(g)+'"')}</div>${answerList(answers,qset(j).map(q=>q.id))}</section>`).join('')}<div class="card pad stack"><h2>Keep a copy</h2><p class="small">A download contains all 18 answers in readable form.</p>${B('export','Export sample JSON '+ic('export'),'line')}${B('history','View history','line')}${B('home','Back to start')}</div></div>`
 }
-function historyView(){
- const q=question(metrics[activeMetric]),series=[...visits,answers],mx=Math.max(...series.map(a=>a[q.id]),1)
- return `<div class="intro"><div>${stamp()}<h1>Sam’s journal</h1><p>Compare six fictional visits with the current draft.</p></div>${B('resume','Open current visit '+ic('arrow'),'main')}</div><div class="historyFrame"><section class="card pad stack"><div class="row metrics">${labels.map((v,j)=>B('metric-'+j,v,j===activeMetric?'selected':'','aria-pressed="'+(j===activeMetric)+'"')).join('')}</div>
- <div class="bars">${series.map((s,i)=>B('visit-'+i,'<strong>'+s[q.id]+'</strong><span class="level-'+Math.round(100*s[q.id]/mx)+'"></span><small>'+(i===6?'Now':'V'+(i+1))+'</small>','bar '+(visit===i?'cur':''),'aria-label="'+(i===6?'Draft':'Visit '+(i+1))+', '+esc(fmt(q,s[q.id]))+'" aria-pressed="'+(visit===i)+'"')).join('')}</div>
- <p class="small">${esc(q.label)} · ${esc(q.unit)}</p></section><section class="card pad stack"><span class="kicker">${visit===6?'Current draft':'Visit 0'+(visit+1)}</span><h2 class="metricVal">${series[visit][q.id]}</h2><div>${esc(q.unit)}</div><p class="small">Sample values only. These entries have no clinical interpretation.</p>${B('inspect','See this entry','line')}</section></div>`
+function historyView(){return journal()}
+
+function journal(){
+ const idx=activeMetric,key=metrics[idx],q=question(key),entries=[...visits,answers]
+ const values=entries.map(e=>e[key]),n=values[visit],unit=['hours a night','days a week','minutes a day','out of 5','glasses a day'][idx]
+ const label=i=>i===6?'Draft':'Visit 0'+(i+1)
+ const prefix='diary'+(++unique)
+ const floor=Math.min(...values),ceil=Math.max(...values),span=Math.max(ceil,q.step)
+ const pts=values.map((v,i)=>[50+100*i,182-148*v/span])
+ const curve=pts.map(([x,y],i)=>i?'C'+(x-58)+' '+pts[i-1][1]+' '+(x-42)+' '+y+' '+x+' '+y:'M'+x+' '+y).join(' ')
+ const graph=`<svg class="jw-art" viewBox="0 0 700 212" preserveAspectRatio="none" aria-hidden="true">
+ <defs><linearGradient id="${prefix}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".35"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".02"/></linearGradient></defs>
+ ${[34,108,182].map(y=>`<path d="M0 ${y} H700" stroke="var(--line)" stroke-dasharray="4 5"/>`).join('')}
+ <path fill="url(#${prefix})" d="${curve} V212 H50 Z"/>
+ <path class="jw-trace" d="${curve}" pathLength="1" stroke="var(--accent)" fill="none" stroke-width="3" vector-effect="non-scaling-stroke"/>
+ ${pts.map(([x,y],i)=>`<path data-point-y="${y}" d="M${x} 0V212" stroke="var(--muted)" opacity="${i===visit?'.85':'.16'}" stroke-dasharray="3 4"/><g stroke-linecap="round">${i===visit?`<path class="jw-halo" d="M${x} ${y}v.01" stroke="var(--accent)" opacity=".22" stroke-width="36" vector-effect="non-scaling-stroke"/>`:''}<path d="M${x} ${y}v.01" stroke="var(--accent)" stroke-width="${i===visit?17:11}" vector-effect="non-scaling-stroke"/><path d="M${x} ${y}v.01" stroke="var(--surface)" stroke-width="${i===visit?7:5}" vector-effect="non-scaling-stroke"/></g>`).join('')}</svg>`
+ const picker=metrics.map((m,i)=>{
+  const ns=entries.map(e=>e[m]),min=0,delta=Math.max(Math.max(...ns),.5)
+  const bars=ns.map((v,j)=>`<rect x="${j*10}" y="${29-25*(v-min)/delta}" width="6" height="${25*(v-min)/delta}" rx="2" fill="currentColor" opacity="${j===visit?1:.42}"/>`).join('')
+  return B('metric-'+i,`<span>${labels[i]}</span><svg viewBox="0 0 66 30" aria-hidden="true">${bars}</svg>`,'jw-mode','aria-pressed="'+(idx===i)+'"')
+ }).join('')
+ return `<section class="jw">
+ <div class="between jw-top"><div>${stamp()}<h1>Sam’s journal</h1></div>${B('resume','Open current visit '+ic('arrow'),'main')}</div>
+ <div class="jw-picker" role="group" aria-label="Compare by topic">${picker}</div>
+ <div class="jw-board">
+ <div class="jw-chart"><div class="between"><h2>${labels[idx]}</h2><span class="hint">${unit}</span></div>
+ <div class="jw-scrub" role="group" aria-label="Select a visit to explore its answers">${graph}<div class="jw-points">
+ ${values.map((v,i)=>B('visit-'+i,`<b>${esc(v)}</b><small>${i===6?'Draft':'0'+(i+1)}</small>`,'jw-point','aria-label="'+label(i)+', '+labels[idx]+', '+esc(v)+' '+unit+'" aria-pressed="'+(visit===i)+'"')).join('')}</div></div>
+ <p class="hint">Tap or slide to compare visits. The scale starts at zero.</p></div>
+ <div class="jw-selected"><div class="kicker">${visit===6?'Current draft':label(visit)}</div><p class="jw-number">${esc(n)}</p><p>${unit}</p>
+ <div class="jw-range"><div><small>Lowest</small><strong>${floor}</strong></div><div><small>Highest</small><strong>${ceil}</strong></div></div>
+ ${B('inspect','See all 18 answers '+ic('arrow'),'line')}</div>
+ </div><p class="hint jw-tip">Six fictional visits and one draft. The range describes these seven entries only.</p></section>`
 }
+
+// The seven buttons also support individual taps and keyboard activation.
+document.addEventListener('pointerdown',e=>{
+ const rail=e.target.closest('#main .jw-scrub')
+ if(!rail||!e.isPrimary||e.button!==0)return
+ const bounds=rail.getBoundingClientRect()
+ function scrub(p){
+  if(p.pointerId!==e.pointerId||design!==1||modal.open||Math.abs(p.clientX-e.clientX)<5)return
+  const i=Math.max(0,Math.min(6,Math.floor((p.clientX-bounds.left)*7/bounds.width)))
+  if(visit!==i){visit=i;draw()}
+ }
+ function stop(p){
+  if(p.pointerId!==e.pointerId)return
+  document.removeEventListener('pointermove',scrub)
+  document.removeEventListener('pointerup',stop)
+  document.removeEventListener('pointercancel',stop)
+ }
+ document.addEventListener('pointermove',scrub)
+ document.addEventListener('pointerup',stop)
+ document.addEventListener('pointercancel',stop)
+})
+
+function sheet(){
+ const state=saved&&!edited?'Saved in this tab':edited?'Edited draft':'Sample draft'
+ const block=i=>`<section class="vs-group"><div class="between vs-name"><h2><span>0${i+1}</span>${esc(groups[i])}</h2>${B('edit-'+i,'Edit','flat','aria-label="Edit '+esc(groups[i])+'"')}</div>${answerList(answers,qset(i).map(q=>q.id))}</section>`
+ return `<article class="vs">
+ <div class="between vs-head"><div class="row vs-brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M0 0H17V17A17 17 0 0 1 0 0M19 17V0H36Q36 17 19 17M0 36V19H17Q17 36 0 36"/><circle cx="27.5" cy="27.5" r="8.5" fill="var(--other)"/></svg>Wellbeing record</div>${B('print',ic('doc')+' Print sample','line')}</div>
+ <div class="between vs-title"><div><h1>Visit sheet</h1><p class="small">Fictional demo only. No medical advice.</p></div>${B('review','Review &amp; save '+ic('arrow'),'main')}</div>
+ <dl class="vs-meta"><div><dt>Participant</dt><dd>Sam</dd></div><div><dt>Answers</dt><dd>18 of 18</dd></div><div><dt>Status</dt><dd>${state}</dd></div></dl>
+ <div class="vs-grid"><div>${[0,1,2].map(block).join('')}</div><div>${[3,4].map(block).join('')}<p class="vs-private small">${ic('lock')}<span>This sheet contains all 18 answers. Print only if you want a readable copy.</span></p></div></div></article>`
+}
+
 function atlas(){
- return `<div class="intro"><div>${stamp()}<h1>Where shall we <em>begin?</em></h1><p>Choose a topic to edit Sam’s answers. Explore in any order.</p></div>${B('review','Review visit '+ic('arrow'),'main')}</div>
- <div class="atlas">${groups.map((g,i)=>B('edit-'+i,'<span class="land">'+art(i+1)+'</span><span class="caption"><strong>'+g+'</strong><small>'+qset(i).length+' questions</small>'+ic('arrow')+'</span>','postcard')).join('')}</div>`
+ const stars=[[12,20],[17,73],[68,10],[75,82],[90,67],[66,23],[85,14]].map(([x,y])=>`<path d="M${x} ${y-2}q0 2 2 2q-2 0 -2 2q0 -2 -2 -2q2 0 2 -2" fill="currentColor"/>`).join('')
+ return `<div class="intro at-head"><div>${stamp()}<h1>Where shall we begin?</h1><p>Pick a world to edit Sam’s sample answers.</p></div>${B('review','Review visit '+ic('arrow'),'main')}</div>
+ <div class="worlds">${groups.map((g,i)=>B('edit-'+i,'<span class="tile" aria-hidden="true"></span>'+(i===4?'<span class="starry" aria-hidden="true"><svg viewBox="0 0 100 100">'+stars+'</svg></span>':'')+'<span class="caption"><strong>'+esc(g)+'</strong><small>'+qset(i).length+' questions</small>'+ic('arrow')+'</span>','world')).join('')}</div>`
 }
 function projected(){
  return Object.fromEntries(healthQuestions.filter(q=>marked.has(q.id)).map(q=>[q.id,answers[q.id]]))
@@ -59,15 +120,12 @@ function projected(){
 function split(){
  const ready=shared!==null,selected=ready?shared:projected(),ids=Object.keys(selected)
  return `<div class="intro"><div>${stamp()}<h1>${ready?'A reader’s copy':'What can a reader see?'}</h1><p>${ready?'This snapshot stays fixed, even if you edit the original.':'Choose answers to include in a separate fictional report.'}</p></div>${B('privacy',ic('lock')+' Data handling','line')}</div>
- <div class="split"><section class="card pad stack"><div class="between"><h2>Sam’s visit</h2><small>18 answers</small></div><div class="checklist"${ready?' role="region" aria-label="Sam’s answers" tabindex="0"':''}>${groups.map((g,i)=>`<fieldset><legend>${esc(g)}</legend>${qset(i).map(q=>B('mark-'+q.id,'<span class="check">'+(ids.includes(q.id)?'✓':'')+'</span><span>'+esc(q.label)+'<small>'+esc(fmt(q,answers[q.id]))+'</small></span>','checkrow','aria-pressed="'+ids.includes(q.id)+'"'+(ready?' disabled':''))).join('')}</fieldset>`).join('')}</div></section>
- <section class="paperCopy pad stack"><div class="between"><div class="kicker">${ready?'Reader access on':'Reader preview'}</div><strong>${ids.length} / 18</strong></div><h2>${ready?'Simulated report':ids.length?'Selected answers':'Nothing selected'}</h2>
+ <div class="split"><section class="card pad stack"><div class="between"><h2>Sam’s visit</h2><small>18 answers</small></div><div class="checklist"${ready?' role="region" aria-label="Sam’s answers" tabindex="0"':''}>${groups.map((g,i)=>`<fieldset><legend>${esc(g)}</legend>${qset(i).map(q=>B('mark-'+esc(q.id),'<span class="check">'+(ids.includes(q.id)?'✓':'')+'</span><span>'+esc(q.label)+'<small>'+esc(fmt(q,answers[q.id]))+'</small></span>','checkrow','aria-pressed="'+ids.includes(q.id)+'"'+(ready?' disabled':''))).join('')}</fieldset>`).join('')}</div></section>
+ <section class="paperCopy pad stack"><div class="between"><div class="kicker">${ready?'Reader access on':'Reader preview'}</div><strong class="total">${ids.length} / 18</strong></div><div class="privacyGrid" aria-hidden="true">${healthQuestions.map(q=>ids.includes(q.id)?'<i class="kept">✓</i>':'<i></i>').join('')}</div><h2>${ready?'Simulated report':ids.length?'Selected answers':'Nothing selected'}</h2>
  ${ids.length?answerList(selected,ids):'<p>The reader starts with no access. Tick an answer to preview the copy.</p>'}
  <p class="small">${18-ids.length} answers excluded. No message or link is sent.</p>
  ${ready?B('revoke','Remove reader access','line'):B('previewshare','Review report '+ic('arrow'),'main',ids.length?'':'disabled')}
  ${ready?B('read','Open as reader','line'):B('samplepair','Select two examples','flat')}</section></div>`
-}
-function sheet(){
- return `<div class="sheet"><div class="between">${stamp()}${B('print',ic('doc')+' Print sample','line')}</div><div class="intro"><div><h1>Wellbeing record</h1><p>Sam · 18 fictional answers · No clinical advice</p></div>${B('review','Review &amp; save '+ic('arrow'),'main')}</div><div class="sheetgrid">${groups.map((g,i)=>`<section><div class="between"><h2>0${i+1} / ${esc(g)}</h2>${B('edit-'+i,'Edit','flat','aria-label="Edit '+esc(g)+'"')}</div>${answerList(answers,qset(i).map(q=>q.id))}</section>`).join('')}</div></div>`
 }
 function view(i){return [guide,historyView,atlas,split,sheet][i]()+`<div class="tools between noprint"><span class="hint">${saved?(edited?'Edited since save':'Saved in memory'):'Sample visit'} · ${shared?'Reader access on':'No reader access'}</span><div class="row">${B('home','Start') }${B('history',ic('history')+' Journal')}${B('report','Reader view') }${B('reset',ic('reset')+' Reset')}</div></div>`}
 function devInfo(){
@@ -76,7 +134,7 @@ function devInfo(){
 }
 document.addEventListener('change',e=>{if(e.target.dataset.number!==undefined)act('number-'+e.target.dataset.number,e.target)})
 function act(a,el){
- function go(i,c=chapter,msg=''){design=i;chapter=c;if(modal.open)closeBox();draw('#main',msg);window.scrollTo(0,0)}
+ function go(i,c=chapter,msg=''){setDesign(i);chapter=c;if(modal.open)closeBox();draw('#main',msg);window.scrollTo(0,0)}
  if(a==='home')return go(0,-1)
  if(a==='begin')return go(0,0)
  if(a==='resume')return go(0,chapter>=0&&chapter<5?chapter:0)
@@ -124,6 +182,6 @@ function act(a,el){
  const scroll=$('.checklist')?.scrollTop
  draw(selector,feedback||(a.startsWith('mark-')?marked.size+' selected':''))
  if(scroll!==undefined&&$('.checklist'))$('.checklist').scrollTop=scroll
- if(a==='samplepair')$('.paperCopy')?.scrollIntoView({block:'nearest'})
+ 
 }
 
