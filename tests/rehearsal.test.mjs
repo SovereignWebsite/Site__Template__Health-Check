@@ -55,7 +55,7 @@ test('Rehearsal: no existing data in a fresh page and no service access for othe
   assert.equal(external.mock.callCount(), 0);
 });
 
-test('Rehearsal: a wrapped key from the deployed check migrates once to the visit\'s data key, keeping mixed encryption history', async t => {
+test('Rehearsal: a wrapped key from the deployed check: its rows are removed with the key, the newer rows kept', async t => {
   const network = t.mock.method(globalThis, 'fetch', () => { throw Error('Unexpected live request'); });
   const demo = createRehearsal(), writes = [], rows = [];
   const localFetch = demo.driveEnv.fetch;
@@ -92,22 +92,25 @@ test('Rehearsal: a wrapped key from the deployed check migrates once to the visi
   const [locked] = await visit.history();
   assert.deepEqual([locked.id, locked.older, locked.locked.length], [first.id, true, 4]);
   assert.equal(writes.length, before);
-  await assert.rejects(visit.migrate('wrong test passphrase'), { code: 'unlock' });
-  assert.deepEqual(await visit.migrate(person.passphrase), [first]);
-  assert.deepEqual(writes.slice(before), ['/upload/drive/v3/files']);
+  // A save goes straight through, with a new data key beside the wrapped key.
   assert.equal((await visit.save(second)).created, true);
   assert.equal(rows.length, 3);
   assert.equal(rows[2].slice(4).filter(isEncrypted).length, 18);
-  assert.deepEqual(await visit.history(), [first, second]);
+  assert.deepEqual((await visit.history()).map(r => [r.id, Boolean(r.older)]), [[first.id, true], [second.id, false]]);
+  const mark = writes.length;
+  const { removed, rows: left } = await visit.removeOlder();
+  assert.equal(removed, 1);
+  assert.deepEqual(left, [second]);
+  assert.deepEqual(writes.slice(mark), ['/v4/spreadsheets/' + sheetId + ':batchUpdate']);
   await visit.signOut();
 
-  // The wrapped key is gone after migration; the same key, now in app data, opens both layouts without a passphrase.
+  // The older row and the wrapped key are gone; the newer row opens with the data key, without a passphrase.
   const reopened = await openCheck();
   assert.equal(reopened.sheetId, sheetId);
   assert.equal(await reopened.loadKey(), null);
   reopened.useKey(await reopened.loadDataKey());
   const history = await reopened.listResponses();
-  assert.deepEqual(history.map(r => r.answers), [first.answers, second.answers]);
+  assert.deepEqual(history.map(r => r.answers), [second.answers]);
   assert.ok(history.every(r => !r.locked.length));
   // The original check cannot put a new wrapped key beside the data key.
   await assert.rejects(reopened.saveKey(wrapped), { code: 'invalid_record' });

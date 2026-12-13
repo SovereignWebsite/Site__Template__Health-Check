@@ -80,7 +80,7 @@
 <li>Google itself can read the key and the answers, as it can read the readable columns.</li>
 <li>Encryption still protects your answers if the sheet alone leaks or is shared, from people who can only view the sheet, and from other apps: app data belongs to this site’s Google client only.</li>
 </ul>
-<p>Accounts that saved checks with a passphrase before this change can save new checks straight away, without it: a new key is kept in app data, and the older checks show as locked unless you choose “Unlock older checks with your passphrase” in History.</p>
+<p>Accounts that saved checks with a passphrase before this change can save new checks straight away, without it: a new key is kept in app data, the older checks show as locked, and “Remove older checks” in History deletes those rows from your sheet and the old passphrase key from app data, leaving newer checks untouched.</p>
 <p>The <strong>original check</strong> and storage demo encrypt the following four answers before saving.</p>
 <ul class="fields">
 <li>units of alcohol in a usual week (<code>alcohol_units</code>)</li>
@@ -123,7 +123,7 @@
 <p>The report ends with a link to the doctor view, which shows the same chosen answers, and the same questions from up to four earlier checks, as a Digital Me body map. The answers are in the part of the link after #, which a browser does not send to any server. Like the report itself, anyone who has the link can read them.</p>
 <p>Use “Revoke access” in the sharing tab or remove the reader in Drive after the tab closes. Removing access cannot recall copies a recipient already made.</p>
 <h2 id="recovery">Recovery and deletion</h2>
-<p>Deleting the key in app data makes the encrypted answers unreadable; the site cannot recover it. If you saved checks with a passphrase before, keep that passphrase private until you have unlocked them once in the visit. Never put it in a report.</p>
+<p>Deleting the key in app data makes the encrypted answers unreadable; the site cannot recover it. If you saved checks with a passphrase before, keep that passphrase private until you have removed them with “Remove older checks” in History. Never put it in a report.</p>
 <p>Closing a tab does not delete Google files, revoke consent or remove reader access. To clean up, remove the share, delete test files in Drive, clear the app’s hidden data only in a dedicated test account and delete any downloaded copies separately. Remove the app’s permissions in your Google account if you no longer need it.</p>
 <h2 id="contact">Contact</h2>
 <p><a href="mailto:agent@riskmandate.ai">Contact us</a> about the template. Leave out answers, credentials and passphrases.</p>

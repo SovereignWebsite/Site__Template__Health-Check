@@ -327,13 +327,36 @@ test('Google: an account with an older passphrase-wrapped key saves straight awa
   assert.match(ui.screen.textContent, /Locked \(older format\)/);
   assert.ok(ui.find('Open check 1'));
   assert.ok(!ui.find('Open check 2'));
-  assert.ok(ui.find('Unlock older checks with your passphrase'));
+  assert.ok(!ui.find('Unlock older checks with your passphrase'));
   // A new data key now sits beside the older wrapped key, which is kept.
   const after = new GoogleStore({ clientId: sim.driveClientId }, { questions, env: sim.driveEnv });
   await after.signIn();
   await after.grantDrive();
   assert.ok(await after.loadDataKey());
   assert.equal((await after.loadKey()).wrappedKey, wrapped.wrappedKey);
+  // Remove older checks: a confirmation screen, nothing deleted until the box is ticked, then History has no locked
+  // rows and no remove button; the newer check still opens, and the wrapped key is gone.
+  await ui.click('Remove older checks');
+  assert.match(ui.screen.textContent, /Remove 1 older check saved with a passphrase\? They cannot be opened without it\. This deletes those rows from your Health check spreadsheet and the old passphrase key from your Drive app data\. Your newer checks are not touched\. This cannot be undone\./);
+  assert.ok(ui.find('Cancel'));
+  await ui.click('Remove older checks');
+  assert.match(ui.status.textContent, /Tick the box to confirm first/);
+  assert.match(ui.screen.textContent, /Remove 1 older check/);
+  ui.tick(ui.checks()[0]);
+  await ui.click('Remove older checks');
+  assert.match(ui.screen.textContent, /Your checks/);
+  assert.doesNotMatch(ui.screen.textContent, /Locked \(older format\)/);
+  assert.ok(!ui.find('Remove older checks'));
+  assert.ok(ui.find('Open check 1'));
+  assert.ok(!ui.find('Open check 2'));
+  const gone = new GoogleStore({ clientId: sim.driveClientId }, { questions, env: sim.driveEnv });
+  await gone.signIn();
+  await gone.grantDrive();
+  assert.equal(await gone.loadKey(), null);
+  gone.useKey(await gone.loadDataKey());
+  const left = await gone.listResponses();
+  assert.equal(left.length, 1);
+  assert.ok(left.every(r => !r.locked.length && r.id !== response.id));
 });
 
 test('Configured client: save without a passphrase, reopen in a clean tab straight to history, grant one reader and revoke', async t => {

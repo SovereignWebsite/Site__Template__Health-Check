@@ -65,6 +65,20 @@ export function createRehearsal() {
         }
         return denied();
       }
+      // Remove older checks: the tab's id, then deleteDimension row requests applied in order.
+      const [, sheetOnly, batch] = pathname.match(/^\/v4\/spreadsheets\/(\w+)(:batchUpdate)?$/) || [];
+      if (sheetOnly && sheets.has(sheetOnly)) {
+        if (method === 'GET' && !batch) return Response.json({ sheets: [{ properties: { sheetId: 0, title: 'data' } }] });
+        if (method === 'POST' && batch) {
+          const table = sheets.get(sheetOnly);
+          for (const { deleteDimension } of JSON.parse(body).requests || []) {
+            const { sheetId, dimension, startIndex, endIndex } = deleteDimension?.range || {};
+            if (sheetId !== 0 || dimension !== 'ROWS' || !(startIndex > 0) || endIndex !== startIndex + 1 || startIndex >= table.length) return denied();
+            table.splice(startIndex, 1);
+          }
+          return Response.json({});
+        }
+      }
       const [, id, rest] = pathname.match(/^\/v4\/spreadsheets\/(\w+)\/values\/(data.*)$/) || [];
       const table = sheets.get(id);
       if (!table) return missing();
@@ -86,7 +100,7 @@ export function createRehearsal() {
       const record = appData.get(pathname.slice(files.length + 1));
       return record ? Response.json(record.value) : missing();
     }
-    // Only the visit's migration deletes an app data file: the older wrapped key, once the data key is verified.
+    // Only Remove older checks deletes an app data file: the older wrapped key, once its rows are removed.
     if (method === 'DELETE' && pathname.startsWith(files + '/') && appData.has(pathname.slice(files.length + 1))) {
       appData.delete(pathname.slice(files.length + 1));
       return removed();

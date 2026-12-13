@@ -546,7 +546,7 @@ export function mountVisit(doc, questions, live = false) {
     record('Read the sheet reference and key file status. Found ' + snapshot.rows.length + ' saved checks. No changes made.');
     show(4, null, null,
       actions(alt('Refresh stored data', inspect), btn('Open history', history),
-        legacy && alt('Unlock older checks with your passphrase', migrate)),
+        removeOlderButton()),
       renderInspector(doc, snapshot, { questions, responses: rows, live, events }),
       ...sheetActions(snapshot));
   }
@@ -566,23 +566,31 @@ export function mountVisit(doc, questions, live = false) {
     record(exists ? 'Connected Drive. Found your saved checks.' : 'Connected Drive. No saved checks yet.');
     return next();
   }
-  // Older accounts only, and optional (never needed to save): their older checks were saved with a passphrase.
-  function migrate() {
-    const key = input('password', { spellcheck: 'false', autocomplete: 'off' });
-    show(2, 'Older checks', 'Unlock older checks with your passphrase',
-      p(owner.email),
-      p('These older checks were saved with a passphrase. You do not need it to save new checks. Enter it only if you want to read the older ones.', 'lede'),
-      field('Passphrase or recovery phrase', key),
-      actions(btn('Unlock older checks', async () => {
-        const phrase = key.value;
-        key.value = '';
+  // Older accounts only: checks saved with a passphrase before it was removed, which nothing here can open (Dinis,
+  // 13 Dec 2026: "Please remove those old checks with pass phrase"). Shown only while older rows or the wrapped key exist.
+  function removeOlderButton() {
+    return (legacy || olderRows.length > 0) && btn('Remove older checks', confirmRemoveOlder, 'danger');
+  }
+  async function confirmRemoveOlder() {
+    await refresh(); // count from the sheet as it is now
+    const n = olderRows.length;
+    const confirm = input('checkbox');
+    show(2, 'Older checks', 'Remove older checks?',
+      p(owner?.email),
+      p('Remove ' + n + ' older ' + (n === 1 ? 'check' : 'checks') + ' saved with a passphrase? They cannot be opened without it. ' +
+        'This deletes those rows from your Health check spreadsheet and the old passphrase key from your Drive app data. ' +
+        'Your newer checks are not touched. This cannot be undone.', 'lede'),
+      tick(confirm, 'I understand these older checks will be deleted for good.'),
+      actions(btn('Remove older checks', async () => {
+        if (!confirm.checked) return alertUser('Tick the box to confirm first.');
+        confirm.checked = false;
         lockRows();
-        setRows(await drive.migrate(phrase));
+        const { removed, rows: after } = await drive.removeOlder();
+        setRows(after);
         legacy = false;
-        exists = true;
-        record('Unlocked older checks.');
+        record('Removed ' + removed + ' older ' + (removed === 1 ? 'check' : 'checks') + ' and the old passphrase key, then read back the rest.');
         return displayHistory();
-      }), alt('Back to history', history)));
+      }, 'danger'), alt('Cancel', history)));
   }
   function lockRows() {
     rows = olderRows = [];
@@ -657,7 +665,7 @@ export function mountVisit(doc, questions, live = false) {
       olderRows.slice().reverse().map(r => box('row', when(r.savedAt, 'Locked (older format)'))),
       actions(btn('New check', () => { body.reset(); answers = {}; pending = current = null; selected.clear(); index = 0; start(); }),
         Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)),
-      legacy && olderRows.length > 0 && actions(alt('Unlock older checks with your passphrase', migrate)));
+      removeOlderButton() && actions(removeOlderButton()));
     if (rows.length) bodyFrom(rows.at(-1), 'From your latest saved check, ' + checkDate(rows.at(-1).savedAt) + '.');
   }
 

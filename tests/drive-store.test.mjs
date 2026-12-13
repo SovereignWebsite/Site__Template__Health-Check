@@ -110,6 +110,22 @@ function testDrive() {
           data.sheet = 'safeSheetId';
           return Response.json({ spreadsheetId: data.sheet });
         }
+        // Remove older checks: the tab's id, then one batchUpdate of deleteDimension requests, applied in order.
+        if (method === 'GET' && path === base + '/' + data.sheet) {
+          assert.equal(query.get('fields'), 'sheets(properties(sheetId,title))');
+          return Response.json({ sheets: [{ properties: { sheetId: 7, title: 'data' } }] });
+        }
+        if (method === 'POST' && path === base + '/' + data.sheet + ':batchUpdate') {
+          for (const { deleteDimension: { range }, ...rest } of JSON.parse(body).requests) {
+            assert.deepEqual(rest, {});
+            assert.equal(range.sheetId, 7);
+            assert.equal(range.dimension, 'ROWS');
+            assert.equal(range.endIndex, range.startIndex + 1);
+            assert.ok(range.startIndex > 0 && range.startIndex < data.rows.length);
+            data.rows.splice(range.startIndex, 1);
+          }
+          return Response.json({});
+        }
         const table = base + '/' + data.sheet + '/values/data';
         if (method === 'GET' && path === table + '!1:1') return Response.json({ values: data.rows.slice(0, 1) });
         if (method === 'GET' && path === table) {
@@ -237,48 +253,40 @@ test('Drive: no passphrase: the data key lives in app data, a fresh session read
   assert.equal(accounts.get('B').sheet, undefined);
 });
 
-test('Drive: an older passphrase-wrapped account migrates once, verified before the wrapped key is deleted', async () => {
-  const { connect, accounts, browser, calls, state } = testDrive();
+test('Drive: Remove older checks in an account with only a wrapped key: a data key first, then the row and the key deleted', async () => {
+  const { connect, accounts, browser, calls } = testDrive();
   // An account from before: a sheet, a wrapped key and one saved row, as the original check left them.
   const first = await connect();
   await first.save(response);
   const data = accounts.get('A');
-  const phrase = generateRecoveryPhrase();
-  const older = await createUserKey(phrase, 'A');
-  // Re-encrypt the saved row under the older key and swap the key files, so only the wrapped key can open it.
+  const older = await createUserKey(generateRecoveryPhrase(), 'A');
   const { toRow } = await import('../site/js/store.mjs');
-  const cells = await toRow(questions, response, older.key, data.sheet, { encryptAll: true });
-  data.rows[1] = [data.rows[1][0], ...cells];
+  data.rows[1] = [data.rows[1][0], ...await toRow(questions, response, older.key, data.sheet, { encryptAll: true })];
   delete data.appData[DATA_KEY_FILE];
   data.appData[KEY_FILE] = older.wrapped;
   const second = browser();
   await second.signIn();
   assert.deepEqual(await second.grantDrive(), { exists: true, legacy: true });
   // History reads without a passphrase and writes nothing: the older row is listed, locked (older format).
-  const n = calls.length;
+  let n = calls.length;
   const [locked] = await second.history();
   assert.deepEqual([locked.id, locked.savedAt, locked.older, locked.locked.length], [response.id, response.savedAt, true, 18]);
   assert.ok(calls.slice(n).every(c => c.method === 'GET'));
-  await assert.rejects(second.migrate(generateRecoveryPhrase()), error('unlock'));
-  assert.ok(KEY_FILE in data.appData && !(DATA_KEY_FILE in data.appData));
-  // A data key that does not read back as the same key stops the migration with the wrapped key kept.
-  state.otherKey = true;
-  await assert.rejects(second.migrate(phrase), error('invalid_record'));
-  state.otherKey = false;
-  assert.ok(KEY_FILE in data.appData);
-  delete data.appData[DATA_KEY_FILE];
-  calls.length = 0;
-  assert.deepEqual(await second.migrate(phrase), [response]);
-  // Written, read back, then the wrapped key deleted, in that order.
-  const order = calls.filter(c => c.method !== 'GET').map(c => c.method + (c.body?.includes?.(DATA_KEY_FILE) ? ' data key' : ''));
-  assert.deepEqual(order, ['POST data key', 'DELETE']);
+  n = calls.length;
+  assert.deepEqual(await second.removeOlder(), { removed: 1, rows: [] });
+  // Written: the new data key, one batchUpdate deleting row 1, then the wrapped key deleted, in that order.
+  const order = calls.slice(n).filter(c => c.method !== 'GET').map(c => c.method + ' ' + c.path.split('/').pop());
+  assert.deepEqual(order, ['POST files', 'POST ' + data.sheet + ':batchUpdate', 'DELETE key']);
+  assert.deepEqual(JSON.parse(calls.slice(n).find(c => c.path.endsWith(':batchUpdate')).body),
+    { requests: [{ deleteDimension: { range: { sheetId: 7, dimension: 'ROWS', startIndex: 1, endIndex: 2 } } }] });
+  assert.equal(data.rows.length, 1);
   assert.deepEqual(Object.keys(data.appData).sort(), [CONFIG_FILE, DATA_KEY_FILE].sort());
   const third = browser();
   await third.signIn();
-  assert.deepEqual(await third.grantDrive(), { exists: true, legacy: false });
-  assert.deepEqual(await third.history(), [response]);
+  assert.deepEqual(await third.grantDrive(), { exists: false, legacy: false });
+  assert.deepEqual(await third.history(), []);
   assert.deepEqual(await third.save(another), { created: true });
-  assert.deepEqual(await third.history(), [response, another]);
+  assert.deepEqual(await third.history(), [another]);
 });
 
 test('Drive: an older passphrase-wrapped account saves with no passphrase: a new data key, the row saved, nothing deleted', async () => {
@@ -318,14 +326,26 @@ test('Drive: an older passphrase-wrapped account saves with no passphrase: a new
   assert.deepEqual(await third.grantDrive(), { exists: true, legacy: true });
   check(await third.history());
   assert.deepEqual(await third.save({ ...another, id: crypto.randomUUID() }).then(r => r.created), true);
-  // Optional: the passphrase unlocks the older row for this session only, writing nothing.
+  // Remove older checks: only the older row goes, the newer rows stay byte for byte, and the wrapped key is deleted.
+  const newer = JSON.stringify(data.rows.slice(2));
   calls.length = 0;
-  await assert.rejects(third.migrate(generateRecoveryPhrase()), error('unlock'));
-  const unlocked = await third.migrate(phrase);
-  assert.deepEqual(unlocked[0], response);
-  assert.deepEqual(unlocked[1], another);
+  const { removed, rows: left } = await third.removeOlder();
+  assert.equal(removed, 1);
+  assert.equal(left.length, 2);
+  assert.deepEqual(left[0], another);
+  assert.ok(left.every(r => !r.older));
+  assert.equal(JSON.stringify(data.rows.slice(1)), newer);
+  assert.deepEqual(Object.keys(data.appData).sort(), [CONFIG_FILE, DATA_KEY_FILE].sort());
+  assert.deepEqual(calls.filter(c => c.method !== 'GET').map(c => c.method + ' ' + c.path.split('/').pop()),
+    ['POST ' + data.sheet + ':batchUpdate', 'DELETE key']);
+  // Nothing older is left, so nothing is offered or removed again.
+  const fourth = browser();
+  await fourth.signIn();
+  assert.deepEqual(await fourth.grantDrive(), { exists: true, legacy: false });
+  assert.ok((await fourth.history()).every(r => !r.older));
+  calls.length = 0;
+  assert.equal((await fourth.removeOlder()).removed, 0);
   assert.ok(calls.every(c => c.method === 'GET'));
-  assert.ok(KEY_FILE in data.appData);
 });
 
 // An older account that started fresh: the older row (saved 17 May) only the wrapped key opens, then a new data key
@@ -355,10 +375,9 @@ async function freshStart() {
 }
 
 test('Drive L1: in an older account only rows saved before the data key was created read as older format', async () => {
-  const { page, phrase } = await freshStart();
+  const { page } = await freshStart();
   const rows = await page.history();
   assert.deepEqual(rows.map(r => [r.id, Boolean(r.older)]), [[response.id, true], [another.id, false]]);
-  assert.deepEqual((await page.migrate(phrase))[0], response);
 });
 
 test('Drive L1: a row saved after the data key was created that will not open fails closed', async () => {
@@ -379,14 +398,50 @@ test('Drive L1: a data key record without its creation time keeps the strict che
   await assert.rejects(page.history(), error('invalid_record'));
 });
 
-test('Drive L1: with the older key unlocked, an older row neither key opens fails closed', async () => {
-  const { page, data, phrase, damage, calls } = await freshStart();
-  damage(data.rows[1]);
-  // Before unlocking it can only show as locked; the passphrase then proves it damaged, and nothing is written.
-  assert.equal((await page.history())[0].older, true);
+test('Drive L1: Remove older checks never deletes a row that opens, even one saved before the data key was created', async () => {
+  const { page, data, calls } = await freshStart();
+  // The data key now dates from after the newer row: that row is older by date but opens, so it stays.
+  data.appData[DATA_KEY_FILE].created = '2026-12-31T00:00:00.000Z';
+  const kept = JSON.stringify(data.rows[2]);
   calls.length = 0;
-  await assert.rejects(page.migrate(phrase), error('invalid_record'));
+  const { removed, rows } = await page.removeOlder();
+  assert.equal(removed, 1);
+  assert.deepEqual(rows, [another]);
+  assert.deepEqual(data.rows.length, 2);
+  assert.equal(JSON.stringify(data.rows[1]), kept);
+  assert.deepEqual(JSON.parse(calls.find(c => c.path.endsWith(':batchUpdate')).body).requests,
+    [{ deleteDimension: { range: { sheetId: 7, dimension: 'ROWS', startIndex: 1, endIndex: 2 } } }]);
+  assert.ok(!(KEY_FILE in data.appData));
+});
+
+test('Drive L1: Remove older checks deletes nothing when a later row will not open', async () => {
+  const { page, data, damage, calls } = await freshStart();
+  await page.history();
+  damage(data.rows[2]);
+  const before = JSON.stringify(data.rows);
+  calls.length = 0;
+  await assert.rejects(page.removeOlder(), error('invalid_record'));
   assert.ok(calls.every(c => c.method === 'GET'));
+  assert.equal(JSON.stringify(data.rows), before);
+  assert.ok(KEY_FILE in data.appData);
+});
+
+test('Drive L1: Remove older checks, several older rows, deleted bottom up and the newer rows kept byte for byte', async () => {
+  const { page, data, calls } = await freshStart();
+  const { toRow } = await import('../site/js/store.mjs');
+  const older = await createUserKey(generateRecoveryPhrase(), 'A');
+  // Older rows at 1, 3 and 4; newer rows at 2 and 5.
+  const extra = id => ({ ...response, id });
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  for (const id of ids) data.rows.push([data.rows[1][0] + id, ...await toRow(questions, extra(id), older.key, data.sheet, { encryptAll: true })]);
+  await page.save({ ...another, id: crypto.randomUUID() });
+  const newer = JSON.stringify([data.rows[2], data.rows[5]]);
+  calls.length = 0;
+  const { removed, rows } = await page.removeOlder();
+  assert.equal(removed, 3);
+  assert.ok(rows.every(r => !r.older) && rows.length === 2);
+  assert.equal(JSON.stringify(data.rows.slice(1)), newer);
+  assert.deepEqual(JSON.parse(calls.find(c => c.path.endsWith(':batchUpdate')).body).requests.map(r => r.deleteDimension.range.startIndex), [4, 3, 1]);
 });
 
 test('Drive: retry after a lost acknowledgement, reject conflicting IDs and allow a different response', async () => {

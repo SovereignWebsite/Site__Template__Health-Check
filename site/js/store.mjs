@@ -705,6 +705,61 @@ export class GoogleStore {
     await this.#g17(() => guardedData(this.#guarded, { remove: true }).remove(KEY_FILE));
     this.#wrappedKey = null;
   }
+  // Remove older checks (Dinis, 13 Dec 2026: "Please remove those old checks with pass phrase"). With the data key in
+  // memory, read the answers sheet and delete only the rows saved before the data key was created that it cannot open.
+  // A row that opens is never deleted; a later row that will not open fails closed and nothing is deleted. Rows go in
+  // one Sheets batchUpdate (deleteDimension, bottom up, so each index stays right), then the sheet is read back: the
+  // rows kept must be exactly the rows that were there before, byte for byte. Returns how many rows were removed.
+  async removeOlderRows() {
+    this.#needDrive();
+    const created = this.#dataKeyCreated;
+    if (!this.key || !Number.isFinite(created)) invalidRecord();
+    await this.refreshSpreadsheet();
+    if (!this.hasSheet) return 0;
+    const session = this.#guarded;
+    const header = headerRow(this.questions);
+    const readRaw = async () => {
+      let values;
+      await this.#g17(() => guardedSheets(session, this.questions, v => { values = v; }).read(this.sheetId));
+      if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
+      return values.slice(1);
+    };
+    const body = await readRaw();
+    const remove = [];
+    for (let i = 0; i < body.length; i++) {
+      const r = Object.fromEntries(['_row', ...header].map((h, c) => [h, String(body[i]?.[c] ?? '')]));
+      const full = this.questions.some(q => !q.confidential && isEncrypted(r[q.id]));
+      if (this.questions.some(q => (full || q.confidential) && !isEncrypted(r[q.id]))) invalidRecord();
+      try { await fromRow(this.questions, header, header.map(h => r[h]), this.key, this.sheetId); }
+      catch (err) {
+        if (err.code !== 'cell_open_failed' || !(created > Date.parse(r.saved_at))) invalidRecord();
+        remove.push(i + 1); // the header is row 0
+      }
+    }
+    if (!remove.length) return 0;
+    const keep = JSON.stringify(body.filter((_, i) => !remove.includes(i + 1)));
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + this.sheetId;
+    const meta = await session.fetch(base + '?fields=sheets(properties(sheetId,title))');
+    if (!meta.ok) throw new GoogleApiError(meta.status, '', 'sheet metadata');
+    const tab = (await meta.json()).sheets?.find(s => s.properties?.title === 'data')?.properties; // G17's tab
+    if (!Number.isInteger(tab?.sheetId) || tab.sheetId < 0 || session !== this.#guarded) invalidRecord();
+    const requests = remove.slice().sort((a, b) => b - a).map(row => ({
+      deleteDimension: { range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: row, endIndex: row + 1 } },
+    }));
+    const res = await session.fetch(base + ':batchUpdate', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requests }) });
+    if (!res.ok) throw new GoogleApiError(res.status, '', 'remove older rows');
+    if (JSON.stringify(await readRaw()) !== keep) invalidRecord();
+    return remove.length;
+  }
+  // The older passphrase-wrapped key, once its rows are removed: delete it from app data, then read back that it is gone.
+  async removeWrappedKey() {
+    this.#needDrive();
+    if (!await this.#g17(() => this.#appData.find(KEY_FILE))) return false;
+    await this.retireWrappedKey();
+    if (await this.#g17(() => this.#appData.find(KEY_FILE))) invalidRecord();
+    return true;
+  }
   // The pains spreadsheet (PAIN_CONFIG_FILE): its id, made on the first write only. Its header is checked on every
   // read, as the answers sheet's is.
   #painSheets() {
