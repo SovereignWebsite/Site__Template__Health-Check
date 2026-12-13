@@ -128,3 +128,18 @@ test('Rehearsal: a generated series can be inspected under Advanced, alongside a
   assert.equal((await drive.history()).length, 7);
   assert.equal(external.mock.callCount(), 0);
 });
+
+// Round 1, R1-02: ratings read "3 1 to 5" on screen and in the reader's copy, with no meaning for either end.
+test('Report: a rating reads "out of 5" and names both ends, other answers keep their units', async () => {
+  const { formatValue } = await import('../site/js/results.mjs');
+  const q = id => questions.find(x => x.id === id);
+  assert.equal(formatValue(q('sleep_quality'), 3), '3 out of 5');
+  assert.equal(formatValue(q('sleep_hours'), 8), '8 hours');
+  assert.equal(formatValue(q('smoking'), false), 'No');
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  const answers = { ...response.answers, stress: 2, sleep_hours: 8 };
+  const text = reportText(questions, { ...response, answers }, new Set(['stress', 'sleep_hours']));
+  assert.ok(text.includes(q('stress').text + '  2 out of 5 (1 = Not at all, 5 = Very)'), text);
+  assert.ok(text.includes(q('sleep_hours').text + '  8 hours'), text);
+  assert.doesNotMatch(text, /\d 1 to 5/);
+});

@@ -11,6 +11,8 @@ export function formatValue(q, v) {
   if (!answered(v)) return 'no answer';
   if (q.type === 'boolean') return v ? 'Yes' : 'No';
   if (q.type === 'choice') return q.options.find((o) => o.value === v)?.label ?? String(v);
+  // A rating reads as "3 out of 5", not "3 1 to 5" (round 1, R1-02).
+  if (q.type === 'scale') return `${v} out of ${q.max}`;
   return q.unit ? `${v} ${q.unit}` : String(v);
 }
 

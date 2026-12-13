@@ -9,13 +9,17 @@ export function recipientEmail(value) {
   return email;
 }
 
+// A reader of a report has no form beside it, so a rating names its two ends: "2 out of 5 (1 = Not at all, 5 = Very)"
+// (round 1, R1-02: a clinician could not tell whether 2 for stress was good or bad).
+const anchors = q => q.type === 'scale' && q.labels ? ` (${q.min} = ${q.labels.min}, ${q.max} = ${q.labels.max})` : '';
+
 // Explicit selection only. Internal IDs, keys, the patient label and other answers stay out.
 export function reportText(questions, response, selected) {
   if (!response || !validateAnswers(questions, response.answers).ok) throw Error('No complete response.');
   const items = questions.filter(q => selected.has(q.id));
   if (!items.length || items.length !== selected.size) throw Error('Choose one or more answers.');
   return ['Health check | Synthetic test report', 'Fictional answers for testing only.',
-    '', ...items.map(q => q.text + '  ' + formatValue(q, response.answers[q.id]))].join('\n');
+    '', ...items.map(q => q.text + '  ' + formatValue(q, response.answers[q.id]) + anchors(q))].join('\n');
 }
 
 // History and Digital Me list visits by the visit's date, oldest first, not by the order they were saved: back-dated
