@@ -7,4 +7,4 @@ body {
   font: 1rem/1.4 system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
-main:has(.dm-mount) > h1 { display: none }
+.dm-shell:has(.dm-mount) > h1 { display: none }

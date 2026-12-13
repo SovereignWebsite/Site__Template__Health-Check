@@ -329,7 +329,7 @@ export function mountVisit(doc, questions, live = false) {
       // Straight to the viewer with every visit and question; "Change selection" opens the picker as it stands.
       const view = rows => {
         const snapshot = project(questions, rows);
-        const { frame, dispose } = portrait(doc, snapshot);
+        const { view: frame, dispose } = portrait(doc, snapshot);
         show(tab, 'Local rehearsal', 'Digital Me',
           actions(alt('Change selection', () => { show(tab, 'Local rehearsal', 'Digital Me', panel); panel.edit(); }),
             quiet('Close Digital Me', back)), frame,

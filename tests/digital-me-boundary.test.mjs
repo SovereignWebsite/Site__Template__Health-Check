@@ -53,3 +53,39 @@ test('the static frame shell includes only local viewer assets and permits scrip
   assert.deepEqual([...shell.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]),
     ['../assets/digital-me-viewer.css', '../js/digital-me-viewer.js', '../js/digital-me-receiver.js']);
 });
+
+// R1-08 (round 1): the frame's shell adds no second main landmark, and one key passes the viewer's controls.
+test('Digital Me has no second main landmark and a Skip Digital Me control before the frame', async () => {
+  const shell = script('.mjs').match(/const shell = `([^`]+)`/)[1];
+  assert.doesNotMatch(shell, /<main\b|role="main"/);
+  const { portrait } = await import('../site/js/digital-me.mjs');
+  class El {
+    constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.events = {}; this.focused = 0; }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    addEventListener(k, fn) { this.events[k] = fn; }
+    append(...xs) { this.children.push(...xs); }
+    contains(el) { return el === this || this.children.some(c => c.contains?.(el)); }
+    remove() {}
+    closest() { return null; }
+    getClientRects() { return [1]; }
+    focus() { this.focused++; }
+  }
+  const before = new El('button'), after = new El('button'), hiddenAfter = new El('button');
+  hiddenAfter.getClientRects = () => [];
+  const doc = { createElement: tag => new El(tag), defaultView: { addEventListener() {}, removeEventListener() {} } };
+  const { view, frame, dispose } = portrait(doc, null);
+  // Document order: before, the view (skip, frame, end), then a hidden control and the next visible one.
+  const order = [before, view.children[0], frame, view.children[2], hiddenAfter, after];
+  view.compareDocumentPosition = el => order.indexOf(el) > order.indexOf(view.children[2]) ? 4 : 2;
+  doc.querySelectorAll = () => order;
+  assert.deepEqual(view.children.map(c => c.tagName), ['BUTTON', 'IFRAME', 'SPAN']);
+  assert.equal(view.children[0].textContent, 'Skip Digital Me');
+  assert.equal(frame.attrs.sandbox, 'allow-scripts');
+  view.children[0].events.click();
+  assert.equal(after.focused, 1, 'focus moves to the first visible control after the frame');
+  assert.equal(frame.focused + before.focused + hiddenAfter.focused, 0);
+  doc.querySelectorAll = () => [before, view.children[0], frame];
+  view.children[0].events.click();
+  assert.equal(view.children[2].focused, 1, 'with nothing after it, focus lands on the end of the view');
+  dispose();
+});

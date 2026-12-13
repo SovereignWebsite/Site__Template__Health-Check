@@ -19,3 +19,10 @@
 .dm-selection h4 { margin: 1.5rem 0 .25rem; color: var(--deep) }
 .dm-selection .actions { margin-top: .7rem }
 .dm-frame { display: block; width: 100%; border: 0; border-radius: .9rem; background: var(--deep); margin-top: 1rem }
+/* Skip Digital Me: one key past the frame's controls (R1-08). Hidden until focused, like the page's skip link. */
+.dm-view { position: relative }
+.dm-skip:not(:focus), .dm-end {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.dm-skip:focus { position: absolute; top: 1.5rem; left: .5rem; z-index: 1; background: #fff; color: #0b4f45; border: 1px solid #0b4f45; box-shadow: 0 4px 14px #0004 }

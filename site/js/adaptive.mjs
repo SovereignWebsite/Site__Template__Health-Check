@@ -113,7 +113,7 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
      draft?button('Change selection',choose):null,
      draft&&chosen?button('Show every answer',()=>{chosen=null;live()},'quiet'):null),
     note&&hint(note),
-    viewer.frame,reflection(h,snapshot,expanded),navigation())
+    viewer.view,reflection(h,snapshot,expanded),navigation())
   }
   // Topic shortcuts with their place on the figure: a mapping for finding your way, never a statement about the body.
   function navigation(){
