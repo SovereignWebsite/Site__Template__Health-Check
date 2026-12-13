@@ -35,9 +35,29 @@ const OUTLINE = [['rect', { x: 59, y: 204, width: 17, height: 56, rx: 7 }], ['re
   ['rect', { x: 60, y: 277, width: 14, height: 56, rx: 6 }], ['rect', { x: 86, y: 277, width: 14, height: 56, rx: 6 }],
   ['circle', { cx: 205, cy: 34, r: 22 }], ['rect', { x: 197, y: 55, width: 16, height: 13, rx: 3 }],
   ['rect', { x: 181, y: 182, width: 48, height: 22, rx: 9 }]];
-// Draw order: the torso and limbs first, then the organs on top.
-const ORDER = ['chest', 'upper_back', 'lower_back', 'hips', 'neck', 'shoulders', 'arms', 'elbows', 'wrists_hands', 'knees',
-  'ankles_feet', 'head', 'brain', 'lungs', 'heart', 'liver', 'stomach', 'kidneys'];
+// Draw order: the torso and limbs first, then the organs on top. The neck comes after the head so its larger hit
+// area wins where the two meet.
+const ORDER = ['chest', 'upper_back', 'lower_back', 'hips', 'shoulders', 'arms', 'elbows', 'wrists_hands', 'knees',
+  'ankles_feet', 'head', 'neck', 'brain', 'lungs', 'heart', 'liver', 'stomach', 'kidneys'];
+// Keyboard order (arrow keys): top to bottom on the front, then the back.
+export const KEY_ORDER = ['head', 'brain', 'neck', 'shoulders', 'lungs', 'heart', 'chest', 'arms', 'elbows', 'liver',
+  'stomach', 'kidneys', 'wrists_hands', 'hips', 'knees', 'ankles_feet', 'upper_back', 'lower_back'];
+// Every area is a target of at least 24 by 24 px at a phone's width (R8-04, WCAG 2.5.8): an invisible shape behind
+// each small part, at least HIT viewBox units across (the figure is drawn about 240 px wide for 250 units).
+const HIT = 26;
+export function hitShape([tag, a]) {
+  const r = HIT / 2;
+  if (tag === 'circle') return ['circle', { cx: a.cx, cy: a.cy, r: Math.max(a.r, r) }];
+  if (tag === 'ellipse') return ['ellipse', { cx: a.cx, cy: a.cy, rx: Math.max(a.rx, r), ry: Math.max(a.ry, r) }];
+  const width = Math.max(a.width, HIT), height = Math.max(a.height, HIT);
+  return ['rect', { x: a.x - (width - a.width) / 2, y: a.y - (height - a.height) / 2, width, height, rx: a.rx }];
+}
+// The accessible name of an area on the figure: "Knees, Problem" or "Knees, Problem: pain 7 of 10".
+export function regionName(areaLabel, levelLabel, hurts = []) {
+  return areaLabel + ', ' + (levelLabel || 'no answer yet') +
+    (hurts.length ? ': ' + hurts.map(p => kindWord(p.kind) + ' ' + p.level + ' of 10').join(', ') : '');
+}
+const kindWord = kind => (PAIN_KINDS.find(k => k[0] === kind)?.[1] ?? kind).toLowerCase();
 
 function svgEl(doc, tag, attrs = {}) {
   const el = doc.createElementNS(NS, tag);
@@ -47,7 +67,7 @@ function svgEl(doc, tag, attrs = {}) {
 
 // bodyPanel(doc, { questions, map, editable }) -> { root, update(answers, pains, source), pains }
 // update() recolours in place; onPains(pains) is called when the person adds or removes one.
-export function bodyPanel(doc, { questions, map, onPains }) {
+export function bodyPanel(doc, { questions, map, onPains, onChoose }) {
   const h = (tag, attrs = {}, ...kids) => {
     const el = doc.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -60,21 +80,42 @@ export function bodyPanel(doc, { questions, map, onPains }) {
   const label = Object.fromEntries(map.areas.map(a => [a.id, a.label]));
   let pains = [], fixed = [], editable = true, last = { answers: {}, source: '' };
 
-  const svg = svgEl(doc, 'svg', { viewBox: '0 0 250 360', class: 'body-svg', role: 'img', 'aria-labelledby': 'body-svg-title' });
+  // The figure is one group of buttons (R8-05): one Tab stop, arrow keys between areas (roving tabindex), Enter or
+  // Space chooses the area in the form below, as a tap does.
+  const svg = svgEl(doc, 'svg', { viewBox: '0 0 250 360', class: 'body-svg', role: 'group', 'aria-labelledby': 'body-svg-title' });
   const svgTitle = svgEl(doc, 'title', { id: 'body-svg-title' });
-  svgTitle.textContent = 'Body map, front and back. The list below the figure gives each area in words.';
+  svgTitle.textContent = 'Body map, front and back. Arrow keys move between areas; Enter chooses one. The list below gives each area in words.';
   svg.append(svgTitle);
   for (const [tag, attrs] of OUTLINE) svg.append(svgEl(doc, tag, { ...attrs, fill: NEUTRAL, stroke: '#b9c7c1' }));
   const regions = {};
+  const keyed = KEY_ORDER.filter(id => label[id]);
+  let current = keyed[0];
   for (const id of ORDER) {
     if (!label[id]) continue;
-    const g = svgEl(doc, 'g', { class: 'region', 'data-area': id });
+    const g = svgEl(doc, 'g', { class: 'region', 'data-area': id, role: 'button', tabindex: id === current ? 0 : -1 });
     const t = svgEl(doc, 'title');
     g.append(t);
-    for (const [tag, attrs] of SHAPES[id]) g.append(svgEl(doc, tag, attrs));
+    for (const shape of SHAPES[id]) {
+      const [tag, attrs] = hitShape(shape);
+      g.append(svgEl(doc, tag, { ...attrs, class: 'hit', fill: 'transparent' }));
+    }
+    const shapes = SHAPES[id].map(([tag, attrs]) => svgEl(doc, tag, attrs));
+    g.append(...shapes);
     g.addEventListener('click', () => choose(id));
+    g.addEventListener('keydown', e => key(e, id));
     svg.append(g);
-    regions[id] = { g, t };
+    regions[id] = { g, t, shapes };
+  }
+  function rove(id, focus = true) {
+    current = id;
+    for (const [rid, r] of Object.entries(regions)) r.g.setAttribute('tabindex', rid === id ? 0 : -1);
+    if (focus) regions[id]?.g.focus?.();
+  }
+  function key(e, id) {
+    const i = keyed.indexOf(id), n = keyed.length;
+    const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault?.(); rove(keyed[(to + n) % n]); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault?.(); choose(id, true); }
   }
   for (const [x, text] of [[80, 'Front'], [205, 'Back']]) {
     const caption = svgEl(doc, 'text', { x, y: 358, 'text-anchor': 'middle', class: 'body-caption' });
@@ -101,11 +142,14 @@ export function bodyPanel(doc, { questions, map, onPains }) {
   area.addEventListener('change', preview);
   const painForm = h('details', { class: 'pain-box' },
     h('summary', {}, 'Where does it hurt or feel not as good as it could?'),
-    h('p', { class: 'hint' }, 'Choose an area here or tap it on the figure, then say how much. This stays in this visit only.'),
-    h('label', { class: 'field', for: 'pain-area' }, 'Area'), area,
-    h('label', { class: 'field', for: 'pain-level' }, 'How much, 0 (none) to 10 (a lot)'), h('div', { class: 'pain-range' }, level, levelOut),
-    h('label', { class: 'field', for: 'pain-kind' }, 'What kind'), kind,
-    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'secondary', onclick: add }, 'Add to my body map')),
+    h('p', { class: 'hint' }, 'Choose an area here or on the figure, then say how much. Kept in this visit only.'),
+    // A short form: on a phone, area on one row, how much and what kind side by side, then the button (R8-03).
+    h('div', { class: 'pain-grid' },
+      h('div', { class: 'pain-cell pain-where' }, h('label', { class: 'field', for: 'pain-area' }, 'Area'), area),
+      h('div', { class: 'pain-cell' }, h('label', { class: 'field', for: 'pain-level' }, 'How much, 0 to 10'),
+        h('div', { class: 'pain-range' }, level, levelOut)),
+      h('div', { class: 'pain-cell' }, h('label', { class: 'field', for: 'pain-kind' }, 'What kind'), kind),
+      h('div', { class: 'actions pain-add' }, h('button', { type: 'button', class: 'secondary', onclick: add }, 'Add to my body map'))),
     painList);
 
   const root = h('details', { class: 'body-panel', id: 'digital-me-body' },
@@ -115,13 +159,16 @@ export function bodyPanel(doc, { questions, map, onPains }) {
       h('p', { class: 'hint' }, 'An illustration of your answers, not a diagnosis. Every answer changes at least one area.'),
       listBox, painForm));
 
-  function choose(id) {
+  function choose(id, byKey = false) {
     if (!editable) return;
+    rove(id, false);
     area.value = id;
     painForm.open = true;
     root.open = true;
+    onChoose?.(id);
     preview();
-    area.focus?.();
+    // A tap leaves focus where it is; a key press moves on to the form, as the hint says.
+    if (byKey) area.focus?.();
   }
   function add() {
     const entry = { area: area.value, level: Number(level.value), kind: kind.value };
@@ -146,14 +193,16 @@ export function bodyPanel(doc, { questions, map, onPains }) {
       const v = s[a.id], lv = levelOf(v, map.levels);
       const colour = lv?.colour ?? EMPTY;
       const r = regions[a.id];
+      const hurts = shown.filter(p => p.area === a.id);
       if (r) {
-        for (const shape of r.g.children) if (shape.tagName.toLowerCase() !== 'title') shape.setAttribute('fill', colour);
+        for (const shape of r.shapes) shape.setAttribute('fill', colour);
         r.g.setAttribute('data-level', lv?.label ?? 'none');
+        r.g.setAttribute('aria-label', regionName(a.label, lv?.label, hurts));
+        r.g.setAttribute('aria-disabled', String(!editable));
         r.t.textContent = a.label + ': ' + (lv ? lv.label : 'no answer yet');
       }
       if (lv?.label === map.levels[1]?.label) watch++;
       if (lv?.label === map.levels.at(-1)?.label) problem++;
-      const hurts = shown.filter(p => p.area === a.id);
       items.push(h('li', { 'data-level': lv?.label ?? 'none' }, h('span', { class: 'swatch', 'data-colour': colour }),
         a.label + ': ' + (lv ? lv.label : 'no answer yet') +
         (hurts.length ? ' (' + hurts.map(p => PAIN_KINDS.find(k => k[0] === p.kind)[1].toLowerCase() + ' ' + p.level + ' of 10').join(', ') + ')' : '')));

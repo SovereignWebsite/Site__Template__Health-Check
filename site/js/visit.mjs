@@ -86,7 +86,7 @@ export function mountVisit(doc, questions, live = false) {
   let drive, owner, granted = false, exists = false, legacy = false;
   // olderRows: checks saved with a passphrase before it was removed, listed as locked (older format) and kept out of
   // everything else.
-  let rows = [], olderRows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
+  let reportProblem = null, rows = [], olderRows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
   // Only describe completed actions in this tab. Keep values, addresses and credentials out of the timeline.
   const events = [];
   function record(action) {
@@ -687,7 +687,16 @@ export function mountVisit(doc, questions, live = false) {
         actions(btn('Open history', history), alt('Review answers', review)));
       return;
     }
-    const to = input('email', { value: recipient, readonly: !live, oninput: e => { recipient = e.target.value.trim(); } });
+    const to = input('email', { value: recipient, readonly: !live, id: 'report-to', 'aria-describedby': 'report-problem',
+      oninput: e => { recipient = e.target.value.trim(); problem.hidden = true; to.removeAttribute?.('aria-invalid'); } });
+    // Why Preview report did nothing, beside the button that was pressed (R8-09): the address field is above 18
+    // answers, out of sight on a phone, and the status line is at the top of the page.
+    const problem = h('p', { id: 'report-problem', class: 'note report-problem', role: 'alert', hidden: true });
+    reportProblem = (text, field) => {
+      problem.textContent = text;
+      problem.hidden = false;
+      if (field) { to.setAttribute('aria-invalid', 'true'); to.focus?.(); }
+    };
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
       p('Tick only the answers to include in a separate readable file. Your history stays private.', 'lede'),
       p('Saved · ' + checkDate(current.savedAt)),
@@ -696,6 +705,7 @@ export function mountVisit(doc, questions, live = false) {
         g.questions.map(q => tick(input('checkbox', { name: q.id, checked: selected.has(q.id),
           onchange: e => e.target.checked ? selected.add(q.id) : selected.delete(q.id) }),
         q.text + '  ' + formatValue(q, current.answers[q.id]))))),
+      problem,
       actions(btn('Preview report', preview), alt('Clear selection', () => { selected.clear(); selectReport(); })));
   }
   // The review screen. The two ticks (both on by default) rebuild the link and the text at once, so what is shown is
@@ -703,10 +713,18 @@ export function mountVisit(doc, questions, live = false) {
   function preview(include = { earlier: true, pains: true }) {
     let text, target, payload;
     try {
-      target = recipientEmail(recipient);
+      try { target = recipientEmail(recipient); } catch (err) {
+        reportProblem?.(err.message === 'Enter one test email address.' ?
+          'Enter the test doctor’s email address above, then press Preview report again.' : err.message, true);
+        throw err;
+      }
       payload = buildPayload(questions, rows, current, selected, savedPains, include);
       text = reportText(questions, current, selected, doctorLink(payload));
-    } catch (err) { return alertUser(err.message); }
+    } catch (err) {
+      if (!target) return alertUser(err.message);
+      reportProblem?.(err.message);
+      return alertUser(err.message);
+    }
     const words = describePayload(payload);
     const confirm = input('checkbox');
     const option = (key, label) => tick(input('checkbox', { checked: include[key],

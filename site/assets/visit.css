@@ -636,7 +636,11 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .body-svg { display: block; width: 100%; max-width: 15rem; height: auto; margin: 0 auto }
 .body-svg .region { cursor: pointer }
 .body-svg .region > :not(title) { stroke: #3e5a52; stroke-width: 1 }
-.body-svg .region:hover > :not(title) { stroke-width: 2.5 }
+.body-svg .region:hover > :not(title, .hit) { stroke-width: 2.5 }
+.body-svg .region > .hit { stroke: none; pointer-events: all }
+.body-svg .region:focus { outline: none }
+.body-svg .region:focus-visible > .hit { stroke: var(--deep); stroke-width: 3; stroke-dasharray: 4 2 }
+.body-svg .region:focus-visible > :not(title, .hit) { stroke: var(--deep); stroke-width: 2.5 }
 .body-caption { font-size: 11px; fill: #48606b }
 .body-legend { display: flex; flex-wrap: wrap; gap: .25rem .9rem; list-style: none; padding: 0; margin: .5rem 0; font-size: .85rem }
 .body-legend li, .body-list li { display: flex; align-items: center; gap: .4rem }
@@ -644,6 +648,18 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .body-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .2rem; font-size: .85rem }
 .body-list-box > summary, .pain-box > summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-size: .9rem; font-weight: 600; color: var(--sea) }
 .pain-box select, .pain-box input[type=range] { width: 100%; min-height: 2.75rem }
+.pain-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .1rem .6rem; align-items: end }
+.pain-grid .pain-where, .pain-grid .pain-add { grid-column: 1 / -1 }
+.pain-grid .field { margin: .3rem 0 .1rem; font-size: .85rem }
+.pain-grid .pain-add { margin: .4rem 0 0 }
+.pain-box > .hint { margin: 0 0 .2rem; font-size: .85rem }
+/* On a phone the open panel stays short enough that the questions are one scroll away (R8-03). */
+@media (max-width: 63.99rem) {
+  .body-inner { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .body-inner > .hint { margin: .2rem 0; font-size: .8rem }
+  .body-legend { margin: .3rem 0; font-size: .8rem }
+  .body-list-box > summary, .pain-box > summary { min-height: 2.5rem }
+}
 .pain-range { display: flex; align-items: center; gap: .6rem }
 .pain-range output { min-width: 1.5rem; font-weight: 650 }
 .pain-list { list-style: none; padding: 0; margin: .4rem 0 0; font-size: .85rem }

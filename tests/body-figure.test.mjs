@@ -1,0 +1,132 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { questions, readJSON } from './helpers.mjs';
+import { bodyPanel, hitShape, regionName, KEY_ORDER } from '../site/js/body-figure.mjs';
+import { adaptNote, mountBody } from '../site/js/visit-body.mjs';
+import { quickSet, adaptQuick } from '../site/js/body-score.mjs';
+
+const map = readJSON('site/data/body-map.json');
+
+// A small DOM: enough for bodyPanel to build, draw and take keys and clicks.
+class El {
+  children = []; attributes = new Map(); handlers = new Map(); value = ''; open = false; hidden = false; focused = 0;
+  constructor(tag) { this.tagName = tag; }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); if (k === 'value' || k === 'id') this[k] = String(v); }
+  getAttribute(k) { return this.attributes.get(k) ?? null; }
+  append(...kids) { this.children.push(...kids); if (this.tagName === 'select' && !this.value) this.value = kids[0]?.value ?? ''; }
+  replaceChildren(...kids) { this.children = kids; }
+  set textContent(v) { this.children = [String(v)]; }
+  get textContent() { return this.children.map(c => c.textContent ?? c).join(''); }
+  addEventListener(t, fn) { this.handlers.set(t, fn); }
+  emit(t, e = {}) { return this.handlers.get(t)?.({ target: this, preventDefault() {}, ...e }); }
+  focus() { this.focused++; doc.active = this; }
+  get style() { return {}; }
+  all() { return [this, ...this.children.flatMap(c => c instanceof El ? c.all() : [])]; }
+  querySelectorAll() { return []; }
+  querySelector(sel) {
+    return this.all().find(e => sel[0] === '#' ? e.id === sel.slice(1) : (e.getAttribute('class') || '').split(' ').includes(sel.slice(1)));
+  }
+  after(el) { this.next = el; }
+}
+const doc = { createElement: t => new El(t), createElementNS: (_, t) => new El(t), active: null };
+
+function panel() {
+  const p = bodyPanel(doc, { questions, map, onPains() {} });
+  p.update({}, '', true);
+  const regions = p.root.all().filter(e => e.getAttribute('class') === 'region');
+  const byArea = id => regions.find(g => g.getAttribute('data-area') === id);
+  const select = p.root.all().find(e => e.id === 'pain-area');
+  return { p, regions, byArea, select };
+}
+
+test('R8-05: every area on the figure is a named button, one Tab stop with arrow keys between areas', () => {
+  const { p, regions, byArea, select } = panel();
+  assert.equal(regions.length, map.areas.length);
+  const svg = p.root.all().find(e => e.tagName === 'svg');
+  assert.equal(svg.getAttribute('role'), 'group', 'not role img, which would hide its buttons');
+  for (const g of regions) {
+    assert.equal(g.getAttribute('role'), 'button');
+    assert.match(g.getAttribute('aria-label'), /^[A-Z][^,]+, (no answer yet|Fine|Watch|Problem)/);
+  }
+  assert.deepEqual(regions.filter(g => g.getAttribute('tabindex') === '0').map(g => g.getAttribute('data-area')), [KEY_ORDER[0]]);
+  byArea(KEY_ORDER[0]).emit('keydown', { key: 'ArrowDown' });
+  assert.equal(doc.active, byArea(KEY_ORDER[1]));
+  assert.deepEqual(regions.filter(g => g.getAttribute('tabindex') === '0'), [byArea(KEY_ORDER[1])]);
+  byArea(KEY_ORDER[0]).emit('keydown', { key: 'ArrowUp' });
+  assert.equal(doc.active, byArea(KEY_ORDER.at(-1)), 'wraps round');
+  byArea('knees').emit('keydown', { key: 'Enter' });
+  assert.equal(select.value, 'knees');
+  assert.equal(doc.active, select, 'Enter moves on to the form, with the area chosen');
+  byArea('heart').emit('keydown', { key: ' ' });
+  assert.equal(select.value, 'heart');
+  byArea('ankles_feet').emit('click');
+  assert.equal(select.value, 'ankles_feet');
+});
+
+test('R8-05: the name gives the level and any pain entered', () => {
+  assert.equal(regionName('Knees', 'Problem', [{ kind: 'pain', level: 7 }]), 'Knees, Problem: pain 7 of 10');
+  assert.equal(regionName('Neck', undefined), 'Neck, no answer yet');
+  const { p, byArea, select } = panel();
+  select.value = 'knees';
+  p.root.all().find(e => e.id === 'pain-level').value = '8';
+  p.root.all().find(e => e.tagName === 'button' && /Add to my body map/.test(e.textContent)).emit('click');
+  assert.match(byArea('knees').getAttribute('aria-label'), /^Knees, \w+: pain 8 of 10$/);
+});
+
+test('R8-04: each part of every area has a hit target at least 24 px across at a 240 px wide figure', () => {
+  const scale = 240 / 250;
+  const { regions } = panel();
+  for (const g of regions) {
+    const hits = g.children.filter(c => c instanceof El && c.getAttribute('class') === 'hit');
+    assert.ok(hits.length, 'hit shapes for ' + g.getAttribute('data-area'));
+    for (const hit of hits) {
+      const a = Object.fromEntries(hit.attributes);
+      const [w, h] = hit.tagName === 'circle' ? [2 * a.r, 2 * a.r] : hit.tagName === 'ellipse' ? [2 * a.rx, 2 * a.ry] : [a.width, a.height];
+      assert.ok(w * scale >= 24 && h * scale >= 24, g.getAttribute('data-area') + ' ' + w + 'x' + h);
+      assert.equal(a.fill, 'transparent');
+    }
+  }
+  assert.deepEqual(hitShape(['rect', { x: 72, y: 55, width: 16, height: 13, rx: 3 }]),
+    ['rect', { x: 67, y: 48.5, width: 26, height: 26, rx: 3 }], 'centred on the part it stands for');
+});
+
+test('R8-02: the line after an entry is true for that entry, and empty when there is nothing to say', () => {
+  const quick = quickSet(questions, map, 8);
+  const links = q => map.questions[q.id] ?? [];
+  const label = id => map.areas.find(a => a.id === id).label;
+  const quickCovers = map.areas.map(a => a.id).filter(id => quick.some(q => links(q).some(l => l.area === id)));
+  const area = quickCovers.find(id => !adaptQuick(quick, questions, map, [{ area: id }]).length);
+  assert.ok(area, 'an area the quick check already covers');
+  const covers = id => quick.some(q => links(q).some(l => l.area === id)) ? 'quick' : '';
+  assert.equal(adaptNote({ entry: { area }, n: 0 }, label(area), covers), 'The quick check already covers ' + label(area) + '.');
+  assert.equal(adaptNote({ entry: { area: 'knees' }, n: 1 }, 'Knees', covers), 'Added 1 question about Knees');
+  assert.equal(adaptNote({ entry: { area: 'x' }, n: 0 }, 'Elsewhere', () => ''),
+    'No question in this check is about Elsewhere; it stays on your body map.');
+  assert.equal(adaptNote({ entry: { area: 'x' }, n: 0 }, 'Hips', () => 'Knees'), 'The questions added for Knees already cover Hips.');
+  assert.equal(adaptNote({ entry: { area: 'x' }, gone: { area: 'x' }, n: 0 }, 'Hips', covers), '');
+  assert.equal(adaptNote({}, '', covers), '');
+});
+
+test('R8-02: the line clears as soon as the next entry begins', async () => {
+  let root = null;
+  const page = { ...doc, getElementById: () => null, querySelector: () => ({ prepend: el => { root = el; }, classList: { add() {} } }),
+    defaultView: { fetch: async () => ({ ok: true, json: async () => map }), matchMedia: () => ({ matches: false }) } };
+  const body = mountBody(page, questions, { answers: () => ({}) });
+  for (let i = 0; i < 5 && !root; i++) await new Promise(r => setImmediate(r));
+  assert.ok(root && body.quick);
+  const box = root.querySelector('.pain-box'), line = box.next, select = root.querySelector('#pain-area');
+  const add = root.all().find(e => e.tagName === 'button' && /Add to my body map/.test(e.textContent));
+  select.value = 'knees';
+  add.emit('click');
+  assert.match(line.textContent, /Knees/);
+  assert.equal(line.hidden, false);
+  select.value = 'lower_back';
+  select.emit('change');
+  assert.equal(line.textContent, '', 'choosing the next area clears the line about the last one');
+  assert.equal(line.hidden, true);
+  add.emit('click');
+  assert.match(line.textContent, /Lower back/);
+  assert.doesNotMatch(line.textContent, /Knees/);
+  root.all().find(e => e.getAttribute('data-area') === 'heart').emit('click');
+  assert.equal(line.textContent, '', 'a tap on the figure starts a new entry too');
+});

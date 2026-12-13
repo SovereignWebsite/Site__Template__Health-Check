@@ -390,7 +390,14 @@ test('Configured client: save without a passphrase, reopen in a clean tab straig
   assert.ok(questions.every(q => second.screen.textContent.includes(q.text)));
   assert.equal(writes.length, count);
   await second.click('Choose answers to share');
+  // R8-09: no address yet, so Preview report says why beside the button, not only in the status line at the top.
+  await second.click('Preview report');
+  assert.match(second.screen.textContent, /Enter the test doctor’s email address above/);
+  assert.ok(!second.find('Grant read access'));
   second.enter(sim.recipient, 'email');
+  await second.click('Preview report');
+  assert.doesNotMatch(second.screen.textContent, /Enter the test doctor’s email address/);
+  assert.match(second.status.textContent, /Choose one or more answers/);
   second.tick(second.checks()[0]);
   await second.click('Preview report');
   assert.ok(!second.screen.textContent.includes(questions[1].text));

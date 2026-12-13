@@ -6,6 +6,22 @@
 import { bodyPanel } from './body-figure.mjs';
 import { quickSet, adaptQuick } from './body-score.mjs';
 
+// The line under the pain form after a change (R8-02): what the change did to the quick check, in words that are true
+// for that entry. Nothing added: say what already asks about the area, or that nothing does.
+//   change: { entry, gone, n } with n the questions added (or, for a removal, dropped);
+//   covers(area): 'quick' when the quick check's own questions reach the area, the label of the earlier entry whose
+//   added questions reach it, or '' when no question in this check is linked to it.
+export function adaptNote({ entry, gone, n }, areaLabel, covers) {
+  if (!entry) return '';
+  const word = n === 1 ? ' question' : ' questions';
+  if (gone) return n ? 'Removed ' + n + word + ' about ' + areaLabel : '';
+  if (n) return 'Added ' + n + word + ' about ' + areaLabel;
+  const by = covers(entry.area);
+  if (by === 'quick') return 'The quick check already covers ' + areaLabel + '.';
+  if (by) return 'The questions added for ' + by + ' already cover ' + areaLabel + '.';
+  return 'No question in this check is about ' + areaLabel + '; it stays on your body map.';
+}
+
 // opts.answers() gives the draft's answers (kept when a pain goes); opts.onAdapt() runs when the quick check's added
 // questions change (body-score.mjs adaptQuick).
 export function mountBody(doc, questions, opts = {}) {
@@ -20,15 +36,15 @@ export function mountBody(doc, questions, opts = {}) {
     if (line) {
       const fresh = added.filter(e => !before.some(b => b.q.id === e.q.id)).length;
       const dropped = before.filter(b => !added.some(e => e.q.id === b.q.id)).length;
-      const n = gone ? dropped : fresh;
-      const word = n === 1 ? ' question' : ' questions';
-      line.textContent = !entry ? '' : gone ? (n ? 'Removed ' + n + word + ' about ' + label(entry.area) : '') :
-        n ? 'Added ' + n + word + ' about ' + label(entry.area) :
-          'The quick check already asks about ' + label(entry.area);
-      line.hidden = !line.textContent;
+      const links = q => map.questions[q.id] ?? [];
+      const covers = area => quick.some(q => links(q).some(l => l.area === area)) ? 'quick' :
+        label(added.find(e => links(e.q).some(l => l.area === area))?.area ?? '');
+      setLine(adaptNote({ entry, gone, n: gone ? dropped : fresh }, entry && label(entry.area), covers));
     }
     opts.onAdapt?.();
   }
+  // The line describes the last change only: it clears as soon as the next entry begins (R8-02).
+  function setLine(text) { if (!line) return; line.textContent = text; line.hidden = !text; }
   const paper = doc.querySelector?.('.paper');
   const fetcher = doc.defaultView?.fetch;
   const api = {
@@ -43,7 +59,7 @@ export function mountBody(doc, questions, opts = {}) {
     // The questions the quick check added for where it hurts, [{ q, area }], and the label of the area that added one.
     get added() { return added; },
     reason(id) { const e = added.find(x => x.q.id === id); return e ? label(e.area) : undefined; },
-    reset() { pains = []; added = []; if (line) { line.textContent = ''; line.hidden = true; } panel?.reset(); },
+    reset() { pains = []; added = []; setLine(''); panel?.reset(); },
     get pains() { return pains; },
   };
   if (!paper || !fetcher) return api;
@@ -53,7 +69,9 @@ export function mountBody(doc, questions, opts = {}) {
       map = loaded;
       areaIds = map.areas.map(a => a.id);
       quick = quickSet(questions, map, 8);
-      panel = bodyPanel(doc, { questions, map, onPains: list => { const was = pains; pains = list; adapt(was); } });
+      panel = bodyPanel(doc, { questions, map, onPains: list => { const was = pains; pains = list; adapt(was); },
+        onChoose: () => setLine('') });
+      panel.root.querySelector('#pain-area')?.addEventListener('change', () => setLine(''));
       line = doc.createElement('p');
       line.className = 'note adapt-line';
       line.setAttribute('role', 'status');
