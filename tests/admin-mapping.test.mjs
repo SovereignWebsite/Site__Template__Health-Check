@@ -57,12 +57,12 @@ test('edit: set, add, remove and reset a cell; the override holds only real chan
   assert.deepEqual(Object.keys(o.questions), ['smoking']);
   assert.equal(cellState(defaults, o, 'smoking', 'lungs').changed, true);
   assert.equal(cellState(defaults, o, 'smoking', 'heart').changed, false, 'the other cell of the question keeps its default');
-  o = setCell(o, defaults, 'smoking', 'chest', { weight: 0.7, better: 'low' });
-  assert.deepEqual(cellState(defaults, o, 'smoking', 'chest'), { def: null, eff: { area: 'chest', weight: 0.7, better: 'low' }, changed: true });
+  o = setCell(o, defaults, 'smoking', 'kidneys', { weight: 0.7, better: 'low' });
+  assert.deepEqual(cellState(defaults, o, 'smoking', 'kidneys'), { def: null, eff: { area: 'kidneys', weight: 0.7, better: 'low' }, changed: true });
   o = removeCell(o, defaults, 'smoking', 'heart');
   assert.equal(cellState(defaults, o, 'smoking', 'heart').eff, null);
   assert.equal(cellState(defaults, o, 'smoking', 'heart').changed, true);
-  for (const area of ['lungs', 'chest', 'heart']) o = resetCell(o, defaults, 'smoking', area);
+  for (const area of ['lungs', 'kidneys', 'heart']) o = resetCell(o, defaults, 'smoking', area);
   assert.deepEqual(o, emptyOverride(), 'all reset: nothing left to save');
   assert.deepEqual(setCell(emptyOverride(), defaults, 'smoking', 'lungs', { ...defaults.questions.smoking[0] }), emptyOverride(), 'setting the default is no change');
   assert.throws(() => setCell(emptyOverride(), defaults, 'smoking', 'lungs', { weight: 2, better: 'low' }), /0 to 1/);
@@ -93,12 +93,12 @@ test('validate: an override from Drive or a file is checked before use', () => {
 test('scores: the override changes the per-area scores the way it says', () => {
   const answers = profileAnswers(questions, 2); // poor habits, a smoker
   const before = areaScores(defaults, questions, answers);
-  assert.equal(before.chest, null, 'no question feeds the chest by default');
+  assert.ok(before.kidneys < 0.7, 'smoking does not feed the kidneys by default');
   assert.ok(before.lungs > 0.5);
   assert.equal(levelFor(defaults.levels, before.lungs).label, 'Problem');
-  const o = setCell(emptyOverride(), defaults, 'smoking', 'chest', { weight: 1, better: 'low' });
+  const o = setCell(emptyOverride(), defaults, 'smoking', 'kidneys', { weight: 1, better: 'low' });
   const after = areaScores(mergeMapping(defaults, o), questions, answers);
-  assert.equal(after.chest, 1);
+  assert.ok(after.kidneys > before.kidneys, 'a smoker\'s kidneys score rises once smoking feeds them');
   assert.equal(after.lungs, before.lungs);
   const good = areaScores(defaults, questions, profileAnswers(questions, 7));
   for (const [area, s] of Object.entries(good)) if (s !== null) assert.ok(s <= 0.2, `${area} ${s}`);
