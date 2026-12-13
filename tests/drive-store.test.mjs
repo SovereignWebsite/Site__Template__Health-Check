@@ -207,7 +207,7 @@ test('Drive: Cancel at Google (access_denied) at the one consent is a failed sig
   const { browser, calls, grants, state } = testDrive();
   const store = browser();
   state.denied = true;
-  await assert.rejects(store.signIn(), error('sign_in'));
+  await assert.rejects(store.signIn(), e => e.code === 'cancelled' && e.message === 'Sign-in was cancelled.');
   await assert.rejects(store.grantDrive(), error('sign_in'));
   state.denied = false;
   await store.signIn();

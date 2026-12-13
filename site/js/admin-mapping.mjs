@@ -267,6 +267,22 @@ export function createMappingDrive({ clientId = driveClientId, env = {} } = {}) 
   };
 }
 
+// One Drive action from a click (Save or Load). Safari opens Google's window only from the tap itself, so
+// drive.connect() (G17 grant, then GIS requestAccessToken) is called before anything is awaited; GIS is loaded at page
+// load. Returns a promise of true when the action finished. say() gets a plain message for each outcome.
+export function driveAction(drive, fn, say) {
+  const asked = drive.connect();
+  say('Waiting for Google...');
+  return asked.then(() => fn(drive)).then(() => true, (err) => {
+    const m = String(err?.message || '');
+    say(/popup_failed_to_open/.test(m) ? 'Google\'s window was blocked. Tap the same button again to open it. Your override is still kept in this browser.'
+      : /was cancelled|popup_closed/.test(m) ? 'Google sign-in was cancelled. Your override is still kept in this browser.'
+        : /Identity Services is not loaded/.test(m) ? 'Google sign-in has not loaded. Check the connection, then tap again. Your override is still kept in this browser.'
+          : `Google Drive: ${m ? m.slice(0, 200) : 'the request did not complete'}. Your override is still kept in this browser.`);
+    return false;
+  });
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The page.
 
@@ -511,17 +527,14 @@ async function start(root) {
   } else {
     where.textContent = `Saved to your own Google Drive, in this app's hidden app data folder, as ${DRIVE_FILE} (Google access: drive.appdata only). Until you save, your override is kept in this browser only.`;
   }
-  async function withDrive(fn) {
-    try {
-      say('Waiting for Google...');
-      await loadGis();
-      drive ??= createMappingDrive();
-      await drive.connect();
-      await fn(drive);
-      $('drive-out').disabled = false;
-    } catch (err) {
-      say(`Google Drive: ${err?.message ? String(err.message).slice(0, 200) : 'the request did not complete'}. Your override is still kept in this browser.`);
-    }
+  // GIS is loaded now, at page load on the live site, so a click can ask for the token at once (Safari).
+  if (live) loadGis().catch(() => { /* a click says Google sign-in has not loaded, and loads it again */ });
+  function withDrive(fn) {
+    drive ??= createMappingDrive();
+    return driveAction(drive, fn, say).then((done) => {
+      if (done) $('drive-out').disabled = false;
+      else if (!globalThis.google?.accounts?.oauth2) loadGis().catch(() => {});
+    });
   }
   $('drive-save').addEventListener('click', () => withDrive(async (d) => { await d.save(override); say(`Saved ${DRIVE_FILE} to your Google Drive app data folder (the override only).`); }));
   $('drive-load').addEventListener('click', () => withDrive(async (d) => {

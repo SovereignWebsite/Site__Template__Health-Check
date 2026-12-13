@@ -89,7 +89,13 @@ export async function main() {
       await fn();
     } catch (err) {
       let message = fallback || 'Could not complete this step. Check your account and passphrase. Open history before retrying a save.';
-      if (['sign_in_cancelled', 'scope_missing', 'scope_refused'].includes(err.code)) {
+      if (err.code === 'popup_blocked') {
+        // Safari: the token request runs in the click itself (store.signIn and grantDrive await nothing before it),
+        // so a block here is rare; the same button is a fresh tap.
+        message = 'Google\'s window was blocked. Tap the button again to open it. Your answers remain in this tab.';
+      } else if (err.code === 'gis_missing') {
+        message = 'Google sign-in did not load. Check the connection, then reload the page.';
+      } else if (['sign_in_cancelled', 'sign_in_refused', 'scope_missing', 'scope_refused'].includes(err.code)) {
         message = 'Google consent was cancelled or incomplete. Your answers remain in this tab.';
       } else if (err.code === 'account_mismatch' || err.code === 'not_signed_in' || err.status === 401) {
         await setMode('google');

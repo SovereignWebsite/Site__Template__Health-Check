@@ -430,6 +430,23 @@ test('the visit store revokes the token when the account cannot be confirmed aft
   // A cancel at Google brings no token, so there is nothing to revoke.
   const cancel = fakeGoogle();
   cancel.env.gis.initTokenClient = (cfg) => ({ requestAccessToken: () => cfg.error_callback({ type: 'popup_failed_to_open' }) });
-  await assert.rejects(createDriveStore({ clientId: config.clientId, questions, env: cancel.env }).signIn(), (e) => e.code === 'sign_in');
+  await assert.rejects(createDriveStore({ clientId: config.clientId, questions, env: cancel.env }).signIn(), (e) => e.code === 'popup_blocked');
   assert.deepEqual(cancel.log.revoked, []);
+});
+
+// Safari opens Google's window only from the tap itself (v0.1.67): GoogleStore.signIn() (and grantDrive(), after an
+// automatic sign-in, no token held) call GIS requestAccessToken before their first await, so a click handler that
+// calls them first keeps the tap. The visit and /check/ both rely on it.
+test('Safari: signIn() calls requestAccessToken synchronously; a blocked and a closed window get their own codes', async () => {
+  const fake = fakeGoogle();
+  const g = new GoogleStore({ clientId: config.clientId }, { questions, env: fake.env });
+  const pending = g.signIn();
+  assert.equal(fake.log.tokenRequests.length, 1, 'asked before signIn() returned its promise');
+  await pending;
+  const grant = new GoogleStore({ clientId: config.clientId }, { questions, env: { ...fake.env, gis: { ...fake.env.gis,
+    initTokenClient: (cfg) => ({ requestAccessToken: () => cfg.error_callback({ type: 'popup_failed_to_open' }) }) } } });
+  await assert.rejects(grant.signIn(), (e) => e.code === 'popup_blocked' && e instanceof StoreError);
+  const closed = new GoogleStore({ clientId: config.clientId }, { questions, env: { ...fake.env, gis: { ...fake.env.gis,
+    initTokenClient: (cfg) => ({ requestAccessToken: () => cfg.error_callback({ type: 'popup_closed' }) }) } } });
+  await assert.rejects(closed.signIn(), (e) => e.code === 'sign_in_cancelled');
 });

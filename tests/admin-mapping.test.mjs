@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { questions, readJSON } from './helpers.mjs';
 import {
   mergeMapping, validateMap, validateOverride, tidyOverride, setCell, removeCell, resetCell, cellState,
-  areaScores, levelFor, concern, emptyOverride, groupedAreas, readLocal, writeLocal, createMappingDrive,
+  areaScores, levelFor, concern, emptyOverride, groupedAreas, readLocal, writeLocal, createMappingDrive, driveAction,
   DRIVE_FILE, DRIVE_SCOPE, MAPPING_KEY, groupName, cellLabel, overrideWords,
 } from '../site/js/admin-mapping.mjs';
 import { profileAnswers } from '../site/js/sample-profiles.mjs';
@@ -193,4 +193,42 @@ test('R9-08: the override count is singular or plural, and Apply is announced be
   const page = readFileSync(new URL('../site/js/admin-mapping.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /question\(s\)/);
   assert.match(page, /'Cell updated\.'\); applied\('Applied\.'\);/);
+});
+
+// Safari opens Google's window only from the tap itself (v0.1.67): Save and Load ask for the token synchronously in
+// the click, and a blocked window or a cancel each get their own message.
+test('Drive: Save and Load ask for the token synchronously in the click; blocked and cancelled say so', async () => {
+  let inClick = false, answer = 'grant';
+  const requests = [], said = [];
+  const gis = {
+    initTokenClient(cfg) {
+      return { requestAccessToken() {
+        requests.push(inClick);
+        if (!inClick || answer === 'blocked') return cfg.error_callback({ type: 'popup_failed_to_open' });
+        if (answer === 'closed') return cfg.error_callback({ type: 'popup_closed' });
+        cfg.callback({ access_token: 'test-token', expires_in: 3600, scope: cfg.scope });
+      } };
+    },
+    revoke(_t, done) { done?.(); },
+  };
+  const fetch = async (url) => (url.includes('/drive/v3/files?') ? Response.json({ files: [] }) : Response.json({ id: 'f1', name: DRIVE_FILE }));
+  const tap = (drive, fn) => { inClick = true; try { return driveAction(drive, fn, (m) => said.push(m)); } finally { inClick = false; } };
+  const make = () => createMappingDrive({ clientId: '374618197906-test.apps.googleusercontent.com', env: { gis, fetch } });
+
+  answer = 'blocked';
+  const blocked = make();
+  assert.equal(await tap(blocked, async () => assert.fail('not reached')), false);
+  assert.match(said.at(-1), /^Google's window was blocked\. Tap the same button again to open it\./);
+  answer = 'closed';
+  assert.equal(await tap(blocked, async () => assert.fail('not reached')), false);
+  assert.match(said.at(-1), /^Google sign-in was cancelled\./);
+  answer = 'grant';
+  let saved = false;
+  assert.equal(await tap(blocked, async (d) => { await d.save(emptyOverride()); saved = true; }), true);
+  assert.ok(saved);
+  assert.equal(await tap(blocked, async (d) => d.load()), true);
+  assert.deepEqual(requests, [true, true, true], 'every request in the click; the held token serves Load');
+  const page = readFileSync(new URL('../site/js/admin-mapping.mjs', import.meta.url), 'utf8');
+  assert.match(page, /if \(live\) loadGis\(\)/, 'GIS loads at page load on the live site');
+  assert.doesNotMatch(page, /await loadGis\(\);\s*\n\s*drive \?\?=/, 'no wait for GIS between the click and the request');
 });

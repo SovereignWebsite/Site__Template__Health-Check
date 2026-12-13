@@ -282,10 +282,15 @@ export function fromG17(err) {
     : /access not granted/.test(m) ? 'scope_missing'
       : /never sent to/.test(m) ? 'host_refused'
         : /not signed in/.test(m) ? 'not_signed_in'
-          : /sign-in (was cancelled|refused|did not finish)/i.test(m) ? 'sign_in_cancelled'
-            : /Identity Services is not loaded/.test(m) ? 'gis_missing'
-              : /no client ID/.test(m) ? 'not_configured'
-                : 'store_error';
+          // GIS error_callback popup_failed_to_open: the browser blocked Google's window (Safari allows it only from
+          // the tap itself). Not a cancellation: the page offers a fresh tap.
+          : /sign-in did not finish: popup_failed_to_open/i.test(m) ? 'popup_blocked'
+            // The person closed Google's window or chose Cancel (access_denied).
+            : /sign-in (was cancelled|did not finish: popup_closed)/i.test(m) ? 'sign_in_cancelled'
+                : /sign-in (refused|did not finish)/i.test(m) ? 'sign_in_refused'
+                  : /Identity Services is not loaded/.test(m) ? 'gis_missing'
+                    : /no client ID/.test(m) ? 'not_configured'
+                      : 'store_error';
   return new StoreError(m, { code, ...(err.status ? { status: err.status } : {}) });
 }
 
@@ -504,6 +509,8 @@ export class GoogleStore {
   // Drive on Google's screen, sign-in fails with scope_missing and the page offers "Grant Drive access".
   // If Google grants a token but the account cannot then be confirmed, the token is revoked, not only forgotten
   // (cl-1.google.dev's review, S2).
+  // Safari opens Google's window only from the tap itself: everything up to session.grant(), and so GIS
+  // requestAccessToken(), runs synchronously when signIn() is called. Await nothing before it.
   async signIn() {
     this.#ready();
     this.endSession();
@@ -543,7 +550,9 @@ export class GoogleStore {
   // drive.file in one request, nothing revoked, from a user action (the Save button), never at page load; its account
   // must be the same person. For an account that granted them before, Google's window closes by itself, no consent.
   async grantDrive({ create = true } = {}) {
-    if (this.#fromIdentity && this.user && !this.#session) { this.#ready(); this.#start(); } else this.#needUser();
+    // After an automatic sign-in there is no token yet; a grant that was blocked or cancelled leaves a session with
+    // none, and a fresh tap may ask again.
+    if (this.#fromIdentity && this.user && !this.#session?.isSignedIn()) { this.#ready(); this.#start(); } else this.#needUser();
     if (!this.driveGranted) {
       await this.#g17(() => this.#session.grant(['appdata', 'file']));
       const me = await this.#whoAmI();

@@ -145,6 +145,10 @@ export function mountVisit(doc, questions, live = false) {
       }
       alertUser(error instanceof DriveStoreError ? error.message :
         'This step could not finish. Check your browser and connection before trying again.');
+      // Google's window was blocked (Safari): a fresh tap on this button asks again, from the click itself.
+      if (error instanceof DriveStoreError && error.code === 'popup_blocked' && error.retry) {
+        status.append(' ', btn('Continue with Google', error.retry, 'primary google-login'));
+      }
       if (live && error instanceof DriveStoreError && error.webViewLink) status.append(' ', driveLink(error.webViewLink));
     } finally {
       clearTimeout(wait);
@@ -569,6 +573,8 @@ export function mountVisit(doc, questions, live = false) {
   // One consent (Dinis, 13 Dec 2026: "let's just ask what is needed once"): who you are and Drive access together, so
   // the first Drive action (Save, History or Advanced) opens no second pop-up. If Drive is unticked on Google's screen,
   // a clear message and Grant Drive access, the only case where a second consent appears.
+  // Safari opens Google's window only from the tap itself: nothing is awaited between the click and drive.signIn(),
+  // which asks for the token before its first await. GIS is loaded at page load (visit-page.mjs).
   async function signIn() {
     if (!onOrigin()) return;
     drive = createDriveStore({ questions, clientId });
@@ -577,6 +583,7 @@ export function mountVisit(doc, questions, live = false) {
     } catch (error) {
       clearVisit();
       if (error?.code === 'drive_declined') driveDeclined(); else login();
+      if (error?.code === 'popup_blocked') error.retry = signIn;
       throw error;
     }
     rememberSignIn();
@@ -620,7 +627,13 @@ export function mountVisit(doc, questions, live = false) {
       return next();
     }
     if (!owner || !drive) return login();
-    ({ exists, legacy } = await drive.grantDrive());
+    // From the click, with nothing awaited before it (Safari): grantDrive() asks for the token first when none is held.
+    try {
+      ({ exists, legacy } = await drive.grantDrive());
+    } catch (error) {
+      if (error?.code === 'popup_blocked') error.retry = () => connectDrive(next);
+      throw error;
+    }
     granted = true;
     record(exists ? 'Connected Drive. Found your saved checks.' : 'Connected Drive. No saved checks yet.');
     return next();

@@ -73,6 +73,15 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
     assert.ok(b.handlers.has('click'));
     await b.emit('click');
   }
+  // A tap as Safari sees it: state.inClick is true only while the click handler runs synchronously, and false from
+  // its first await (the next microtask) on.
+  async function tap(label, state) {
+    const b = button(label);
+    state.inClick = true;
+    let pending;
+    try { pending = b.emit('click'); } finally { state.inClick = false; }
+    await pending;
+  }
   function checks() { return boxes.screen.controls().filter(e => e.type === 'checkbox'); }
   function tick(box) {
     assert.ok(box && !box.disabled && !box.checked);
@@ -86,7 +95,7 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
     input.value = value;
     input.emit('input');
   }
-  return { ...boxes, find, button, click, checks, tick, enter };
+  return { ...boxes, find, button, click, tap, checks, tick, enter };
 }
 
 test('Visit: a blank assessment cannot be saved or shared', async t => {
@@ -246,7 +255,12 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
 const ID_SUB = '1100000000000000001';
 const PHOTO = 'https://lh3.googleusercontent.com/a/synthetic-photo=s96-c';
 function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
-  const sim = createRehearsal(), prompts = [], writes = [], urls = [], silent = [], revoked = [], state = { popupBlocked: false };
+  const sim = createRehearsal(), prompts = [], writes = [], urls = [], silent = [], revoked = [];
+  // Safari: `inClick` is true only while a click handler runs synchronously (tap()); with `safari` set, a token
+  // request made after that (after any await) is blocked, as WebKit blocks window.open without the tap's activation.
+  // `requests` records inClick at each requestAccessToken. `closed` answers the next request as a closed window,
+  // `declineDrive` as a consent with Drive unticked.
+  const state = { popupBlocked: false, safari: false, inClick: false, requests: [], closed: false, declineDrive: false };
   const ids = { initialize: [], prompt: 0, disableAutoSelect: 0 };
   const prior = globalThis.google;
   t.after(() => { if (prior) globalThis.google = prior; else delete globalThis.google; });
@@ -277,11 +291,20 @@ function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
       prompts.push(options.scope);
       silent.push(options.prompt ?? null);
       assert.ok([driveClientId, sim.driveClientId].includes(options.client_id));
-      if (state.popupBlocked) {
-        state.popupBlocked = false;
-        return { requestAccessToken: () => options.error_callback({ type: 'popup_failed_to_open' }) };
-      }
-      return sim.driveEnv.gis.initTokenClient({ ...options, client_id: sim.driveClientId });
+      const client = sim.driveEnv.gis.initTokenClient({ ...options, client_id: sim.driveClientId });
+      return { requestAccessToken: (...a) => {
+        state.requests.push(state.inClick);
+        if (state.popupBlocked || (state.safari && !state.inClick)) {
+          state.popupBlocked = false;
+          return options.error_callback({ type: 'popup_failed_to_open' });
+        }
+        if (state.closed) { state.closed = false; return options.error_callback({ type: 'popup_closed' }); }
+        if (state.declineDrive) {
+          state.declineDrive = false;
+          return options.callback({ access_token: 'drive-unticked', expires_in: 3600, scope: 'openid email profile' });
+        }
+        return client.requestAccessToken(...a);
+      } };
     },
   } } };
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -511,7 +534,8 @@ test('Refresh: a blocked pop-up (error_callback popup_failed_to_open) leaves a c
   const ui = await visit(t, true);
   state.popupBlocked = true;
   await ui.click('Continue as before');
-  assert.match(ui.status.textContent, /Sign-in was cancelled or could not be verified/);
+  assert.match(ui.status.textContent, /Google's window was blocked\. Tap Continue with Google to open it\./);
+  assert.doesNotMatch(ui.status.textContent, /cancelled/);
   assert.equal(ui.session.textContent, '', 'nobody shown as signed in');
   assert.ok(!ui.find('Fill with sample answers'));
   assert.ok(!ui.find('Open history'));
@@ -888,4 +912,89 @@ test('Where it hurts: nothing is asked after a verified save', async t => {
   await ui.tap('Start check');
   assert.ok(!ui.asked());
   assert.match(ui.panel.textContent,/Knees: Pain 4 of 10/);
+});
+
+// Safari on iPhone and iPad (v0.1.67, "Sign-in was cancelled or could not be verified"): WebKit opens Google's window
+// only from the tap itself, so GIS requestAccessToken must be called synchronously in the click, before any await.
+// No WebKit runs here: these tests rest on that synchronous call (state.safari blocks any later request).
+test('Safari: Sign in with Google asks for the token synchronously in the tap, and signs in', async t => {
+  const device = installDeviceStorage(t);
+  const { state, prompts } = mockGoogle(t);
+  state.safari = true;
+  // What an earlier version kept on this device: removed by every sign-in, now after the request, in the same tap.
+  device.items.set('health.return.v1', 'an-earlier-marker');
+  device.databases.set('health-device-v1', new Map([['keys', new Map([['an-earlier-key', {}]])]]));
+  const ui = await visit(t, true);
+  await ui.tap('Sign in with Google', state);
+  assert.deepEqual(state.requests, [true], 'requestAccessToken ran inside the click, before its first microtask');
+  assert.deepEqual(prompts, [ONE_CONSENT]);
+  assert.ok(ui.find('Fill with sample answers'), ui.status.textContent);
+  assert.match(ui.session.textContent, /Signed in/);
+  assert.deepEqual(device.leftovers(), [SIGNED_IN_FLAG], 'nothing an earlier version kept is left; the sign-in flag is set');
+});
+
+test('Safari: Grant Drive access, after Drive was unticked, asks synchronously in the tap', async t => {
+  installDeviceStorage(t);
+  const { state } = mockGoogle(t);
+  state.safari = true;
+  state.declineDrive = true;
+  const ui = await visit(t, true);
+  await ui.tap('Sign in with Google', state);
+  assert.match(ui.screen.textContent, /Drive access is needed/);
+  await ui.tap('Grant Drive access', state);
+  assert.deepEqual(state.requests, [true, true]);
+  assert.ok(ui.find('Fill with sample answers'), ui.status.textContent);
+});
+
+test('Safari: after an automatic sign-in, the first Drive action asks for the token synchronously in the tap', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
+  const { state, prompts } = mockGoogle(t, { id: 'success', sub: ID_SUB });
+  state.safari = true;
+  const ui = await visit(t, true);
+  assert.deepEqual(prompts, []);
+  await ui.tap('Open history', state);
+  assert.deepEqual(state.requests, [true]);
+  assert.match(ui.screen.textContent, /No checks saved/);
+});
+
+test('Safari: a blocked window offers Continue with Google, whose tap asks again in the click', async t => {
+  installDeviceStorage(t);
+  const { state } = mockGoogle(t);
+  const ui = await visit(t, true);
+  state.popupBlocked = true;
+  await ui.tap('Sign in with Google', state);
+  assert.match(ui.status.textContent, /^Google's window was blocked\. Tap Continue with Google to open it\./);
+  assert.equal(ui.session.textContent, '');
+  state.safari = true;
+  await ui.tap('Continue with Google', state);
+  assert.deepEqual(state.requests, [true, true]);
+  assert.ok(ui.find('Fill with sample answers'), ui.status.textContent);
+  assert.ok(!ui.find('Continue with Google'), 'the fallback goes once signed in');
+});
+
+test('Safari: a blocked window at the first Drive action offers Continue with Google, which opens it', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
+  const { state } = mockGoogle(t, { id: 'success', sub: ID_SUB });
+  const ui = await visit(t, true);
+  state.popupBlocked = true;
+  await ui.tap('Open history', state);
+  assert.match(ui.status.textContent, /Google's window was blocked/);
+  assert.match(ui.session.textContent, /Signed in/, 'still signed in');
+  state.safari = true;
+  await ui.tap('Continue with Google', state);
+  assert.deepEqual(state.requests, [true, true]);
+  assert.match(ui.screen.textContent, /No checks saved/);
+});
+
+test('Sign-in messages: a closed window is cancelled, not blocked or unverified; no Continue with Google', async t => {
+  installDeviceStorage(t);
+  const { state } = mockGoogle(t);
+  const ui = await visit(t, true);
+  state.closed = true;
+  await ui.tap('Sign in with Google', state);
+  assert.equal(ui.status.textContent, 'Sign-in was cancelled.');
+  assert.ok(!ui.find('Continue with Google'));
+  assert.ok(ui.find('Sign in with Google'));
 });

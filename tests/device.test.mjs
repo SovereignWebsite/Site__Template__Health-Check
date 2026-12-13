@@ -154,7 +154,7 @@ test('Device: sign-in sets no prompt of its own; a blocked pop-up removes nothin
   assert.deepEqual(state.requests.at(-1), { scope: 'openid email profile https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file', prompt: undefined });
   state.popupBlocked = true;
   const blocked = open();
-  await assert.rejects(blocked.signIn(), error('sign_in'));
+  await assert.rejects(blocked.signIn(), e => e.code === 'popup_blocked' && /window was blocked\. Tap Continue with Google/.test(e.message));
   await assert.rejects(blocked.grantDrive(), error('sign_in'));
   assert.ok(device.items.has(SIGNED_IN_FLAG));
 });

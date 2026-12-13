@@ -16,6 +16,11 @@ export { DriveStoreError };
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(value);
 const TEST_LABEL = /\b(test|synthetic|fictional)\b/i;
 const fail = (code, message) => { throw new DriveStoreError(code, message); };
+// Safari (iPhone, iPad, Mac) opens Google's window only from the tap itself, so the token request runs synchronously
+// in the click. If the window is blocked all the same, the page offers a fresh tap rather than saying "cancelled".
+export const BLOCKED = 'Google\'s window was blocked. Tap Continue with Google to open it.';
+export const CANCELLED = 'Sign-in was cancelled.';
+const UNAVAILABLE = 'Google sign-in did not load. Check the connection, then reload the page.';
 const invalidRecord = () => fail('invalid_record', 'The saved Health Check data is incomplete or has changed. Inspect Drive before retrying.');
 
 function checkResponse(item, questions) {
@@ -42,6 +47,8 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     older = false;
     shares.clear();
   }
+  // One Google operation at a time, with a synchronous flag: fn runs at once, so a token request in it is still in
+  // the click (Safari).
   async function exclusive(fn) {
     if (busy) fail('busy', 'Wait for the current Google operation to finish.');
     busy = true;
@@ -54,7 +61,10 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
         await forgetDevice();
         fail('account_changed', 'Account changed. Sign in with the same account at both prompts.');
       }
-      if (['scope_missing', 'scope_refused', 'sign_in_cancelled'].includes(err.code)) {
+      if (err.code === 'popup_blocked') fail('popup_blocked', BLOCKED);
+      if (err.code === 'gis_missing') fail('unavailable', UNAVAILABLE);
+      if (err.code === 'sign_in_cancelled') fail('consent', 'Google access was cancelled.');
+      if (['scope_missing', 'scope_refused', 'sign_in_refused'].includes(err.code)) {
         fail('consent', 'Google access was cancelled or the granted permissions did not match.');
       }
       if (err.status === 401 || err.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
@@ -114,16 +124,20 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
   }
   return {
     // One consent: who you are and Drive (store.signIn), so grantDrive() after it asks Google nothing.
-    // Every sign-in first removes anything an earlier version left on this device, and leaves the sign-in flag
+    // Every sign-in also removes anything an earlier version left on this device, and leaves the sign-in flag
     // (device.mjs). Any failure after Google answers revokes the token (S2), then forgets the session.
+    // Call it from the click itself and await nothing before it: store.signIn() asks GIS for the token (Google's
+    // window) synchronously, before this function's first await, as Safari requires. The earlier-version clean-up
+    // starts in the same tap, after the request, and is finished before sign-in returns or fails.
     signIn: () => exclusive(async () => {
       clear();
       if (!/^374618197906-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
         fail('configuration', 'Configure the Health Check client in sovereign-web-platform.');
       }
-      await forgetEarlierVersions();
+      const asked = store.signIn();
+      const cleaned = forgetEarlierVersions();
       try {
-        const me = await store.signIn();
+        const me = await asked;
         if (!me.email) throw Error();
         user = { ...me, sub: store.keyOwner };
         return { ...user };
@@ -134,7 +148,12 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
         if (err?.code === 'scope_missing') {
           fail('drive_declined', 'Google signed you in without Drive access. This site needs it to save and open your checks: choose Grant Drive access and allow both Drive permissions.');
         }
-        fail('sign_in', 'Sign-in was cancelled or could not be verified. Check the connection and allowed origin.');
+        if (err?.code === 'popup_blocked') fail('popup_blocked', BLOCKED);
+        if (err?.code === 'sign_in_cancelled') fail('cancelled', CANCELLED);
+        if (err?.code === 'gis_missing') fail('unavailable', UNAVAILABLE);
+        fail('sign_in', 'Sign-in could not be verified. Check the connection and allowed origin.');
+      } finally {
+        await cleaned;
       }
     }),
     // A return visit while the sign-in flag is present: who is signed in, from Google's ID token, with no pop-up and
@@ -156,6 +175,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
         fail('auto_sign_in', 'Google did not sign you in automatically. Continue to sign in.');
       }
     }),
+    // From a click, like signIn: store.grantDrive() asks for the token, when it is not held, before its first await.
     grantDrive: () => exclusive(async () => {
       if (!user) fail('sign_in', 'Sign in to Google first.');
       opened = false;
