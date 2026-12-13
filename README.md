@@ -8,13 +8,13 @@ Start at [the interactive homepage](https://health-check.template.sovereignweb.s
 | --- | --- |
 | [Google visit](https://health-check.template.sovereignweb.site/google/) | Saves all 18 answers encrypted in Drive. Open your history without saving and choose which answers to share. Opening this route loads Google Identity Services. |
 | [Original check](https://health-check.template.sovereignweb.site/check/) | Starts in demo mode. Choosing **My Google account** loads Google Identity Services. In Google mode it uses the same key and spreadsheet as the visit. You can open history without saving. New rows from this page encrypt four answers. |
-| [Rehearsal](https://health-check.template.sovereignweb.site/visit/) | Runs the five sections with real browser encryption and simulated storage, sharing and revocation. Reloading clears everything. |
+| [Rehearsal](https://health-check.template.sovereignweb.site/visit/) | Runs the five sections with real browser encryption and simulated storage, sharing and revocation. Reloading clears the answers. |
 | [Storage demo](https://health-check.template.sovereignweb.site/demo/) | Shows a simulated sheet with four protected fields for synthetic users. Runs locally without Google. |
 | [How it works](https://health-check.template.sovereignweb.site/how-it-works/), [Privacy](https://health-check.template.sovereignweb.site/privacy/) and [Terms](https://health-check.template.sovereignweb.site/terms/) | Explain the workflow, the readable fields, permissions and limits. |
 
 ## Inspect existing data
 
-The homepage runs the rehearsal in this tab. **Use Google Drive** starts a separate Google visit. Choose **Sign in for Drive** and then **Connect Drive** before you answer any questions. Each permission is requested from a button. **Advanced** shows the original Sheet cells, including ciphertext, without saving or requiring the recovery phrase. Earlier rows can contain 14 readable answers. Only inspect fictional data in a private setting.
+The homepage and /google/ offer **Sign in with Google** and an example at /visit/?example=1. The visit requests identity and file permissions together. The account opens on History. **Remember me** starts unchecked and enables a silent return attempt on the registered origin with an interactive fallback. Only a hashed account marker goes into local storage for sign-in. The browser can keep a non-extractable CryptoKey in IndexedDB bound to the account and wrapped key. The first save requires confirmation that you stored the recovery phrase, even on a remembered device. End session removes that remembered key. **Advanced** shows the original Sheet cells, including ciphertext, without saving or requiring the recovery phrase. Earlier rows can contain 14 readable answers. Only inspect fictional data in a private setting.
 
 Unlock history to compare a stored row with locally generated JSON or CSV. These previews are exports, not extra Drive files. The inspector lists the app data filenames and key presence only. It never renders the key file or asks for wider Drive access. Activity covers this tab only. End the session to clear it.
 
@@ -35,15 +35,15 @@ The Pages workflow builds from `site/` on `dev`. Run `bash tools/check.sh` for b
 
 The deployed site uses the existing public web client from `site/js/config.js`. Open the Google visit and sign in. There is no client configuration step for the tester. The original check starts in demo mode. Choose **My Google account** there to use the same Drive history.
 
-The authorised JavaScript origin is **`https://health-check.template.sovereignweb.site`**. The `sovereign-web-platform` project (`374618197906`) uses Drive and Sheets. The storage consent screen shows “Sovereign Web Platform”. Sign-in requests `openid email profile`. The separate Drive prompt requests `drive.appdata` and `drive.file`. Both Google routes allow the sign-in script at `https://accounts.google.com/gsi/client` through their Content Security Policies. The rehearsal and storage demo make no Google calls.
+The authorised JavaScript origin is **`https://health-check.template.sovereignweb.site`**. The `sovereign-web-platform` project (`374618197906`) uses Drive and Sheets. The storage consent screen shows “Sovereign Web Platform”. Sign-in requests `openid email profile`. The same visit prompt also requests `drive.appdata` and `drive.file`. Both Google routes allow the sign-in script at `https://accounts.google.com/gsi/client` through their Content Security Policies. The rehearsal and storage demo make no Google calls.
 
 If sign-in fails, check the registered origin, enabled APIs, project audience and browser pop-up permissions. Keep the default demo setting for the original check. Never put a client secret, token or passphrase in site configuration.
 
 ## How data moves
 
 - Both Google paths use `GoogleStore` in `site/js/store.mjs` and the pinned [G17 v0.2.0 release](https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/tree/b75ea5005745bb2b794f1e75c6aa0cc2471ac4d2/site/api/v0/v0.2/v0.2.0) under `site/vendor/g17/v0.2.0/`. Keep the release byte-identical. Tests check the manifest. The visit loader checks the manifest pin and verifies each release file with SHA-384 before importing the application.
-- The storage session uses incremental consent with `include_granted_scopes: false`. The site checks the account after Drive consent, refuses unexpected scopes and restricts storage API calls to `www.googleapis.com` and `sheets.googleapis.com`. Tokens stay in page memory.
-- The account’s Drive app data holds the wrapped key in `health-check-key.json` and the sheet reference in `health-check-config.json`. The visit asks for the existing passphrase if a key exists. If the visit creates the key, keep the generated recovery phrase. Losing the phrase or deleting the wrapped key can make encrypted values unreadable.
+- The original check uses incremental consent with `include_granted_scopes: false`. The site checks the account after Drive consent, refuses unexpected scopes and restricts storage API calls to `www.googleapis.com` and `sheets.googleapis.com`. Tokens stay in page memory.
+- The account’s Drive app data holds the wrapped key in `health-check-key.json` and the sheet reference in `health-check-config.json`. A new device needs recovery to read protected fields. If the visit creates the key, keep the generated recovery phrase. Losing the phrase or deleting the wrapped key can make encrypted values unreadable.
 - Both pages use the same `enc2:` format from `site/js/crypto.mjs`. An account-bound wrapping key uses PBKDF2-SHA256 with 600,000 iterations at creation. Each AES-GCM ciphertext is tied to a spreadsheet, response and question. The original check encrypts alcohol, smoking, stress and mood. The visit encrypts all 18 answers. Each row keeps its original protection, including 14 readable values in rows saved through the original check. Titles, headings, row and response IDs, timestamps and labels stay readable. Downloads contain readable answers.
 - After explicit selection, preview and confirmation, the app grants one named test reader access to a separate **readable** text file containing the selected answers. The spreadsheet stays private. The Drive notification is suppressed. Revoking access cannot recall copies. A versioned SGit vault in Drive with a wrapped key in app data is the future H20 design. This implementation uses Sheets.
 
@@ -65,7 +65,7 @@ Record the deployed revision, browser versions, step outcomes, answer and row co
 
 ## The agents at work (/admin/agents/)
 
-`site/admin/agents/index.html` and `site/data/agents.json` are built by `tools/agents-status.mjs` from public sources only: each agent's `agent.json` and last commit in its home repository, the cells' pull requests, the code reviews and the security attestations (`tools/agents-sources.json` lists them). The page is plain HTML with no script, so it works without JavaScript; the browser never calls GitHub or Claude.
+`site/admin/agents/index.html` and `site/data/agents.json` are built by `tools/agents-status.mjs` from public sources only: each agent's `agent.json` and last commit in its home repository, the cells' pull requests, the code reviews and the security attestations (`tools/agents-sources.json` lists them). The page is plain HTML whose only script is the site's own credit meter (meter.mjs, simulated, no money moves); the agent status itself needs no JavaScript, and the browser never calls GitHub or Claude.
 
 ```
 node tools/agents-status.mjs                 # clones the sources shallow, then writes both files
@@ -73,3 +73,10 @@ node tools/agents-status.mjs --cache DIR     # reuse clones between hourly runs
 ```
 
 Where GitHub's API is not reachable it reads pull requests from git refs alone (no titles). Tests: `node --test tests/agents-status.test.mjs`.
+
+
+## Test pricing and Sheets
+
+The local meter adapts the [SG Meter flat page model](https://newsroom.sgit.ai/meter/index.html) without reading profiles or remote scripts. In site/js/meter.mjs edit tariff.prices in pence. Opening credit is 500p. The welcome screen shows the initial credit. Each other page and visit stage counts once per tab, except for the unmetered Design lab and policy page. Simulated top-ups add 500p. The counter is browser-local, editable and shared by accounts on that browser. Do not treat it as a receivable or accept real payments from it. Production collection needs the Health check merchant configuration and payment confirmation.
+
+Formatting on first save or **Format Google Sheet** revalidates the data tab and applies a formatting-only Sheets batch. This replaces header notes, colours, sizes and alignments. It does not put decrypted values in Google Sheets. Check existing and new sheets with disposable accounts on the registered origin. Confirm account changes, blocked pop-ups, forgotten devices, revocation and browser restarts before rollout.

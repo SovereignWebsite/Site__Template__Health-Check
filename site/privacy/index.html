@@ -24,6 +24,8 @@
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/privacy/">
 <link rel="stylesheet" href="../assets/health.css">
+<link rel="stylesheet" href="../assets/meter.css">
+<script type="module" src="../js/meter.mjs"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -37,6 +39,7 @@
     <a href="../privacy/" aria-current="page">Privacy</a>
     <a href="../terms/">Terms</a>
   </nav>
+  <div id="hc-credit" data-page="privacy"></div>
 </header>
 <main id="main">
 <p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
@@ -46,7 +49,7 @@
 <h2>Choose where answers go</h2>
 <ul>
 <li>The <a href="../visit/">rehearsal</a>, the <a href="../demo/">storage demo</a> and the default mode of the <a href="../check/">original check</a> keep answers in page memory. Reloading clears the exercise. These modes make no Google calls.</li>
-<li>The original check loads Google Identity Services when you choose “My Google account”. The <a href="../google/">Google visit</a> loads it when you open the page. Both use the “Sovereign Web Platform” storage client.</li>
+<li>The original check loads Google Identity Services when you choose “My Google account”. The homepage and <a href="../google/">Google visit</a> load it when you open the page. Both use the “Sovereign Web Platform” storage client.</li>
 <li>In Google mode the two pages use the same “Health check responses” spreadsheet in your Drive. A hidden app data folder holds a reference to the sheet and a key protected by your passphrase. The spreadsheet title, column headings, row and response identifiers, timestamp and label remain readable.</li>
 </ul>
 <p>GitHub Pages serves the site. The template has no application database, tracking or analytics. It keeps access tokens in page memory. Google handles sign-in and the services you choose. Downloaded exports are readable copies on your device.</p>
@@ -76,10 +79,13 @@
 <li>how often you talk with friends or family (<code>social_contact</code>)</li>
 <li>minutes outdoors (<code>outdoor_minutes</code>)</li>
 </ul>
+<h2>What stays on this device</h2>
+<p>The credit counter keeps test spending and top-up totals in browser storage. Each tab remembers which views it counted. The meter receives no answers or account details. The opening £5 and top-ups are simulated.</p>
+<p>On a private device, “Remember me” stores a hashed account reference and a browser-managed encryption key in IndexedDB when available. The site checks the Google account before opening saved checks. Other people with access to this browser profile and your signed-in Google account could read your checks. This option starts off. Leave it off on a shared computer. Keep your recovery phrase before ending the session, which removes the current remembered sign-in and key. Clearing this site’s browser data also removes saved keys and resets test credit.</p>
 <h2>Google permissions</h2>
 <ul>
 <li>Sign-in uses <code>openid</code>, <code>email</code> and <code>profile</code> to identify the selected account.</li>
-<li>The separate Drive grant uses <code>drive.appdata</code> for the key record and <code>drive.file</code> for files created or opened with this app, including the sheet and any shared report.</li>
+<li>The visit requests these and Drive access together. The original check requests Drive separately. Drive uses <code>drive.appdata</code> for the key record and <code>drive.file</code> for files created or opened with this app, including the sheet and any shared report.</li>
 </ul>
 <h2>What a recipient sees</h2>
 <p>Only when you choose answers, review the preview and confirm sharing does the site give a named test doctor’s Google account access to a separate, readable snapshot in Drive. Future changes to your check stay out of that copy. The private spreadsheet, wrapped key and recovery phrase stay out of the report. Check the reader’s address before confirming. The app sends no automatic notification. Copy the link and give it to the test reader yourself.</p>

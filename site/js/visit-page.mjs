@@ -6,7 +6,9 @@ import { verifyRelease, preloadRelease } from './verify-release.mjs';
 try {
   const release = await verifyRelease();
   await preloadRelease(document, release);
-  if (document.body.dataset.mode === 'google' && location.origin === liveOrigin) await loadGis();
+  if (document.body.dataset.mode === 'google' && location.origin === liveOrigin) await loadGis().catch(() => {
+    document.getElementById('status').textContent = 'Google is unavailable. Try the sample or reload to sign in.';
+  });
   const { mountVisit } = await import('./visit.mjs');
   const questions = await loadQuestions();
   mountVisit(document, questions, document.body.dataset.mode === 'google');

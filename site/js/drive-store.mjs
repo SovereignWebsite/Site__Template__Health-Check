@@ -1,5 +1,6 @@
 // Visit actions on the deployed GoogleStore. Both pages share one account,
 // one wrapped key, the same sheet and the same enc2 cell format.
+import { deviceKey } from './device.mjs';
 import { GoogleStore } from './store.mjs';
 import { checkPassphrase, createUserKey, unwrapUserKey } from './crypto.mjs';
 import { generateRecoveryPhrase } from '../vendor/g17/v0.2.0/index.mjs';
@@ -25,13 +26,14 @@ function checkResponse(item, questions) {
 export function createDriveStore({ clientId = '', questions, env = {} }) {
   if (questions.length !== 18 || new Set(questions.map(q => q.id)).size !== 18) invalidRecord();
   const store = new GoogleStore({ ...config, clientId }, { questions, env });
-  let user, busy = false, opened = false, knownKey;
+  let user, trust = false, remembered = false, busy = false, opened = false, knownKey;
   const shares = new Map();
 
   function clear() {
     store.endSession();
     user = knownKey = null;
     opened = false;
+    remembered = trust = false;
     shares.clear();
   }
   async function exclusive(fn) {
@@ -73,19 +75,35 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     await store.refreshSpreadsheet();
     const blob = await readKey();
     if (!blob && !create) return [];
-    try { checkPassphrase(phrase); }
-    catch { fail('phrase', 'Enter the recovery phrase or original check passphrase of at least 12 characters.'); }
-    if (blob) {
-      try { store.useKey(await unwrapUserKey(blob, phrase, store.keyOwner)); }
-      catch { fail('unlock', 'Could not unlock this Health Check. Check the account and recovery phrase.'); }
+    let key;
+    if (blob && trust && !phrase) {
+      key = await deviceKey(user.sub, blob.wrappedKey).catch(() => null);
+      if (!key || key.extractable !== false || key.algorithm?.name !== 'AES-GCM') fail('unlock', 'Use recovery to read encrypted answers.');
+      remembered = true;
     } else {
-      const made = await createUserKey(phrase, store.keyOwner);
-      await store.ensureSpreadsheet();
-      if (await readKey()) invalidRecord();
-      await store.saveKey(made.wrapped);
-      if ((await readKey())?.wrappedKey !== made.wrapped.wrappedKey) invalidRecord();
-      store.useKey(made.key);
+      try { checkPassphrase(phrase); }
+      catch { fail('phrase', 'Enter the recovery phrase or original check passphrase of at least 12 characters.'); }
+      if (blob) {
+        try { key = await unwrapUserKey(blob, phrase, store.keyOwner); }
+        catch { fail('unlock', 'Could not unlock this Health Check. Check the account and recovery phrase.'); }
+      } else {
+        const made = await createUserKey(phrase, store.keyOwner);
+        await store.ensureSpreadsheet();
+        if (await readKey()) invalidRecord();
+        await store.saveKey(made.wrapped);
+        if ((await readKey())?.wrappedKey !== made.wrapped.wrappedKey) invalidRecord();
+        key = made.key;
+      }
+      if (trust) {
+        try { await deviceKey(user.sub, knownKey, key); remembered = true; }
+        catch { remembered = false; }
+      } else if (knownKey) {
+        // Without "Remember me", a key remembered on an earlier visit must not outlive this choice (privacy page:
+        // ending a session removes the remembered sign-in and key).
+        await deviceKey(user.sub, knownKey, null).catch(() => {});
+      }
     }
+    store.useKey(key);
     const previous = await store.listResponses();
     if (new Set(previous.map(item => item.id)).size !== previous.length) invalidRecord();
     return previous.map(({ id, savedAt, label, answers, locked }) => {
@@ -98,6 +116,20 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
 
   return {
     generatePhrase: generateRecoveryPhrase,
+    get remembered() { return remembered; },
+    startVisit: (resume, remember) => exclusive(async () => {
+      clear();
+      if (clientId !== config.clientId) fail('configuration', 'Use the configured Google client.');
+      try {
+        user = await store.startVisit(resume);
+        trust = remember;
+        return { owner: { ...user }, exists: Boolean(await readKey()) };
+      } catch (error) { clear(); throw error; }
+    }),
+    formatSheet: () => exclusive(async () => {
+      requireAccess();
+      await store.formatSheet();
+    }),
     signIn: () => exclusive(async () => {
       clear();
       if (!/^374618197906-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
@@ -158,6 +190,10 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       await store.revokeShare(receipt);
       shares.delete(receipt.fileId);
     }),
-    signOut: () => exclusive(clear),
+    signOut: () => exclusive(async () => {
+      try {
+        if (remembered && knownKey) await deviceKey(user.sub, knownKey, null);
+      } finally { clear(); }
+    }),
   };
 }

@@ -68,3 +68,25 @@
   .inspector code { font-size: .8rem }
 }
 @media print { .inspector { display: none } }
+.book { margin-block:1.3rem; min-width:0 }
+.inspector .modes { display:flex; flex-wrap:wrap; gap:.25rem; margin-bottom:.8rem }
+.inspector .modes button { background:#f1f6f4; color:#17534a; padding:.55rem .75rem; font:600 .88rem/1.5 system-ui; border:1px solid #cbded9; border-radius:.6rem }
+.inspector .modes button[aria-pressed=true], .inspector .modes button:hover { background:#124548; color:white }
+.formula { display:block; padding:.7rem; font: .84rem/1.5 ui-monospace,monospace; color:#163749; background:#f4f8f9; border:1px solid #d7e1e3; border-radius:.5rem; overflow-wrap:anywhere }
+.scroll-grid { overflow:auto; border:1px solid #c8d8d9; border-radius:.6rem; max-height:55vh }
+.inspector .data-grid { width:max-content; min-width:100%; table-layout:auto; border-collapse:separate; border-spacing:0; font: .85rem/1.4 system-ui; color:#182e3d; background:white }
+.inspector .data-grid :is(th,td) { border:0; padding:.55rem .7rem; text-align:center; vertical-align:middle; border-right:1px solid #dbe5e6; border-bottom:1px solid #dbe5e6 }
+.inspector .data-grid td { font-variant-numeric:tabular-nums; padding:.2rem }
+.inspector .data-grid thead { position:sticky; top:0; z-index:2 }
+.inspector .data-grid th { background:#e9f0f2; min-width:8rem }
+.inspector .data-grid th:first-child { position:sticky; left:0; min-width:2.6rem; width:auto; max-width:18rem }
+.inspector .data-grid .group-0 { background:#244455; color:white }
+.inspector .data-grid .group-1 { background:#42589a; color:white }
+.inspector .data-grid .group-2 { background:#006a60; color:white }
+.inspector .data-grid .group-3 { background:#8b4d16; color:white }
+.inspector .data-grid .group-4 { background:#724375; color:white }
+.inspector .data-grid .group-5 { background:#126281; color:white }
+.inspector .data-grid tbody th[class^=group] { text-align:left; width:16rem }
+.inspector .data-grid tbody tr:nth-child(even) { background:#f6f9fa }
+.inspector .data-grid td button { display:block; padding:.45rem; width:100%; max-width:13rem; color:#163749; background:transparent; font:inherit; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; min-height:2.4rem; border:0; border-radius:.2rem }
+.inspector .data-grid td button:is(:hover,:focus) { background:#dbf4ec; outline:2px solid #00695a; outline-offset:-2px }
