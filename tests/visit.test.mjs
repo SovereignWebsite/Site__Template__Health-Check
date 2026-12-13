@@ -153,7 +153,7 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
 // Exercise the actual setup and account prompts, intercepting all Google calls locally.
 // `silent` records the prompt option of each token request; silentFails makes Google refuse prompt 'none' as it does
 // when it would need to ask the person (signed out of Google, several accounts, a blocked pop-up).
-function mockGoogle(t, { silentFails = false } = {}) {
+function mockGoogle(t, { silentFails = false, picture = null } = {}) {
   const sim = createRehearsal(), prompts = [], writes = [], urls = [], silent = [];
   const prior = globalThis.google;
   t.after(() => { if (prior) globalThis.google = prior; else delete globalThis.google; });
@@ -173,6 +173,9 @@ function mockGoogle(t, { silentFails = false } = {}) {
     assert.ok(['sheets.googleapis.com', 'www.googleapis.com'].includes(host));
     if (init.method === 'POST') writes.push(host);
     urls.push(url);
+    if (picture && url.endsWith('/oauth2/v3/userinfo')) {
+      return sim.driveEnv.fetch(url, init).then(async res => Response.json({ ...(await res.json()), picture }));
+    }
     return sim.driveEnv.fetch(url, init);
   });
   return { sim, prompts, writes, urls, silent };
@@ -341,4 +344,34 @@ test('Refresh: no silent sign-in after seven idle days, in the rehearsal or away
   await rehearsal.click('Save encrypted check');
   assert.ok(device.items.has(SIGNED_IN_FLAG), 'a rehearsal sign-in leaves the Google sign-in flag');
   assert.equal(prompts.length, 0);
+});
+
+test('Signed in: the session panel shows the name, photo with alt text and email, from memory only', async t => {
+  const device = installDeviceStorage(t);
+  const photo = 'https://lh3.googleusercontent.com/a/synthetic-photo=s96-c';
+  const { prompts } = mockGoogle(t, { picture: photo });
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  assert.deepEqual(prompts, ['openid email profile'], 'no scope beyond identity');
+  const img = ui.session.controls().find(e => e.tagName === 'IMG');
+  assert.ok(img);
+  assert.equal(img.attributes.get('src'), photo);
+  assert.equal(img.attributes.get('alt'), 'Your Google profile photo');
+  assert.equal(img.attributes.get('referrerpolicy'), 'no-referrer');
+  assert.match(ui.session.textContent, /Test Person/);
+  assert.match(ui.session.textContent, /patient@example\.org/);
+  assert.deepEqual([...device.items.keys()], [SIGNED_IN_FLAG]);
+  assert.ok(![...device.items.values()].some(v => /Test Person|patient|googleusercontent/.test(v)), 'nothing identifying is stored');
+  await ui.click('End session');
+  await ui.click('End and clear');
+  assert.doesNotMatch(ui.session.textContent, /Test Person|patient@/);
+  assert.ok(!ui.session.controls().some(e => e.tagName === 'IMG'));
+});
+
+test('Signed in: no photo in the rehearsal, and none from a host the CSP does not allow', async t => {
+  mockGoogle(t, { picture: 'https://evil.example/photo.png' });
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  assert.ok(!ui.session.controls().some(e => e.tagName === 'IMG'));
+  assert.match(ui.session.textContent, /patient@example\.org/);
 });

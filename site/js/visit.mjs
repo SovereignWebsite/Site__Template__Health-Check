@@ -119,9 +119,18 @@ export function mountVisit(doc, questions, live = false) {
       type: 'button', 'aria-current': tab === i ? 'step' : null, onclick: () => run(fn),
     }, h('span', { 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')), label)));
     session.replaceChildren(p(live ? 'Signed in' : example ? 'Example visit' : 'Offline rehearsal'),
-      ...(owner ? [p(owner.email)] : []),
+      ...(owner ? [profile(owner)] : []),
       quiet('End session', confirmEnd));
     screen.replaceChildren(...(heading ? [p(kicker, 'eyebrow'), h('h2', {}, heading)] : []), ...content.flat().filter(Boolean));
+  }
+  // Who is signed in: name, photo and email from Google's userinfo answer at sign-in (the profile and email scopes),
+  // held in page memory only and gone at End session or reload. The photo only on the live page, whose CSP allows
+  // its one host (store.mjs keeps no other address); it is removed if it does not load.
+  function profile(who) {
+    const photo = live && who.picture ? h('img', { class: 'avatar', src: who.picture, alt: 'Your Google profile photo',
+      width: 40, height: 40, referrerpolicy: 'no-referrer', onerror: e => e.target.remove() }) : null;
+    const named = who.name && who.name !== who.email;
+    return box('profile', photo, box('who', named && p(who.name, 'name'), p(who.email, 'email')));
   }
   function clearVisit() {
     current = pending = owner = null;

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { questions } from './helpers.mjs';
-import { GoogleStore, StoreError, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE, DATA_KEY_FILE } from '../site/js/store.mjs';
+import { GoogleStore, StoreError, profilePhoto, PHOTO_HOST, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE, DATA_KEY_FILE } from '../site/js/store.mjs';
 import { createUserKey, unwrapUserKey, createDataKey, isEncrypted } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { config } from '../site/js/config.js';
@@ -387,4 +387,23 @@ test('the visit data key: written once to app data, imported non-extractable, ne
   assert.ok(!JSON.stringify([...fake.sheets.values()]).includes(record.raw));
   assert.ok(!fake.log.fetches.some((f) => f.method === 'DELETE'));
   assert.equal((await g.inspectStorage()).keyFile, DATA_KEY_FILE);
+});
+
+test('sign-in returns the name, email and a Google-hosted photo from userinfo, with no extra scope; other photo addresses are dropped', async () => {
+  const photo = 'https://lh3.googleusercontent.com/a/synthetic-photo=s96-c';
+  const fake = fakeGoogle();
+  const env = { gis: fake.env.gis, fetch: async (url, init) => {
+    const res = await fake.env.fetch(url, init);
+    if (!url.endsWith('/oauth2/v3/userinfo') || !res.ok) return res;
+    return Response.json({ ...(await res.json()), picture: photo });
+  } };
+  const g = new GoogleStore({ clientId: config.clientId }, { questions, env });
+  assert.deepEqual(await g.signIn(), { email: 'synthetic-sub-0001@example.invalid', name: 'Test Person 01', picture: photo });
+  assert.deepEqual(fake.log.tokenRequests.map(r => r.scope), [SIGN_IN_SCOPES.join(' ')]);
+  assert.equal(PHOTO_HOST, 'lh3.googleusercontent.com');
+  for (const bad of ['http://lh3.googleusercontent.com/a/x', 'https://evil.example/a.png', 'https://lh3.googleusercontent.com:8443/a',
+    'https://user@lh3.googleusercontent.com/a', 'javascript:alert(1)', 'data:image/png;base64,AAAA', 42, null, undefined]) {
+    assert.equal(profilePhoto(bad), '', String(bad));
+  }
+  // Nothing about the person is put in storage: static.test.mjs keeps browser storage to device.mjs and meter.mjs.
 });

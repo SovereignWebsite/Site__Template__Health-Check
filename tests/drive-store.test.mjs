@@ -160,7 +160,7 @@ test('Drive: explicit staged consent, empty history never writes, sign-out clear
   const store = browser();
   assert.deepEqual(grants, []);
   await assert.rejects(store.grantDrive(), error('sign_in'));
-  assert.deepEqual(await store.signIn(), { sub: 'A', email: 'A@example.test', name: 'Test A' });
+  assert.deepEqual(await store.signIn(), { sub: 'A', email: 'A@example.test', name: 'Test A', picture: '' });
   assert.equal(grants.length, 1);
   await assert.rejects(store.save(response), error('consent'));
   state.consent = false;

@@ -1,6 +1,6 @@
 // Where a person's answers live. One interface, two back ends:
 //
-//   signIn()            -> { email, name }   identity only (openid email profile), no Drive access yet
+//   signIn()            -> { email, name, picture }   identity only (openid email profile), no Drive access yet
 //   grantDrive()        asks for Drive access (drive.appdata and drive.file); call it from a user action, such as Save
 //   signOut()
 //   keyOwner            what the wrapped key is bound to: the Google account's sub, or "demo"
@@ -242,6 +242,18 @@ export class DemoStore {
 export { G17_VERSION };
 export const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 
+// The account's profile photo from the same userinfo answer (the profile scope sign-in already asks for), shown after
+// sign-in and held in page memory only. Only an https address on Google's photo host is kept, matching the one img-src
+// the Google visit's CSP allows; anything else is dropped and no photo is shown.
+export const PHOTO_HOST = 'lh3.googleusercontent.com';
+export function profilePhoto(value) {
+  if (typeof value !== 'string' || value.length > 2048) return '';
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' && u.hostname === PHOTO_HOST && !u.port && !u.username && !u.password ? u.href : '';
+  } catch { return ''; }
+}
+
 // A G17 error as a StoreError with the site's codes, so the page reads one kind of error.
 // Matched without regard to case: since v0.2.0, Cancel at Google (access_denied) reads "Sign-in was cancelled, ...".
 export function fromG17(err) {
@@ -475,8 +487,8 @@ export class GoogleStore {
     this.#silent = silent === true;
     try { await this.#g17(() => this.#session.signIn()); } finally { this.#silent = false; }
     const me = await this.#whoAmI();
-    this.user = { sub: me.sub, email: me.email, name: me.name || me.email };
-    return { email: this.user.email, name: this.user.name };
+    this.user = { sub: me.sub, email: me.email, name: me.name || me.email, picture: profilePhoto(me.picture) };
+    return { email: this.user.email, name: this.user.name, picture: this.user.picture };
   }
 
   // Ask for Drive access (identity, drive.appdata and drive.file in one request, nothing revoked). Call it from a user
