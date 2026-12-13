@@ -357,3 +357,19 @@ test('R4-03: the shared footer has Contact us, the same address the privacy and 
     assert.ok(foot.includes(`<li><a href="${address}">Contact us</a></li>`), p);
   }
 });
+
+test('R5-01: the visit pages print as a document: no step bar, session or buttons, the screen at full width', () => {
+  const read = p => readFileSync(join(site, p), 'utf8');
+  const css = read('assets/visit.css');
+  const at = css.indexOf('@media print {');
+  assert.ok(at > css.indexOf('R5-01'), 'the print block');
+  const block = css.slice(at, css.indexOf('\n}', at));
+  for (const hidden of ['body[data-mode] aside', 'body[data-mode] .mast nav', 'body[data-mode] > footer', 'body[data-mode] #screen button:not([aria-pressed])'])
+    assert.ok(block.includes(hidden), hidden);
+  assert.match(block, /body\[data-mode\] \.layout \{ display: block/);
+  assert.match(block, /body\[data-mode\] \.metrics button\[aria-pressed=true\] \{ background: white; color: var\(--ink\)/, 'the selected tile stays readable without its fill');
+  assert.doesNotMatch(block, /\.banner|\.footnote/, 'the rehearsal banner and the test notice still print');
+  // Scoped to the two visit pages, which mark their mode on the body; the original check and the document pages are not.
+  for (const p of ['visit/index.html', 'google/index.html']) assert.match(read(p), /<body data-mode="(rehearsal|google)">/, p);
+  for (const p of ['check/index.html', 'privacy/index.html', 'index.html']) assert.doesNotMatch(read(p), /<body[^>]*data-mode/, p);
+});

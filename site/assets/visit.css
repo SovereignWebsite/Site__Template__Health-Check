@@ -604,3 +604,18 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
   #steps button, .nav-collapsed #steps button { flex: 1 1 auto; justify-content: center; min-height: 2.75rem; padding: .35rem .65rem; gap: .4rem; font-size: .85rem }
   #session:not(:empty) { margin-top: .35rem; padding-top: .3rem }
 }
+
+/* R5-01: printing a check, the history or the reader's report from /visit/ or /google/. The page prints as a
+   document: no step bar, session or buttons (browsers drop their fills, leaving white text on white), the screen
+   at full width, the banner and the test notice kept. The selected chart tile keeps its value readable. */
+@media print {
+  body[data-mode] .skip, body[data-mode] .mast nav, body[data-mode] aside, body[data-mode] > footer,
+  body[data-mode] #screen button:not([aria-pressed]), body[data-mode] .dash-tools { display: none }
+  body[data-mode] .layout { display: block; box-shadow: none }
+  body[data-mode] .paper { border: 0; border-radius: 0; padding: 0 }
+  body[data-mode] .metrics button[aria-pressed=true] { background: white; color: var(--ink); border: 2px solid var(--deep) }
+  body[data-mode] .metrics button[aria-pressed=true] .delta { color: inherit }
+  body[data-mode] pre { white-space: pre-wrap; break-inside: avoid }
+  body[data-mode] :is(.row, .answer, .trends) { break-inside: avoid }
+  body[data-mode] #screen :is(h2, h3) { break-after: avoid }
+}
