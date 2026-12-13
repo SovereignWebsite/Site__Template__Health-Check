@@ -1,0 +1,108 @@
+{
+ "version": 1,
+ "areas": [
+  {"id": "head", "label": "Head", "group": "head"},
+  {"id": "neck", "label": "Neck", "group": "spine"},
+  {"id": "shoulders", "label": "Shoulders", "group": "upper body"},
+  {"id": "upper_back", "label": "Upper back", "group": "spine"},
+  {"id": "lower_back", "label": "Lower back", "group": "spine"},
+  {"id": "chest", "label": "Chest", "group": "upper body"},
+  {"id": "arms", "label": "Arms", "group": "upper body"},
+  {"id": "elbows", "label": "Elbows", "group": "upper body"},
+  {"id": "wrists_hands", "label": "Wrists and hands", "group": "upper body"},
+  {"id": "hips", "label": "Hips", "group": "lower body"},
+  {"id": "knees", "label": "Knees", "group": "lower body"},
+  {"id": "ankles_feet", "label": "Ankles and feet", "group": "lower body"},
+  {"id": "heart", "label": "Heart", "group": "organ"},
+  {"id": "lungs", "label": "Lungs", "group": "organ"},
+  {"id": "stomach", "label": "Stomach", "group": "organ"},
+  {"id": "liver", "label": "Liver", "group": "organ"},
+  {"id": "kidneys", "label": "Kidneys", "group": "organ"},
+  {"id": "brain", "label": "Brain", "group": "organ"}
+ ],
+ "questions": {
+  "sleep_hours": [
+   {"area": "brain", "weight": 0.6, "better": "high"},
+   {"area": "heart", "weight": 0.3, "better": "high"}
+  ],
+  "sleep_quality": [
+   {"area": "brain", "weight": 0.7, "better": "high"}
+  ],
+  "wake_rested": [
+   {"area": "brain", "weight": 0.5, "better": "high"}
+  ],
+  "exercise_days": [
+   {"area": "heart", "weight": 0.8, "better": "high"},
+   {"area": "lungs", "weight": 0.5, "better": "high"},
+   {"area": "hips", "weight": 0.3, "better": "high"},
+   {"area": "knees", "weight": 0.3, "better": "high"}
+  ],
+  "steps_estimate": [
+   {"area": "heart", "weight": 0.6, "better": "high"},
+   {"area": "hips", "weight": 0.4, "better": "high"},
+   {"area": "knees", "weight": 0.4, "better": "high"},
+   {"area": "ankles_feet", "weight": 0.3, "better": "high"}
+  ],
+  "sitting_hours": [
+   {"area": "lower_back", "weight": 0.9, "better": "low"},
+   {"area": "upper_back", "weight": 0.5, "better": "low"},
+   {"area": "neck", "weight": 0.5, "better": "low"},
+   {"area": "hips", "weight": 0.6, "better": "low"}
+  ],
+  "fruit_veg_portions": [
+   {"area": "stomach", "weight": 0.6, "better": "high"},
+   {"area": "heart", "weight": 0.4, "better": "high"}
+  ],
+  "water_glasses": [
+   {"area": "kidneys", "weight": 0.8, "better": "high"}
+  ],
+  "caffeine_drinks": [
+   {"area": "heart", "weight": 0.4, "better": "low"},
+   {"area": "stomach", "weight": 0.3, "better": "low"},
+   {"area": "brain", "weight": 0.3, "better": "low"}
+  ],
+  "meal_pattern": [
+   {"area": "stomach", "weight": 0.7, "better": "high"}
+  ],
+  "alcohol_units": [
+   {"area": "liver", "weight": 1, "better": "low"},
+   {"area": "brain", "weight": 0.3, "better": "low"},
+   {"area": "heart", "weight": 0.3, "better": "low"}
+  ],
+  "smoking": [
+   {"area": "lungs", "weight": 1, "better": "low"},
+   {"area": "heart", "weight": 0.6, "better": "low"}
+  ],
+  "screen_time_hours": [
+   {"area": "head", "weight": 0.5, "better": "low"},
+   {"area": "neck", "weight": 0.6, "better": "low"},
+   {"area": "shoulders", "weight": 0.3, "better": "low"},
+   {"area": "wrists_hands", "weight": 0.4, "better": "low"}
+  ],
+  "stress": [
+   {"area": "head", "weight": 0.6, "better": "low"},
+   {"area": "shoulders", "weight": 0.4, "better": "low"},
+   {"area": "heart", "weight": 0.4, "better": "low"},
+   {"area": "stomach", "weight": 0.3, "better": "low"}
+  ],
+  "mood": [
+   {"area": "brain", "weight": 0.7, "better": "high"}
+  ],
+  "energy": [
+   {"area": "brain", "weight": 0.4, "better": "high"},
+   {"area": "heart", "weight": 0.3, "better": "high"}
+  ],
+  "social_contact": [
+   {"area": "brain", "weight": 0.5, "better": "high"}
+  ],
+  "outdoor_minutes": [
+   {"area": "brain", "weight": 0.3, "better": "high"},
+   {"area": "lungs", "weight": 0.3, "better": "high"}
+  ]
+ },
+ "levels": [
+  {"max": 0.2, "colour": "#2e7d32", "label": "Fine"},
+  {"max": 0.5, "colour": "#f9a825", "label": "Watch"},
+  {"max": 1, "colour": "#c62828", "label": "Problem"}
+ ]
+}
