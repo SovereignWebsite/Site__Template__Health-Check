@@ -23,6 +23,8 @@ test('the list of articles: each article with title, summary, thumbnail, date an
   assert.equal(meta(h, 'og:url'), 'https://health-check.template.sovereignweb.site/articles/');
   const cards = h.match(/<li class="article-card">[\s\S]*?<\/li>/g) || [];
   assert.equal(cards.length, SLUGS.length);
+  const decks = cards.map(c => c.match(/>(See [^<]+ as a presentation)</)[1]);
+  assert.equal(new Set(decks).size, SLUGS.length, 'three different deck link names');
   SLUGS.forEach((slug, i) => {
     const c = cards[i];
     assert.match(c, new RegExp(`<a href="${slug}/">`), `${slug}: link`);
@@ -30,9 +32,11 @@ test('the list of articles: each article with title, summary, thumbnail, date an
     assert.match(c, /<\/a><p>[^<]{20,}<\/p>/, `${slug}: summary`);
     assert.match(c, /<time datetime="2026-12-13">13 December 2026<\/time>/, `${slug}: date`);
     assert.match(c, new RegExp(`href="\\.\\./presentations/${slug}/"`), `${slug}: deck`);
-    // Each deck link names its deck, so a screen reader's list of links tells the three apart (R11-05).
-    assert.match(c, new RegExp(`href="\\.\\./presentations/${slug}/">See the [a-z ]+ as a presentation</a>`), `${slug}: deck link names its deck`);
-    const [, src] = c.match(/<img src="\.\.\/(presentations\/img\/[^"]+)" alt="[^"]+"/);
+    // Each deck link names its own deck, from the card's title, so a list of links tells the three apart (R11-05).
+    const title = c.match(/<span class="article-title">([^<]+)<\/span>/)[1];
+    assert.ok(c.includes(`<a href="../presentations/${slug}/">See ${title.replace(/^The /, 'the ')} as a presentation</a>`), `${slug}: deck link names its deck`);
+    // The thumbnail is decorative (alt=""), so the card's link is named by its title alone.
+    const [, src] = c.match(/<img src="\.\.\/(presentations\/img\/[^"]+)" alt=""/);
     assert.ok(existsSync(site + src), `${slug}: thumbnail ${src}`);
   });
 });
