@@ -37,6 +37,9 @@ export function mountVisit(doc, questions, live = false) {
   mountLayout(doc);
   const example = !live && new URLSearchParams(doc.location.search).get('example') === '1';
   const rehearsal = digitalMe && !example;
+  // The example runs on the rehearsal's simulated storage; its banner names it as the example the side panel names.
+  const banner = example && doc.querySelector?.('.banner strong');
+  if (banner) banner.textContent = 'Example';
   function meter(id, kind) {
     if (doc.dispatchEvent) doc.dispatchEvent(new CustomEvent('hc-view', { detail: { id, kind } }));
   }
@@ -97,7 +100,9 @@ export function mountVisit(doc, questions, live = false) {
       clearTimeout(wait);
       if (status.textContent === 'Working…') status.textContent = '';
       screen.inert = steps.inert = session.inert = busy = false;
-      if (page !== initial) screen.focus();
+      // Move focus to a new screen the person asked for, never to the first screen at page load: on a phone that
+      // scrolled the example about 550 px down, past the banner and the visit steps (round 1, R1-09).
+      if (page !== initial && initial) screen.focus();
     }
   }
   const btn = (label, fn, cls = 'primary') => h('button', {

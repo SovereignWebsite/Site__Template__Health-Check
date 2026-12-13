@@ -134,6 +134,17 @@ test('Example: opens with the same eight fictional checks the homepage card draw
   assert.match(ui.screen.textContent, new RegExp(new Date(samples[0].savedAt).toLocaleString('en-GB').replace(/[/]/g, '\\/')));
 });
 
+// Round 1, R1-09: on a phone the example opened about 550 px down, because focus moved to the first screen at load.
+test('Example: the first screen does not take focus at load; a screen the person opens does', async t => {
+  const focus = t.mock.method(Element.prototype, 'focus');
+  const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=1');
+  const onScreen = () => focus.mock.calls.filter(call => call.this === ui.screen).length;
+  assert.match(ui.screen.textContent, /8 checks/);
+  assert.equal(onScreen(), 0);
+  await ui.click('Open check 1');
+  assert.equal(onScreen(), 1);
+});
+
 test('Visit: save, select one answer, confirm access, inspect the file and revoke', async t => {
   const ui = await visit(t);
   await ui.click('Fill with sample answers');
