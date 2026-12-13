@@ -1,0 +1,88 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readJSON } from './helpers.mjs';
+import { meDesk } from '../site/js/me-desk.mjs';
+
+const map = readJSON('site/data/body-map.json');
+
+// A small DOM, enough for the Digital Me desk to build, paint and take clicks; it tracks which element has focus.
+class El {
+  children = []; attributes = new Map(); handlers = new Map(); value = ''; hidden = false; disabled = false;
+  constructor(tag) { this.tagName = tag; }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); if (k === 'disabled') this.disabled = true; }
+  getAttribute(k) { return this.attributes.get(k) ?? null; }
+  append(...kids) { this.children.push(...kids); }
+  replaceChildren(...kids) { this.children = kids; }
+  set textContent(v) { this.children = [String(v)]; }
+  get textContent() { return this.children.map(c => c.textContent ?? c).join(''); }
+  addEventListener(t, fn) { this.handlers.set(t, fn); }
+  click() { if (!this.disabled) this.handlers.get('click')?.({ target: this }); }
+  focus() { doc.active = this; }
+  get style() { return { setProperty() {} }; }
+  all() { return [this, ...this.children.flatMap(c => c instanceof El ? c.all() : [])]; }
+}
+const doc = { createElement: t => new El(t), createElementNS: (_, t) => new El(t), active: null };
+const h = (tag, attrs = {}, ...children) => {
+  const el = doc.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) {
+    if (name.startsWith('on')) el.addEventListener(name.slice(2), value);
+    else if (value != null && value !== false) el.setAttribute(name, value === true ? '' : String(value));
+  }
+  el.append(...children.flat(Infinity).filter(v => v != null && v !== false));
+  return el;
+};
+
+function desk() {
+  let pains = [];
+  const body = { map, get pains() { return pains; }, setPains(p) { pains = p; } };
+  const state = { area: 'knees', kind: 'pain', view: 'Front', log: [], samples: true };
+  const root = meDesk(doc, h, { body, state, saved: [], live: false, load: null, next: h('button', {}, 'Start check') });
+  const button = name => root.all().find(e => e.tagName === 'button' &&
+    (e.getAttribute('aria-label') === name || e.textContent === name));
+  const story = () => root.all().find(e => e.getAttribute('class') === 'me-story');
+  return { root, button, story, state };
+}
+const pressed = el => el?.getAttribute('aria-pressed') === 'true';
+
+test('R10-01: Record in this tab moves focus to the logged reading instead of dropping it', () => {
+  const { button, story } = desk();
+  button('7 out of 10').click();
+  const record = button('Record in this tab');
+  record.focus();
+  record.click();
+  assert.equal(record.disabled, true);
+  assert.notEqual(doc.active, record);
+  assert.ok(story().children.includes(doc.active));
+  assert.ok(pressed(doc.active));
+  assert.match(doc.active.getAttribute('aria-label'), /^Tab .* 7 of 10$/);
+});
+
+test('R10-01: Clear rating and Return to now leave focus on the reading now selected', () => {
+  const { button, story } = desk();
+  button('4 out of 10').click();
+  const clear = button('Clear rating');
+  clear.focus();
+  clear.click();
+  assert.equal(clear.disabled, true);
+  assert.equal(doc.active.getAttribute('aria-label'), 'Now unrated');
+  // An earlier sample point, then Return to now (which hides itself).
+  story().children[0].click();
+  const back = button('Return to now');
+  assert.equal(back.hidden, false);
+  back.focus();
+  back.click();
+  assert.equal(back.hidden, true);
+  assert.ok(story().children.includes(doc.active));
+  assert.equal(doc.active.getAttribute('aria-label'), 'Now unrated');
+});
+
+test('R10-02: the 0 to 10 buttons sit in a group named for the area and symptom they rate', () => {
+  const { root, button, state } = desk();
+  const group = root.all().find(e => e.getAttribute('role') === 'group');
+  assert.equal(group.getAttribute('class'), 'me-scale');
+  assert.equal(group.children.length, 11);
+  assert.equal(group.getAttribute('aria-label'), 'Knees, pain, 0 to 10');
+  button('Stiffness').click();
+  assert.equal(state.kind, 'stiff');
+  assert.equal(group.getAttribute('aria-label'), 'Knees, stiffness, 0 to 10');
+});

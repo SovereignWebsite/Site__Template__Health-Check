@@ -55,11 +55,15 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
   const scale = Array.from({length:11},(_,i)=>button(String(i),()=>rate(i),{
     'data-intensity':i,'aria-label':i+' out of 10'
   }));
+  // R10-02: the numbers are named "7 out of 10"; the group says which area and symptom they rate.
+  const scaleBox = h('div',{class:'me-scale',role:'group'},scale);
   const score = h('strong',{}), question=h('h3',{}), trend=h('p',{class:'me-change',role:'status'});
   const summary=h('span',{class:'me-current'}), context=h('p',{class:'me-caption'});
   const story=div('me-story'), range=h('span',{}), notice=h('span',{class:'me-message',role:'status'});
-  const clear = button('Clear rating',()=>rate(null),{class:'me-link'});
-  const today = button('Return to now',()=>{past=null; offset=0; paint();},{class:'me-back'});
+  // R10-01: Record, Clear and Return to now disable or hide themselves, which would drop keyboard focus to the page;
+  // focus moves to the reading now selected under "Over time" instead.
+  const clear = button('Clear rating',()=>{rate(null); focusSelected();},{class:'me-link'});
+  const today = button('Return to now',()=>{past=null; offset=0; paint(); focusSelected();},{class:'me-back'});
   const prev = button('‹',()=>{offset++;paint();},{'aria-label':'Older readings'});
   const more = button('›',()=>{offset--;paint();},{'aria-label':'Newer readings'});
   const samples = live ? [] : examples();
@@ -75,7 +79,11 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     offset=0;
     notice.textContent='Logged '+title(p.area).toLowerCase()+' · '+kinds[p.kind].toLowerCase()+' '+p.level+'/10 in this tab.';
     paint();
+    focusSelected();
   },{class:'me-record'});
+  function focusSelected() {
+    [...story.children].find(b=>b.getAttribute?.('aria-pressed')==='true' && !b.disabled)?.focus?.({preventScroll:true});
+  }
   function select(id) {
     state.area=id;
     state.view=map.viewFor(id,state.view);
@@ -109,6 +117,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     views.forEach((b,i)=>press(b,['Front','Back','Inside'][i]===view));
     symptoms.forEach((b,i)=>press(b,Object.keys(kinds)[i]===kind));
     scale.forEach((b,i)=>{press(b,i===active);b.disabled=!!past;});
+    scaleBox.setAttribute('aria-label',title(area)+', '+kinds[kind].toLowerCase()+', 0 to 10');
     const values = new Map(body.pains.filter(p=>p.kind===kind).map(p=>[p.area,p.level]));
     map.render(view,area,past ? new Map([[area,past.level]]) : values,title(area));
     summary.textContent=(past ? day(past.at)+' · ' : '')+title(area)+' · '+kinds[kind]+' · '+(active==null?'Unrated':active+'/10');
@@ -160,7 +169,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
         div('me-field',field,div('me-symptoms',symptoms)),
         context,
         div('me-heading',question,div('me-score',score,h('span',{},' / 10'))),
-        div('me-scale',scale),div('me-ends','None',h('span',{},'Most intense')),
+        scaleBox,div('me-ends','None',h('span',{},'Most intense')),
         div('me-series',div('me-top',label('Over time'),div('me-page',range,prev,more)),trend,story),
         div('me-actions',record,clear,today,load || sample),
         notice,
