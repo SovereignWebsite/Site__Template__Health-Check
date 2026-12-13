@@ -55,3 +55,11 @@ test('home and admin link to the presentations', () => {
   assert.match(readFileSync(`${site}index.html`, 'utf8'), /href="presentations\/"/);
   assert.match(readFileSync(`${site}admin/index.html`, 'utf8'), /href="\.\.\/presentations\/"/);
 });
+
+test('R11-03: seven steps fit on the title slide: four to a row in a split slide, on screen and in print', () => {
+  const css = readFileSync(`${dir}deck.css`, 'utf8');
+  const print = css.slice(css.indexOf('@media print'));
+  const screen = css.slice(0, css.indexOf('@media print'));
+  assert.match(screen, /\.slide\.split \.flow li\s*{\s*flex-basis:\s*6\.5rem/);
+  assert.match(print, /\.slide\.split \.flow li\s*{\s*flex-basis:\s*6\.5rem/);
+});

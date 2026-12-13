@@ -101,6 +101,8 @@ body.deck { background: var(--paper); color: var(--ink); font-family: system-ui,
   .js .slide.split figure img { max-height: 760px; object-fit: cover; object-position: 50% 0; }
   .js .slide.title.is-current, .js .slide.statement.is-current { display: flex; flex-direction: column; justify-content: center; }
   .js .slide.title.split.is-current { display: grid; }
+  /* R11-03: in the narrow copy column of a split slide, four steps to a row, so seven fit in two rows, not three. */
+  .slide.split .flow li { flex-basis: 6.5rem; }
 }
 
 /* Entrance animations: only when motion is welcome */
@@ -145,7 +147,7 @@ body.deck { background: var(--paper); color: var(--ink); font-family: system-ui,
   .slide h1 { font-size: 88px !important; } .slide h2 { font-size: 64px !important; }
   .slide p, .slide li { font-size: 28px !important; }
   .slide .small, .slide figcaption { font-size: 20px !important; } .slide .kicker { font-size: 20px !important; }
-  .flow li { font-size: 22px !important; } .box h3 { font-size: 26px !important; } .box p, .box li { font-size: 22px !important; }
+  .flow li { font-size: 22px !important; } .slide.split .flow li { flex-basis: 6.5rem; } .box h3 { font-size: 26px !important; } .box p, .box li { font-size: 22px !important; }
   .slide.statement blockquote { font-size: 54px !important; }
   .cols.three { grid-template-columns: repeat(3, 1fr); } .cols.two { grid-template-columns: repeat(2, 1fr); }
   .slide figure { margin: 0; }
