@@ -13,6 +13,29 @@ const metrics = [
 const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
 const date = s => new Date(s).toLocaleDateString('en-GB', { day:'numeric', month:'short', timeZone:'UTC' });
 
+// One line per check in History (R5-05): "Sleep 7.5 h · Activity 5 days a week · Energy 4/5", from answers already
+// read, so it costs no extra Drive request. An answer listed in `locked` (still encrypted) reads "locked"; one that
+// is missing or not a number reads "not answered". Nothing is guessed. Display only.
+export function checkSummary(answers = {}, locked = []) {
+  return metrics.map(([id, label, unit, , tile = unit]) => {
+    if (locked.includes(id)) return label + ' locked';
+    const n = num(answers?.[id]);
+    if (n === null) return label + ' not answered';
+    return label + ' ' + n + (unit === '/ 5' ? '/5' : id === 'exercise_days' && n === 1 ? ' day a week' : ' ' + tile);
+  }).join(' · ');
+}
+// The same line from a sheet row as stored (an older account before migration, cells read already): a clear cell is
+// its number, a cell isLocked(cell) accepts (ciphertext) is locked, an empty cell is not answered.
+export function cellSummary(headers, cells = [], isLocked) {
+  const answers = {}, locked = [];
+  for (const [id] of metrics) {
+    const v = cells[headers.indexOf(id)];
+    if (isLocked(v)) locked.push(id);
+    else if (v !== '' && v !== undefined && v !== null) answers[id] = Number(v);
+  }
+  return checkSummary(answers, locked);
+}
+
 // options.deltas: each tile also says how its latest readable value differs from the first readable one in the chart
 // (the signed-in dashboard; Dinis, 13 Dec 2026: "the post login home page should be kinda a dashboard and show starts").
 export function dashboard(doc, h, rows, example = false, options = {}) {

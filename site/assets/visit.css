@@ -308,6 +308,8 @@ progress::-moz-progress-bar { background: var(--sea); border-radius: 1rem }
 .warning, #status.warning, #status.error, #status[role=alert] { background: #fff5e7; border-color: #f1d1af; border-left: .28rem solid var(--amber); color: #753611 }
 .row, .answer { display: flex; align-items: baseline; gap: .5rem 1rem; justify-content: space-between; padding-block: .8rem; border-bottom: 1px solid var(--line) }
 .row > *, .answer > * { min-width: 0; margin-block: 0 }
+.when p { margin: 0 }
+.when .summary { margin-top: .2rem; font-size: .9rem; color: var(--muted) }
 .section { margin-block: 1.5rem }
 .section .row { padding-block: .3rem; border-color: #94bcb0; align-items: center }
 .answer > :last-child { flex: none; max-width: 42%; text-align: right; font-variant-numeric: tabular-nums }

@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dashboard, samples } from '../site/js/dashboard.mjs';
+import { dashboard, samples, checkSummary, cellSummary } from '../site/js/dashboard.mjs';
+import { isEncrypted } from '../site/js/crypto.mjs';
 
 class Node {
   constructor(tag) { this.tag = tag; this.attributes = new Map(); this.children = []; this.text = ''; }
@@ -103,4 +104,23 @@ test('R3-10: the Activity tile says days a week, as its question does; the chart
   assert.ok(tiles[1].startsWith('Activity4 days a week'), tiles[1]);
   assert.ok(tiles[0].startsWith('Sleep8 h') && tiles[2].startsWith('Energy4 / 5'), tiles.join(' | '));
   assert.match(tiles[1], /\+2 days since/);
+});
+
+test('R5-05: a History row summary uses the answers as read, marks locked and missing values and changes nothing', () => {
+  const answers = { sleep_hours: 7.5, exercise_days: 5, energy: 4, mood: 3 };
+  const copy = structuredClone(answers);
+  assert.equal(checkSummary(answers), 'Sleep 7.5 h · Activity 5 days a week · Energy 4/5');
+  assert.deepEqual(answers, copy, 'the answers are not changed');
+  assert.equal(checkSummary({ sleep_hours: 0, exercise_days: 1, energy: 1 }), 'Sleep 0 h · Activity 1 day a week · Energy 1/5');
+  assert.equal(checkSummary({ sleep_hours: null, exercise_days: 3, energy: null }, ['sleep_hours']),
+    'Sleep locked · Activity 3 days a week · Energy not answered');
+  assert.equal(checkSummary({ sleep_hours: 'enc2:abc', exercise_days: undefined }), 'Sleep not answered · Activity not answered · Energy not answered');
+  assert.equal(checkSummary(), 'Sleep not answered · Activity not answered · Energy not answered');
+  // From a stored row before migration: clear cells as numbers, ciphertext locked, empty not answered.
+  const headers = ['response_id', 'saved_at', 'label', 'sleep_hours', 'exercise_days', 'energy'];
+  const cells = ['r1', '2026-12-13T06:14:00.000Z', '', '6.5', 'enc2:x.y.z', ''];
+  const stored = [...cells];
+  assert.equal(cellSummary(headers, cells, isEncrypted), 'Sleep 6.5 h · Activity locked · Energy not answered');
+  assert.deepEqual(cells, stored, 'the stored cells are not changed');
+  assert.equal(cellSummary(['response_id'], ['r1'], isEncrypted), 'Sleep not answered · Activity not answered · Energy not answered');
 });

@@ -1,5 +1,5 @@
 // The visit lives in one tab. Network operations always start from a button.
-import { dashboard, heroOrder, samples } from './dashboard.mjs';
+import { dashboard, heroOrder, samples, checkSummary, cellSummary } from './dashboard.mjs';
 import { forgetDevice, rememberSignIn, signInRemembered } from './device.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
 import { sections, validateAnswers, rangeHint } from './questionnaire.mjs';
@@ -10,6 +10,7 @@ import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
+import { isEncrypted } from './crypto.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
 import { samplePanel } from './sample-panel.mjs';
@@ -557,10 +558,16 @@ export function mountVisit(doc, questions, live = false) {
     show(2, 'Private history', 'Your checks',
       p(dated.length + (dated.length === 1 ? ' saved check' : ' saved checks') + ' · Encrypted answers are locked.', 'lede'),
       actions(btn('Unlock older checks with your passphrase', () => migrate(history)), alt('View spreadsheet', inspect)),
-      dated.slice().reverse().map(({ savedAt, row }, i) => box('row', p(checkDate(savedAt)),
+      dated.slice().reverse().map(({ savedAt, row }, i) => box('row', when(savedAt, lockedSummary(snapshot, row)),
         quiet('View check ' + (dated.length-i), () => inspectRow(snapshot, row)))),
       p('You can see the original cells now. The passphrase is needed once, to move the key to your Drive app data.', 'note'));
   }
+  // A History row: the date, then a one-line summary of sleep, activity and energy (R5-05).
+  function when(savedAt, summary) {
+    return h('div', { class: 'when' }, p(checkDate(savedAt)), p(summary, 'summary'));
+  }
+  // Before migration, from the cells already read: a clear cell is its value, an encrypted one is locked.
+  const lockedSummary = (snapshot, row) => cellSummary(snapshot.headers, snapshot.rows[row], isEncrypted);
   function inspectRow(snapshot, selectedIndex) {
     show(4,null,null,actions(alt('Back to history', history),btn('Unlock older checks with your passphrase', () => migrate(history))),
       renderInspector(doc,snapshot,{questions,live,events,selectedIndex}));
@@ -571,7 +578,7 @@ export function mountVisit(doc, questions, live = false) {
       p(rows.length ? 'Open a check to view it or share selected answers.' : 'No checks saved yet.', 'lede'),
       rows.length > 0 && dashboard(doc,h,rows),
       actions(alt('View spreadsheet', inspect)),
-      rows.slice().reverse().map((r, i) => box('row', p(checkDate(r.savedAt)),
+      rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),
       actions(btn('New check', () => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); }),
         Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)));

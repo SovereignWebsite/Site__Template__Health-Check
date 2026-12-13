@@ -143,7 +143,7 @@ test('History and Digital Me: back-dated checks appear in date order, not save o
   await save(1, 'months', 3);  // three months ago, saved second
   await save(4, 'weeks', 2);   // two weeks ago, saved last
   await ui.click('All checks');
-  const dates = [...ui.screen.textContent.matchAll(new RegExp(DATE + 'Open check (\\d)', 'g'))]
+  const dates = [...ui.screen.textContent.matchAll(new RegExp(DATE + 'Sleep [^·]+ · Activity [^·]+ · Energy [^·]+?Open check (\\d)', 'g'))]
     .map(([, d, m, y, n]) => ({ at: Date.UTC(y, MONTHS.indexOf(m), d), n: Number(n) }));
   assert.deepEqual(dates.map(x => x.n), [3, 2, 1], 'newest first, numbered by date');
   assert.ok(dates[0].at > dates[1].at && dates[1].at > dates[2].at, 'listed newest first');

@@ -136,6 +136,28 @@ test('Example: opens with the same eight fictional checks the homepage card draw
   assert.doesNotMatch(ui.screen.textContent, /\d\d\/\d\d\/\d{4}, \d\d:\d\d:\d\d/, 'no numeric date with seconds (R3-02)');
 });
 
+// R5-05: each History row says what the check held, from the answers already read; nothing is written.
+test('Example: each History row has a one-line summary of sleep, activity and energy, and saves nothing', async t => {
+  const { samples } = await import('../site/js/dashboard.mjs');
+  const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=1');
+  const text = ui.screen.textContent;
+  for (const { answers: a } of samples)
+    assert.ok(text.includes('Sleep ' + a.sleep_hours + ' h · Activity ' + a.exercise_days + ' days a week · Energy ' + a.energy + '/5'));
+  const order = [...text.matchAll(/Sleep ([\d.]+) h · Activity \d+ days a week · Energy \d\/5Open check (\d)/g)].map(m => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(order, samples.map((s, i) => [s.answers.sleep_hours, i + 1]).reverse(), 'each summary sits beside its own check');
+  // Row details shows the latest row's cells exactly as stored, ciphertext and the ISO time included.
+  await ui.click('Advanced');
+  await ui.click('Row details');
+  const cells = () => ui.screen.textContent.split('Select a saved row')[1].split('Local copies')[0];
+  const stored = cells();
+  assert.match(stored, /saved_atClear2026-12-12T00:00:00\.000Z/);
+  assert.match(stored, /enc2:/);
+  await ui.click('History');
+  await ui.click('Advanced');
+  await ui.click('Row details');
+  assert.equal(cells(), stored, 'stored cells unchanged');
+});
+
 // Round 1, R1-09: on a phone the example opened about 550 px down, because focus moved to the first screen at load.
 test('Example: the first screen does not take focus at load; a screen the person opens does', async t => {
   const focus = t.mock.method(Element.prototype, 'focus');
