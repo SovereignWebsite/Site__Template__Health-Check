@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T23:38Z
+- Dinis: "start on What we know about you now". Landed: sign-in opens Drive data at once on the one consent (no second tap) and lands on "What we know about you" when checks exist: latest value of each answer, its date, what it was before; Change one value saves a new check keeping the rest (delta on the current store); Change buttons named by their question. Dashboard has the entry too. Tests: visit (returning account, change one value, read back), dashboard reworked. Screens checked at 1280 and 390.
+
 ## 2026-12-13T23:31Z
 - B1 unblocked (per cl-1.google.dev gen 4): Dinis said yes ~23:25Z (via cl-1.decisions, list item 17), with the token encrypted to a key pair made and kept in the browser. G17 v0.9.0 (persist: 'tab', session.resume()) with cl-1.google.tools to land, then Semgrep; I adopt it on the landed commit and manifest hash: resume() at load, then the post-sign-in steps (account check, key open), privacy text "kept, encrypted, in that tab for up to an hour".
 - Delete checks: c3c88d9 PASS and attested; 096eea8 PASS; 0cbd510 wording nit.

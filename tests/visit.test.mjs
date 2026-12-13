@@ -7,6 +7,7 @@ import { SIGNED_IN_FLAG } from '../site/js/device.mjs';
 import { mountVisit } from '../site/js/visit.mjs';
 import { sections } from '../site/js/questionnaire.mjs';
 import { GoogleStore } from '../site/js/store.mjs';
+import { createDriveStore } from '../site/js/drive-store.mjs';
 import { createUserKey } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 // What sign-in asks for, in one consent (Dinis, 13 Dec 2026): who you are, drive.appdata and drive.file.
@@ -338,7 +339,7 @@ test('Google: sign-in asks once, from a click, for identity and Drive; History o
   assert.match(ui.screen.textContent, /shared or public computer/);
   await ui.click('Sign in with Google');
   assert.deepEqual(prompts, [ONE_CONSENT]);
-  await ui.click('Open history');
+  await ui.click('History');
   assert.equal(prompts.length, 1, 'History asks Google for no second consent');
   assert.match(ui.screen.textContent, /No checks saved/);
   assert.deepEqual(writes, []);
@@ -697,26 +698,56 @@ test('Signed in: no photo in the rehearsal, and none from a host the CSP does no
 });
 
 // The first screen is a dashboard (Dinis, 13 Dec 2026). Its numbers come only from checks this tab has read.
-test('Dashboard: signed in without Drive, it asks to open history, shows no numbers and asks Google for nothing', async t => {
+test('Dashboard: sign-in opens the person\'s data at once, with no second consent; a new account starts with no checks', async t => {
   installDeviceStorage(t);
   const { prompts } = mockGoogle(t);
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
-  assert.deepEqual(prompts, [ONE_CONSENT], 'no Drive request at the dashboard');
-  assert.match(ui.screen.textContent, /Open your history to see your stats/);
-  assert.doesNotMatch(ui.screen.textContent, /Your results|\d+ checks?\b|since/);
-  assert.ok(ui.find('Open history') && ui.find('Start a new check') && ui.find('Fill with sample answers'));
+  assert.deepEqual(prompts, [ONE_CONSENT], 'Drive opens on the one consent, with no second request');
+  assert.match(ui.screen.textContent, /No checks yet/);
+  assert.match(ui.screen.textContent, /Save your first check/);
+  assert.doesNotMatch(ui.screen.textContent, /Open your history to see your stats|Your results/);
   await ui.click('Fill with sample answers');
   await ui.click('Save encrypted check');
   await ui.click('Questionnaire');
   assert.match(ui.screen.textContent, /Your check-ups at a glance/);
-  assert.match(ui.screen.textContent, /Your results/);
   assert.match(ui.screen.textContent, /1 check/);
-  assert.match(ui.screen.textContent, /Last check/);
   assert.match(ui.screen.textContent, /Your Google Drive/);
-  for (const label of ['Start a new check', 'Open history', 'Share latest check']) assert.ok(ui.find(label), label);
+  for (const label of ['What we know about you', 'Start a new check', 'Open history', 'Share latest check']) assert.ok(ui.find(label), label);
   await ui.click('Share latest check');
   assert.match(ui.screen.textContent, /What can the reader see\?/);
+});
+
+test('What we know about you: a returning account lands on its latest values; changing one keeps the rest', async t => {
+  installDeviceStorage(t);
+  const { prompts, sim } = mockGoogle(t);
+  const before = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+  await before.signIn(); await before.grantDrive();
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  await before.save(response);
+  await before.signOut();
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  assert.equal(prompts.length, 1);
+  assert.match(ui.screen.textContent, /What we know about you/);
+  const q = questions.find(x => x.type === 'number');
+  assert.ok(ui.screen.textContent.includes(q.text));
+  for (const x of questions) assert.ok(ui.find('Change: ' + x.text), 'one Change per answer, named by it: ' + x.id);
+  await ui.click('Change: ' + q.text);
+  assert.match(ui.screen.textContent, /Change one value/);
+  await ui.click('Save this change');
+  assert.match(ui.status.textContent, /already saved/);
+  const next = response.answers[q.id] === q.max ? q.min : q.max;
+  ui.enter(String(next), 'number');
+  await ui.click('Save this change');
+  assert.match(ui.screen.textContent, /What we know about you/);
+  assert.match(ui.screen.textContent, /from 2 saved checks/);
+  const after = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+  await after.signIn(); await after.grantDrive();
+  const all = await after.history();
+  assert.equal(all.length, 2);
+  const changed = all.find(r => r.id !== response.id);
+  for (const x of questions) assert.equal(changed.answers[x.id], x.id === q.id ? next : response.answers[x.id], x.id);
 });
 
 test('Dashboard: the rehearsal draws its stats from the checks in this tab', async t => {

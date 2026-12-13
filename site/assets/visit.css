@@ -769,3 +769,10 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
   .me-art { forced-color-adjust:none; background:#091b2b }
   .me-bar { background:ButtonText }
 }
+/* What we know about you: each answer's latest value, its date and its earlier value, with Change beside it. */
+.known{margin:1.25rem 0}
+.known-list{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(14rem,1.2fr);gap:.55rem 1.25rem;margin:.5rem 0 0}
+.known-list dt{color:#163849}
+.known-list dd{margin:0;display:grid;grid-template-columns:1fr auto;align-items:start;gap:.2rem .8rem}
+.known-list dd .hint{display:block;color:#52696b;font-size:.92rem}
+@media (max-width:599px){.known-list{grid-template-columns:1fr}.known-list dd{margin-bottom:.6rem}}

@@ -322,7 +322,7 @@ export function mountVisit(doc, questions, live = false) {
             h('dt', {}, 'Checks'), h('dd', {}, String(rows.length)),
             h('dt', {}, 'First check'), h('dd', {}, longDate(first.savedAt)),
             h('dt', {}, 'Kept in'), h('dd', {}, live ? 'Your Google Drive' : 'This tab (simulated)')),
-          box('dash-actions', btn('Start a new check', newCheck), alt('Open history', history),
+          box('dash-actions', btn('What we know about you', known), alt('Start a new check', newCheck), alt('Open history', history),
             shareOn && alt('Share latest check', () => { current = rows.at(-1); selected.clear(); selectReport(); }))));
     }
     const ghost = ['Sleep', 'Activity', 'Energy'].map(label => h('li', {}, label, h('span', {}, 'No data yet')));
@@ -599,8 +599,11 @@ export function mountVisit(doc, questions, live = false) {
       throw error;
     }
     rememberSignIn();
-    record('Google sign-in confirmed, with Drive access. No Drive data read yet.');
-    start();
+    record('Google sign-in confirmed, with Drive access.');
+    // One consent gave Drive too, so the person's data opens at once (Dinis, 13 Dec 2026: "after login ... I should see
+    // my page. I should see my data"): no second tap, no Google window (the token is already held).
+    await connectDrive(refresh);
+    return rows.length ? known() : start();
   }
   function driveDeclined() {
     layout?.classList.add('welcome');
@@ -700,6 +703,76 @@ export function mountVisit(doc, questions, live = false) {
         record('Deleted ' + removed + ' ' + (removed === 1 ? 'check' : 'checks') + ' and their entries for where it hurts, then read back the rest.');
         return displayHistory();
       }, 'danger'), alt('Cancel', history)));
+  }
+  // "What we know about you" (Dinis, 13 Dec 2026, plan item B4): after sign-in the person sees their data at once,
+  // the latest value of every answer with its date and what it was before, and can change one value without answering
+  // everything again. A change saves a new check that keeps every other latest value: the value holds until the person
+  // changes it (the delta). Data points as their own store come later (plan item B3).
+  async function known() {
+    if (!granted) return connectDrive(known);
+    if (!rows.length) await refresh();
+    if (!rows.length) return start();
+    const latest = rows.at(-1);
+    const since = q => {
+      const v = latest.answers[q.id];
+      for (let i = rows.length - 2; i >= 0; i--) {
+        const before = rows[i].answers[q.id];
+        if (before !== v) return 'was ' + formatValue(q, before) + ' on ' + checkDate(rows[i].savedAt);
+      }
+      return rows.length > 1 ? 'the same in all ' + rows.length + ' checks' : 'from your one check';
+    };
+    show(2, live ? 'Signed in  /  Your data' : 'Your data', 'What we know about you',
+      p('The latest value of each answer, from ' + rows.length + ' saved ' + (rows.length === 1 ? 'check' : 'checks') + ', the last on ' +
+        longDate(latest.savedAt) + '. Change any one value: the others stay as they are.', 'lede'),
+      actions(btn('Start a new check', newCheck), alt('Open history', history)),
+      groups.map(g => h('section', { class: 'known', 'aria-label': g.name },
+        title(g.name),
+        h('dl', { class: 'known-list' }, g.questions.map(q => [
+          h('dt', {}, q.text),
+          h('dd', {}, h('div', {}, h('strong', {}, formatValue(q, latest.answers[q.id])), ' ', h('span', { class: 'hint' }, since(q))),
+            changeButton(q))])))));
+    bodyFrom(latest, 'From your latest values, ' + checkDate(latest.savedAt) + '.');
+  }
+  // Each Change names its answer for a screen reader's list of buttons; the visible word stays short.
+  function changeButton(q) {
+    const b = quiet('Change', () => changeOne(q));
+    b.setAttribute('aria-label', 'Change: ' + q.text);
+    return b;
+  }
+  function changeOne(q) {
+    const latest = rows.at(-1);
+    let value = latest.answers[q.id];
+    const pick = v => { value = v; };
+    const control = q.type === 'number'
+      ? h('label', { class: 'q' }, q.text, h('span', { class: 'hint' }, rangeHint(q)),
+        input('number', { min: q.min, max: q.max, step: q.step, name: q.id, value: value ?? '',
+          oninput: e => pick(e.target.value === '' ? undefined : Number(e.target.value)) }))
+      : h('fieldset', { class: 'q' }, h('legend', {}, q.text),
+        q.labels && p(q.min + ' = ' + q.labels.min + ' · ' + q.max + ' = ' + q.labels.max, 'hint'),
+        box('choices', (q.type === 'scale' ? Array.from({ length: q.max - q.min + 1 }, (_, n) => ({ value: q.min + n, label: String(q.min + n) }))
+          : q.type === 'choice' ? q.options : [{ value: true, label: 'Yes' }, { value: false, label: 'No' }])
+          .map(o => h('label', {}, input('radio', { name: q.id, value: o.value + '', checked: value === o.value, onchange: () => pick(o.value) }),
+            h('span', {}, o.label)))));
+    show(2, 'Your data  /  Change one value', q.section,
+      p('Now: ' + formatValue(q, latest.answers[q.id]) + ', from ' + longDate(latest.savedAt) + '. Saving keeps every other value as it is.', 'lede'),
+      control,
+      actions(btn('Save this change', () => saveOne(q, value)), alt('Cancel', known)));
+  }
+  async function saveOne(q, value) {
+    const latest = rows.at(-1);
+    if (value === latest.answers[q.id]) return alertUser('That is the value already saved. Choose a different one, or Cancel.');
+    const next = { ...latest.answers, [q.id]: value };
+    const check = validateAnswers([q], { [q.id]: value });
+    if (!check.ok) return alertUser('Please give a value ' + rangeHint(q) + '.');
+    const item = { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: live ? visitLabel : SYNTHETIC_LABEL, answers: next };
+    lockRows();
+    await drive.save(item);
+    await refresh();
+    const stored = rows.find(r => r.id === item.id);
+    if (!stored || questions.some(x => stored.answers[x.id] !== next[x.id])) return alertUser('Could not verify the change. Open history before trying again.');
+    record('Saved one change (' + q.id + ') as a new check that keeps your other latest values, and read it back.');
+    status.textContent = 'Saved: ' + q.text + ' ' + formatValue(q, value) + '.';
+    return known();
   }
   function lockRows() {
     rows = olderRows = [];

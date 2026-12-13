@@ -574,7 +574,7 @@ test('the visit: the template labels saves "Synthetic test visit" and keeps the 
   assert.deepEqual(vc.liveStoreOptions, {});
   const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
   assert.equal(src.match(/createDriveStore\(\{ questions, clientId, \.\.\.liveStoreOptions \}\)/g)?.length, 2, 'both live stores take the site options');
-  assert.equal(src.match(/label: live \? visitLabel : SYNTHETIC_LABEL/g)?.length, 2, 'the rehearsal always saves the synthetic label');
+  assert.equal(src.match(/label: live \? visitLabel : SYNTHETIC_LABEL/g)?.length, 3, 'the rehearsal always saves the synthetic label');
   assert.doesNotMatch(src, /label: 'Synthetic test visit'/);
   for (const bad of [undefined, null, '', '   ', 'x'.repeat(121), 42]) assert.equal(vc.pickVisitLabel(bad), 'Synthetic test visit', String(bad));
   assert.equal(vc.pickVisitLabel('Check-up'), 'Check-up');
