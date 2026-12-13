@@ -113,6 +113,8 @@ function testDrive() {
         // Remove older checks: the tab's id, then one batchUpdate of deleteDimension requests, applied in order.
         if (method === 'GET' && path === base + '/' + data.sheet) {
           assert.equal(query.get('fields'), 'sheets(properties(sheetId,title))');
+          // Between the first read and the fresh read just before the delete: another tab or device changes the sheet.
+          state.betweenReads?.(data);
           return Response.json({ sheets: [{ properties: { sheetId: 7, title: 'data' } }] });
         }
         if (method === 'POST' && path === base + '/' + data.sheet + ':batchUpdate') {
@@ -442,6 +444,56 @@ test('Drive L1: Remove older checks, several older rows, deleted bottom up and t
   assert.ok(rows.every(r => !r.older) && rows.length === 2);
   assert.equal(JSON.stringify(data.rows.slice(1)), newer);
   assert.deepEqual(JSON.parse(calls.find(c => c.path.endsWith(':batchUpdate')).body).requests.map(r => r.deleteDimension.range.startIndex), [4, 3, 1]);
+});
+
+test('Drive HC25-1: rows appended or inserted between the first read and the delete leave the indexes right', async () => {
+  const { page, data, state, calls } = await freshStart();
+  const { toRow } = await import('../site/js/store.mjs');
+  const older = await createUserKey(generateRecoveryPhrase(), 'A');
+  // Two checks saved from another tab or device, held back until the delete is about to run.
+  const later = [{ ...another, id: crypto.randomUUID() }, { ...another, id: crypto.randomUUID() }];
+  for (const item of later) await page.save(item);
+  const [top, late] = data.rows.splice(3, 2);
+  // Older rows at 1 and 3, the newer row at 2.
+  data.rows.push(['row-older-2', ...await toRow(questions, { ...response, id: crypto.randomUUID() }, older.key, data.sheet, { encryptAll: true })]);
+  assert.deepEqual((await page.history()).map(r => Boolean(r.older)), [true, false, true]);
+  const newer = data.rows[2];
+  // Meanwhile one row is appended and one lands above the older rows, shifting their indexes by one.
+  state.betweenReads = rows => { rows.rows.push(late); rows.rows.splice(1, 0, top); state.betweenReads = null; };
+  calls.length = 0;
+  const { removed, rows } = await page.removeOlder();
+  assert.equal(removed, 2);
+  // Both older rows found by their _row id in the fresh read, at 2 and 4, and deleted bottom up.
+  assert.deepEqual(JSON.parse(calls.find(c => c.path.endsWith(':batchUpdate')).body).requests.map(r => r.deleteDimension.range.startIndex), [4, 2]);
+  assert.deepEqual(data.rows.slice(1), [top, newer, late]);
+  assert.deepEqual(rows.map(r => r.id).sort(), [another.id, ...later.map(r => r.id)].sort());
+  assert.ok(!(KEY_FILE in data.appData));
+});
+
+test('Drive HC25-1: a target row changed between the first read and the delete stops with nothing deleted', async () => {
+  const { page, data, state, calls } = await freshStart();
+  await page.history();
+  state.betweenReads = rows => { rows.rows[1][3] = 'Changed elsewhere (synthetic)'; state.betweenReads = null; };
+  calls.length = 0;
+  await assert.rejects(page.removeOlder(), error('invalid_record'));
+  const snapshot = JSON.stringify(data.rows);
+  assert.ok(!calls.some(c => c.path.endsWith(':batchUpdate')));
+  assert.ok(calls.every(c => c.method === 'GET'));
+  assert.equal(data.rows.length, 3);
+  assert.equal(data.rows[1][3], 'Changed elsewhere (synthetic)');
+  assert.equal(JSON.stringify(data.rows), snapshot);
+  assert.ok(KEY_FILE in data.appData);
+});
+
+test('Drive HC25-1: a target row gone between the first read and the delete stops with nothing deleted', async () => {
+  const { page, data, state, calls } = await freshStart();
+  await page.history();
+  state.betweenReads = rows => { rows.rows.splice(1, 1); state.betweenReads = null; };
+  calls.length = 0;
+  await assert.rejects(page.removeOlder(), error('invalid_record'));
+  assert.ok(calls.every(c => c.method === 'GET'));
+  assert.equal(data.rows.length, 2);
+  assert.ok(KEY_FILE in data.appData);
 });
 
 test('Drive: retry after a lost acknowledgement, reject conflicting IDs and allow a different response', async () => {

@@ -345,7 +345,7 @@ test('Google: an account with an older passphrase-wrapped key saves straight awa
   // Remove older checks: a confirmation screen, nothing deleted until the box is ticked, then History has no locked
   // rows and no remove button; the newer check still opens, and the wrapped key is gone.
   await ui.click('Remove older checks');
-  assert.match(ui.screen.textContent, /Remove 1 older check saved with a passphrase\? They cannot be opened without it\. This deletes those rows from your Health check spreadsheet and the old passphrase key from your Drive app data\. Your newer checks are not touched\. This cannot be undone\./);
+  assert.match(ui.screen.textContent, /Remove 1 older check saved with a passphrase\? They cannot be opened without it\. This deletes those rows from your Health check spreadsheet and the old passphrase key from your Drive app data\. Your newer checks are not touched\. This cannot be undone here\. For a time, deleted rows can still be restored from the spreadsheet's version history in Google Sheets \(File, Version history\)\./);
   assert.ok(ui.find('Cancel'));
   await ui.click('Remove older checks');
   assert.match(ui.status.textContent, /Tick the box to confirm first/);

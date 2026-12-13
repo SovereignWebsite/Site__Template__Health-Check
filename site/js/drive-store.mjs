@@ -192,12 +192,16 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
         opened = before.length > 0;
         return { removed: 0, rows: before };
       }
-      const newer = JSON.stringify(before.filter(item => !item.older));
+      const newer = before.filter(item => !item.older);
       const removed = await store.removeOlderRows();
       if (removed !== before.filter(item => item.older).length) invalidRecord();
       await store.removeWrappedKey();
       const after = await open(false);
-      if (older || after.some(item => item.older) || JSON.stringify(after) !== newer) invalidRecord();
+      // Every newer check reads back as before. A check saved meanwhile from another tab or device may join them.
+      const byId = new Map(after.map(item => [item.id, JSON.stringify(item)]));
+      if (older || after.some(item => item.older) || newer.some(item => byId.get(item.id) !== JSON.stringify(item))) {
+        invalidRecord();
+      }
       opened = after.length > 0;
       return { removed, rows: after };
     }),

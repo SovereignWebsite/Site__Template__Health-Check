@@ -586,7 +586,8 @@ export function mountVisit(doc, questions, live = false) {
       p(owner?.email),
       p('Remove ' + n + ' older ' + (n === 1 ? 'check' : 'checks') + ' saved with a passphrase? They cannot be opened without it. ' +
         'This deletes those rows from your Health check spreadsheet and the old passphrase key from your Drive app data. ' +
-        'Your newer checks are not touched. This cannot be undone.', 'lede'),
+        'Your newer checks are not touched. This cannot be undone here. ' +
+        'For a time, deleted rows can still be restored from the spreadsheet\'s version history in Google Sheets (File, Version history).', 'lede'),
       tick(confirm, 'I understand these older checks will be deleted for good.'),
       actions(btn('Remove older checks', async () => {
         if (!confirm.checked) return alertUser('Tick the box to confirm first.');

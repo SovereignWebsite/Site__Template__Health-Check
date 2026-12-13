@@ -708,8 +708,9 @@ export class GoogleStore {
   // Remove older checks (Dinis, 13 Dec 2026: "Please remove those old checks with pass phrase"). With the data key in
   // memory, read the answers sheet and delete only the rows saved before the data key was created that it cannot open.
   // A row that opens is never deleted; a later row that will not open fails closed and nothing is deleted. Rows go in
-  // one Sheets batchUpdate (deleteDimension, bottom up, so each index stays right), then the sheet is read back: the
-  // rows kept must be exactly the rows that were there before, byte for byte. Returns how many rows were removed.
+  // one Sheets batchUpdate (deleteDimension, bottom up, so each index stays right), with each index taken from a read
+  // made just before it; then the sheet is read back: the rows kept must be exactly as that read had them, byte for
+  // byte. Returns how many rows were removed.
   async removeOlderRows() {
     this.#needDrive();
     const created = this.#dataKeyCreated;
@@ -737,13 +738,26 @@ export class GoogleStore {
       }
     }
     if (!remove.length) return 0;
-    const keep = JSON.stringify(body.filter((_, i) => !remove.includes(i + 1)));
+    // The rows to delete, as read: each is matched again below by its _row id, never by its position alone.
+    const targets = remove.map(row => JSON.stringify(body[row - 1]));
     const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + this.sheetId;
     const meta = await session.fetch(base + '?fields=sheets(properties(sheetId,title))');
     if (!meta.ok) throw new GoogleApiError(meta.status, '', 'sheet metadata');
     const tab = (await meta.json()).sheets?.find(s => s.properties?.title === 'data')?.properties; // G17's tab
     if (!Number.isInteger(tab?.sheetId) || tab.sheetId < 0 || session !== this.#guarded) invalidRecord();
-    const requests = remove.slice().sort((a, b) => b - a).map(row => ({
+    // Scan HC25-1: another tab or device may have appended or changed rows since the first read. Read again just
+    // before the delete and take each index from this fresh read: a target found once by its _row id and unchanged in
+    // every cell (response id and saved_at included). A target missing, repeated or changed stops with nothing deleted.
+    const fresh = await readRaw();
+    const rowId = row => String(row?.[0] ?? '');
+    const at = targets.map(text => {
+      const id = rowId(JSON.parse(text));
+      const found = fresh.flatMap((row, i) => (rowId(row) === id ? [i] : []));
+      if (!id || found.length !== 1 || JSON.stringify(fresh[found[0]]) !== text) invalidRecord();
+      return found[0] + 1; // the header is row 0
+    });
+    const keep = JSON.stringify(fresh.filter((_, i) => !at.includes(i + 1)));
+    const requests = at.slice().sort((a, b) => b - a).map(row => ({
       deleteDimension: { range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: row, endIndex: row + 1 } },
     }));
     const res = await session.fetch(base + ':batchUpdate', { method: 'POST',
