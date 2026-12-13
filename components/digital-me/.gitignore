@@ -1,0 +1,6 @@
+node_modules/
+dist/
+tests/out/
+__pycache__/
+site/index.html
+site/assets/NOTICE.txt
