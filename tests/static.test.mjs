@@ -238,3 +238,12 @@ test('the designs page links to every Design lab design, theme and pack, Digital
   assert.ok(readFileSync(join(site, 'index.html'), 'utf8').includes('<a href="designs/">Designs</a>'));
   assert.doesNotMatch(section, /<script|<button|\son\w+=/i);
 });
+
+// Round 1, R1-10: at 390 wide the comparison's visit cards scrolled sideways and the third was cut off.
+test('the comparison cards wrap onto more rows rather than scroll or clip sideways', () => {
+  const css = readFileSync(join(site, 'assets/visit.css'), 'utf8');
+  const rule = selector => css.match(new RegExp('\\n' + selector.replace('.', '\\.') + '\\{([^}]*)\\}'))[1];
+  assert.match(rule('.trajectory'), /display:grid;grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,[\d.]+rem\),1fr\)\)/);
+  assert.doesNotMatch(rule('.trajectory'), /overflow-x|nowrap/);
+  assert.match(rule('.trajectory div'), /min-width:0/);
+});

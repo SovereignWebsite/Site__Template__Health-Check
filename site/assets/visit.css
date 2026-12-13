@@ -570,8 +570,9 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .compare-grid label{flex:auto;font-size:.9rem;font-weight:600}
 .compare-grid p{margin:.4rem 0}
 .compare-grid small{font-size:.88rem;color:#425e67}
-.trajectory{align-items:stretch;flex-wrap:nowrap;overflow-x:auto;gap:.4rem;margin:.7rem 0}
-.trajectory div{min-width:6.5rem;flex:auto;background:white;border-radius:.6rem;padding:.5rem;display:grid;border:1px solid var(--line)}
+/* The visits wrap onto more rows rather than scroll sideways: at 390 wide the third card was cut off (R1-10). */
+.trajectory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,5.5rem),1fr));align-items:stretch;gap:.4rem;margin:.7rem 0}
+.trajectory div{min-width:0;overflow-wrap:anywhere;background:white;border-radius:.6rem;padding:.5rem;display:grid;border:1px solid var(--line)}
 .trajectory .latest{background:#caf2e2;border-color:#159276}
 .trajectory .baseline{border-color:#42657a}
 .trajectory meter{width:100%;height:1rem}
