@@ -664,3 +664,16 @@ test('Dashboard: the rehearsal draws its stats from the checks in this tab', asy
   await ui.click('Start a new check');
   assert.match(ui.screen.textContent, /Section 1 of 5/);
 });
+
+test('Graph studio opens directly in rehearsal, with a dashboard fallback and a working opt-out', async () => {
+  for (const [hash, search, mode] of [['#graph','','graph'],['#graph','?digitalMe=0','off'],['#unknown','','dashboard'],['','','dashboard']]) {
+    const boxes = Object.fromEntries(['screen','steps','session','status'].map(id => [id,new Element('div')]));
+    const doc = {location:{origin:liveOrigin,protocol:'https:',hash,search},body:{dataset:{mode:'rehearsal'}},
+      getElementById:id=>boxes[id],createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
+    await mountVisit(doc,questions,false);
+    assert.equal(boxes.status.textContent,'');
+    assert.equal(boxes.screen.textContent.includes('Connected rules'),mode==='graph');
+    assert.equal(boxes.screen.textContent.includes('Explore Digital Me'),mode==='dashboard');
+    if(mode==='off') assert.doesNotMatch(boxes.screen.textContent,/Graph studio/);
+  }
+});
