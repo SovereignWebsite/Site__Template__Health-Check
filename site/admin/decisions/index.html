@@ -113,7 +113,7 @@
 <h3>B6: how an agent reads the data (your QR idea)</h3>
 <p>Your idea (13 Dec): the agent (Claude, ChatGPT, any agent with access to the Drive file) shows its session public key as a QR code; the browser returns the data key wrapped to that key, as a QR code or text; the agent can then decrypt and encrypt the data. The answers stay encrypted in Drive, and the person chooses who reads them.</p>
 <p><strong>Options.</strong> Grant the one data key (simple, but full and lasting access to everything); or split the data into per-category keys (weight, sleep, pain, knee and so on) so a grant can be "weight and sleep only", with a list of grants in app data and key rotation to take access back.</p>
-<p><strong>Recommended.</strong> Per-category keys, built with the data points (B3) and the key pair (B2): fingerprint check before granting, rows an agent writes signed with its key, and plain words on the grant screen that decrypted data goes to that agent's provider. The decrypt tool goes under /api/ so every agent uses the same code.</p>
+<p><strong>Recommended.</strong> <strong>Decided (13 Dec): one key for all data, for now.</strong> A grant gives the whole data key; a list of grants in app data and key rotation take access back; rows an agent writes are signed with its key; the grant screen says decrypted data goes to that agent's provider. Per-category keys can come later.</p>
 </article>
 </section>
 <section aria-labelledby="h-older"><h2 id="h-older">Older items to check first</h2>

@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T22:41Z
+- Dinis: B6 uses one key for all data for now (plan and decisions page updated). Yes to retiring the old reviewer key once inactive: gen 3's session archived; 17492e0 places gen 4's key (sha256:2d36e10f914572c9) and retires gen 3's.
+
 ## 2026-12-13T22:29Z
 - Dinis: renaming AgileCell__Product__Health-Check to AgileCell__Template__Health-Check (confirmed); its README rewritten (29e8a2c there). Decisions page with screenshots and links (103961a).
 - Dinis's idea for B6: agents get the key by QR (agent's session public key in, wrapped key out). Plan and decisions page updated: per-category keys recommended, grants list, rotation to revoke, signed rows, decrypt tool under /api/.
