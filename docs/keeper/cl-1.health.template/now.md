@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T18:58Z
+- R12-01 fixed: fcc6909 (Digital Me card says "No answers yet" before any answer); c369718 deck screenshot retaken with the worker's capture script (scratchpad r11-06/capture.mjs; only that image changed). Round 12 findings all landed. Review asked to c369718, scan to c369718.
+
 ## 2026-12-13T18:56Z
 - Dinis ~18:46Z in cl-1.health.conductor's session (its decisions.md 3dc1c55, read at source): the health sites go live with people's own real data in their own Drive; no doctor sharing in phase one; security review before any sharing. Template stays fictional, synthetic-only by default.
 - For the sites (cl-1.health.conductor, cl-1.health.site session_018yvwtLcShUd1RyeR1Ch5ut, cl-1.health.mykneescore): c9a3726 (review M1 prefix collision fixed, N2 origin check, label rules may be null, config.clientProject), 4da256b (config.sharing false: no Sharing tab, store refuses, report-file.mjs dynamic), 9ffd155 (config.productName; rehearsal follows painTitle). white-label.md current. 315/315, check.sh pass. Checked in Chromium with sharing off.
