@@ -15,9 +15,10 @@ const REHEARSAL = 'visit/index.html';
 const FEEDBACK = 'designs/feedback/index.html';
 const LAB = 'designs/lab/index.html';
 const DESIGNS = 'designs/index.html';
+const CHANGES = 'changes/index.html';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL].map(p => join(site, p)));
+const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES].map(p => join(site, p)));
 const GIS = 'https://accounts.google.com/gsi/client';
 const GIS_STYLE = 'https://accounts.google.com/gsi/style';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'";
@@ -30,6 +31,7 @@ const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP
 ROUTE_POLICIES.set(LAB, LAB_CSP);
 ROUTE_POLICIES.set(FEEDBACK, LAB_CSP);
 ROUTE_POLICIES.set(DESIGNS, LAB_CSP);
+ROUTE_POLICIES.set(CHANGES, REHEARSAL_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
@@ -90,7 +92,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB, FEEDBACK, DESIGNS];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB, FEEDBACK, DESIGNS, CHANGES];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
@@ -195,7 +197,7 @@ test('the home page is a static product page: Google sign-in and the rehearsal a
   for (const f of htmlFiles()) {
     const html = readFileSync(f,'utf8');
     // The simulated credit meter belongs to the rehearsal and demo, never to the home page, Google mode or the admin pages.
-    const unmetered = ['index.html', DESIGNS, LAB, FEEDBACK, 'policy/index.html', GOOGLE, 'admin/index.html', ADMIN_AGENTS].map(p => join(site, p)).includes(f);
+    const unmetered = ['index.html', DESIGNS, LAB, FEEDBACK, 'policy/index.html', GOOGLE, 'admin/index.html', ADMIN_AGENTS, CHANGES].map(p => join(site, p)).includes(f);
     assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
     assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
   }
