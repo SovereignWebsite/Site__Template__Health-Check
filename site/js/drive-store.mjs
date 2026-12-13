@@ -241,6 +241,24 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       opened = after.length > 0;
       return { removed, rows: after };
     }),
+    // Delete whole checks the person chose, with their entries for where it hurts (store.removeChecks). Returns the
+    // history afterwards; every check not chosen must read back exactly as before.
+    removeChecks: ids => exclusive(async () => {
+      opened = false;
+      requireAccess();
+      const before = await open(false);
+      if (!Array.isArray(ids) || !ids.length || ids.some(id => !before.some(item => item.id === id && !item.older))) {
+        fail('unknown_check', 'Choose saved checks from your history to delete.');
+      }
+      const kept = before.filter(item => !ids.includes(item.id));
+      const removed = await store.removeChecks(ids);
+      const after = await open(false);
+      const byId = new Map(after.map(item => [item.id, JSON.stringify(item)]));
+      if (removed !== ids.length || after.some(item => ids.includes(item.id)) ||
+          kept.some(item => byId.get(item.id) !== JSON.stringify(item))) invalidRecord();
+      opened = after.length > 0;
+      return { removed, rows: after };
+    }),
     save: item => exclusive(async () => {
       opened = false;
       requireAccess();

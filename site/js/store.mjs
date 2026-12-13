@@ -768,33 +768,81 @@ export class GoogleStore {
       }
     }
     if (!remove.length) return 0;
-    // The rows to delete, as read: each is matched again below by its _row id, never by its position alone.
-    const targets = remove.map(row => JSON.stringify(body[row - 1]));
-    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + this.sheetId;
+    await this.#deleteRows(session, this.sheetId, readRaw, remove.map(row => body[row - 1]));
+    return remove.length;
+  }
+  // Delete rows from one of this app's spreadsheets (G17's tab "data"). targets: the raw rows as read (with G17's
+  // _row id first). Scan HC25-1: another tab or device may have appended or changed rows since that read, so read
+  // again just before the delete and take each index from this fresh read: a target found once by its _row id and
+  // unchanged in every cell. A target missing, repeated or changed stops with nothing deleted. Afterwards the sheet
+  // must read back as the fresh read without the targets.
+  async #deleteRows(session, sheetId, readRaw, targets) {
+    if (!targets.length) return;
+    const texts = targets.map(row => JSON.stringify(row));
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheetId;
     const meta = await session.fetch(base + '?fields=sheets(properties(sheetId,title))');
     if (!meta.ok) throw new GoogleApiError(meta.status, '', 'sheet metadata');
-    const tab = (await meta.json()).sheets?.find(s => s.properties?.title === 'data')?.properties; // G17's tab
+    const tab = (await meta.json()).sheets?.find(x => x.properties?.title === 'data')?.properties; // G17's tab
     if (!Number.isInteger(tab?.sheetId) || tab.sheetId < 0 || session !== this.#guarded) invalidRecord();
-    // Scan HC25-1: another tab or device may have appended or changed rows since the first read. Read again just
-    // before the delete and take each index from this fresh read: a target found once by its _row id and unchanged in
-    // every cell (response id and saved_at included). A target missing, repeated or changed stops with nothing deleted.
     const fresh = await readRaw();
     const rowId = row => String(row?.[0] ?? '');
-    const at = targets.map(text => {
+    const at = texts.map(text => {
       const id = rowId(JSON.parse(text));
       const found = fresh.flatMap((row, i) => (rowId(row) === id ? [i] : []));
       if (!id || found.length !== 1 || JSON.stringify(fresh[found[0]]) !== text) invalidRecord();
       return found[0] + 1; // the header is row 0
     });
+    if (new Set(at).size !== at.length) invalidRecord();
     const keep = JSON.stringify(fresh.filter((_, i) => !at.includes(i + 1)));
     const requests = at.slice().sort((a, b) => b - a).map(row => ({
       deleteDimension: { range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: row, endIndex: row + 1 } },
     }));
     const res = await session.fetch(base + ':batchUpdate', { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requests }) });
-    if (!res.ok) throw new GoogleApiError(res.status, '', 'remove older rows');
+    if (!res.ok) throw new GoogleApiError(res.status, '', 'delete rows');
     if (JSON.stringify(await readRaw()) !== keep) invalidRecord();
-    return remove.length;
+  }
+  // Delete whole checks the person chooses (Dinis, 13 Dec 2026: "should be able to delete entire entries ... I had some
+  // test entries, but I already did a real entry"), and their entries for where it hurts. Each id must name exactly one
+  // row that opens with this account's data key; anything else stops before a delete. Returns how many were removed.
+  async removeChecks(ids) {
+    this.#needDrive();
+    if (!Array.isArray(ids) || !ids.length || ids.some(id => !validId(id)) || new Set(ids).size !== ids.length) invalidRecord();
+    if (!this.key) invalidRecord();
+    await this.refreshSpreadsheet();
+    if (!this.hasSheet) invalidRecord();
+    const session = this.#guarded;
+    const header = headerRow(this.questions);
+    const readRaw = async () => {
+      let values;
+      await this.#g17(() => guardedSheets(session, this.questions, v => { values = v; }).read(this.sheetId));
+      if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
+      return values.slice(1);
+    };
+    const body = await readRaw();
+    const targets = ids.map(id => {
+      const rows = body.filter(row => String(row?.[1] ?? '') === id); // response_id follows G17's _row
+      if (rows.length !== 1) invalidRecord();
+      return rows[0];
+    });
+    for (const row of targets) {
+      const r = header.map((h, c) => String(row?.[c + 1] ?? ''));
+      try { await fromRow(this.questions, header, r, this.key, this.sheetId); } catch { invalidRecord(); }
+    }
+    // Where it hurts for those checks first, so a check is never left without its own entries' owner.
+    const painId = await this.painSheetId(false);
+    if (painId) {
+      const readPain = async () => {
+        let values;
+        await this.#g17(() => this.#painSheets(v => { values = v; }).read(painId));
+        if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
+        return values.slice(1);
+      };
+      const painRows = (await readPain()).filter(row => ids.includes(String(row?.[1] ?? ''))); // check_id follows _row
+      await this.#deleteRows(session, painId, readPain, painRows);
+    }
+    await this.#deleteRows(session, this.sheetId, readRaw, targets);
+    return targets.length;
   }
   // The older passphrase-wrapped key, once its rows are removed: delete it from app data, then read back that it is gone.
   async removeWrappedKey() {
@@ -806,7 +854,7 @@ export class GoogleStore {
   }
   // The pains spreadsheet (this.files.painConfig): its id, made on the first write only. Its header is checked on every
   // read, as the answers sheet's is.
-  #painSheets() {
+  #painSheets(inspect) {
     const header = JSON.stringify(['_row', ...PAIN_COLUMNS]);
     const session = this.#guarded;
     return createSheets({
@@ -816,6 +864,7 @@ export class GoogleStore {
         if (res.ok && !init.method) {
           const rows = (await res.clone().json()).values;
           if (!Array.isArray(rows) || JSON.stringify(rows[0]) !== header) invalidRecord();
+          inspect?.(rows);
         }
         return res;
       },

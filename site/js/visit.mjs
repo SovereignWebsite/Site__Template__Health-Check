@@ -677,6 +677,30 @@ export function mountVisit(doc, questions, live = false) {
         return displayHistory();
       }, 'danger'), alt('Cancel', history)));
   }
+  // Delete whole checks the person chooses (Dinis, 13 Dec 2026), for example earlier test checks once real ones exist.
+  // Their entries for where it hurts go with them; every other check is read back unchanged (drive.removeChecks).
+  async function chooseDelete() {
+    await refresh();
+    const boxes = rows.slice().reverse().map(r => [r, input('checkbox', { 'aria-label': 'Delete the check of ' + checkDate(r.savedAt) })]);
+    const confirm = input('checkbox');
+    show(2, 'Delete checks', 'Which checks should go?',
+      p('Tick the checks to delete. They are removed from your ' + PRODUCT + ' spreadsheet' + (live ? ' in Drive' : ' (simulated)') +
+        ', with their entries for where it hurts. Your other checks are not touched.', 'lede'),
+      boxes.map(([r, box]) => h('label', { class: 'tick row' }, box, when(r.savedAt, checkSummary(r.answers, r.locked)))),
+      tick(confirm, 'I understand the ticked checks will be deleted. Google Sheets keeps a version history for a time (File, Version history).'),
+      actions(btn('Delete ticked checks', async () => {
+        const ids = boxes.filter(([, box]) => box.checked).map(([r]) => r.id);
+        if (!ids.length) return alertUser('Tick at least one check to delete.');
+        if (!confirm.checked) return alertUser('Tick the box to confirm first.');
+        confirm.checked = false;
+        lockRows();
+        const { removed, rows: after } = await drive.removeChecks(ids);
+        setRows(after);
+        savedPains = rows.length && drive.pains ? await drive.pains() : {};
+        record('Deleted ' + removed + ' ' + (removed === 1 ? 'check' : 'checks') + ' and their entries for where it hurts, then read back the rest.');
+        return displayHistory();
+      }, 'danger'), alt('Cancel', history)));
+  }
   function lockRows() {
     rows = olderRows = [];
     current = null;
@@ -756,7 +780,8 @@ export function mountVisit(doc, questions, live = false) {
       olderRows.slice().reverse().map(r => box('row', when(r.savedAt, 'Locked (older format)'))),
       actions(btn('New check', () => freshStart(() => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); })),
         Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)),
-      removeOlderButton() && actions(removeOlderButton()));
+      removeOlderButton() && actions(removeOlderButton()),
+      rows.length > 0 && actions(alt('Delete checks', chooseDelete)));
     if (rows.length) bodyFrom(rows.at(-1), 'From your latest saved check, ' + checkDate(rows.at(-1).savedAt) + '.');
   }
 

@@ -184,3 +184,22 @@ test('the shared report text is byte-identical for every complete response, with
     assert.throws(() => reportText(questions, { ...response, answers: { ...response.answers, stress: missing } }, new Set(['stress'])), /No complete response/);
   }
 });
+
+test('Delete chosen checks: they and their entries for where it hurts go; the others read back unchanged', async t => {
+  t.mock.method(globalThis, 'fetch', () => { throw Error('A rehearsal must stay offline'); });
+  const demo = createRehearsal();
+  const drive = driveStore(demo);
+  await drive.signIn(); await drive.grantDrive();
+  const users = syntheticUsers(questions, 3, 2026).map(u => u.response);
+  for (const r of users) await drive.save(r);
+  await drive.savePains({ checkId: users[0].id, savedAt: users[0].savedAt, pains: [{ area: 'knees', level: 6, kind: 'pain' }], areaIds: ['knees', 'head'] });
+  await drive.savePains({ checkId: users[2].id, savedAt: users[2].savedAt, pains: [{ area: 'head', level: 3, kind: 'pain' }], areaIds: ['knees', 'head'] });
+  assert.equal(Object.keys(await drive.pains()).length, 2);
+  const { removed, rows } = await drive.removeChecks([users[0].id, users[1].id]);
+  assert.equal(removed, 2);
+  assert.deepEqual(rows, [users[2]]);
+  assert.deepEqual(Object.keys(await drive.pains()), [users[2].id]);
+  await assert.rejects(drive.removeChecks([users[0].id]), e => e.code === 'unknown_check');
+  await assert.rejects(drive.removeChecks([]), e => e.code === 'unknown_check');
+  assert.deepEqual(await drive.history(), [users[2]]);
+});

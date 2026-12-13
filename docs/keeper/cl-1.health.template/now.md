@@ -2,6 +2,10 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T23:12Z (hourly wake)
+- No open PRs. B1 (stay signed in) needs G17 to keep the token across a refresh (remember keeps email and scopes only): asked cl-1.google.dev gen 4 for an opt-in session-storage persist option; the template adopts it when released.
+- Round 13, B4 part 1: delete chosen checks. store.mjs #deleteRows (the guarded delete from removeOlderRows, re-read and matched by _row id) and removeChecks(ids) (each id one row that opens with the data key; its pains rows go first); drive-store removeChecks returns the history, the rest must read back unchanged; History has "Delete checks" (tick checks, then confirm). Tests: rehearsal and visit. Next: land on "What we know about you" after sign-in, edit one value.
+
 ## 2026-12-13T22:41Z
 - Dinis: B6 uses one key for all data for now (plan and decisions page updated). Yes to retiring the old reviewer key once inactive: gen 3's session archived; 17492e0 places gen 4's key (sha256:2d36e10f914572c9) and retires gen 3's.
 

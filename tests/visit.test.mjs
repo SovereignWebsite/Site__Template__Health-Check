@@ -1023,3 +1023,27 @@ test('Sign-in messages: a closed window is cancelled, not blocked or unverified;
   assert.ok(!ui.find('Continue with Google'));
   assert.ok(ui.find('Sign in with Google'));
 });
+
+test('Visit: delete chosen checks from History, nothing deleted until the box is ticked, the rest kept', async t => {
+  const ui = await visit(t);
+  for (let i = 0; i < 2; i++) {
+    await ui.click(i ? 'History' : 'Fill with sample answers');
+    if (i) { await ui.click('New check'); await ui.click('Fill with sample answers'); }
+    await ui.click('Save encrypted check');
+  }
+  await ui.click('History');
+  await ui.click('Delete checks');
+  assert.match(ui.screen.textContent, /Which checks should go\?/);
+  const boxes = ui.checks();
+  assert.equal(boxes.length, 3, 'one per check, then the confirmation');
+  await ui.click('Delete ticked checks');
+  assert.match(ui.status.textContent, /Tick at least one check/);
+  ui.tick(boxes[0]);
+  await ui.click('Delete ticked checks');
+  assert.match(ui.status.textContent, /Tick the box to confirm/);
+  ui.tick(boxes[2]);
+  await ui.click('Delete ticked checks');
+  assert.match(ui.screen.textContent, /Your checks/);
+  assert.ok(ui.find('Open check 1'));
+  assert.ok(!ui.find('Open check 2'), 'one check left');
+});
