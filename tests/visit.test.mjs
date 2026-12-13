@@ -744,3 +744,75 @@ test('Rehearsal shortcuts take precedence over a loaded quick check, ordinary st
     assert.match(screen.textContent, expected);
   }
 });
+
+test('Digital Me opens with no rating, distinguishes two adjacent targets, updates now, inspects earlier readings and carries into the quick check', async t => {
+  const noCalls=t.mock.method(globalThis,'fetch',()=>{ throw Error('Unexpected network call'); });
+  const map=readJSON('site/data/body-map.json');
+  class MapNode extends Element {
+    querySelectorAll() { return []; }
+    querySelector() { return null; }
+  }
+  const boxes=Object.fromEntries(['screen','status','steps','session'].map(k=>[k,new MapNode('div')]));
+  const paper={prepend(node){ boxes.panel=node; },classList:{add(){}}};
+  const doc={ location:{origin:liveOrigin,protocol:'https:',hash:'',search:'?story=sample'},
+    body:{dataset:{mode:'rehearsal'}},getElementById:id=>boxes[id],createElement:tag=>new MapNode(tag),
+    createElementNS:(_,tag)=>new MapNode(tag),querySelector:s=>s==='.paper'?paper:null,
+    defaultView:{fetch:async url=>{
+      assert.match(url.href,/body-map\.json$/);
+      return {ok:true,json:()=>map};
+    }} };
+  await mountVisit(doc,questions,false);
+  await new Promise(resolve=>setImmediate(resolve));
+  const {screen,panel}=boxes;
+  const controls=()=>screen.controls();
+  const find=(key,value)=>controls().filter(el=>el.attributes.get(key)===value);
+  const tap=async name=>{
+    const b=controls().find(el=>el.tagName==='BUTTON' && el.textContent===name);
+    assert.ok(b,'missing '+name+' '+boxes.status.textContent);
+    assert.equal(b.disabled,false);
+    await b.emit('click');
+  };
+  const rate=n=>find('data-intensity',String(n))[0].emit('click');
+  assert.equal(find('data-part','knees').length,2);
+  find('data-part','elbows')[0].emit('click');
+  assert.match(screen.textContent,/Elbows · Pain · Unrated/);
+  find('data-part','knees')[1].emit('click');
+  assert.match(screen.textContent,/Knees · Pain · Unrated/);
+  rate(7);
+  assert.match(screen.textContent,/2 points higher than 5\/10/);
+  rate(2);
+  assert.match(screen.textContent,/3 points lower than 5\/10/);
+  const older=controls().find(e=>e.attributes.get('aria-label')?.startsWith('Sample '));
+  older.emit('click');
+  assert.match(screen.textContent,/Knees · Pain · 3\/10/);
+  assert.equal(find('data-intensity','2')[0].disabled,true);
+  await tap('Return to now');
+  await tap('Record in this tab');
+  rate(0);
+  assert.match(screen.textContent,/2 points lower than 2\/10/);
+  await tap('Stiffness');
+  assert.match(screen.textContent,/Knees · Stiffness · Unrated/);
+  await tap('Pain');
+  assert.match(screen.textContent,/Knees · Pain · 0\/10/);
+  await tap('Clear rating');
+  assert.match(screen.textContent,/Knees · Pain · Unrated/);
+  rate(7);
+  await tap('Record in this tab');
+  await tap('Start a new check');
+  assert.match(panel.textContent,/Knees: Pain 7 of 10/);
+  assert.match(screen.textContent,/Quick check \(9 questions\)/);
+  await tap('Back');
+  await tap('Hide sample history');
+  await tap('Fill with sample answers');
+  await tap('Save encrypted check');
+  await tap('Open body timeline');
+  assert.match(screen.textContent,/Knees · Pain · Unrated/);
+  assert.ok(controls().some(el=>/^Visit .*7 of 10$/.test(el.attributes.get('aria-label'))));
+  assert.ok(!controls().some(el=>/^Tab .*7 of 10$/.test(el.attributes.get('aria-label'))));
+  assert.ok(controls().some(el=>/^Tab .*2 of 10$/.test(el.attributes.get('aria-label'))));
+  rate(3);
+  assert.match(screen.textContent,/4 points lower than 7\/10/);
+  await tap('Start check');
+  assert.match(panel.textContent,/Knees: Pain 3 of 10/);
+  assert.equal(noCalls.mock.callCount(),0);
+});

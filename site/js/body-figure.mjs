@@ -135,16 +135,35 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
 
   // Where it hurts: an area (from the list or the figure), how much (0 to 10) and what kind.
   const area = h('select', { id: 'pain-area' }, map.areas.map(a => h('option', { value: a.id }, a.label)));
-  const level = h('input', { type: 'range', id: 'pain-level', min: 0, max: 10, step: 1, value: 5 });
-  const levelOut = h('output', { for: 'pain-level' }, '5');
+  const level = h('input', { type: 'range', id: 'pain-level', min: 0, max: 10, step: 1, value: 0 });
+  const levelOut = h('output', { for: 'pain-level' }, '–');
   const kind = h('select', { id: 'pain-kind' }, PAIN_KINDS.map(([v, t]) => h('option', { value: v }, t)));
   const painList = h('ul', { class: 'pain-list' });
-  const preview = () => { levelOut.textContent = level.value; draw(); };
-  level.addEventListener('input', preview);
-  area.addEventListener('change', preview);
+  const matches = p => p.area === area.value && p.kind === kind.value;
+  const reading = () => ({ area: area.value, level: Number(level.value), kind: kind.value });
+  let editing = false;
+  function showLevel(n) {
+    levelOut.textContent = n == null ? '–' : String(n);
+    level.setAttribute('aria-valuetext', n == null ? 'Unrated. Add to record zero.' : n + ' of 10');
+  }
+  function syncLevel() {
+    editing = false;
+    const n = pains.find(matches)?.level;
+    level.value = String(n ?? 0);
+    showLevel(n);
+  }
+  function selectReading() {
+    onChoose?.(area.value);
+    syncLevel();
+    draw();
+  }
+  syncLevel();
+  level.addEventListener('input', () => { editing = true; showLevel(level.value); draw(); });
+  area.addEventListener('change', selectReading);
+  kind.addEventListener('change', selectReading);
   const painForm = h('details', { class: 'pain-box' },
     h('summary', {}, 'Where does it hurt or feel not as good as it could?'),
-    h('p', { class: 'hint' }, 'Choose an area here or on the figure, then say how much. Kept in this visit only.'),
+    h('p', { class: 'hint' }, 'Choose an area, then move the slider to preview. Add records the value in this visit, including zero.'),
     // A short form: on a phone, area on one row, how much and what kind side by side, then the button (R8-03).
     h('div', { class: 'pain-grid' },
       h('div', { class: 'pain-cell pain-where' }, h('label', { class: 'field', for: 'pain-area' }, 'Area'), area),
@@ -167,27 +186,27 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     area.value = id;
     painForm.open = true;
     root.open = true;
-    onChoose?.(id);
-    preview();
+    selectReading();
     // A tap leaves focus where it is; a key press moves on to the form, as the hint says.
     if (byKey) area.focus?.();
   }
   function add() {
-    const entry = { area: area.value, level: Number(level.value), kind: kind.value };
-    pains = pains.filter(p => p.area !== entry.area || p.kind !== entry.kind).concat(entry);
+    pains = pains.filter(p => !matches(p)).concat(reading());
+    syncLevel();
     onPains?.(pains);
     draw();
   }
   function remove(entry) {
     pains = pains.filter(p => p !== entry);
+    if (matches(entry)) syncLevel();
     onPains?.(pains);
     draw();
   }
   function draw() {
-    // While the pain form is open, its slider previews live before it is added.
-    const extra = editable && painForm.open ? [{ area: area.value, level: Number(level.value), kind: kind.value }] : [];
+    // Replace only this reading in the preview. Otherwise a previous higher value masks a correction.
     const shown = editable ? pains : fixed;
-    const s = scores(last.answers, questions, map, [...shown, ...extra]);
+    const preview = editable && painForm.open && editing ? shown.filter(p => !matches(p)).concat(reading()) : shown;
+    const s = scores(last.answers, questions, map, preview);
     const items = [];
     let watch = 0, problem = 0;
     dots.replaceChildren();
@@ -195,7 +214,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
       const v = s[a.id], lv = levelOf(v, map.levels);
       const colour = lv?.colour ?? EMPTY;
       const r = regions[a.id];
-      const hurts = shown.filter(p => p.area === a.id);
+      const hurts = preview.filter(p => p.area === a.id);
       if (r) {
         for (const shape of r.shapes) shape.setAttribute('fill', colour);
         r.g.setAttribute('data-level', lv?.label ?? 'none');
@@ -219,7 +238,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
       PAIN_KINDS.find(k => k[0] === p.kind)[1] + ' ' + p.level + ' of 10 ',
       h('button', { type: 'button', class: 'quiet', onclick: () => remove(p) }, 'Remove ' + label[p.area]))));
   }
-  painForm.addEventListener('toggle', draw);
+  painForm.addEventListener('toggle', () => { if (!painForm.open) syncLevel(); draw(); });
 
   return {
     root,
@@ -227,13 +246,24 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     // painsNow: the draft's entries, or a saved check's entries (shown, not editable).
     update(answers, text, mine = true, painsNow) {
       last = { answers: answers || {}, source: text || '' };
+      const changed = mine !== editable || (mine && painsNow && painsNow !== pains);
       editable = mine;
       if (mine && painsNow) pains = painsNow;
+      if (changed) syncLevel();
       if (!mine) fixed = painsNow || [];
       painForm.hidden = !mine;
       draw();
     },
     get pains() { return pains; },
-    reset() { pains = []; painForm.open = false; draw(); },
+    reset() {
+      pains = [];
+      fixed = [];
+      area.value = keyed[0];
+      kind.value = PAIN_KINDS[0][0];
+      rove(area.value, false);
+      syncLevel();
+      painForm.open = false;
+      draw();
+    },
   };
 }

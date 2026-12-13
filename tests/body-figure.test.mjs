@@ -73,6 +73,69 @@ test('R8-05: the name gives the level and any pain entered', () => {
   assert.match(byArea('knees').getAttribute('aria-label'), /^Knees, \w+: pain 8 of 10$/);
 });
 
+test('Choosing a knee leaves it unrated. Lowering a value previews the correction before Add.', () => {
+  const { p, byArea } = panel();
+  const knee = byArea('knees'), level = p.root.querySelector('#pain-level');
+  const output = p.root.all().find(e => e.tagName === 'output');
+  const add = p.root.all().find(e => e.tagName === 'button' && /Add to my body map/.test(e.textContent));
+  knee.emit('click');
+  assert.equal(output.textContent, '–');
+  assert.equal(knee.getAttribute('aria-label'), 'Knees, no answer yet');
+  assert.deepEqual(p.pains, []);
+  level.value = '8';
+  level.emit('input');
+  add.emit('click');
+  assert.equal(knee.getAttribute('data-level'), 'Problem');
+  level.value = '2';
+  level.emit('input');
+  assert.equal(knee.getAttribute('aria-label'), 'Knees, Fine: pain 2 of 10');
+  assert.equal(p.pains[0].level, 8);
+  const box = p.root.querySelector('.pain-box');
+  box.open = false;
+  box.emit('toggle');
+  assert.equal(knee.getAttribute('data-level'), 'Problem');
+  knee.emit('click');
+  assert.equal(level.value, '8');
+  level.value = '0';
+  level.emit('input');
+  add.emit('click');
+  assert.deepEqual(p.pains, [{ area: 'knees', kind: 'pain', level: 0 }]);
+  assert.equal(output.textContent, '0');
+  p.root.all().find(e => e.tagName === 'button' && /Remove Knees/.test(e.textContent)).emit('click');
+  assert.equal(output.textContent, '–');
+  assert.equal(knee.getAttribute('data-level'), 'none');
+});
+
+test('The compact editor follows incoming ratings and preserves other symptoms and questionnaire signals', () => {
+  const { p, byArea, select } = panel();
+  const knee = byArea('knees'), level = p.root.querySelector('#pain-level'), kind = p.root.querySelector('#pain-kind');
+  knee.emit('click');
+  const pain = { area: 'knees', kind: 'pain', level: 9 };
+  p.update({}, '', true, [pain, { area: 'knees', kind: 'stiff', level: 4 }]);
+  assert.equal(level.value, '9');
+  level.value = '1';
+  level.emit('input');
+  assert.equal(knee.getAttribute('data-level'), 'Watch');
+  kind.value = 'stiff';
+  kind.emit('change');
+  assert.equal(level.value, '4');
+  assert.equal(knee.getAttribute('data-level'), 'Problem');
+  select.value = 'hips';
+  select.emit('change');
+  assert.match(level.getAttribute('aria-valuetext'), /Unrated/);
+  knee.emit('click');
+  assert.equal(level.value, '4');
+  p.update({ exercise_days: 0 }, '', true, []);
+  level.value = '1';
+  level.emit('input');
+  assert.equal(knee.getAttribute('data-level'), 'Problem');
+  p.update({}, '', false, [pain]);
+  assert.equal(knee.getAttribute('aria-label'), 'Knees, Problem: pain 9 of 10');
+  p.reset();
+  assert.equal(knee.getAttribute('data-level'), 'none');
+  assert.match(level.getAttribute('aria-valuetext'), /Unrated/);
+});
+
 test('R8-04: each part of every area has a hit target at least 24 px across at a 240 px wide figure', () => {
   const scale = 240 / 250;
   const { regions } = panel();

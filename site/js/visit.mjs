@@ -15,6 +15,7 @@ import { renderInspector } from './inspector.mjs';
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
 import { samplePanel } from './sample-panel.mjs';
 import { mountLayout } from './visit-layout.mjs';
+import { meDesk } from './me-desk.mjs';
 import { mountBody } from './visit-body.mjs';
 
 // Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay
@@ -42,7 +43,14 @@ export function mountVisit(doc, questions, live = false) {
   // answers already in this tab's memory and writes nothing.
   // When the person marks where it hurts, the quick check adds the questions about that area as its last section,
   // before Review (body-score.mjs adaptQuick has the rule); onAdapt redraws the screen they are on.
-  const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted() });
+  // The desk reads only the current draft and checks that this tab has already opened.
+  // The separate multi-view iframe remains rehearsal-only.
+  const params = new URLSearchParams(doc.location.search);
+  const useDesk = params.get('digitalMe') !== '0' && params.get('bodyFirst') !== '0';
+  let deskSlot = null;
+  const freshDesk = () => ({ area:'knees', kind:'pain', view:'Front', log:[], samples:!live && params.get('story') === 'sample' });
+  let deskState = freshDesk();
+  const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk });
   let onQuick = null;
   let bodyView = null;
   let savedPains = {};
@@ -158,6 +166,7 @@ export function mountVisit(doc, questions, live = false) {
   const alt = (label, fn) => btn(label, fn, 'secondary');
   const quiet = (label, fn) => btn(label, fn, 'quiet');
   function show(tab, kicker, heading, ...content) {
+    deskSlot = null;
     layout?.classList.remove('welcome');
     page++;
     const kind = tab === 0 && !kicker.startsWith('Section') ? 'page' : ['section','review','history','report','sheet'][tab] || 'page';
@@ -166,7 +175,8 @@ export function mountVisit(doc, questions, live = false) {
       tab === 2 && heading === 'Your saved check' ? 'result' : kind;
     if (tab >= 0) meter((live ? 'g-' : example ? 'sample-' : 'r-') + route, example ? 'example' : kind);
     status.textContent = '';
-    const nav = [['Questionnaire', questionnaire], ['Review', review], ['History', history],
+    const home = useDesk && doc.querySelector?.('.paper') ? ['Digital Me', start] : ['Questionnaire', questionnaire];
+    const nav = [home, ['Review', review], ['History', history],
       ['Sharing', sharing], ['Advanced', inspect]];
     closePortrait?.();
     closePortrait = null;
@@ -181,7 +191,7 @@ export function mountVisit(doc, questions, live = false) {
     bodyView = null;
     drawBody();
   }
-  // Show a saved check's answers on the body map (its saved answers only; pains are not saved).
+  // A saved check draws only its own stored answers and symptom entries.
   function bodyFrom(item, text) {
     bodyView = { answers: item?.answers || {}, text, id: item?.id };
     drawBody();
@@ -203,6 +213,8 @@ export function mountVisit(doc, questions, live = false) {
   }
   function clearVisit() {
     body.reset();
+    deskSlot = null;
+    deskState = freshDesk();
     savedPains = {};
     activeDraft = null;
     current = pending = owner = null;
@@ -250,7 +262,7 @@ export function mountVisit(doc, questions, live = false) {
   // checks. Until then it says how to see them and shows no numbers.
   const longDate = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   function newCheck(entry = '') {
-    body.reset();
+    // A rating entered before the first question belongs to this same draft.
     answers = {};
     pending = current = null;
     selected.clear();
@@ -291,8 +303,21 @@ export function mountVisit(doc, questions, live = false) {
           locked ? alt('Start a new check', newCheck) : null,
           locked && quiet('Inspect stored data', inspect))));
   }
+  function mountDesk() {
+    if (!deskSlot || !body.map || !useDesk) return;
+    const saved = rows.map(row => ({ at:row.savedAt, source:'Visit', pains:savedPains[row.id] || [] }));
+    const load = live && alt('Load saved visits', () => connectDrive(async () => {
+      await refresh();
+      start();
+    }));
+    const resumeDraft = Object.keys(answers).length > 0 && !rows.some(row => row.id === pending?.id);
+    deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load,
+      next:resumeDraft ? alt('Resume check', questionnaire) : alt('Start check', newCheck) }));
+  }
   function start() {
+    const slot = box('me-slot');
     show(0, live ? 'Signed in  /  Dashboard' : 'Dashboard', rows.length ? 'Your check-ups at a glance' : 'A check-up you can share',
+      slot,
       !rows.length && p('18 questions in 5 sections about sleep, activity and how you feel. Use fictional details only.', 'lede'),
       rehearsal && adaptiveFactory && box('ag-next',
         p('Digital Me · fictional rehearsal', 'eyebrow'),
@@ -308,6 +333,8 @@ export function mountVisit(doc, questions, live = false) {
         journey('Check access', 'Review what the reader sees and remove access.')),
       live ? p('Only a confirmed save writes your answers to Drive.', 'note') :
         p('Everything happens in this tab. You can inspect the test doctor’s view after sharing.', 'note'));
+    deskSlot = slot;
+    mountDesk();
   }
   function sample() {
     current = null;
@@ -637,6 +664,9 @@ export function mountVisit(doc, questions, live = false) {
     }
     record('Verified all 18 answers by reading back the saved row.');
     await savePainsFor(stored);
+    // Replace the exact tab observation with its verified visit. An earlier equal score is a distinct entry.
+    if (savedPains[stored.id]) deskState.log = deskState.log.filter(row => !body.pains.includes(row.pains[0]));
+    body.reset();
     savedCheck(stored);
   }
   function savedCheck(item) {
@@ -644,6 +674,7 @@ export function mountVisit(doc, questions, live = false) {
     selected.clear();
     show(2, 'Encrypted history', 'Your saved check',
       p('Read back all 18 answers from ' + (live ? 'Drive.' : 'the simulated Drive.') + ' Sharing a report leaves the source spreadsheet unchanged.', 'lede'),
+      useDesk && body.map && alt('Open body timeline', start),
       digitalAction(2, [item], () => savedCheck(item)),
       p('Saved · ' + checkDate(item.savedAt)),
       actions(btn('Choose answers to share', selectReport), alt('See how it is saved', inspect), quiet('All checks', history)),
@@ -664,6 +695,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   function displayHistory() {
     show(2, 'Private history', 'Your checks',
+      useDesk && body.map && alt('Open body timeline', start),
       digitalAction(2, rows, displayHistory),
       p(rows.length ? 'Open a check to view it or share selected answers.' : olderRows.length ? 'No new checks saved yet.' : 'No checks saved yet.', 'lede'),
       rows.length > 0 && dashboard(doc,h,rows),

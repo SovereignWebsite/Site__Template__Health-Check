@@ -1,0 +1,172 @@
+import { portrait, intensity } from './me-portrait.mjs';
+
+const kinds = { pain: 'Pain', stiff: 'Stiffness', weak: 'Weakness' };
+const day = date => new Date(date).toLocaleDateString('en-GB', { day:'numeric', month:'short' });
+const time = date => new Date(date).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+// The column caption has room for hours and minutes on a phone; the button's name keeps the seconds.
+const clock = date => new Date(date).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
+const same = (p, key) => p.area === key.area && p.kind === key.kind;
+const valueAt = (entries, key) => entries?.find(p => same(p, key))?.level;
+export function readingsFor(visits, key) {
+  return visits.map(v => ({ at:v.at, source:v.source, level:valueAt(v.pains,key) }))
+    .sort((a,b) => Date.parse(a.at)-Date.parse(b.at));
+}
+
+export function changeText(series, value) {
+  const known = series.filter(s => s.level != null);
+  const last = known.at(-1);
+  if (!last) return value == null ? 'Choose a number to see it on the map.' : 'First rating for this area and symptom.';
+  const when = last.source === 'Tab' ? time(last.at) : day(last.at);
+  const earlier = last.level + (last.source === 'Tab' ? '/10 at ' : '/10 on ') + when;
+  if (value == null) return 'Last reported ' + earlier + '.';
+  const delta = value-last.level;
+  if (!delta) return 'Unchanged since ' + when + ' (' + value + '/10).';
+  return Math.abs(delta) + (Math.abs(delta) === 1 ? ' point ' : ' points ') +
+    (delta > 0 ? 'higher' : 'lower') + ' than ' + earlier + '.';
+}
+
+function examples() {
+  return [3,6,8,5].map((level,i) => {
+    const date = new Date();
+    date.setDate(date.getDate() - (4-i)*2);
+    return { at:date.toISOString(), source:'Sample', pains:[{area:'knees',kind:'pain',level}] };
+  });
+}
+
+export function meDesk(doc, h, { body, state, saved, live, load, next }) {
+  const div = (cls,...children) => h('div',{class:cls},...children);
+  const label = str => h('span',{class:'me-label'},str);
+  const button = (text, fn, attrs = {}) => h('button',{type:'button',onclick:fn,...attrs},text);
+  const press = (b, active) => b.setAttribute('aria-pressed',String(active));
+  const title = id => body.map.areas.find(a=>a.id===id)?.label || id;
+  const map = portrait(doc, select);
+  let past = null, offset = 0;
+  const field = h('select',{'aria-label':'Body area',onchange:e=>select(e.target.value)},
+    body.map.areas.map(a=>h('option',{value:a.id},a.label)));
+  const views = ['Front','Back','Inside'].map(v=>button(v,()=>{
+    state.view=v;
+    if (map.viewFor(state.area,v)!==v) select({Front:'chest', Back:'lower_back', Inside:'heart'}[v]);
+    else paint();
+  }));
+  const symptoms = Object.entries(kinds).map(([k,name])=>button(name,()=>{
+    state.kind=k;
+    select(state.area);
+  }));
+  const scale = Array.from({length:11},(_,i)=>button(String(i),()=>rate(i),{
+    'data-intensity':i,'aria-label':i+' out of 10'
+  }));
+  const score = h('strong',{}), question=h('h3',{}), trend=h('p',{class:'me-change',role:'status'});
+  const summary=h('span',{class:'me-current'}), context=h('p',{class:'me-caption'});
+  const story=div('me-story'), range=h('span',{}), notice=h('span',{class:'me-message',role:'status'});
+  const clear = button('Clear rating',()=>rate(null),{class:'me-link'});
+  const today = button('Return to now',()=>{past=null; offset=0; paint();},{class:'me-back'});
+  const prev = button('‹',()=>{offset++;paint();},{'aria-label':'Older readings'});
+  const more = button('›',()=>{offset--;paint();},{'aria-label':'Newer readings'});
+  const samples = live ? [] : examples();
+  const sample = !live && button('Try sample history',()=>{
+    state.samples=!state.samples;
+    state.kind='pain';
+    select('knees');
+  },{class:'me-link'});
+  const record = button('Record in this tab',()=>{
+    const p = body.pains.find(e=>same(e,state));
+    if (!p || past) return;
+    state.log.push({at:new Date().toISOString(),source:'Tab',pains:[p]});
+    offset=0;
+    notice.textContent='Logged '+title(p.area).toLowerCase()+' · '+kinds[p.kind].toLowerCase()+' '+p.level+'/10 in this tab.';
+    paint();
+  },{class:'me-record'});
+  function select(id) {
+    state.area=id;
+    state.view=map.viewFor(id,state.view);
+    past=null;
+    offset=0;
+    notice.textContent='';
+    paint();
+  }
+  function rate(level) {
+    const rest=body.pains.filter(p=>!same(p,state));
+    if (level != null) rest.push({area:state.area,kind:state.kind,level});
+    body.setPains(rest);
+    past=null;
+    offset=0;
+    notice.textContent='';
+    paint();
+  }
+  function history() {
+    // Samples are a rehearsal overlay, never inserted into the draft, store or report.
+    const fixtures=(!live && state.samples && state.area==='knees' && state.kind==='pain') ? samples : [];
+    const logs=state.log.filter(v=>valueAt(v.pains,state)!=null);
+    return readingsFor([...fixtures,...saved,...logs],state);
+  }
+  function paint() {
+    const {area,kind,view}=state;
+    const series=history(), draft=valueAt(body.pains,state);
+    const active=past ? past.level : draft;
+    const entry=body.pains.find(p=>same(p,state));
+    const logged=entry && state.log.some(row=>row.pains[0]===entry);
+    field.value=area;
+    views.forEach((b,i)=>press(b,['Front','Back','Inside'][i]===view));
+    symptoms.forEach((b,i)=>press(b,Object.keys(kinds)[i]===kind));
+    scale.forEach((b,i)=>{press(b,i===active);b.disabled=!!past;});
+    const values = new Map(body.pains.filter(p=>p.kind===kind).map(p=>[p.area,p.level]));
+    map.render(view,area,past ? new Map([[area,past.level]]) : values,title(area));
+    summary.textContent=(past ? day(past.at)+' · ' : '')+title(area)+' · '+kinds[kind]+' · '+(active==null?'Unrated':active+'/10');
+    question.textContent=past ? past.source+' · '+day(past.at)+' · '+time(past.at) :
+      kind==='pain' ? 'How much does it hurt?' : 'How much '+kinds[kind].toLowerCase()+' do you feel?';
+    score.textContent=active ?? '–';
+    context.textContent=area==='knees'?'Either knee selects the same rating for both knees.':'The colours show your own ratings.';
+    const earlier = past ? series.slice(0,series.findIndex(p=>p.at===past.at&&p.source===past.source)) :
+      logged ? series.slice(0,-1) : series;
+    trend.textContent=changeText(earlier,active);
+    today.hidden=!past;
+    clear.hidden=!!past;
+    record.hidden=!!past;
+    clear.disabled=draft==null;
+    record.disabled=draft==null||!!logged;
+    if (sample) {
+      sample.hidden=area!=='knees' || kind!=='pain';
+      sample.textContent=state.samples?'Hide sample history':'Try sample history';
+    }
+    const all=series.concat(logged ? [] : [{source:'Now',level:draft}]);
+    const count=5;
+    offset=Math.max(0,Math.min(offset,all.length-count));
+    const end=all.length-offset, start=Math.max(0,end-count);
+    prev.disabled=start===0;
+    more.disabled=offset===0;
+    range.textContent=all.length>count ? (start+1)+'–'+end+' of '+all.length : '';
+    const points=all.slice(start,end).map((p,i)=>{
+      const now=p.source==='Now', current=now||logged&&i+start===all.length-1;
+      const caption=now?'Now':p.source==='Tab'?clock(p.at):day(p.at);
+      const marker=h('span',{class:'me-bar','data-height':p.level??'empty'});
+      marker.style?.setProperty('--me-colour',intensity(p.level));
+      const selected=past ? past.at===p.at && past.source===p.source : current;
+      const btn=button([h('b',{},p.level??'–'),marker,h('span',{},caption),
+        h('small',{},now?'Draft':p.source)],()=>{
+        past=current?null:p;
+        paint();
+        story.children[i]?.focus?.({preventScroll:true});
+      },{'aria-pressed':String(!!selected),'aria-label':p.source+' '+(now?'':day(p.at)+' '+time(p.at)+' ')+
+          (p.level==null?'unrated':p.level+' of 10'),disabled:!now && p.level==null});
+      return btn;
+    });
+    story.replaceChildren(...points);
+  }
+  const root=h('section',{class:'me-desk','aria-label':'Digital Me'},
+    div('me-top',div('me-intro',h('h2',{},'Digital Me'),h('p',{class:'me-caption'},'Tap a body area, then choose a number.')),next),
+    div('me-columns',
+      div('me-portrait',div('me-views',views),map.figure,summary),
+      div('me-recording',
+        div('me-field',field,div('me-symptoms',symptoms)),
+        context,
+        div('me-heading',question,div('me-score',score,h('span',{},' / 10'))),
+        div('me-scale',scale),div('me-ends','None',h('span',{},'Most intense')),
+        div('me-series',div('me-top',label('Over time'),div('me-page',range,prev,more)),trend,story),
+        div('me-actions',record,clear,today,load || sample),
+        notice,
+        h('p',{class:'me-caption'},live?
+          'Tab entries clear on reload. Only a confirmed full check saves the current ratings to Drive.':
+          'Fictional visit. The log clears on reload. Sample points are for comparison only.'))));
+  paint();
+  return root;
+}

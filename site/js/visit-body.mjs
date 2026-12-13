@@ -31,7 +31,7 @@ export function mountBody(doc, questions, opts = {}) {
     if (!quick) return;
     const before = added;
     added = adaptQuick(quick, questions, map, pains, opts.answers?.() ?? {}, before);
-    const gone = previousPains.find(p => !pains.includes(p));
+    const gone = previousPains.find(p => !pains.some(now => now.area === p.area && now.kind === p.kind));
     const entry = gone ?? pains.at(-1);
     if (line) {
       const fresh = added.filter(e => !before.some(b => b.q.id === e.q.id)).length;
@@ -52,6 +52,13 @@ export function mountBody(doc, questions, opts = {}) {
     show(answers, text, mine, saved) {
       pending = [answers, text, mine, saved];
       panel?.update(answers, text, mine, mine ? pains : saved);
+    },
+    get map() { return map; },
+    setPains(list) {
+      const previous = pains;
+      pains = list;
+      adapt(previous);
+      if (pending?.[2]) panel?.update(pending[0], pending[1], true, pains);
     },
     get areaIds() { return areaIds; },
     // The quick check's questions (body-score.mjs quickSet), or null until the map has loaded.
@@ -81,6 +88,7 @@ export function mountBody(doc, questions, opts = {}) {
       paper.prepend(panel.root);
       paper.classList.add('with-body');
       if (pending) panel.update(pending[0], pending[1], pending[2], pending[2] ? pains : pending[3]);
+      opts.onReady?.();
     }).catch(() => { /* The visit works without the body map. */ });
   return api;
 }
