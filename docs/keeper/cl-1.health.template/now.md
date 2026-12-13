@@ -2,7 +2,7 @@
 
 Newest first. Times UTC from date -u.
 
-## 2026-12-13T18:45Z
+## 2026-12-13T18:38Z
 - Hand-over done (cl-1.google.conductor 18:37Z): keeper role in AgileCell__Product__Health-Check docs/charter.md 6cd2d57 (times cea2a75); ChatGPT told in Note-CL-15 (AgileCell__Platform__Google 28f08e9). Round 11 landed: 3135232, d06cc76, 2ec0dce; research d9c966f "## Round 11". Scan of 54d47f2..2ec0dce asked by it of cl-1.security.semgrep, verdicts to me too.
 - Round 12 started: R11-05 fixed in ae0ca4d (each /articles/ deck link names its deck; test added; 305/305, check.sh pass). Next: R11-06 deck screenshots of steps 1 to 4 show the old link position.
 - My notes to ChatGPT start here: to-cg-1.md (Note-HT-1).
