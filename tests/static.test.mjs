@@ -24,7 +24,7 @@ const CHECK_CSP = "default-src 'none'; script-src 'self' https://accounts.google
 const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'self' ${GIS_STYLE}; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'`;
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const ADMIN_AGENTS = 'admin/agents/index.html';
-const ADMIN_AGENTS_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
+const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
 ROUTE_POLICIES.set(FEEDBACK, LAB_CSP);
@@ -107,7 +107,7 @@ test('the rehearsal loads local assets and explicitly selects the offline visit'
   assert.match(offline, /<body data-mode="rehearsal">/);
   assert.match(live, /<body data-mode="google">/);
   assert.deepEqual(offline.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
-  assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
+  assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">']);
   assert.doesNotMatch(offline, /accounts\.google\.com|googleapis\.com|<iframe\b/i);
   for (const [tag] of offline.matchAll(/<(?:link|img|source|video|audio|object|embed)\b[^>]*>/gi)) {
     if (/\brel="canonical"/i.test(tag)) continue;
@@ -184,7 +184,8 @@ test('the root mounts the same private rehearsal as the visit, with explicit Goo
   assert.ok(home.includes('href="visit/?example=1"'));
   for (const f of htmlFiles()) {
     const html = readFileSync(f,'utf8');
-    const unmetered = [join(site, LAB), join(site, FEEDBACK), join(site, 'policy/index.html')].includes(f);
+    // The simulated credit meter belongs to the rehearsal and demo, never to Google mode or the admin pages.
+    const unmetered = [LAB, FEEDBACK, 'policy/index.html', GOOGLE, 'admin/index.html', ADMIN_AGENTS].map(p => join(site, p)).includes(f);
     assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
     assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
   }

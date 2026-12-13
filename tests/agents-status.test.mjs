@@ -90,12 +90,11 @@ test('a source that cannot be read is reported, not fatal', async () => {
 
 test('the rendered page is static, escaped, accessible and carries the site rules', async () => {
   const html = render(await collect(sources, fakeIo()));
-  assert.deepEqual(html.match(/<script[^>]*>.*?<\/script>/gi), ['<script type="module" src="../../js/meter.mjs"></script>']);
-  assert.equal((html.match(/<script/gi) || []).length,1);
+  assert.ok(!/<script/i.test(html.replace(/&lt;script&gt;/g, '')), 'no script element');
   assert.ok(html.includes('&lt;b&gt;H19&lt;/b&gt;') && html.includes('&lt;script&gt;'), 'agent text is escaped');
   assert.ok(!html.includes('ghp_') && !html.includes('someone@example.com'));
   assert.ok(html.includes('A template, not medical advice. Please enter test data only. Your data stays in your own Google account.'));
-  assert.match(html, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">/);
+  assert.match(html, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">/);
   assert.ok(html.includes('<link rel="canonical" href="https://health-check.template.sovereignweb.site/admin/agents/">'));
   for (const tag of ['og:title', 'og:description', 'og:url', 'og:image', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) assert.ok(html.includes(tag), tag);
   assert.match(html, /<table>\s*<caption>/);

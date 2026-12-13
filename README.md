@@ -66,7 +66,7 @@ Record the deployed revision, browser versions, step outcomes, answer and row co
 
 ## The agents at work (/admin/agents/)
 
-`site/admin/agents/index.html` and `site/data/agents.json` are built by `tools/agents-status.mjs` from public sources only: each agent's `agent.json` and last commit in its home repository, the cells' pull requests, the code reviews and the security attestations (`tools/agents-sources.json` lists them). The page is plain HTML whose only script is the site's own credit meter (meter.mjs, simulated, no money moves); the agent status itself needs no JavaScript, and the browser never calls GitHub or Claude.
+`site/admin/agents/index.html` and `site/data/agents.json` are built by `tools/agents-status.mjs` from public sources only: each agent's `agent.json` and last commit in its home repository, the cells' pull requests, the code reviews and the security attestations (`tools/agents-sources.json` lists them). The page is plain HTML with no script, so it works without JavaScript; the browser never calls GitHub or Claude.
 
 ```
 node tools/agents-status.mjs                 # clones the sources shallow, then writes both files
@@ -78,6 +78,6 @@ Where GitHub's API is not reachable it reads pull requests from git refs alone (
 
 ## Test pricing and Sheets
 
-The local meter adapts the [SG Meter flat page model](https://newsroom.sgit.ai/meter/index.html) without reading profiles or remote scripts. In site/js/meter.mjs edit tariff.prices in pence. Opening credit is 500p. The welcome screen shows the initial credit. Each other page and visit stage counts once per tab, except for the unmetered Design lab and policy page. Simulated top-ups add 500p. The counter is browser-local, editable and shared by accounts on that browser. Do not treat it as a receivable or accept real payments from it. Production collection needs the Health check merchant configuration and payment confirmation.
+The local meter adapts the [SG Meter flat page model](https://newsroom.sgit.ai/meter/index.html) without reading profiles or remote scripts. In site/js/meter.mjs edit tariff.prices in pence. Opening credit is 500p. The welcome screen shows the initial credit. Each other page and visit stage counts once per tab. The meter is for the rehearsal and demo only: the Google visit, the original check in Google mode, the admin pages, the Design lab and the policy page show none. Simulated top-ups add 500p. The counter is browser-local, editable and shared by accounts on that browser. Do not treat it as a receivable or accept real payments from it. Production collection needs the Health check merchant configuration and payment confirmation.
 
 Only **Format Google Sheet** under Advanced formats the sheet; saving never does. It revalidates the data tab and applies a formatting-only Sheets batch. This replaces header notes, colours, sizes and alignments. It does not put decrypted values in Google Sheets. Check existing and new sheets with disposable accounts on the registered origin. Confirm account changes, blocked pop-ups, forgotten devices, revocation and browser restarts before rollout.

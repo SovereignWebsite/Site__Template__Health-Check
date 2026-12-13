@@ -130,6 +130,9 @@ export async function main() {
     $('mode-label').textContent = google ? 'Google Drive' : 'Demo';
     $('google-panel').hidden = $('open-history').hidden = !google;
     $('google-sign-in').hidden = false;
+    // The simulated credit meter is for demo mode only.
+    const credit = document.getElementById('hc-credit');
+    if (credit) credit.hidden = google;
     $('google-sign-out').hidden = true;
     if (previous) await previous.signOut();
     if (!google) {
