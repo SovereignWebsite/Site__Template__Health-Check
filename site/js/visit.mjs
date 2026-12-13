@@ -103,7 +103,13 @@ export function mountVisit(doc, questions, live = false) {
       screen.inert = steps.inert = session.inert = busy = false;
       // Move focus to a new screen the person asked for, never to the first screen at page load: on a phone that
       // scrolled the example about 550 px down, past the banner and the visit steps (round 1, R1-09).
-      if (page !== initial && initial) screen.focus();
+      // A new screen starts at its heading (R6-01): the browser does not scroll a focused element that is partly in
+      // view, so a check opened from the foot of History on a phone opened halfway down, its heading above the screen.
+      if (page !== initial && initial) {
+        screen.focus({ preventScroll: true });
+        const top = screen.getBoundingClientRect?.().top;
+        if (top < 0 || top > (doc.defaultView?.innerHeight ?? Infinity)) screen.scrollIntoView?.({ block: 'start' });
+      }
     }
   }
   const btn = (label, fn, cls = 'primary') => h('button', {

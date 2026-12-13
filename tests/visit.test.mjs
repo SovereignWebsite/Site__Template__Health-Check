@@ -169,6 +169,23 @@ test('Example: the first screen does not take focus at load; a screen the person
   assert.equal(onScreen(), 1);
 });
 
+// R6-01: on a phone a check opened from the foot of History kept the scroll position, its heading 474 px above the
+// screen, because a focused element already partly in view is not scrolled. A new screen now starts at its heading.
+test('Example: a screen opened from below its top scrolls to its start; one in view stays put', async t => {
+  const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=1');
+  const focus = t.mock.method(ui.screen, 'focus');
+  const scroll = ui.screen.scrollIntoView = t.mock.fn();
+  let top = -474;
+  ui.screen.getBoundingClientRect = () => ({ top });
+  await ui.click('Open check 2');
+  assert.deepEqual(focus.mock.calls.at(-1).arguments, [{ preventScroll: true }]);
+  assert.deepEqual(scroll.mock.calls.map(c => c.arguments), [[{ block: 'start' }]]);
+  top = 120;
+  await ui.click('All checks');
+  assert.equal(focus.mock.callCount(), 2);
+  assert.equal(scroll.mock.callCount(), 1, 'a screen whose top is in view is not moved');
+});
+
 test('Visit: save, select one answer, confirm access, inspect the file and revoke', async t => {
   const ui = await visit(t);
   await ui.click('Fill with sample answers');
