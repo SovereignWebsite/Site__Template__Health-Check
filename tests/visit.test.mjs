@@ -887,6 +887,9 @@ test('R10-06 and R10-08: once the check starts the map asks for an answer, and t
   assert.match(ui.screen.textContent,/Quick check/);
   assert.match(ui.panel.textContent,/Answer a question to see it change\./);
   assert.doesNotMatch(ui.panel.textContent,/Start a check/);
+  // R12-01: the summary states the fact; only the line below it asks for an answer.
+  assert.match(ui.panel.textContent,/No answers yet/);
+  assert.doesNotMatch(ui.panel.textContent,/colour it/);
   const names=ui.screen.controls().filter(el=>el.tagName==='BUTTON').map(el=>el.textContent);
   assert.ok(!names.includes('Back to adaptive check-in'),'not "Back to" a check-in the patient never opened');
   assert.equal(names.at(-1),'Try the adaptive check-in instead');

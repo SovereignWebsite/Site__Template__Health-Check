@@ -232,7 +232,8 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     list.replaceChildren(...items);
     for (const el of root.querySelectorAll('[data-colour]')) el.style.background = el.getAttribute('data-colour');
     const answered = Object.keys(s).length;
-    summary.textContent = answered ? (problem + ' to look at, ' + watch + ' to watch') : 'Answer a question to colour it';
+    // Before any answer the summary states the fact; the line below it says what to do (R12-01: the two said the same).
+    summary.textContent = answered ? (problem + ' to look at, ' + watch + ' to watch') : 'No answers yet';
     source.textContent = last.source;
     painList.replaceChildren(...shown.map(p => h('li', {}, label[p.area] + ': ' +
       PAIN_KINDS.find(k => k[0] === p.kind)[1] + ' ' + p.level + ' of 10 ',
