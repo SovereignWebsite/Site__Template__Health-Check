@@ -671,3 +671,101 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 @media print { .body-panel { display: none } }
 .note.asked { margin: .2rem 0 .4rem; padding: .35rem .6rem; font-size: .88rem; font-weight: 600; border: 1px solid #bedfce; border-radius: .5rem }
 .adapt-line { margin: .5rem 0 0; padding: .4rem .6rem; font-size: .85rem; font-weight: 600; border: 1px solid #bedfce; border-radius: .5rem }
+
+/* Digital Me is the visit's working surface. Keep the rail and content origin in place. */
+.me-slot:empty, .paper:has(.me-desk) > .body-panel,
+#screen:has(.me-desk) > :is(h2,.eyebrow) { display:none }
+.paper.with-body:has(.me-desk) { grid-template-columns:minmax(0,1fr); padding:clamp(.85rem,2vw,2rem) }
+.me-slot { container:desk / inline-size; margin:0 0 1.6rem }
+.me-desk { --rule:#d8e5e4; color:#132f3a; font:1rem/1.4 system-ui,sans-serif }
+.me-desk [hidden] { display:none }
+.me-top,.me-heading,.me-actions,.me-field,.me-page,.me-ends { display:flex; align-items:center; justify-content:space-between; gap:.5rem }
+.me-desk > .me-top { margin-bottom:1rem }
+.me-top h2 { font:500 clamp(1.75rem,4cqi,2.45rem)/1.1 Georgia,serif; margin:0; letter-spacing:-.035em }
+.me-desk button,.me-desk select { font-size:.9rem; line-height:1.25; min-height:44px; padding:.5rem .75rem; touch-action:manipulation }
+.me-columns { display:grid; grid-template-columns:minmax(0, 40fr) minmax(0, 60fr); border:1px solid var(--rule); border-radius:1.15rem; background:white }
+.me-portrait { background:radial-gradient(ellipse at 52% 44%,#1a4559,transparent 69%),
+  linear-gradient(90deg,#98eaff09 1px,transparent 1px) 50%/24px 24px,
+  linear-gradient(#98eaff09 1px,transparent 1px) 50%/24px 24px, #091b2b;
+  border-radius:1.1rem; color:#f3fffb; display:grid; grid-template-rows:auto minmax(0,1fr) auto; align-items:center;
+  justify-items:center; padding:1rem .6rem; min-width:0; gap:.6rem }
+.me-views,.me-symptoms { display:flex; background:#edf4f3; border-radius:.8rem; padding:3px; max-width:100% }
+.me-views { background:#ffffff12; border:1px solid #b9e6ee38 }
+.me-desk :is(.me-views,.me-symptoms) button { flex:1 1 auto; border:0; background:transparent; padding:.35rem .7rem; color:inherit; font-size:.84rem }
+.me-desk .me-views button:enabled:hover,.me-desk .me-views button[aria-pressed=true] { background:#b1f3df; color:#103f43 }
+.me-desk .me-views button:focus-visible { outline-color:white }
+.me-symptoms button:enabled:hover,.me-symptoms button[aria-pressed=true] { background:white; color:var(--sea); box-shadow:0 1px 5px #00212523 }
+.me-art { display:block; width:100%; height:auto; max-height:31rem; overflow:visible }
+.me-marks [data-part] { cursor:pointer; touch-action:manipulation }
+.me-marks [data-part]:hover > :first-child { stroke-width:3; stroke:white }
+.me-current { color:#d1fff2; text-align:center; font-weight:620; font-size:.96rem; letter-spacing:.01em }
+.me-recording { min-width:0; padding:clamp(.8rem,2.4cqi,2rem); align-self:center; container:readout / inline-size }
+.me-field { flex-wrap:wrap }
+.me-field select { flex:1 1 9rem; min-width:8rem; width:auto; margin:0; font-weight:700; font-size:1rem; background:white; border:1px solid #9bb4b1; border-radius:.6rem }
+.me-symptoms { flex:1 1 auto }
+.me-desk p.me-caption,.me-message { font-size:.82rem; line-height:1.45; color:var(--muted); margin:.55rem 0 0 }
+.me-message:not(:empty) { display:block; color:var(--sea); font-weight:600 }
+.me-heading { margin:.85rem 0 .55rem }
+.me-heading h3 { margin:0; font:600 clamp(1.05rem,4.5cqi,1.42rem)/1.2 system-ui,sans-serif; letter-spacing:-.025em }
+.me-score { white-space:nowrap; color:var(--muted); font-variant-numeric:tabular-nums }
+.me-score strong { font-size:2.25rem; line-height:1.1; font-weight:550; color:var(--deep) }
+.me-scale { display:grid; gap:4px; grid-template-columns:repeat(11,minmax(0,1fr)) }
+.me-scale button,.me-page button,.me-story button { background:#f3f7f7; border:1px solid var(--rule); color:#23444d; padding:0; min-width:0; font-size:1rem; font-variant-numeric:tabular-nums }
+.me-scale button:enabled:hover,.me-story button:enabled:hover,.me-page button:enabled:hover { background:#def6ee; border-color:var(--sea) }
+.me-scale button[aria-pressed=true],.me-scale button[aria-pressed=true]:enabled:hover { background:var(--deep); border-color:var(--deep); color:white; opacity:1 }
+.me-ends { font-size:.8rem; color:#4a666a; margin:.35rem 0 .85rem }
+.me-series { border-block:1px solid var(--rule); padding:.4rem 0 .8rem; margin:0 0 .75rem }
+.me-label { font:.74rem/1.3 system-ui,sans-serif; font-weight:750; text-transform:uppercase; letter-spacing:.13em; color:var(--sea) }
+.me-page { font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums; gap:.3rem }
+.me-page button { min-width:44px; font-size:1.35rem; line-height:1; padding:0 }
+.me-page button:disabled { opacity:.45 }
+.me-desk p.me-change { color:var(--deep); font-size:1rem; font-weight:620; margin:.25rem 0 .7rem; min-height:1.4em }
+.me-story { display:flex; gap:4px; overflow-x:auto; padding:4px }
+.me-story button { flex:1 0 44px; max-width:8rem; display:grid; grid-template-rows:1.4rem 3.75rem auto auto; justify-items:center; align-items:end;
+  font-size:.75rem; padding:.28rem 0; color:#39575f; background:#f6f9f8; border-color:transparent; line-height:1.35 }
+.me-story button[aria-pressed=true] { border-color:var(--sea); background:#e8f8f2; box-shadow:inset 0 0 0 1px var(--sea) }
+.me-story button:disabled { opacity:1 }
+.me-story b { color:var(--ink); font-size:.95rem }
+.me-story small { font-size:.7rem }
+.me-bar { background:var(--me-colour,#a2c4c7); width:52%; max-width:2.5rem; border-radius:.35rem .35rem .1rem .1rem; border:1px solid #1d3f5138; height:3px; margin-bottom:5px }
+.me-bar[data-height=empty] { border:1px dashed #688f94; background:transparent }
+.me-bar[data-height="1"] { height:9% }
+.me-bar[data-height="2"] { height:18% }
+.me-bar[data-height="3"] { height:27% }
+.me-bar[data-height="4"] { height:36% }
+.me-bar[data-height="5"] { height:45% }
+.me-bar[data-height="6"] { height:54% }
+.me-bar[data-height="7"] { height:63% }
+.me-bar[data-height="8"] { height:72% }
+.me-bar[data-height="9"] { height:81% }
+.me-bar[data-height="10"] { height:90% }
+.me-actions { flex-wrap:wrap; gap:.25rem .6rem; justify-content:flex-start }
+.me-desk .me-link { padding-inline:.35rem; background:none; color:var(--sea); text-decoration:underline; text-underline-offset:.2em }
+.me-link:enabled:hover { background:var(--wash) }
+@container readout (width < 33rem) {
+  .me-scale { grid-template-columns:repeat(6,minmax(0,1fr)) }
+  .me-scale button:last-child { grid-column:span 2 }
+}
+@container readout (width < 17.5rem) {
+  .me-scale { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .me-desk .me-symptoms button { padding-inline:.3rem; font-size:.78rem }
+  .me-story button { flex-basis:52px }
+}
+@container desk (width < 36rem) {
+  .me-columns { grid-template-columns:minmax(0,1fr) }
+  .me-portrait { grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto; padding:.5rem; gap:.2rem }
+  .me-views { flex-direction:column }
+  .me-current { grid-column:1/-1; font-size:.86rem }
+  .me-art { height:clamp(13.5rem,35vh,20rem) }
+  .me-heading { margin:.45rem 0 }
+  .me-recording { padding:.7rem }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .me-active > :first-child { transform-origin:center; transform-box:fill-box; animation:me-flash .48s ease-out }
+  @keyframes me-flash { from { transform:scale(.65);opacity:.8 } to { transform:scale(1);opacity:.17 } }
+}
+@media (forced-colors:active) {
+  .me-desk [aria-pressed=true] { outline:2px solid Highlight; outline-offset:-3px }
+  .me-art { forced-color-adjust:none; background:#091b2b }
+  .me-bar { background:ButtonText }
+}

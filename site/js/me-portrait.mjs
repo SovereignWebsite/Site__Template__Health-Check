@@ -1,0 +1,81 @@
+// A navigation surface for self-reports. The paths are schematic and never estimate tissue health.
+export function portrait(doc, choose) {
+  const svg = (tag, attrs, ...children) => {
+    const node = doc.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k,v] of Object.entries(attrs)) node.setAttribute(k, v);
+    node.append(...children);
+    return node;
+  };
+  const path = (d, attrs = {}) => svg('path', { d, ...attrs });
+  const grad = (id, colours) => svg('linearGradient', { id }, ...colours.map((c,i) =>
+    svg('stop', { offset: i/(colours.length-1), 'stop-color': c })));
+  const circle = (cx,cy,r,attrs) => svg('circle', {cx,cy,r,...attrs});
+  const defs = svg('defs', {},
+    grad('me-skin',['#4f829c','#a8deea','#8cc1d3','#477b98','#5b94ac']),
+    grad('me-core',['#356386','#a8dae5','#d8f6ef','#a8dae5','#356386']),
+    grad('me-head',['#6594b3','#c9eeef','#89bbd0','#45738f']));
+  const figure = svg('svg',{ viewBox:'0 0 300 470', 'aria-hidden':'true',class:'me-art',focusable:'false' },defs);
+  figure.append(...[138,115,89].map(r=>circle(150,209,r,{fill:'none',stroke:'#9bdedb','stroke-opacity':.13,'stroke-dasharray':r===138?'2 5':'none'})),
+    path('M150 3V451M6 209H294',{stroke:'#c2ffff','stroke-opacity':.18,'stroke-dasharray':'3 6'}),
+    ...[1,.78,.45].map(k=>svg('ellipse',{cx:150,cy:448,rx:99*k,ry:13*k,fill:'#94c3de','fill-opacity':.04,stroke:'#8ce4df','stroke-opacity':.26})));
+  const half = (mirror) => svg('g',{transform:mirror?'translate(300 0) scale(-1 1)':'translate(0 0)'},
+    path('M132 214 C121 215 114 211 112 200 C105 227 107 245 112 275 Q117 304 116 310 Q114 321 115 328 C109 358 120 376 120 409 L118 419 L107 436 Q100 446 111 447 Q123 447 131 439 L137 434 Q139 429 135 418 L135 401 Q138 375 139 357 Q140 339 137 328 Q136 321 139 307 Q144 288 147 264 L150 225Z',{fill:'url(#me-skin)'}),
+    path('M108 91 Q90 85 87 103 L77 155 Q73 167 71 177 Q68 190 60 219 L50 230 Q44 237 44 245 Q44 250 48 246 L54 238 L48 257 Q46 268 53 265 Q62 260 64 249 L70 226 Q86 200 89 183 L92 173 Q102 152 105 131 L115 116Z',{fill:'url(#me-skin)'}),
+    path('M113 224 Q112 247 124 281 Q130 302 124 310 M137 256 Q130 275 132 301 M120 313 Q126 308 134 315 L131 324 Q126 328 121 322 Z M120 337 Q119 359 128 394 M135 339 Q137 350 130 371 M94 111 Q88 131 84 154 M81 176 Q82 186 66 219',
+      {fill:'none',stroke:'#244968','stroke-width':1.2,opacity:.32}));
+  const back = svg('g',{},path('M150 65V203 M116 94Q135 114 145 115 M184 94Q165 114 155 115 M117 204Q130 220 150 207Q170 220 183 204',
+    {stroke:'#426580',opacity:.55,fill:'none','stroke-width':2}));
+  const front = svg('g',{},path('M101 94 Q124 88 150 99 Q178 88 199 94 M112 119 Q130 130 148 119 M188 119 Q170 130 152 119 M112 187Q129 192 150 213Q171 192 188 187 M150 104V154 M136 36L144 37 M156 37L164 36 M145 53Q150 55 155 53',
+    {stroke:'#305472',opacity:.36,fill:'none','stroke-width':1.25}));
+  figure.append(half(false),half(true),
+    path('M138 54 L137 68 Q132 76 103 82 Q89 85 87 103 Q103 107 107 126 Q120 159 113 183 Q106 207 111 223 L130 229 L150 238 L170 229 L189 223 Q194 207 187 183 Q180 159 193 126 Q197 107 213 103 Q211 85 197 82 Q168 76 163 68 L162 54Z',{fill:'url(#me-core)'}),
+    path('M130 34 Q127 8 150 8 Q173 8 170 34 Q174 32 171 42 L167 46 Q164 56 155 62 Q150 65 145 62 Q136 56 133 46 L129 42 Q126 32 130 34Z',{fill:'url(#me-head)'}),front,back);
+
+  // One region per stored area. Both knee targets deliberately select the same "knees" record.
+  const both = (x,y) => [[x,y],[300-x,y]];
+  const outside = {head:[[150,33]],neck:[[150,70]], shoulders:both(101,97), arms:both(90,135),
+    elbows:both(81,173),wrists_hands:both(60,231),hips:both(118,209),knees:both(126,318),ankles_feet:both(127,421)};
+  const points = {
+    Front:{...outside,chest:[[150,123]]},
+    Back:{...outside,upper_back:[[150,119]],lower_back:[[150,176]]},
+    Inside:{brain:[[150,30]],lungs:[[132,108],[168,108]],heart:[[157,136]],liver:[[129,160]],stomach:[[170,167]],kidneys:both(132,194)}
+  };
+  function render(view, selected, readings, name) {
+    front.setAttribute('opacity',view==='Back'?0:1);
+    back.setAttribute('opacity',view==='Back'?1:0);
+    const targets=points[view], group=svg('g',{'class':'me-marks'});
+    for (const [id,locations] of Object.entries(targets)) {
+      const active = selected === id, value = readings.get(id);
+      const c = intensity(value);
+      for (const [x,y] of locations) {
+        const g = svg('g',{'data-part':id,class:active?'me-active':''});
+        if (value != null || active) g.append(circle(x,y,active?26:17,{fill:c,opacity:.17}),
+          circle(x,y,active?16:11,{fill:c,opacity:.34,stroke:c}));
+        g.append(circle(x,y,active?10:6,{fill:'#0b2235',stroke:c,'stroke-width':active?2.5:1.4}),
+          circle(x,y,active?5:2.6,{fill:c}),
+          circle(x,y,view==='Inside'?16:22,{fill:'#fff','fill-opacity':0}));
+        g.addEventListener('click',()=>choose(id));
+        group.append(g);
+      }
+    }
+    if (targets[selected]) {
+      const [x,y]=targets[selected][0], val=readings.get(selected);
+      const label = name.length>12 ? name.split(' ')[0] : name;
+      const tag=svg('g',{'pointer-events':'none'});
+      const lineY = y>388 ? y-36 : y+29;
+      tag.append(path('M'+x+' '+y+' L'+(x-24)+' '+lineY+' H77',{stroke:intensity(val),fill:'none','stroke-width':1.2}),
+        svg('rect',{x:4,y:lineY-14,width:90,height:28,rx:7,fill:'#0b2436',stroke:intensity(val)}),
+        svg('text',{x:49,y:lineY+4,'text-anchor':'middle',fill:'#fff','font-size':12,'font-weight':650},label+(val==null?'':' · '+val)));
+      group.append(tag);
+    }
+    marks.replaceChildren(group);
+  }
+  const marks=svg('g',{});
+  figure.append(marks);
+  return {figure,render,viewFor:(id,view)=>points[view][id]?view:Object.keys(points).find(v=>points[v][id])||'Front'};
+}
+
+// A continuous representation of the number chosen, with no clinical thresholds.
+export function intensity(n) {
+  return n == null ? '#d8f4ff' : ['#60e5d4','#73e4c9','#8de5b7','#ade6a3','#d5e68e','#f5df83','#ffca77','#ffac71','#ff9275','#ff7980','#ff6490'][n];
+}
