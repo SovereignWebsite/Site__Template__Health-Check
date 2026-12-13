@@ -5,6 +5,7 @@ import {initial,revise,template,restore,graphOf,decide,stateLabel,valid,regions}
 import {canvas} from './graph-canvas.mjs'
 import {selection,project,portrait} from './digital-me.mjs'
 import {formatValue} from './results.mjs'
+import {rangeHint} from './questionnaire.mjs'
 
 export function adaptive({doc,h,questions,answers,previous={},change,fixed,sample,tools}){
  const box=(cls,...xs)=>h('div',{class:cls},...xs)
@@ -51,7 +52,7 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
  function control(q){
   if(q.type==='number'){
    const n=input(q,val(q))
-   return h('form',{onsubmit:e=>{e.preventDefault();answer(q,n.valueAsNumber)}},hint(q.unit+' · '+q.min+' to '+q.max+' · steps of '+q.step),row(n,h('button',{type:'submit'},'Apply')))
+   return h('form',{onsubmit:e=>{e.preventDefault();answer(q,n.valueAsNumber)}},hint(rangeHint(q)),row(n,h('button',{type:'submit'},'Apply')))
   }
   return box('ag-choice',row(choices(q).map(o=>button(o.label,()=>answer(q,o.value),'secondary',val(q)===o.value))),
    q.labels&&hint('1 = '+q.labels.min+' · 5 = '+q.labels.max))

@@ -18,6 +18,17 @@ export function sections(questions) {
   return order.map((name) => ({ name, questions: by.get(name) }));
 }
 
+// The hint under a number question, in words a reader without maths jargon can follow (R3-02). "steps of 500"
+// read as walking steps on "0 to 40000 steps a day", and "steps of 0.5" as a rule, not an example.
+const num = (n) => n.toLocaleString('en-GB');
+export function stepHint(q) {
+  if (q.step === 1) return 'whole numbers';
+  if (q.step === 0.5) return 'whole or half numbers, for example ' + num(Math.floor((q.min + q.max) / 2) + 0.5);
+  return 'a multiple of ' + num(q.step) + ', for example ' + num(q.min + Math.round((q.max - q.min) / 4 / q.step) * q.step);
+}
+export const rangeHint = (q) => num(q.min) + ' to ' + num(q.max) + ' ' + q.unit + ' · ' + stepHint(q);
+const stepError = (q) => q.step === 1 ? 'Please use a whole number.' : q.step === 0.5 ? 'Please use a whole or half number.' : `Please use a multiple of ${num(q.step)}.`;
+
 const onStep = (q, v) => {
   const k = (v - q.min) / q.step;
   return Math.abs(k - Math.round(k)) < 1e-9;
@@ -33,7 +44,7 @@ export function validateAnswers(questions, answers) {
     if (q.type === 'number' || q.type === 'scale') {
       if (typeof v !== 'number' || !Number.isFinite(v)) fail('Please enter a number.');
       else if (v < q.min || v > q.max) fail(`Please enter a value from ${q.min} to ${q.max}.`);
-      else if (!onStep(q, v)) fail(`Please use steps of ${q.step}.`);
+      else if (!onStep(q, v)) fail(stepError(q));
     } else if (q.type === 'boolean') {
       if (typeof v !== 'boolean') fail('Please choose yes or no.');
     } else if (q.type === 'choice') {

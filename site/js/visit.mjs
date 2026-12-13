@@ -2,8 +2,8 @@
 import { dashboard, heroOrder, samples } from './dashboard.mjs';
 import { forgetDevice, rememberSignIn, signInRemembered } from './device.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
-import { sections, validateAnswers } from './questionnaire.mjs';
-import { formatValue, download, toJSON } from './results.mjs';
+import { sections, validateAnswers, rangeHint } from './questionnaire.mjs';
+import { formatValue, download, toJSON, checkDate } from './results.mjs';
 import { syntheticUsers } from './synthetic.mjs';
 import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
@@ -293,7 +293,7 @@ export function mountVisit(doc, questions, live = false) {
     };
     const control = q => {
       if (q.type === 'number') return h('label', { class: 'q' }, q.text,
-        h('span', { class: 'hint' }, q.min + ' to ' + q.max + ' ' + q.unit + ' · steps of ' + q.step),
+        h('span', { class: 'hint' }, rangeHint(q)),
         input('number', { min: q.min, max: q.max, step: q.step, name: q.id, value: answers[q.id] ?? '',
           oninput: e => change(q, e.target.value === '' ? undefined : Number(e.target.value)) }));
       const choices = q.type === 'scale' ? Array.from({ length: q.max - q.min + 1 }, (_, n) => {
@@ -328,7 +328,7 @@ export function mountVisit(doc, questions, live = false) {
       const { reflection } = await import('./reflection.mjs');
       const { selection, project, portrait } = await import('./digital-me.mjs');
       const visits = source.map((row, i) => ({
-        label: row.savedAt ? 'Check ' + (i + 1) + ' · ' + new Date(row.savedAt).toLocaleString('en-GB') : 'Current answers',
+        label: row.savedAt ? 'Check ' + (i + 1) + ' · ' + checkDate(row.savedAt) : 'Current answers',
         answers: row.answers,
       }));
       // Straight to the viewer with every visit and question; "Change selection" opens the picker as it stands.
@@ -530,7 +530,7 @@ export function mountVisit(doc, questions, live = false) {
     show(2, 'Encrypted history', 'Your saved check',
       p('Read back all 18 answers from ' + (live ? 'Drive.' : 'the simulated Drive.') + ' Sharing a report leaves the source spreadsheet unchanged.', 'lede'),
       digitalAction(2, [item], () => savedCheck(item)),
-      p('Saved · ' + new Date(item.savedAt).toLocaleString('en-GB')),
+      p('Saved · ' + checkDate(item.savedAt)),
       actions(btn('Choose answers to share', selectReport), alt('Inspect stored cells', inspect), quiet('All checks', history)),
       details(item, false), p('A download contains readable answers. Keep the file private.', 'warning'),
       actions(alt('Download JSON', () => download(doc, 'test-check.json', toJSON(questions, [item]), 'application/json'))));
@@ -557,7 +557,7 @@ export function mountVisit(doc, questions, live = false) {
     show(2, 'Private history', 'Your checks',
       p(dated.length + (dated.length === 1 ? ' saved check' : ' saved checks') + ' · Encrypted answers are locked.', 'lede'),
       actions(btn('Unlock older checks with your passphrase', () => migrate(history)), alt('View spreadsheet', inspect)),
-      dated.slice().reverse().map(({ savedAt, row }, i) => box('row', p(new Date(savedAt).toLocaleString('en-GB')),
+      dated.slice().reverse().map(({ savedAt, row }, i) => box('row', p(checkDate(savedAt)),
         quiet('View check ' + (dated.length-i), () => inspectRow(snapshot, row)))),
       p('You can see the original cells now. The passphrase is needed once, to move the key to your Drive app data.', 'note'));
   }
@@ -571,7 +571,7 @@ export function mountVisit(doc, questions, live = false) {
       p(rows.length ? 'Open a check to view it or share selected answers.' : 'No checks saved yet.', 'lede'),
       rows.length > 0 && dashboard(doc,h,rows),
       actions(alt('View spreadsheet', inspect)),
-      rows.slice().reverse().map((r, i) => box('row', p(new Date(r.savedAt).toLocaleString('en-GB')),
+      rows.slice().reverse().map((r, i) => box('row', p(checkDate(r.savedAt)),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),
       actions(btn('New check', () => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); }),
         Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)));
@@ -591,7 +591,7 @@ export function mountVisit(doc, questions, live = false) {
     const to = input('email', { value: recipient, readonly: !live, oninput: e => { recipient = e.target.value.trim(); } });
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
       p('Tick only the answers to include in a separate readable file. Your history stays private.', 'lede'),
-      p('Saved · ' + new Date(current.savedAt).toLocaleString('en-GB')),
+      p('Saved · ' + checkDate(current.savedAt)),
       field('Test doctor’s Google account email address', to),
       groups.map(g => box('section', title(g.name),
         g.questions.map(q => tick(input('checkbox', { name: q.id, checked: selected.has(q.id),

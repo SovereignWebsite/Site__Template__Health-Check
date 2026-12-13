@@ -80,3 +80,20 @@ test('validateAnswers accepts good answers and names the bad ones', () => {
   const ids = validateAnswers(questions, bad).errors.map((e) => e.id).sort();
   assert.deepEqual(ids, ['meal_pattern', 'mood', 'sleep_hours', 'smoking', 'steps_estimate']);
 });
+
+test('R3-02: number hints and step errors read without "steps of", with an example on the step', async () => {
+  const { rangeHint, stepHint } = await import('../site/js/questionnaire.mjs');
+  const { checkDate } = await import('../site/js/results.mjs');
+  const by = Object.fromEntries(questions.map((q) => [q.id, q]));
+  assert.equal(rangeHint(by.sleep_hours), '0 to 16 hours · whole or half numbers, for example 8.5');
+  assert.equal(rangeHint(by.steps_estimate), '0 to 40,000 steps a day · a multiple of 500, for example 10,000');
+  for (const q of questions.filter((x) => x.type === 'number')) {
+    assert.doesNotMatch(rangeHint(q), /steps of/, q.id);
+    if (q.step === 1) assert.equal(stepHint(q), 'whole numbers', q.id);
+    const example = Number(stepHint(q).match(/for example ([\d,.]+)/)?.[1].replace(/,/g, '') ?? q.min);
+    assert.ok(validateAnswers([q], { [q.id]: example }).ok, `${q.id}: the example passes the form's own check`);
+  }
+  assert.deepEqual(validateAnswers([by.steps_estimate], { steps_estimate: 8250 }).errors.map((e) => e.message), ['Please use a multiple of 500.']);
+  assert.deepEqual(validateAnswers([by.sleep_hours], { sleep_hours: 7.25 }).errors.map((e) => e.message), ['Please use a whole or half number.']);
+  assert.match(checkDate('2026-12-12T09:30:00Z'), /^12 Dec 2026(,| at) \d\d:30$/);
+});

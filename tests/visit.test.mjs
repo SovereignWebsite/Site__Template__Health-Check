@@ -131,7 +131,9 @@ test('Example: opens with the same eight fictional checks the homepage card draw
   assert.match(ui.screen.textContent, /8 checks/);
   assert.match(ui.session.textContent, /Example visit/);
   await ui.click('Open check 1');
-  assert.match(ui.screen.textContent, new RegExp(new Date(samples[0].savedAt).toLocaleString('en-GB').replace(/[/]/g, '\\/')));
+  const { checkDate } = await import('../site/js/results.mjs');
+  assert.ok(ui.screen.textContent.includes('Saved · ' + checkDate(samples[0].savedAt)));
+  assert.doesNotMatch(ui.screen.textContent, /\d\d\/\d\d\/\d{4}, \d\d:\d\d:\d\d/, 'no numeric date with seconds (R3-02)');
 });
 
 // Round 1, R1-09: on a phone the example opened about 550 px down, because focus moved to the first screen at load.

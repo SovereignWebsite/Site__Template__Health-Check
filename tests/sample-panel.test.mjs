@@ -5,6 +5,12 @@ import { mountVisit } from '../site/js/visit.mjs';
 import { samplePanel } from '../site/js/sample-panel.mjs';
 import { profileAnswers } from '../site/js/sample-profiles.mjs';
 import { byVisitDate } from '../site/js/visit-model.mjs';
+import { checkDate } from '../site/js/results.mjs';
+
+// Dates on screen read "13 Sept 2026, 04:23" (checkDate, R3-02); read day, month (1 to 12) and year back.
+const MONTHS = Array.from({ length: 12 }, (_, m) => checkDate(new Date(2026, m, 15, 12).toISOString()).split(' ')[1]);
+const DATE = '(\\d{1,2}) (' + MONTHS.join('|') + ') (\\d{4})(?:,| at) \\d{2}:\\d{2}';
+const savedOn = text => { const m = text.match(new RegExp('Saved · ' + DATE)); return m && [m[0], m[1], String(MONTHS.indexOf(m[2]) + 1), m[3]]; };
 
 // The test data panel in the rehearsal, with the real stores and the in-memory Google rehearsal.
 // A small DOM that models controls and events only, like tests/visit.test.mjs.
@@ -63,7 +69,7 @@ test('Sample panel: fill profile 1, back-dated three months, and save it with th
   await ui.click('Fill with this profile');
   assert.match(ui.status.textContent, /^Sample profile 1 of 7: very poor habits\. Saving dates this check /);
   await ui.click('Save encrypted check');
-  const saved = ui.screen.textContent.match(/Saved · (\d{2})\/(\d{2})\/(\d{4})/);
+  const saved = savedOn(ui.screen.textContent);
   assert.ok(saved, ui.screen.textContent.slice(0, 200));
   const expected = new Date(before);
   expected.setMonth(expected.getMonth() - 3);
@@ -82,7 +88,7 @@ test('Sample panel: profile 7 without a date saves now; the plain sample button 
   const sleep = questions.find(q => q.id === 'sleep_hours').text;
   assert.ok(ui.screen.textContent.includes(sleep + profileAnswers(questions, 7).sleep_hours));
   await ui.click('Save encrypted check');
-  assert.ok(ui.screen.textContent.includes('Saved · ' + new Date().toLocaleDateString('en-GB')));
+  assert.ok(ui.screen.textContent.includes('Saved · ' + checkDate(new Date().toISOString()).split(/,| at/)[0]));
   const fresh = await rehearsal(t);
   await fresh.click('Fill with sample answers');
   await fresh.click('Save encrypted check');
@@ -103,7 +109,7 @@ test('Sample panel: generate six monthly checks from profile 2 to 6 into History
   assert.equal(opens.length, 6);
   await ui.click('Open check 1');
   assert.ok(ui.screen.textContent.includes(questions.find(q => q.id === 'smoking').text + 'Yes'));
-  const saved = ui.screen.textContent.match(/Saved · (\d{2})\/(\d{2})\/(\d{4})/);
+  const saved = savedOn(ui.screen.textContent);
   const expected = new Date();
   expected.setMonth(expected.getMonth() - 5);
   assert.equal(Number(saved[2]), expected.getMonth() + 1);
@@ -137,8 +143,8 @@ test('History and Digital Me: back-dated checks appear in date order, not save o
   await save(1, 'months', 3);  // three months ago, saved second
   await save(4, 'weeks', 2);   // two weeks ago, saved last
   await ui.click('All checks');
-  const dates = [...ui.screen.textContent.matchAll(/(\d{2})\/(\d{2})\/(\d{4}), \d{2}:\d{2}:\d{2}Open check (\d)/g)]
-    .map(([, d, m, y, n]) => ({ at: Date.UTC(y, m - 1, d), n: Number(n) }));
+  const dates = [...ui.screen.textContent.matchAll(new RegExp(DATE + 'Open check (\\d)', 'g'))]
+    .map(([, d, m, y, n]) => ({ at: Date.UTC(y, MONTHS.indexOf(m), d), n: Number(n) }));
   assert.deepEqual(dates.map(x => x.n), [3, 2, 1], 'newest first, numbered by date');
   assert.ok(dates[0].at > dates[1].at && dates[1].at > dates[2].at, 'listed newest first');
   await ui.click('Open check 1');
@@ -148,7 +154,7 @@ test('History and Digital Me: back-dated checks appear in date order, not save o
   await ui.click('Change selection');          // the picker lists the visits; this also closes the frame
   const labels = ui.all().filter(e => e.tagName === 'SPAN' && /^Check \d/.test(ui.label(e))).map(e => ui.label(e));
   assert.equal(labels.length, 3);
-  const times = labels.map(l => { const [d, m, y] = l.split(' · ')[1].split(',')[0].split('/'); return Date.UTC(y, m - 1, d); });
+  const times = labels.map(l => { const [, d, m, y] = l.split(' · ')[1].match(new RegExp(DATE)); return Date.UTC(y, MONTHS.indexOf(m), d); });
   assert.deepEqual(labels.map(l => l.split(' · ')[0]), ['Check 1', 'Check 2', 'Check 3']);
   assert.ok(times[0] < times[1] && times[1] < times[2], 'Digital Me lists visits oldest first');
 });

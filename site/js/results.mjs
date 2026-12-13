@@ -138,3 +138,8 @@ export function renderHistory(box, questions, responses) {
   box.append(ul);
   return h;
 }
+
+// When a check was saved, for every list and heading on screen: "12 Dec 2026 at 09:30". The numeric "12/12/2026,
+// 00:00:00" was read month first by some readers and its seconds were noise (R3-02). Display only: savedAt as
+// stored is unchanged.
+export const checkDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
