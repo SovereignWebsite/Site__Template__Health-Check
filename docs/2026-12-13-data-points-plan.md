@@ -12,7 +12,7 @@ This template is the base the Sovereignty Health sites reuse (Site__Health and t
 - Data points, not questionnaires: the person adds whatever data points they want, when they want (weight, how they feel, sleep, pain), never all of them every time. They can go back in time, add points for past dates, customise, edit and delete single points or whole entries (for example remove earlier test entries once real ones exist). The site shows what it already knows and assumes a value still holds until the person changes it: it measures the change (the delta). What is stored is a graph of points over time.
 - Left and right: knees, arms and the like are separate (pain in the right knee, not the left). Specialist areas follow (a knee specialist area, a back specialist area).
 - Import data (weight is the first example).
-- Claude can read and edit the data by design, since it lives in the person's Drive.
+- Claude can read and edit the data by design, since it lives in the person's Drive. Dinis (~22:35Z): give the key to an agent by QR: the agent shows its session public key, the browser returns the key wrapped to it.
 - The template is used by API from other places: refactor the reusable code into /api/latest/ and /api/v0/v0.1/... (current version), like G17's layout.
 
 ## Items, owners, order
@@ -26,7 +26,7 @@ This template is the base the Sovereignty Health sites reuse (Site__Health and t
 | B2 | Key pair per person: ECDH P-256 (encrypt to the person) and ECDSA P-256 (sign), private halves in Drive app data beside the data key, public halves readable; a small module under /api/. App data belongs to one Google client, so "everywhere" means every site sharing that client. | cl-1.health.template | 15 |
 | B8 | API layout: reusable modules (store, drive-store, crypto, keys, data points, body-score, questionnaire) published at /api/v0/v0.1/... with a manifest of hashes, and /api/latest/ pointing at the newest; the site imports the versioned path; sites pin a version. | cl-1.health.template | 15 |
 | B7 | Import: weight and other numeric series from a CSV the person chooses, as data points with their dates; nothing leaves the browser except to the person's Drive. | cl-1.health.template | 16 |
-| B6 | Claude access: an export the person runs, a readable file in their Drive for the points they choose, and an import that brings edits back as new points. Design note first. | cl-1.health.template with cl-1.google.conductor (Drive) | 16 |
+| B6 | Agent access by QR (Dinis, 13 Dec ~22:35Z): the agent (Claude, ChatGPT, any with Drive access) shows its session public key as a QR or text with a fingerprint; on a "Grant access" page the person scans or pastes it, checks the fingerprint, chooses what to grant, and the browser wraps the key(s) to it (ECDH P-256, HKDF, AES-GCM) as a QR or text; the agent unwraps and can read and write the encrypted points. Needs per-category data keys (grant "weight and sleep only"), a grants list in app data, rotation to revoke, rows signed by their writer (closes HC22-1), a decrypt tool under /api/, and plain words that decrypted data goes to that agent's provider. | cl-1.health.template with cl-1.google.conductor | 16 |
 | B9 | Specialist areas (knee, back): designs for what a knee area asks and shows. | cg-1.design and cg-1.knee-vr, designs under /designs/ | 15 onwards |
 
 Rules that stay: health data only in the person's browser and their own Google storage; the template's demos and tests use fictional data; information, not medical advice; no new Google scopes without Dinis; plain British English.

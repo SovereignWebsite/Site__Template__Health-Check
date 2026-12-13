@@ -2,6 +2,10 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T22:29Z
+- Dinis: renaming AgileCell__Product__Health-Check to AgileCell__Template__Health-Check (confirmed); its README rewritten (29e8a2c there). Decisions page with screenshots and links (103961a).
+- Dinis's idea for B6: agents get the key by QR (agent's session public key in, wrapped key out). Plan and decisions page updated: per-category keys recommended, grants list, rotation to revoke, signed rows, decrypt tool under /api/.
+
 ## 2026-12-13T22:14Z
 - Dinis, this session (~22:05Z): yes to an hourly wake until the site is done (created: trig_018dZz6q64AvDcPJKtwLVZRA, :10 UTC, bound to this session, first 23:10Z); he will rename AgileCell__Product__Health-Check on GitHub (update references after); asked what "the new code reviewer's key" means (explained); asked for a page of the R-decisions: /admin/decisions/.
 - His brief: sign in once and stay signed in, a key pair per person in app data, land on the person's data and edit any value, data points over time (delta, graph, back-dating, delete entries), left and right body areas, specialist areas, import, Claude access, /api/ versioned layout. Plan with owners and rounds 13 to 16: docs/2026-12-13-data-points-plan.md (also in AgileCell__Product__Health-Check docs/). ChatGPT: Note-HT-2 (T-11 to T-13).
