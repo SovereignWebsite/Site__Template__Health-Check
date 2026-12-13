@@ -62,3 +62,22 @@ test('H14: module preloads include SRI in dependency order and abort on error', 
   doc.head.append = link => link.onerror(Error('Integrity failed'));
   await assert.rejects(preloadRelease(doc, files), /Integrity failed/);
 });
+
+// Round 1, R1-12: a sceptic saw the rehearsal fetch gmail.mjs. It must: index.mjs imports it, so it is verified too.
+test('R1-12: every module G17 index.mjs imports is in the release check and the preloads, and the site never uses Gmail', () => {
+  const read = rel => readFileSync(new URL('../site/' + rel, import.meta.url), 'utf8');
+  const imported = [...read('vendor/g17/v0.7.0/index.mjs').matchAll(/from '\.\/([\w-]+)\.mjs'/g)].map(m => m[1]);
+  assert.ok(imported.includes('gmail') && imported.includes('identity'));
+  const { files } = JSON.parse(read('vendor/g17/v0.7.0/manifest.json'));
+  const loader = read('js/verify-release.mjs');
+  const preloads = loader.match(/for \(const name of \[([^\]]+)\]\)/)[1].match(/'([\w-]+)'/g).map(s => s.slice(1, -1));
+  for (const name of [...imported, 'index']) {
+    assert.ok(files.some(f => f.path === name + '.mjs'), name + ' is in the manifest the loader checks');
+    assert.ok(preloads.includes(name), name + ' is preloaded with its integrity');
+  }
+  assert.match(read('js/store.mjs'), /from '\.\.\/vendor\/g17\/v0\.7\.0\/index\.mjs'/);
+  assert.match(loader, /R1-12/);
+  for (const rel of ['js/store.mjs', 'js/drive-store.mjs', 'js/visit.mjs', 'js/check-page.mjs', 'js/gis.mjs']) {
+    assert.doesNotMatch(read(rel), /createGmail|GMAIL_SCOPES|gmail\.(?:readonly|send|modify)/, rel);
+  }
+});

@@ -1,5 +1,13 @@
 // Pin the whole G17 release. Do not import the visit (and therefore G17)
 // until the approved manifest and each of its eleven files have passed.
+//
+// Why the rehearsal and the example download every file, gmail.mjs and identity.mjs included (round 1, R1-12):
+// they run the same GoogleStore (store.mjs) as the Google visit, against simulated Google services held in page
+// memory, and store.mjs imports G17's index.mjs, which statically imports every G17 module. So the browser loads
+// all eight modules on every visit route, and each must pass its SHA-384 check before anything is imported:
+// verifying only the modules the site calls would let an unpinned file into the module graph. The files come from
+// this site, not from Google, and the rehearsal makes no Google calls. Loading gmail.mjs sends nothing: no page
+// calls createGmail or asks for a Gmail scope.
 const root = new URL('../vendor/g17/v0.7.0/', import.meta.url);
 const pin = '73068da2355a8d8003c0af7fe52f6eb15d0000b595734f079cf64588dc2dfc22';
 const failure = () => { throw Error('Could not verify the Google library.'); };
