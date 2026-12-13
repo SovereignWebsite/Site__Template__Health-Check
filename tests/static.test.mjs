@@ -96,7 +96,7 @@ test('the visit entry loads GIS only on the Google route at the registered origi
   const entry = readFileSync(join(site, 'js/visit-page.mjs'), 'utf8');
   const config = readFileSync(join(site, 'js/visit-config.mjs'), 'utf8');
   // The registered origin is config.origin (config.js), so a site reusing this code sets it once.
-  assert.match(config, /export const liveOrigin = config\.origin;/);
+  assert.match(config, /export const liveOrigin = siteOrigin\(config\);/);
   assert.match(readFileSync(join(site, 'js/config.js'), 'utf8'), /origin: 'https:\/\/health-check\.template\.sovereignweb\.site',/);
   assert.match(entry, /if \(document\.body\.dataset\.mode === 'google' && location\.origin === liveOrigin\)\s*(?:\{\s*)?await loadGis\(\)/);
   assert.equal(entry.match(/\bloadGis\(/g)?.length, 1);

@@ -501,3 +501,45 @@ test('the site origin is one setting: Google mode and the doctor link both follo
   assert.equal(liveOrigin, config.origin);
   assert.equal(DOCTOR_URL, `${config.origin}/doctor/`);
 });
+
+test('config.origin is checked once: https and a host name only', async () => {
+  const { siteOrigin } = await import('../site/js/site-origin.mjs');
+  assert.equal(siteOrigin(config), 'https://health-check.template.sovereignweb.site');
+  for (const bad of ['https://health.sovereignweb.site/', 'http://health.sovereignweb.site', 'https://health.sovereignweb.site:8443', 'https://health.sovereignweb.site/x', 'https://localhost', '', undefined])
+    assert.throws(() => siteOrigin({ origin: bad }), String(bad));
+});
+
+test('store prefixes never share a file name, and the prefixes that would are refused (review M1)', () => {
+  for (const bad of ['health-check-data', 'health-check-pains', 'data', 'pains', 'knee-data']) assert.throws(() => storeFiles(bad), (e) => e.code === 'configuration', bad);
+  const ok = ['health-check', 'health', 'knee-score', 'health-check-data2', 'data-health', 'pains-x', 'a', 'a-b', 'key', 'config', 'health-check-key', 'health-check-config', 'mykneescore', 'supplements', 'metrics'];
+  const owner = new Map();
+  for (const p of ok) for (const name of Object.values(storeFiles(p))) {
+    assert.ok(!owner.has(name), `${name}: ${owner.get(name)} and ${p}`);
+    owner.set(name, p);
+  }
+});
+
+test('a live site may lift the synthetic-only rule (labelRule and responseLabel null); the template keeps it', async () => {
+  assert.throws(() => new GoogleStore({ clientId: config.clientId, responseLabel: 'synthetic' }, { questions }), (e) => e.code === 'configuration');
+  assert.equal(new GoogleStore({ clientId: config.clientId }, { questions }).responseLabel.test('My own check'), false);
+  assert.equal(new GoogleStore({ clientId: config.clientId, responseLabel: null }, { questions }).responseLabel, null);
+  const fake = fakeGoogle();
+  const live = createDriveStore({ clientId: config.clientId, questions, env: fake.env, labelRule: null, config: { ...config, responseLabel: null, storePrefix: 'health' } });
+  await live.signIn(); await live.grantDrive();
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  const mine = { ...response, label: 'Morning check' };
+  await live.save(mine);
+  assert.deepEqual(await live.history(), [mine]);
+  const template = createDriveStore({ clientId: config.clientId, questions, env: fake.env, config: { ...config, storePrefix: 'health-check-copy' } });
+  await template.signIn(); await template.grantDrive();
+  await assert.rejects(template.save(mine), (e) => e.code === 'invalid_response');
+});
+
+test('the client ID is checked against the site\'s Google Cloud project (config.clientProject)', async () => {
+  const other = '123456789012-abcdef.apps.googleusercontent.com';
+  await assert.rejects(createDriveStore({ clientId: other, questions, env: fakeGoogle().env }).signIn(), (e) => e.code === 'configuration');
+  const fake = fakeGoogle();
+  const site = createDriveStore({ clientId: other, questions, env: fake.env, config: { ...config, clientProject: '123456789012' } });
+  assert.ok((await site.signIn()).email);
+  assert.throws(() => createDriveStore({ clientId: other, questions, config: { ...config, clientProject: '12-3' } }), (e) => e.code === 'configuration');
+});

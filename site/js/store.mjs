@@ -113,8 +113,10 @@ export async function googleFetch(token, url, init = {}, fetchImpl = globalThis.
 // site's files. The default is the health check's, so its names are unchanged.
 export const STORE_PREFIX = 'health-check';
 export function storeFiles(prefix = STORE_PREFIX) {
-  if (typeof prefix !== 'string' || prefix.length > 40 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prefix)) {
-    throw new StoreError('the store prefix must be lower case letters, digits and single hyphens, at most 40', { code: 'configuration' });
+  // A last segment "data" or "pains" would make one site's names another's: prefix P-data has the key file
+  // P-data-key.json, which is site P's data key; P-pains has P-pains-config.json, site P's pains pointer (review M1).
+  if (typeof prefix !== 'string' || prefix.length > 40 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prefix) || /(?:^|-)(?:data|pains)$/.test(prefix)) {
+    throw new StoreError('the store prefix must be lower case letters, digits and single hyphens, at most 40, not ending in data or pains', { code: 'configuration' });
   }
   return Object.freeze({ key: `${prefix}-key.json`, dataKey: `${prefix}-data-key.json`, config: `${prefix}-config.json`, painConfig: `${prefix}-pains-config.json` });
 }
@@ -346,7 +348,7 @@ function inspection(questions, sheetId, values, hasKey, demo = false, keyFile = 
     if (typeof id !== 'string' || !(UUID.test(id) || /^synthetic-\d{2,6}-r\d+$/.test(id)) || ids.has(id)) invalidRecord();
     ids.add(id);
     if (typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp)) ||
-        new Date(timestamp).toISOString() !== timestamp || typeof labelText !== 'string' || !label.test(labelText)) invalidRecord();
+        new Date(timestamp).toISOString() !== timestamp || typeof labelText !== 'string' || labelText.length > 120 || (label !== null && !label.test(labelText))) invalidRecord();
     const full = questions.some((q, i) => !q.confidential && isEncrypted(answers[i]));
     questions.forEach((q, i) => checkStoredAnswer(q, answers[i], full || q.confidential));
   }
@@ -419,9 +421,11 @@ export class GoogleStore {
     // Per-site names (storeFiles), the pains spreadsheet's title and the stored label rule; defaults: the health check's.
     this.files = storeFiles(config.storePrefix ?? STORE_PREFIX);
     this.painTitle = config.painTitle || PAIN_TITLE;
-    this.responseLabel = config.responseLabel ?? RESPONSE_LABEL;
-    if (!(this.responseLabel instanceof RegExp) || this.responseLabel.global || this.responseLabel.sticky) {
-      throw new StoreError('responseLabel must be a regular expression without the g or y flag', { code: 'configuration' });
+    // responseLabel null: any label (a live site where people keep their own real data, Dinis 13 Dec 2026 ~18:46Z in
+    // cl-1.health.conductor's session); the template, its tests and demos keep the synthetic-only default.
+    this.responseLabel = config.responseLabel === undefined ? RESPONSE_LABEL : config.responseLabel;
+    if (this.responseLabel !== null && (!(this.responseLabel instanceof RegExp) || this.responseLabel.global || this.responseLabel.sticky)) {
+      throw new StoreError('responseLabel must be null or a regular expression without the g or y flag', { code: 'configuration' });
     }
     this.questions = questions || [];
     this.user = null;
