@@ -1,7 +1,7 @@
 // Read-only view of inspectStorage(). No storage or key access here. Only the caller can unlock rows.
 import { groupIndex } from './sheet-format.mjs';
 import { isEncrypted } from './crypto.mjs';
-import { download, toCSV, toJSON } from './results.mjs';
+import { download, toCSV, toJSON, checkDate } from './results.mjs';
 
 export function renderInspector(doc, snapshot, { questions, responses = [], live = false, events = [], selectedIndex = null }) {
   const { sheetId, tab, headers, rows, configFile, keyFile, hasKey } = snapshot;
@@ -112,7 +112,13 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
     });
     if (compare) {
       cell(tr, 'Question', 'col');
-      rows.forEach((row,i) => cell(tr, date(row) + ' · ' + (i+2), 'col'));
+      // R5-02: a column names its check as History and Digital Me do ("Check 2", then "13 Dec 2026, 09:30" on a
+      // second line); a row this tab has not opened keeps its sheet row number, as Row details does.
+      rows.forEach((row,i) => {
+        const k = responses.findIndex(r => r.id === row[headers.indexOf('response_id')]);
+        const when = checkDate(row[headers.indexOf('saved_at')]);
+        cell(tr, k >= 0 ? 'Check ' + (k + 1) + '\n' + when : when + '\nrow ' + (i + 2), 'col', 'check');
+      });
       questions.forEach(q => {
         const i = headers.indexOf(q.id);
         if (i < 0) return;

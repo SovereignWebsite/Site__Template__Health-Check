@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderInspector } from '../site/js/inspector.mjs';
-import { toCSV } from '../site/js/results.mjs';
+import { toCSV, checkDate } from '../site/js/results.mjs';
 import { questions } from './helpers.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { createRehearsal } from '../site/js/rehearsal.mjs';
@@ -52,6 +52,14 @@ test('inspection before unlock shows the real stored values for both layouts wit
   assert.ok(panel.all('output')[0].textContent.includes(snapshot.rows[0][0]));
   panel.all('button').find(b => b.textContent === 'Compare').click();
   assert.match(panel.textContent,/Locked/);
+  // R5-02: columns are named as History names checks, with the date in words; never the sheet row as a bare number.
+  const heads = p => p.all('th').filter(x => x.attrs.scope === 'col').map(x => x.textContent).slice(1);
+  const listed = await store.listResponses();
+  assert.deepEqual(heads(panel), snapshot.rows.map(r => 'Check ' + (listed.findIndex(x => x.id === r[snapshot.headers.indexOf('response_id')]) + 1) + '\n' + checkDate(r[snapshot.headers.indexOf('saved_at')])));
+  assert.match(heads(panel)[0], /^Check 1\n\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/);
+  const unopened = renderInspector(document(), snapshot, { questions });
+  unopened.all('button').find(b => b.textContent === 'Compare').click();
+  assert.deepEqual(heads(unopened).map(t => t.split('\n')[1]), ['row 2', 'row 3']);
   panel.all('button').find(b => b.textContent === 'Row details').click();
   assert.equal(panel.all('button').length, 4);
   const columns = () => panel.all('th').filter(x => x.attrs.scope === 'row').map(x => x.textContent);

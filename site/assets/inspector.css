@@ -79,6 +79,7 @@
 .inspector .data-grid td { font-variant-numeric:tabular-nums; padding:.2rem }
 .inspector .data-grid thead { position:sticky; top:0; z-index:2 }
 .inspector .data-grid th { background:#e9f0f2; min-width:8rem }
+.inspector .data-grid thead th.check { white-space:pre-line } /* R5-02: "Check 2", then its date */
 .inspector .data-grid th:first-child { position:sticky; left:0; min-width:2.6rem; width:auto; max-width:18rem }
 .inspector .data-grid .group-0 { background:#244455; color:white }
 .inspector .data-grid .group-1 { background:#42589a; color:white }
