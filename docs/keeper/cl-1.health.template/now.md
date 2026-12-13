@@ -2,6 +2,13 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T19:16Z
+- Reviews and scans: cl-1.google.dev gen 3 PASS 0b99ecd..c369718; gen 4 (session_018yvwtP8WGUs4gEnt42WgGQ, now the reviewer) PASS c369718..53bd0dd (Site__Agent__Dev 79ee33b), nit on visitLabel fallback test done here. Semgrep PASS ebbf197..c369718 (c3d5916): label column is clear text, keep visitLabel generic. Sites told they may pin c369718.
+- 53bd0dd: config.visitLabel and config.labelRule for live saves (cl-1.health.site's ask).
+- Live outage ~19:00 to 19:14Z on v0.1.80 (ed057c9): /google/ failed, "gis.mjs does not provide loadGis"; Chromium received an empty gis.mjs while the origin file was correct; cleared when v0.1.81 (32b99f9) deployed with new ?v= ids. Dinis saw a half-styled page. Lesson: batch commits so deploys are fewer; check the live site after each deploy. Open: one CSP inline-style console error on /google/ (likely from Google's script); check next round.
+- Dinis: rename AgileCell__Product__Health-Check to a template name? Recommended AgileCell__Template__Health-Check; his call (GitHub settings). cl-1.health.conductor: Dinis keeps innovating on the template in this session; family sites link to it.
+- Waiting on Dinis: yes to cl-1.google.dev gen 4's key swap here (key checked at Site__Agent__Dev: signing sha256:2d36e10f914572c9).
+
 ## 2026-12-13T19:02Z
 - Dinis, this session: allowed the push attach of AgileCell__Product__Health-Check (cloned at /home/user/agilecell__product__health-check, dev cea2a75). Blocker cleared.
 - Dinis, this session: Safari sign-in "has worked" (28861a2). Closed.

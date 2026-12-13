@@ -576,4 +576,7 @@ test('the visit: the template labels saves "Synthetic test visit" and keeps the 
   assert.equal(src.match(/createDriveStore\(\{ questions, clientId, \.\.\.liveStoreOptions \}\)/g)?.length, 2, 'both live stores take the site options');
   assert.equal(src.match(/label: live \? visitLabel : SYNTHETIC_LABEL/g)?.length, 2, 'the rehearsal always saves the synthetic label');
   assert.doesNotMatch(src, /label: 'Synthetic test visit'/);
+  for (const bad of [undefined, null, '', '   ', 'x'.repeat(121), 42]) assert.equal(vc.pickVisitLabel(bad), 'Synthetic test visit', String(bad));
+  assert.equal(vc.pickVisitLabel('Check-up'), 'Check-up');
+  assert.equal(vc.pickVisitLabel('x'.repeat(120)), 'x'.repeat(120));
 });

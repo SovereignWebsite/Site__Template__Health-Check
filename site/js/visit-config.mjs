@@ -12,5 +12,7 @@ export const shareOn = config.sharing !== false;
 // text in the sheet), and config.labelRule null lifts the synthetic-only rule on save, with config.responseLabel null
 // on read. The template keeps both defaults; the rehearsal always saves "Synthetic test visit".
 export const SYNTHETIC_LABEL = 'Synthetic test visit';
-export const visitLabel = typeof config.visitLabel === 'string' && config.visitLabel.trim() && config.visitLabel.length <= 120 ? config.visitLabel : SYNTHETIC_LABEL;
+// A blank, missing or over-long label (over 120 characters, the save check's limit) falls back to the synthetic one.
+export const pickVisitLabel = v => typeof v === 'string' && v.trim() && v.length <= 120 ? v : SYNTHETIC_LABEL;
+export const visitLabel = pickVisitLabel(config.visitLabel);
 export const liveStoreOptions = config.labelRule === undefined ? {} : { labelRule: config.labelRule };
