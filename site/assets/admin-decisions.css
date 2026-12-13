@@ -1,0 +1,7 @@
+/* /admin/decisions/: each decision with its screenshots side by side, stacked on a phone. */
+.decisions-page .decision{border-top:1px solid #d6e5e8;padding-top:1rem;margin-top:1.5rem}
+.decisions-page .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem;margin:.5rem 0}
+.decisions-page figure{margin:0}
+.decisions-page figure img{display:block;width:100%;height:auto;max-height:28rem;object-fit:contain;object-position:left top;border:1px solid #d6e5e8;border-radius:8px;background:#fff}
+.decisions-page figcaption{font-size:.9rem;color:#405969;margin-top:.3rem}
+.decisions-page .see{font-size:.95rem}
