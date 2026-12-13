@@ -110,3 +110,21 @@ test('Rehearsal: a wrapped key from the deployed check migrates once to the visi
   await assert.rejects(reopened.saveKey(wrapped), { code: 'invalid_record' });
   assert.equal(network.mock.callCount(), 0);
 });
+
+// Round 1, R1-01: after Generate series, Advanced and View spreadsheet refused the rehearsal sheet, because the series
+// label was not one the stored sheet accepts.
+test('Rehearsal: a generated series can be inspected under Advanced, alongside a saved check', async t => {
+  const external = t.mock.method(globalThis, 'fetch', () => { throw Error('A rehearsal must stay offline'); });
+  const { generateSeries } = await import('../site/js/sample-profiles.mjs');
+  const demo = createRehearsal(), drive = driveStore(demo);
+  await drive.signIn();
+  await drive.grantDrive();
+  const series = generateSeries(questions, { from: 2, to: 6, count: 6, every: 1, unit: 'months', now: new Date().toISOString(), seed: 2026 });
+  for (const item of series) await drive.save({ ...item, id: crypto.randomUUID() });
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  await drive.save(response);
+  const snapshot = await drive.inspectStorage();
+  assert.equal(snapshot.rows.length, 7);
+  assert.equal((await drive.history()).length, 7);
+  assert.equal(external.mock.callCount(), 0);
+});

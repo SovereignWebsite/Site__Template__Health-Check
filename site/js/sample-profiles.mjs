@@ -117,7 +117,9 @@ export function generateSeries(questions, { from, to, count, every = 1, unit = '
   return Array.from({ length: count }, (_, i) => ({
     id: `${idPrefix}-${seed}-${i + 1}`,
     savedAt: backdate(now, (count - 1 - i) * every, unit),
-    label: `Synthetic test visit (sample series, profile ${from} to ${to})`,
+    // The one label every visit save uses: the stored sheet accepts only known test labels (store.mjs RESPONSE_LABEL),
+    // so a longer label made Advanced and View spreadsheet refuse the whole rehearsal sheet (round 1, R1-01).
+    label: 'Synthetic test visit',
     answers: between(questions, from, to, i / (count - 1), rnd, cuts),
   }));
 }
