@@ -88,3 +88,11 @@ test('R2-04: on a phone the masthead is not reordered, so Tab goes brand, links,
     assert.match(html, /<header class="mast">[\s\S]*?<nav [^>]*>[\s\S]*?<\/nav>\s*<div id="hc-credit"/, page);
   }
 });
+
+test('R3-03: in forced colours a pressed toggle and the Sign in with Google link keep a visible shape', () => {
+  const visit = readFileSync(new URL('../site/assets/visit.css', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../site/assets/home.css', import.meta.url), 'utf8');
+  const block = (css, marker) => { const at = css.lastIndexOf('@media (forced-colors: active)', css.indexOf(marker)); assert.ok(at >= 0 && css.indexOf(marker) > at, marker); return css.slice(at, css.indexOf('}', css.indexOf(marker)) + 1); };
+  assert.match(block(visit, 'body :is(.metrics, .adaptive) button[aria-pressed=true]'), /button\[aria-pressed=true\],\s*body :is\(\.metrics, \.adaptive\) button\[aria-pressed=true\] \{ border: 3px solid Highlight; text-decoration: underline \}/);
+  assert.match(block(home, '.google-login { border:2px solid ButtonText }'), /@media \(forced-colors: active\) \{ \.google-login \{ border:2px solid ButtonText \}/);
+});

@@ -124,3 +124,6 @@ footer a { font-size:.85rem }
 @media (max-width: 40rem) {
   .design-cards { grid-template-columns:1fr }
 }
+/* R3-03: the filled Sign in with Google link has no border, so in high contrast it read as plain text beside an
+   outlined secondary action. A border in forced colours gives the main action back its button shape. */
+@media (forced-colors: active) { .google-login { border:2px solid ButtonText } }

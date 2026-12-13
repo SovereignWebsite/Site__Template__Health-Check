@@ -348,7 +348,10 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.65 ui-
   #steps button span { display: none }
 }
 @media (forced-colors: active) {
-  .choices input:checked + span, #steps button[aria-current=step] { border: 3px solid Highlight; text-decoration: underline }
+  /* High contrast drops backgrounds, so a choice shown only by its fill vanishes. Every pressed toggle (the chart's
+     Sleep, Activity and Energy, the check-in's views, Compact and Full) is marked like a chosen answer (R3-03). */
+  .choices input:checked + span, #steps button[aria-current=step], button[aria-pressed=true],
+  body :is(.metrics, .adaptive) button[aria-pressed=true] { border: 3px solid Highlight; text-decoration: underline }
 }
 
 .drive-entry {
