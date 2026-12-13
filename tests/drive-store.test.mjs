@@ -320,6 +320,67 @@ test('Drive: an older passphrase-wrapped account saves with no passphrase: a new
   assert.ok(KEY_FILE in data.appData);
 });
 
+// An older account that started fresh: the older row (saved 17 May) only the wrapped key opens, then a new data key
+// whose record says it was created on 1 Aug, then a row (saved 17 Oct) under that key.
+async function freshStart() {
+  const t = testDrive();
+  const first = await t.connect();
+  await first.save(response);
+  const data = t.accounts.get('A');
+  const phrase = generateRecoveryPhrase();
+  const older = await createUserKey(phrase, 'A');
+  const { toRow } = await import('../site/js/store.mjs');
+  data.rows[1] = [data.rows[1][0], ...await toRow(questions, response, older.key, data.sheet, { encryptAll: true })];
+  delete data.appData[DATA_KEY_FILE];
+  data.appData[KEY_FILE] = older.wrapped;
+  const second = t.browser();
+  await second.signIn();
+  await second.grantDrive();
+  await second.save(another);
+  data.appData[DATA_KEY_FILE].created = '2026-08-01T00:00:00.000Z';
+  const page = t.browser();
+  await page.signIn();
+  await page.grantDrive();
+  // Swap two encrypted cells of a row: each is bound to its own column, so neither key opens them any more.
+  const damage = row => { [row[5], row[6]] = [row[6], row[5]]; };
+  return { ...t, data, phrase, page, damage };
+}
+
+test('Drive L1: in an older account only rows saved before the data key was created read as older format', async () => {
+  const { page, phrase } = await freshStart();
+  const rows = await page.history();
+  assert.deepEqual(rows.map(r => [r.id, Boolean(r.older)]), [[response.id, true], [another.id, false]]);
+  assert.deepEqual((await page.migrate(phrase))[0], response);
+});
+
+test('Drive L1: a row saved after the data key was created that will not open fails closed', async () => {
+  const { page, data, damage } = await freshStart();
+  damage(data.rows[2]);
+  await assert.rejects(page.history(), error('invalid_record'));
+});
+
+test('Drive L1: a swapped data key does not turn later rows into older format', async () => {
+  const { page, state } = await freshStart();
+  state.otherKey = true;
+  await assert.rejects(page.history(), error('invalid_record'));
+});
+
+test('Drive L1: a data key record without its creation time keeps the strict check', async () => {
+  const { page, data } = await freshStart();
+  delete data.appData[DATA_KEY_FILE].created;
+  await assert.rejects(page.history(), error('invalid_record'));
+});
+
+test('Drive L1: with the older key unlocked, an older row neither key opens fails closed', async () => {
+  const { page, data, phrase, damage, calls } = await freshStart();
+  damage(data.rows[1]);
+  // Before unlocking it can only show as locked; the passphrase then proves it damaged, and nothing is written.
+  assert.equal((await page.history())[0].older, true);
+  calls.length = 0;
+  await assert.rejects(page.migrate(phrase), error('invalid_record'));
+  assert.ok(calls.every(c => c.method === 'GET'));
+});
+
 test('Drive: retry after a lost acknowledgement, reject conflicting IDs and allow a different response', async () => {
   const { connect, accounts, state } = testDrive();
   const first = await connect();

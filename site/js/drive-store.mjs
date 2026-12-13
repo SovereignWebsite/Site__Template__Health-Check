@@ -84,16 +84,22 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     await store.saveDataKey(made.record);
     return store.loadDataKey();
   }
-  // In an older account, a row the data key cannot open is listed as locked (older format), unless the older key was
-  // unlocked in this session and opens it.
+  // In an older account, a row the data key cannot open is listed as locked (older format) only if it was saved before
+  // the data key was created (its record's `created`; a record without it stays strict). A later row that will not
+  // open fails closed. With the older key unlocked in this session, every locked row must open with it.
   async function rows() {
-    let previous = await store.listResponses({ older });
+    const olderBefore = older ? store.dataKeyCreated : null;
+    let previous = await store.listResponses({ olderBefore });
     if (older && olderKey && previous.some(item => item.locked.length)) {
       const key = store.key;
       store.useKey(olderKey);
       try {
-        const back = await store.listResponses({ older: true });
-        previous = previous.map((item, i) => item.locked.length && back[i]?.id === item.id && !back[i].locked.length ? back[i] : item);
+        const back = await store.listResponses({ olderBefore: Infinity });
+        previous = previous.map((item, i) => {
+          if (!item.locked.length) return item;
+          if (back[i]?.id !== item.id || back[i].locked.length) invalidRecord();
+          return back[i];
+        });
       } finally { store.useKey(key); }
     }
     if (new Set(previous.map(item => item.id)).size !== previous.length) invalidRecord();

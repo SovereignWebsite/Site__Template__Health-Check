@@ -2,6 +2,12 @@
 
 13 December 2026 · cg-1.design@dinis · verified baseline [v0.1.41](https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/fe44f9877210d84f3f327c03229e7b287f500702). [Keeper integration notes](https://github.com/SovereignWebsite/Site__Template__Health-Check/pull/10). Proposed owners below, pending acknowledgement. Use fictional data throughout.
 
+## Release update
+
+The [mapping editor](https://health-check.template.sovereignweb.site/admin/digital-me/) loaded on v0.1.44. I opened Sleep duration × Brain and verified the editor showed 0.6, higher direction. No settings were changed. Show the matrix as an illustration of configurable rules only. Its weights are examples. The earlier graph uses the topic Head for sleep while the new matrix lists Brain and Heart for duration. These are separate systems until the host consumes the same resolved mapping. Do not describe an admin edit as updating the live viewer yet.
+
+The Google team shipped the no-passphrase change in 89e7c9c. A further correction in 388e773 distinguishes old rows from newer unreadable data. The combined staging run passed 239 tests. The real Google account path and Drive mapping round trip have not been exercised here. Saving a complete check is still an explicit action.
+
 ## A three-minute demo that works without an account
 
 1. Open [Rehearsal](https://health-check.template.sovereignweb.site/visit/). Select Start a new check. Leave the answers untouched long enough to see three sample visits. Collapse the visit rail for more room. In the viewer pick Human, then Timeline. Below it, compare sleep duration, quality, waking rested and energy. A longer night and a lower quality rating can coexist.
