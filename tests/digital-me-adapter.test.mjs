@@ -95,3 +95,26 @@ test('both fictional histories round-trip through the current 18 questions and p
     assert.deepEqual(project(questions, selections), data);
   }
 });
+
+test('brief HC5 criterion 3: every key that crosses the boundary is on an allow-list, for all 18 questions', () => {
+  const answers = {};
+  for (const q of questions) answers[q.id] = q.type === 'boolean' ? true : q.type === 'choice' ? q.options[0].value : q.min;
+  const ids = questions.map(q => q.id);
+  const result = project(questions, [{ answers, ids, name: 'Sam', savedAt: '2026-12-12', id: 'v1', key: 'secret' }, { answers: {}, ids: ids.slice(0, 1) }]);
+  const keys = o => Object.keys(o).sort();
+  assert.deepEqual(keys(result), ['questions', 'version', 'visits']);
+  const allowed = { boolean: ['id', 'section', 'text', 'type', 'unit'], number: ['id', 'max', 'min', 'section', 'step', 'text', 'type', 'unit'],
+    scale: ['id', 'max', 'min', 'section', 'step', 'text', 'type', 'unit'], choice: ['id', 'options', 'section', 'text', 'type', 'unit'] };
+  assert.equal(result.questions.length, 18);
+  for (const q of result.questions) {
+    assert.deepEqual(keys(q), allowed[q.type], q.id);
+    if (q.type === 'choice') for (const o of q.options) assert.deepEqual(keys(o), ['label', 'value'], q.id);
+  }
+  for (const v of result.visits) {
+    assert.deepEqual(keys(v), ['answers', 'label']);
+    assert.match(v.label, /^Visit [12]$/);
+    assert.deepEqual(keys(v.answers), [...ids].sort());
+    for (const c of Object.values(v.answers)) assert.deepEqual(keys(c), c.state === 'value' ? ['state', 'value'] : ['state']);
+  }
+  assert.doesNotMatch(JSON.stringify(result), /Sam|2026-12-12|"v1"|secret/);
+});
