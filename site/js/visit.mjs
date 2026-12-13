@@ -39,14 +39,31 @@ export function mountVisit(doc, questions, live = false) {
   mountLayout(doc);
   // Digital Me's body map beside the questions, in the rehearsal and in Google mode (visit-body.mjs). It draws only
   // answers already in this tab's memory and writes nothing.
-  const body = mountBody(doc, questions);
+  // When the person marks where it hurts, the quick check adds the questions about that area as its last section,
+  // before Review (body-score.mjs adaptQuick has the rule); onAdapt redraws the screen they are on.
+  const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted() });
+  let onQuick = null;
   let bodyView = null;
   let savedPains = {};
   // The quick check (Dinis, 13 Dec 2026: "less questions but more effective (in terms of feedback loop)"): the 8
   // questions that between them reach every body area (body-score.mjs quickSet), the default for a new check once the
   // body map has loaded. All 18 stay one click away, and a save still takes all 18 (the Drive store's rule).
   let quick = false;
-  const quickGroups = () => sections(body.quick || questions);
+  const quickGroups = () => {
+    const list = sections(body.quick || questions);
+    if (body.quick && body.added.length) list.push({ name: 'Where it hurts', questions: body.added.map(e => e.q) });
+    return list;
+  };
+  const quickCount = () => quickGroups().reduce((n, g) => n + g.questions.length, 0);
+  function adapted() {
+    if (busy || !quick || !onQuick) return;
+    const list = quickGroups();
+    if (onQuick === 'done') {
+      // The quick check had ended; questions just added come next, before Review.
+      const next = list.findIndex(g => g.questions.some(q => answers[q.id] === undefined));
+      if (next >= 0 && list[next].name === 'Where it hurts') question(next);
+    } else question(Math.min(index, list.length - 1));
+  }
   const drawBody = () => bodyView ? body.show(bodyView.answers, bodyView.text, false, savedPains[bodyView.id]) :
     body.show(answers, Object.keys(answers).length ? 'From your answers in this check, as you go.' : 'Start a check and watch it change as you answer.', true);
   // One set of listeners per screen element, even when End and clear mounts the visit again.
@@ -158,6 +175,7 @@ export function mountVisit(doc, questions, live = false) {
     session.replaceChildren(p(live ? 'Signed in' : example ? 'Example visit' : 'Offline rehearsal'),
       ...(owner ? [profile(owner)] : []),
       quiet('End session', confirmEnd));
+    onQuick = null;
     screen.replaceChildren(...(heading ? [p(kicker, 'eyebrow'), h('h2', {}, heading)] : []), ...content.flat().filter(Boolean));
     bodyView = null;
     drawBody();
@@ -348,12 +366,14 @@ export function mountVisit(doc, questions, live = false) {
           name: q.id, value: o.value + '', checked: answers[q.id] === o.value, onchange: () => change(q, o.value),
         }), h('span', {}, o.label)))));
     };
-    show(0, 'Section ' + (i + 1) + ' of ' + list.length + (list === groups ? '' : '  /  Quick check (8 questions)'), group.name,
+    const asked = q => list !== groups && body.reason(q.id) && p('Asked because you marked ' + body.reason(q.id), 'note asked');
+    const count = quickCount();
+    show(0, 'Section ' + (i + 1) + ' of ' + list.length + (list === groups ? '' : '  /  Quick check (' + count + ' questions)'), group.name,
       h('progress', { max: list.length, value: i + 1, 'aria-label': 'Questionnaire progress' }),
-      body.quick && (list === groups ? quiet('Quick check (8 questions)', () => { quick = true; question(0); }) :
+      body.quick && (list === groups ? quiet('Quick check (' + count + ' questions)', () => { quick = true; question(0); }) :
         quiet('All 18 questions', () => { quick = false; question(0); })),
       rehearsal && adaptiveFactory && quiet('Back to adaptive check-in', adaptiveStart),
-      group.questions.map(control),
+      group.questions.flatMap(q => [asked(q), control(q)]),
       actions(alt('Back', () => i ? question(i - 1) : start()), btn(i + 1 === list.length ? 'Review answers' : 'Continue', () => {
         const issue = validateAnswers(group.questions, answers).errors[0];
         if (issue) return alertUser(group.questions.find(q => q.id === issue.id).text + ' ' + issue.message);
@@ -361,18 +381,22 @@ export function mountVisit(doc, questions, live = false) {
         else if (i + 1 === list.length) review();
         else question(i + 1);
       })));
+    if (list !== groups) onQuick = 'question';
   }
   // The end of the quick check: the body map beside it shows the result; saving takes the other questions too.
   function quickDone() {
     const left = questions.filter(q => answers[q.id] === undefined);
     if (!left.length) { quick = false; return review(); }
-    show(0, 'Quick check  /  8 of 8', 'Your quick check',
-      p('You answered the 8 questions that between them reach every area of your body map. The map shows the result: an illustration, not a diagnosis.', 'lede'),
+    const count = quickCount(), extra = body.added.length;
+    show(0, 'Quick check  /  ' + count + ' of ' + count, 'Your quick check',
+      p('You answered the 8 questions that between them reach every area of your body map' +
+        (extra ? ', and ' + extra + ' about where it hurts' : '') + '. The map shows the result: an illustration, not a diagnosis.', 'lede'),
       p('To save this check, answer the other ' + left.length + ': a saved check keeps all 18 answers together.', 'note'),
       actions(btn('Answer the other ' + left.length, () => {
         quick = false;
         question(groups.findIndex(g => g.questions.some(q => answers[q.id] === undefined)));
       }), alt('Back', () => question(quickGroups().length - 1))));
+    onQuick = 'done';
   }
   function details(item, editable) {
     return box('sections', groups.map((g, i) => box('section',

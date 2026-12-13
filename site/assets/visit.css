@@ -653,3 +653,5 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
   .paper.with-body > .body-panel { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow: auto; margin: 0 }
 }
 @media print { .body-panel { display: none } }
+.note.asked { margin: .2rem 0 .4rem; padding: .35rem .6rem; font-size: .88rem; font-weight: 600; border: 1px solid #bedfce; border-radius: .5rem }
+.adapt-line { margin: .5rem 0 0; padding: .4rem .6rem; font-size: .85rem; font-weight: 600; border: 1px solid #bedfce; border-radius: .5rem }

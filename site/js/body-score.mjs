@@ -95,3 +95,30 @@ export function quickSet(questions, map, n = 8) {
   // Keep the form's own order so sections still read naturally.
   return questions.filter(q => chosen.includes(q));
 }
+
+// The quick check adapts to where it hurts (Dinis's demo, step 4: "The questionnaire adapts"). The rule, the same
+// every time for the same input:
+//   1. Each entry for where it hurts, stiff or weak ({ area }), in the order the person added them, adds every
+//      question linked to its area in body-map.json (any weight) that is not in the base quick set and not added
+//      already, in the form's order, with that area as its reason.
+//   2. A question added earlier stays, with its first reason, while any entry still reaches it. When none does, it
+//      goes if it is unanswered and stays if it has an answer (answers are never dropped).
+//   3. Questions kept from before come first, in their earlier order, then the new ones.
+// adaptQuick(base, questions, map, pains, answers, previous) -> [{ q, area }]. Nothing here is saved anywhere.
+export function adaptQuick(base, questions, map, pains = [], answers = {}, previous = []) {
+  const inBase = new Set(base.map(q => q.id));
+  const known = new Set(map.areas.map(a => a.id));
+  const reached = new Map();
+  for (const pain of pains ?? []) {
+    if (!known.has(pain?.area)) continue;
+    for (const q of questions) {
+      if (inBase.has(q.id) || reached.has(q.id)) continue;
+      if ((map.questions[q.id] ?? []).some(l => l.area === pain.area)) reached.set(q.id, pain.area);
+    }
+  }
+  const answered = id => answers[id] !== undefined && answers[id] !== null && answers[id] !== '';
+  const out = previous.filter(e => reached.has(e.q.id) || answered(e.q.id));
+  const kept = new Set(out.map(e => e.q.id));
+  for (const q of questions) if (reached.has(q.id) && !kept.has(q.id)) out.push({ q, area: reached.get(q.id) });
+  return out;
+}
