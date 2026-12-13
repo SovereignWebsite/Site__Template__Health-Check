@@ -170,16 +170,53 @@ export function mountVisit(doc, questions, live = false) {
   function journey(name, detail) {
     return h('li', {}, h('strong', {}, name), h('span', {}, detail));
   }
+  // The first screen is a dashboard (Dinis, 13 Dec 2026: "the post login home page should be kinda a dashboard and show
+  // starts like the ones we have in the login page"). Its numbers come only from checks this tab has read: the history
+  // from Drive once the person opens it (Drive is granted from that click, never at load), or the rehearsal's in-tab
+  // checks. Until then it says how to see them and shows no numbers.
+  const longDate = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  function newCheck() {
+    answers = {};
+    pending = current = null;
+    selected.clear();
+    index = 0;
+    question(0);
+  }
+  function overview() {
+    if (rows.length) {
+      const first = rows[0], last = rows.at(-1);
+      return box('home-dash',
+        dashboard(doc, h, rows, false, { deltas: true, title: 'Your results' }),
+        h('section', { class: 'dash-side', 'aria-label': 'Your checks' },
+          p('Last check', 'eyebrow'),
+          h('p', { class: 'dash-date' }, longDate(last.savedAt)),
+          h('dl', { class: 'dash-facts' },
+            h('dt', {}, 'Checks'), h('dd', {}, String(rows.length)),
+            h('dt', {}, 'First check'), h('dd', {}, longDate(first.savedAt)),
+            h('dt', {}, 'Kept in'), h('dd', {}, live ? 'Your Google Drive' : 'This tab (simulated)')),
+          box('dash-actions', btn('Start a new check', newCheck), alt('Open history', history),
+            alt('Share latest check', () => { current = rows.at(-1); selected.clear(); selectReport(); }))));
+    }
+    const ghost = ['Sleep', 'Activity', 'Energy'].map(label => h('li', {}, label, h('span', {}, 'No data yet')));
+    const locked = live && !granted;
+    return box('home-dash empty',
+      h('section', { class: 'dash-empty', 'aria-label': 'Your stats' },
+        p('Your stats', 'eyebrow'),
+        h('h3', {}, locked ? 'Open your history to see your stats' : 'No checks yet'),
+        p(locked ? 'Sleep, activity and energy from your saved checks appear here, with a chart over time. Google asks for Drive access when you open them.' :
+          live ? 'Save your first check to start your stats.' :
+            'Save a check, or add a series of sample checks under Test data, to see your stats here.'),
+        h('ul', { class: 'dash-ghost', 'aria-hidden': 'true' }, ghost),
+        actions(locked ? btn('Open history', history) : btn('Start a new check', newCheck),
+          locked ? alt('Start a new check', newCheck) : null,
+          locked && quiet('Inspect stored data', inspect))));
+  }
   function start() {
-    show(0, '18 questions  /  5 sections', 'A check-up you can share',
-      p('Use sample answers or fill in a check with fictional details.', 'lede'),
-      live && owner && !granted && box('drive-entry',
-        p('Your Drive history', 'eyebrow'),
-        p('Open your saved checks without answering again. Google asks for Drive access when you open them.'),
-        actions(btn('Open history', history), quiet('Inspect stored data', inspect))),
-      actions(btn('Fill with sample answers', sample), alt('Start questionnaire', () => question(0))),
-      sampleTools(),
-      h('ol', { class: 'journey' },
+    show(0, live ? 'Signed in  /  Dashboard' : 'Dashboard', rows.length ? 'Your check-ups at a glance' : 'A check-up you can share',
+      !rows.length && p('18 questions in 5 sections about sleep, activity and how you feel. Use fictional details only.', 'lede'),
+      overview(),
+      box('dash-tools', alt('Fill with sample answers', sample), sampleTools()),
+      !rows.length && h('ol', { class: 'journey' },
         journey('Check in', 'Review your answers and save an encrypted copy.'),
         journey('Share a report', 'Choose exactly what the test doctor can read.'),
         journey('Check access', 'Review what the reader sees and remove access.')),
@@ -219,8 +256,10 @@ export function mountVisit(doc, questions, live = false) {
     });
   }
   // ---- End of test data panel ----
+  // Once the answers in hand are saved, the first step is the dashboard again.
   function questionnaire() {
-    if (Object.keys(answers).length) question(index);
+    const saved = pending && rows.some(row => row.id === pending.id);
+    if (Object.keys(answers).length && !saved) question(index);
     else start();
   }
   function question(i) {

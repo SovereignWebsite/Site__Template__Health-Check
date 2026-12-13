@@ -13,7 +13,9 @@ const metrics = [
 const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
 const date = s => new Date(s).toLocaleDateString('en-GB', { day:'numeric', month:'short', timeZone:'UTC' });
 
-export function dashboard(doc, h, rows, example = false) {
+// options.deltas: each tile also says how its latest readable value differs from the first readable one in the chart
+// (the signed-in dashboard; Dinis, 13 Dec 2026: "the post login home page should be kinda a dashboard and show starts").
+export function dashboard(doc, h, rows, example = false, options = {}) {
   const items = [...rows].sort((a,b) => Date.parse(a.savedAt) - Date.parse(b.savedAt)).slice(-8);
   const panel = h('section', { class:'trends', 'aria-label': example ? 'Example results' : 'Your recent results' });
   const plot = h('div', { class:'plot' });
@@ -22,18 +24,26 @@ export function dashboard(doc, h, rows, example = false) {
   const controls = metrics.map(([id, label, unit], i) => {
     const n = num(latest.answers?.[id]);
     return h('button', { type:'button', onclick: () => draw(i) },
-      label, h('strong', {}, n === null ? 'Locked' : String(n), n !== null && h('small', {}, ' ' + unit)));
+      label, h('strong', {}, n === null ? 'Locked' : String(n), n !== null && h('small', {}, ' ' + unit)),
+      options.deltas && change(id, unit));
   });
+  function change(id, unit) {
+    const known = items.flatMap(r => num(r.answers?.[id]) === null ? [] : [[num(r.answers[id]), r.savedAt]]);
+    if (known.length < 2) return h('small', { class:'delta' }, known.length ? 'First check' : 'No readable value');
+    const d = Math.round((known.at(-1)[0] - known[0][0]) * 10) / 10;
+    const size = d === 0 ? 'No change' : (d > 0 ? '+' : '') + d + (unit === '/ 5' ? (Math.abs(d) === 1 ? ' point' : ' points') : ' ' + unit);
+    return h('small', { class:'delta' + (d > 0 ? ' up' : d < 0 ? ' down' : '') }, size + ' since ' + date(known[0][1]));
+  }
   choices.append(...controls);
-  panel.append(h('div', { class:'chart-title' }, h('strong', {}, example ? 'Example results' : 'Recent results'),
+  panel.append(h('div', { class:'chart-title' }, h('strong', {}, example ? 'Example results' : options.title || 'Recent results'),
     h('span', {}, items.length + (items.length === 1 ? ' check' : ' checks'))), choices, plot);
   // The chart widens with its card instead of growing taller (Dinis, 13 Dec 2026: "make most use of screen width"):
-  // the drawing is W units wide and 140 high, W chosen so the chart stays between 140 and 240 pixels tall.
+  // the drawing is W units wide and 140 high, W chosen so the chart stays between 140 and 220 pixels tall.
   let shown = 0, W = 420;
   function width() {
     const px = plot.clientWidth || 0;
     if (!px) return 420;
-    const tall = Math.min(240, Math.max(140, px / 3));
+    const tall = Math.min(220, Math.max(140, px / 3));
     return Math.max(300, Math.round(px * 140 / tall));
   }
   function draw(i) {

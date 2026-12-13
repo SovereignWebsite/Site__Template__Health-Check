@@ -462,3 +462,46 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 #screen > p:not(.eyebrow, .note, .warning), #screen > h2, .hint, .q, .field { max-width: 72ch }
 .sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 0 clamp(1.5rem, 3vw, 3rem) }
 .sections > .section { min-width: 0 }
+
+/* The first screen's dashboard (visit.mjs overview(); the results card is dashboard.mjs, styled in home.css). */
+.home-dash { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem); gap: clamp(1rem, 2vw, 1.75rem); align-items: start; margin: 1.75rem 0 }
+.home-dash.empty { grid-template-columns: minmax(0, 1fr) }
+.dash-side, .dash-empty {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.75rem);
+  background: var(--wash);
+  border: 1px solid #bddfce;
+  border-radius: 1.45rem;
+}
+.dash-side .eyebrow, .dash-empty .eyebrow { margin: 0 0 .35rem }
+.dash-date { margin: 0 0 1rem; font: 500 clamp(1.5rem, 2.2vw, 1.9rem)/1.15 Georgia, "Times New Roman", serif; letter-spacing: -.02em; color: var(--deep) }
+.dash-facts { display: grid; grid-template-columns: auto 1fr; gap: .45rem 1rem; margin: 0 0 1.4rem; padding: 1rem 0 0; border-top: 1px solid #bddfce; font-size: .92rem }
+.dash-facts dt { color: var(--muted) }
+.dash-facts dd { margin: 0; text-align: right; font-weight: 650; color: var(--deep); font-variant-numeric: tabular-nums }
+.dash-actions { display: grid; gap: .6rem }
+.dash-actions button { width: 100% }
+.dash-actions .secondary { background: white }
+.dash-empty h3 { margin: 0 0 .3rem; font: 500 clamp(1.4rem, 2.2vw, 1.85rem)/1.2 Georgia, "Times New Roman", serif; color: var(--deep) }
+.dash-empty > p:not(.eyebrow) { max-width: 62ch; margin: 0; color: var(--muted) }
+.dash-empty .actions { margin: 1.25rem 0 0 }
+.dash-ghost { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; list-style: none; margin: 1.25rem 0 0; padding: 0 }
+.dash-ghost li { padding: .8rem; border: 1px dashed #94bcb0; border-radius: .85rem; font-size: .88rem; color: var(--muted); background: #ffffff80 }
+.dash-ghost span { display: block; margin-top: .2rem; font-size: 1.05rem; font-weight: 600; color: var(--muted) }
+.metrics .delta { display: block; margin-top: .1rem; font-size: .78rem; font-weight: 550; letter-spacing: 0; color: var(--muted) }
+.metrics .delta.up { color: #0a6b56 }
+.metrics .delta.down { color: #8a4a12 }
+.metrics button[aria-pressed=true]:not(:hover) .delta { color: #cfeee4 }
+.dash-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem 1rem; margin: 1.75rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid var(--line) }
+.dash-tools > button { flex: none }
+.dash-tools .sample-tools { flex: 1 1 22rem; min-width: 0; margin: 0; padding-block: 0 }
+.dash-tools .sample-tools[open] { padding-bottom: 1rem }
+@media (max-width: 64rem) {
+  .home-dash { grid-template-columns: minmax(0, 1fr) }
+  .dash-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)) }
+}
+@media (max-width: 32rem) {
+  .dash-tools > button { width: 100% }
+  .dash-ghost { gap: .3rem }
+  .dash-ghost li { padding: .55rem .45rem; font-size: .8rem }
+  .dash-ghost span { font-size: .85rem }
+}

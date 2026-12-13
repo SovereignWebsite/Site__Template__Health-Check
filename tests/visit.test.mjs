@@ -86,7 +86,7 @@ async function visit(t, live = false, origin = liveOrigin) {
 
 test('Visit: a blank assessment cannot be saved or shared', async t => {
   const ui = await visit(t);
-  await ui.click('Start questionnaire');
+  await ui.click('Start a new check');
   await ui.click('Continue');
   assert.match(ui.status.textContent, /Please answer this question/);
   assert.ok(ui.status.textContent.includes(questions[0].text));
@@ -100,7 +100,7 @@ test('Visit: a blank assessment cannot be saved or shared', async t => {
 
 test('Visit: manually complete all sections, including zero and No', async t => {
   const ui = await visit(t);
-  await ui.click('Start questionnaire');
+  await ui.click('Start a new check');
   const groups = sections(questions);
   for (const [i, group] of groups.entries()) {
     const fields = ui.screen.controls().filter(e => e.tagName === 'INPUT');
@@ -522,4 +522,45 @@ test('Signed in: no photo in the rehearsal, and none from a host the CSP does no
   await ui.click('Sign in with Google');
   assert.ok(!ui.session.controls().some(e => e.tagName === 'IMG'));
   assert.match(ui.session.textContent, /patient@example\.org/);
+});
+
+// The first screen is a dashboard (Dinis, 13 Dec 2026). Its numbers come only from checks this tab has read.
+test('Dashboard: signed in without Drive, it asks to open history, shows no numbers and asks Google for nothing', async t => {
+  installDeviceStorage(t);
+  const { prompts } = mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  assert.deepEqual(prompts, ['openid email profile'], 'no Drive request at the dashboard');
+  assert.match(ui.screen.textContent, /Open your history to see your stats/);
+  assert.doesNotMatch(ui.screen.textContent, /Your results|\d+ checks?\b|since/);
+  assert.ok(ui.find('Open history') && ui.find('Start a new check') && ui.find('Fill with sample answers'));
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('Questionnaire');
+  assert.match(ui.screen.textContent, /Your check-ups at a glance/);
+  assert.match(ui.screen.textContent, /Your results/);
+  assert.match(ui.screen.textContent, /1 check/);
+  assert.match(ui.screen.textContent, /Last check/);
+  assert.match(ui.screen.textContent, /Your Google Drive/);
+  for (const label of ['Start a new check', 'Open history', 'Share latest check']) assert.ok(ui.find(label), label);
+  await ui.click('Share latest check');
+  assert.match(ui.screen.textContent, /What can the reader see\?/);
+});
+
+test('Dashboard: the rehearsal draws its stats from the checks in this tab', async t => {
+  const ui = await visit(t);
+  assert.match(ui.screen.textContent, /No checks yet/);
+  assert.doesNotMatch(ui.screen.textContent, /Your results/);
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('Questionnaire');
+  assert.match(ui.screen.textContent, /1 check/);
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('Questionnaire');
+  assert.match(ui.screen.textContent, /2 checks/);
+  assert.match(ui.screen.textContent, /This tab \(simulated\)/);
+  assert.match(ui.screen.textContent, /since/);
+  await ui.click('Start a new check');
+  assert.match(ui.screen.textContent, /Section 1 of 5/);
 });
