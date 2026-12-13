@@ -34,8 +34,10 @@ export async function toPainRows(key, sheet, checkId, savedAt, pains) {
 }
 
 // Rows back to { checkId: [{ area, level, kind }] }, in entry order. Any clear or unopenable cell fails the read.
-export async function fromPainRows(key, sheet, rows) {
-  const out = {};
+// Decrypted values are checked as cleanPains checks a new entry (a known area when areaIds is given, otherwise an
+// area id's shape; a whole level 0 to 10; a known kind), so an unexpected value fails closed (review N1).
+export async function fromPainRows(key, sheet, rows, areaIds) {
+  const out = {}, known = areaIds && new Set(areaIds);
   for (const r of rows) {
     const checkId = String(r.check_id ?? ''), entry = Number(r.entry);
     if (!ID.test(checkId) || !Number.isInteger(entry) || entry < 0) throw Object.assign(Error('pain row'), { code: 'invalid_record' });
@@ -43,6 +45,10 @@ export async function fromPainRows(key, sheet, rows) {
     for (const f of FIELDS) {
       if (!isEncrypted(r[f])) throw Object.assign(Error('pain cell'), { code: 'invalid_record' });
       p[f] = await decryptField(key, ctx(sheet, checkId, entry, f), r[f]);
+    }
+    if (typeof p.area !== 'string' || !(known ? known.has(p.area) : /^[a-z][a-z_]{0,39}$/.test(p.area)) ||
+        !Number.isInteger(p.level) || p.level < 0 || p.level > 10 || !PAIN_KINDS.includes(p.kind)) {
+      throw Object.assign(Error('pain value'), { code: 'invalid_record' });
     }
     (out[checkId] ||= []).push(p);
   }
@@ -58,7 +64,7 @@ export async function savePains(store, { checkId, savedAt, pains, areaIds }) {
   const clean = cleanPains(pains, areaIds);
   if (!store.key) throw Object.assign(Error('key'), { code: 'locked' });
   let sheet = await store.painSheetId(false);
-  const before = sheet ? await fromPainRows(store.key, sheet, await store.readPainRows(sheet)) : {};
+  const before = sheet ? await fromPainRows(store.key, sheet, await store.readPainRows(sheet), areaIds) : {};
   if (before[checkId]) {
     if (!same(before[checkId], clean)) throw Object.assign(Error('conflict'), { code: 'conflict' });
     return { created: 0, pains: before[checkId] };
@@ -66,7 +72,7 @@ export async function savePains(store, { checkId, savedAt, pains, areaIds }) {
   if (!clean.length) return { created: 0, pains: [] };
   sheet ||= await store.painSheetId(true);
   await store.appendPainRows(sheet, await toPainRows(store.key, sheet, checkId, savedAt, clean));
-  const after = await fromPainRows(store.key, sheet, await store.readPainRows(sheet));
+  const after = await fromPainRows(store.key, sheet, await store.readPainRows(sheet), areaIds);
   if (!same(after[checkId], clean)) throw Object.assign(Error('verify'), { code: 'invalid_record' });
   return { created: clean.length, pains: after[checkId] };
 }

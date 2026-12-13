@@ -104,4 +104,11 @@ test('Pains: a cell moved to another row, column or file does not open', async (
   await assert.rejects(fromPainRows(key, 'sheetA', [{ ...rows[0], area: rows[1].area }]));
   await assert.rejects(fromPainRows(key, 'sheetA', [{ ...rows[0], level: rows[0].area }]));
   await assert.rejects(fromPainRows(key, 'sheetA', [{ ...rows[0], area: 'knees' }]));
+  // N1: a value that decrypts but is not a valid entry fails closed.
+  const bad = await toPainRows(key, 'sheetA', 'check2', '2026-12-13T10:00:00.000Z', [{ area: 'knees', level: 7, kind: 'pain' }]);
+  assert.deepEqual(await fromPainRows(key, 'sheetA', bad, ['knees']), { check2: [{ area: 'knees', level: 7, kind: 'pain' }] });
+  await assert.rejects(fromPainRows(key, 'sheetA', bad, ['neck']));
+  for (const v of [{ area: 'knees', level: 11, kind: 'pain' }, { area: 'knees', level: 2.5, kind: 'pain' }, { area: 'knees', level: 3, kind: 'sore' }, { area: 'Knees!', level: 3, kind: 'pain' }]) {
+    await assert.rejects(fromPainRows(key, 'sheetA', await toPainRows(key, 'sheetA', 'check3', '2026-12-13T10:00:00.000Z', [v])));
+  }
 });
