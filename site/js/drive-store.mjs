@@ -9,7 +9,7 @@ import { GoogleStore } from './store.mjs';
 import { createDataKey } from './crypto.mjs';
 import { DriveStoreError } from './report-file.mjs';
 import { validateAnswers } from './questionnaire.mjs';
-import { config } from './config.js';
+import { config as siteConfig } from './config.js';
 import { savePains, listPains } from './pain-store.mjs';
 
 export { DriveStoreError };
@@ -23,17 +23,26 @@ export const CANCELLED = 'Sign-in was cancelled.';
 const UNAVAILABLE = 'Google sign-in did not load. Check the connection, then reload the page.';
 const invalidRecord = () => fail('invalid_record', 'The saved Health Check data is incomplete or has changed. Inspect Drive before retrying.');
 
-function checkResponse(item, questions) {
+function checkResponse(item, questions, labelRule) {
   if (!validId(item?.id) || typeof item.savedAt !== 'string' || !Number.isFinite(Date.parse(item.savedAt)) ||
-      typeof item.label !== 'string' || item.label.length > 120 || !TEST_LABEL.test(item.label) ||
+      typeof item.label !== 'string' || item.label.length > 120 || !labelRule.test(item.label) ||
       !item.answers || Object.keys(item.answers).length !== questions.length ||
       !validateAnswers(questions, item.answers).ok) {
     fail('invalid_response', 'Choose one complete fictional response for this test.');
   }
 }
 
-export function createDriveStore({ clientId = '', questions, env = {} }) {
-  if (questions.length !== 18 || new Set(questions.map(q => q.id)).size !== 18) invalidRecord();
+// Options for another site that reuses this module unchanged (cl-1.health.conductor's request, 13 Dec 2026); every
+// default is the health check's:
+//   questionCount  how many questions a check has (default 18); null accepts any number of distinct questions.
+//   labelRule      what a check's label must match (default: test, synthetic or fictional, as phase one requires).
+//   config         the site's config (default ./config.js): storePrefix, spreadsheetTitle, painTitle, responseLabel.
+//   painStore      { savePains, listPains } (default ./pain-store.mjs).
+export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = siteConfig, painStore = { savePains, listPains } }) {
+  const count = questionCount ?? questions.length;
+  if (!Number.isInteger(count) || count < 1 || questions.length !== count || new Set(questions.map(q => q.id)).size !== count) invalidRecord();
+  if (!(labelRule instanceof RegExp) || labelRule.global || labelRule.sticky) fail('configuration', 'The label rule must be a regular expression without the g or y flag.');
+  if (typeof painStore?.savePains !== 'function' || typeof painStore?.listPains !== 'function') fail('configuration', 'The pain store needs savePains and listPains.');
   const store = new GoogleStore({ ...config, clientId }, { questions, env });
   let user, busy = false, opened = false;
   // older: this account still has a passphrase-wrapped key.
@@ -107,7 +116,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
         return { id, savedAt, label, answers, locked, older: true };
       }
       const item = { id, savedAt, label, answers };
-      checkResponse(item, questions);
+      checkResponse(item, questions, labelRule);
       return item;
     });
   }
@@ -228,7 +237,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     save: item => exclusive(async () => {
       opened = false;
       requireAccess();
-      checkResponse(item, questions);
+      checkResponse(item, questions, labelRule);
       const previous = await open(true);
       const old = previous.find(row => row.id === item.id);
       if (old && (old.savedAt !== item.savedAt || old.label !== item.label ||
@@ -259,7 +268,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     savePains: ({ checkId, savedAt, pains, areaIds }) => exclusive(async () => {
       requireAccess();
       if (!opened) fail('locked', 'Open or save a response before saving where it hurts.');
-      try { return await savePains(store, { checkId, savedAt, pains, areaIds }); }
+      try { return await painStore.savePains(store, { checkId, savedAt, pains, areaIds }); }
       catch (err) {
         if (err.code === 'conflict') fail('conflict', 'This check already has different entries for where it hurts. Reopen history.');
         if (err.code === 'invalid_pain') fail('invalid_pain', 'An entry for where it hurts is not valid. Check the area, level and kind.');
@@ -270,7 +279,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     pains: () => exclusive(async () => {
       requireAccess();
       if (!opened) return {};
-      return listPains(store);
+      return painStore.listPains(store);
     }),
     // Ending a session forgets the device unconditionally, including any key an earlier version stored there, and
     // turns Google's automatic sign-in off for this site.

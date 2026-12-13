@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { questions } from './helpers.mjs';
-import { GoogleStore, StoreError, profilePhoto, PHOTO_HOST, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE, DATA_KEY_FILE } from '../site/js/store.mjs';
+import { GoogleStore, StoreError, profilePhoto, PHOTO_HOST, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE, DATA_KEY_FILE, storeFiles } from '../site/js/store.mjs';
 import { createUserKey, unwrapUserKey, createDataKey, isEncrypted } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { config } from '../site/js/config.js';
@@ -26,6 +26,7 @@ function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0
   const tokens = new Map(); // token -> account sub
   const files = new Map(); // app data: id -> { name, content }
   const sheets = new Map(); // spreadsheet id -> rows
+  const titles = new Map(); // spreadsheet id -> title
   let n = 0, ids = 0;
   const gis = {
     initTokenClient(cfg) {
@@ -67,6 +68,7 @@ function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0
     if (path === '/v4/spreadsheets' && method === 'POST') {
       const id = `synthetic-sheet-${++ids}`;
       sheets.set(id, []);
+      titles.set(id, JSON.parse(init.body || '{}')?.properties?.title);
       return json({ spreadsheetId: id, spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}` });
     }
     const m = /^\/v4\/spreadsheets\/([^/]+)\/values\/(.+)$/.exec(path);
@@ -83,7 +85,7 @@ function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0
     }
     return json({ error: { code: 404, message: 'not found here' } }, 404);
   };
-  return { log, env: { gis, fetch }, files, sheets };
+  return { log, env: { gis, fetch }, files, sheets, titles };
 }
 
 const newStore = (fake, extra = {}) => new GoogleStore({ clientId: config.clientId, ...extra }, { questions, env: fake.env });
@@ -449,4 +451,45 @@ test('Safari: signIn() calls requestAccessToken synchronously; a blocked and a c
   const closed = new GoogleStore({ clientId: config.clientId }, { questions, env: { ...fake.env, gis: { ...fake.env.gis,
     initTokenClient: (cfg) => ({ requestAccessToken: () => cfg.error_callback({ type: 'popup_closed' }) }) } } });
   await assert.rejects(closed.signIn(), (e) => e.code === 'sign_in_cancelled');
+});
+
+// Another health site reusing drive-store.mjs unchanged, with the same Google client (cl-1.health.conductor's request,
+// 13 Dec 2026: one Google sign-in across the health sites, each site its own data). Its files carry its own prefix,
+// its spreadsheets their own titles, its checks their own number of questions; the health check's defaults hold.
+test('a second site on the same account: its own app data names, spreadsheet title and question count', async () => {
+  const fake = fakeGoogle();
+  const env = fake.env;
+  const health = createDriveStore({ clientId: config.clientId, questions, env });
+  await health.signIn(); await health.grantDrive();
+  const [{ response: hc }] = syntheticUsers(questions, 1, 2026);
+  await health.save(hc);
+
+  const ten = questions.slice(0, 10);
+  const site = { ...config, storePrefix: 'knee-score', spreadsheetTitle: 'Knee score responses', painTitle: 'Knee score pains' };
+  const pains = { calls: 0, savePains: async () => { pains.calls++; return { created: 0 }; }, listPains: async () => ({}) };
+  const knee = createDriveStore({ clientId: config.clientId, questions: ten, env, questionCount: 10, config: site, painStore: pains });
+  await knee.signIn();
+  assert.equal((await knee.grantDrive()).exists, false, 'the health check\'s data is not the knee site\'s');
+  const [{ response: kr }] = syntheticUsers(ten, 1, 2027);
+  await knee.save(kr);
+  assert.deepEqual(await knee.history(), [kr]);
+  await knee.savePains({ checkId: kr.id, savedAt: kr.savedAt, pains: [], areaIds: [] });
+  assert.equal(pains.calls, 1, 'the pain store passed in is the one used');
+  assert.deepEqual(await health.history(), [hc], 'and the health check still sees only its own');
+
+  const names = [...fake.files.values()].map(f => f.name).sort();
+  assert.deepEqual(names, [CONFIG_FILE, DATA_KEY_FILE, 'knee-score-config.json', 'knee-score-data-key.json'].sort());
+  assert.deepEqual([...fake.titles.values()], ['Health check responses', 'Knee score responses']);
+  assert.deepEqual(storeFiles(), { key: KEY_FILE, dataKey: DATA_KEY_FILE, config: CONFIG_FILE, painConfig: 'health-check-pains-config.json' });
+});
+
+test('the reuse options refuse what would mix sites or loosen checks by mistake', () => {
+  for (const bad of ['', 'Knee', 'knee_score', '-knee', 'knee--score', 'a'.repeat(41), '../x']) assert.throws(() => storeFiles(bad), (e) => e.code === 'configuration', bad);
+  assert.throws(() => new GoogleStore({ clientId: config.clientId, responseLabel: /synthetic/g }, { questions }), (e) => e.code === 'configuration');
+  const ten = questions.slice(0, 10);
+  assert.throws(() => createDriveStore({ clientId: config.clientId, questions: ten }), (e) => e.code === 'invalid_record', 'default count is 18');
+  assert.throws(() => createDriveStore({ clientId: config.clientId, questions: [...ten, ten[0]], questionCount: null }), (e) => e.code === 'invalid_record', 'duplicate ids');
+  assert.throws(() => createDriveStore({ clientId: config.clientId, questions: ten, questionCount: 10, labelRule: /test/y }), (e) => e.code === 'configuration');
+  assert.throws(() => createDriveStore({ clientId: config.clientId, questions: ten, questionCount: 10, painStore: {} }), (e) => e.code === 'configuration');
+  assert.ok(createDriveStore({ clientId: config.clientId, questions: ten, questionCount: null }));
 });
