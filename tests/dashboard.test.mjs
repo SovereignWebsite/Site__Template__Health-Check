@@ -106,6 +106,20 @@ test('R3-10: the Activity tile says days a week, as its question does; the chart
   assert.match(tiles[1], /\+2 days since/);
 });
 
+test('R6-03: a tile\'s unit is one box after a plain space, so a narrow tile never splits "days a / week"', () => {
+  const panel = dashboard(doc, h, samples, true, { deltas: true });
+  const strongs = panel.all().filter(n => n.tag === 'button').map(b => b.children.find(c => c instanceof Node && c.tag === 'strong'));
+  for (const [strong, unit] of strongs.map((s, i) => [s, ['h', 'days a week', '/ 5'][i]])) {
+    const [value, space, small] = strong.children;
+    assert.match(String(value), /^\d+(\.\d)?$/);
+    assert.equal(space, ' ', 'the break before the unit is outside it');
+    assert.equal(small.tag, 'small');
+    assert.equal(small.textContent, unit);
+  }
+  const css = readFileSync(new URL('../site/assets/home.css', import.meta.url), 'utf8');
+  assert.match(css, /\.metrics small \{[^}]*display:inline-block/);
+});
+
 test('R5-05: a History row summary uses the answers as read, marks locked and missing values and changes nothing', () => {
   const answers = { sleep_hours: 7.5, exercise_days: 5, energy: 4, mood: 3 };
   const copy = structuredClone(answers);

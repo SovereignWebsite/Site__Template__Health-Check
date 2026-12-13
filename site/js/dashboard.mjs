@@ -47,7 +47,9 @@ export function dashboard(doc, h, rows, example = false, options = {}) {
   const controls = metrics.map(([id, label, unit, , tile = unit], i) => {
     const n = num(latest.answers?.[id]);
     return h('button', { type:'button', onclick: () => draw(i) },
-      label, h('strong', {}, n === null ? 'Locked' : String(n), n !== null && h('small', {}, ' ' + tile)),
+      // R6-03: the space before the unit is outside it, and the unit is one box (home.css), so a narrow tile puts
+      // "days a week" whole under the number rather than splitting it ("5 days a / week").
+      label, h('strong', {}, n === null ? 'Locked' : String(n), n !== null && ' ', n !== null && h('small', {}, tile)),
       options.deltas && change(id, unit));
   });
   function change(id, unit) {

@@ -43,7 +43,7 @@ body .sws-top { border:0; font-size:11px; color:#52696b; padding:.25rem var(--gu
 .metrics button:enabled:hover { color:var(--deep); background:#edfbf6; border-color:var(--sea) }
 .metrics button[aria-pressed=true] { background:var(--deep); border-color:var(--deep); color:#fff }
 .metrics strong { display:block; font-size:1.75rem; letter-spacing:-.045em; font-weight:600; line-height:1.45; color:inherit }
-.metrics small { font-size:.83rem; letter-spacing:0; font-weight:500 }
+.metrics small { display:inline-block; font-size:.83rem; letter-spacing:0; font-weight:500 } /* R6-03: the unit wraps whole, under the number */
 .plot .chart-title strong { color:var(--sea); font-size:.85rem }
 .plot svg { display:block; width:100%; margin:.5rem 0 }
 .chart-dates { text-align:center; font-size:.68rem; font-variant-numeric:tabular-nums }
