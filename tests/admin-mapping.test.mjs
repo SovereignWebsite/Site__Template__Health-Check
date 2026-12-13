@@ -6,9 +6,10 @@ import { questions, readJSON } from './helpers.mjs';
 import {
   mergeMapping, validateMap, validateOverride, tidyOverride, setCell, removeCell, resetCell, cellState,
   areaScores, levelFor, concern, emptyOverride, groupedAreas, readLocal, writeLocal, createMappingDrive,
-  DRIVE_FILE, DRIVE_SCOPE, MAPPING_KEY,
+  DRIVE_FILE, DRIVE_SCOPE, MAPPING_KEY, groupName, cellLabel,
 } from '../site/js/admin-mapping.mjs';
 import { profileAnswers } from '../site/js/sample-profiles.mjs';
+import { readFileSync } from 'node:fs';
 
 const defaults = validateMap(readJSON('site/data/body-map.json'), questions);
 
@@ -160,4 +161,22 @@ test('Drive: asks for drive.appdata only, and writes the override alone to digit
   assert.ok(write.body.includes(JSON.stringify(o)), 'the override, and nothing else');
   assert.ok(!write.body.includes('"levels"') && !write.body.includes('"areas"'), 'not the default map');
   for (const c of calls) assert.match(c.url, /^https:\/\/www\.googleapis\.com\//);
+});
+
+test('R8-06 and R8-07: group headings read as words, and each matrix cell has a plain screen reader name', () => {
+  assert.equal(groupName('upper_body'), 'Upper body');
+  assert.equal(groupName('lower_body'), 'Lower body');
+  assert.equal(groupName('organ'), 'Organs');
+  assert.equal(groupName('new_group'), 'New group');
+  assert.equal(cellLabel('sleep_hours', 'Brain', { area: 'brain', weight: 0.6, better: 'high' }), 'Sleep hours to Brain, weight 0.6, higher is better');
+  assert.equal(cellLabel('sitting_hours', 'Neck', { area: 'neck', weight: 0.6, better: 'low' }), 'Sitting hours to Neck, weight 0.6, lower is better');
+  assert.equal(cellLabel('sleep_hours', 'Neck', null), 'Sleep hours to Neck, no link');
+  // The grid is one Tab stop: cells are table cells with a roving tabindex, never a button each.
+  const page = readFileSync(new URL('../site/js/admin-mapping.mjs', import.meta.url), 'utf8');
+  assert.match(page, /tabindex: r === active\.r && c === active\.c \? '0' : '-1'/);
+  assert.doesNotMatch(page, /el\('button'/);
+  const html = readFileSync(new URL('../site/admin/digital-me/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<table id="matrix" class="matrix" role="grid"/);
+  assert.match(html, /<header class="mast">/);
+  assert.doesNotMatch(html, /family-credit|<header class="top">|policy\.css/);
 });

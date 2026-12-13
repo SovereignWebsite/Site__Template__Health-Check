@@ -213,6 +213,18 @@ export function areaScores(map, questions, answers) {
 }
 export const levelFor = (levels, score) => (score === null ? null : levels.find((l) => score <= l.max) || levels[levels.length - 1]);
 
+// A group id in words: "upper_body" -> "Upper body"; "organ" -> "Organs" (R8-06: headings read as words, not code).
+const GROUP_NAMES = { head: 'Head', upper_body: 'Upper body', lower_body: 'Lower body', torso: 'Torso', organ: 'Organs' };
+export const groupName = (g) => GROUP_NAMES[g] || (String(g).charAt(0).toUpperCase() + String(g).slice(1)).replace(/_/g, ' ');
+// A question id in words for screen reader names: "sleep_hours" -> "Sleep hours".
+export const questionName = (qid) => (String(qid).charAt(0).toUpperCase() + String(qid).slice(1)).replace(/_/g, ' ');
+// A matrix cell's screen reader name: "Sleep hours to Brain, weight 0.6, higher is better", or "..., no link".
+export function cellLabel(qid, areaLabel, entry, changed = false, def = null) {
+  const base = `${questionName(qid)} to ${areaLabel}`;
+  const what = entry ? `${base}, weight ${entry.weight}, ${entry.better === 'high' ? 'higher' : 'lower'} is better` : `${base}, no link`;
+  return what + (changed ? (def ? (entry ? ', overridden' : ', removed by override') : ', added by override') : '');
+}
+
 // Columns in group order: each group's areas together, groups in the order they first appear.
 export function groupedAreas(areas) {
   const groups = [];
@@ -297,35 +309,76 @@ async function start(root) {
     if (msg) say(msg + (kept ? ' Kept in this browser.' : ' This browser could not keep it; download the JSON to keep it.'));
   }
 
-  // The matrix: questions down, areas across, grouped.
+  // The matrix: questions down, areas across, grouped. A grid with one Tab stop (roving tabindex): the arrow keys move
+  // between cells, Home and End go to the row's ends (with Ctrl, the grid's), Enter or Space opens the cell's editor.
+  // Empty cells are cells, not buttons, so a keyboard user tabs past the grid in one step (R8-07).
+  let active = { r: 0, c: 0 };
   function renderMatrix() {
     const eff = mergeMapping(defaults, override);
     const groups = groupedAreas(eff.areas);
     const cols = groups.flatMap((g) => g.areas);
-    const head1 = el('tr', {}, el('td', { className: 'corner' }), groups.map((g) => el('th', { scope: 'colgroup', colspan: g.areas.length, className: 'group', text: g.name })));
+    active = { r: Math.min(active.r, questions.length - 1), c: Math.min(active.c, cols.length - 1) };
+    const head1 = el('tr', {}, el('td', { className: 'corner' }), groups.map((g) => el('th', { scope: 'colgroup', colspan: g.areas.length, className: 'group', text: groupName(g.name) })));
     const head2 = el('tr', {}, el('th', { scope: 'col', className: 'qcol', text: 'Question' }), cols.map((a) => el('th', { scope: 'col', id: `col-${a.id}`, text: a.label })));
-    const rows = questions.map((q) => el('tr', {},
+    const rows = questions.map((q, r) => el('tr', {},
       el('th', { scope: 'row', className: 'qcol' }, el('span', { className: 'qtext', text: q.text }), el('code', { text: q.id })),
-      cols.map((a) => {
+      cols.map((a, c) => {
         const { def, eff: e, changed } = cellState(defaults, override, q.id, a.id);
-        const label = e ? `${a.label}, ${q.id}: weight ${e.weight}, better ${e.better}` : `${a.label}, ${q.id}: not mapped`;
         const isSel = selected && selected.qid === q.id && selected.area === a.id;
-        const b = el('button', {
-          type: 'button', className: ['cell', e ? '' : 'empty', changed ? 'ov' : '', isSel ? 'sel' : ''].filter(Boolean).join(' '),
-          'aria-label': label + (changed ? (def ? ', overridden' : ', added by override') : ''),
-          'aria-pressed': isSel ? 'true' : 'false',
-          on: { click: () => select(q.id, a.id) },
+        return el('td', {
+          className: ['cell', e ? '' : 'empty', changed ? 'ov' : '', isSel ? 'sel' : ''].filter(Boolean).join(' '),
+          tabindex: r === active.r && c === active.c ? '0' : '-1',
+          'aria-label': cellLabel(q.id, a.label, e, changed, def),
+          'aria-selected': isSel ? 'true' : 'false',
+          'data-r': r, 'data-c': c,
         }, e ? `${e.weight}${arrow(e.better)}` : (changed && def ? 'off' : ''));
-        return el('td', { className: changed ? 'ov' : undefined }, b);
       })));
-    $('matrix').replaceChildren(el('caption', { text: 'Weight (0 to 1) and direction: ↑ a higher answer is better, ↓ a lower answer is better. Marked cells are overridden.' }),
-      el('thead', {}, head1, head2), el('tbody', {}, rows));
+    $('matrix').replaceChildren(el('thead', {}, head1, head2), el('tbody', {}, rows));
   }
+  const cellAt = (r, c) => $('matrix').querySelector(`td[data-r="${r}"][data-c="${c}"]`);
+  function moveTo(r, c) {
+    const to = cellAt(r, c);
+    if (!to) return;
+    cellAt(active.r, active.c)?.setAttribute('tabindex', '-1');
+    active = { r, c };
+    to.setAttribute('tabindex', '0');
+    to.focus();
+  }
+  function openCell(td) {
+    const r = Number(td.dataset.r), c = Number(td.dataset.c);
+    const cols = groupedAreas(mergeMapping(defaults, override).areas).flatMap((g) => g.areas);
+    active = { r, c };
+    select(questions[r].id, cols[c].id);
+  }
+  $('matrix').addEventListener('click', (ev) => { const td = ev.target.closest('td[data-r]'); if (td) openCell(td); });
+  $('matrix').addEventListener('focusin', (ev) => {
+    const td = ev.target.closest('td[data-r]');
+    if (td && (Number(td.dataset.r) !== active.r || Number(td.dataset.c) !== active.c)) moveTo(Number(td.dataset.r), Number(td.dataset.c));
+  });
+  $('matrix').addEventListener('keydown', (ev) => {
+    const td = ev.target.closest('td[data-r]');
+    if (!td) return;
+    const last = { r: questions.length - 1, c: mergeMapping(defaults, override).areas.length - 1 };
+    const { r, c } = active;
+    const to = {
+      ArrowUp: [r - 1, c], ArrowDown: [r + 1, c], ArrowLeft: [r, c - 1], ArrowRight: [r, c + 1],
+      Home: ev.ctrlKey ? [0, 0] : [r, 0], End: ev.ctrlKey ? [last.r, last.c] : [r, last.c],
+      PageUp: [Math.max(0, r - 5), c], PageDown: [Math.min(last.r, r + 5), c],
+    }[ev.key];
+    if (to) {
+      ev.preventDefault();
+      const [nr, nc] = to;
+      if (nr >= 0 && nr <= last.r && nc >= 0 && nc <= last.c) moveTo(nr, nc);
+    } else if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      openCell(td);
+    }
+  });
 
   function renderAreas() {
     const eff = mergeMapping(defaults, override);
     $('by-area').replaceChildren(...groupedAreas(eff.areas).map((g) => el('section', { className: 'area-group' },
-      el('h3', { text: g.name }),
+      el('h3', { text: groupName(g.name) }),
       ...g.areas.map((a) => {
         const feeds = questions.flatMap((q) => (eff.questions[q.id] || []).filter((e) => e.area === a.id).map((e) => ({ q, e })));
         return el('div', { className: 'area' }, el('h4', { text: a.label }),
@@ -392,7 +445,7 @@ async function start(root) {
 
   // Add an area to a question from the selects (the same as choosing an empty cell).
   $('add-q').replaceChildren(...questions.map((q) => el('option', { value: q.id, text: q.text })));
-  const fillAreas = () => $('add-area').replaceChildren(...mergeMapping(defaults, override).areas.map((a) => el('option', { value: a.id, text: `${a.label} (${a.group})` })));
+  const fillAreas = () => $('add-area').replaceChildren(...mergeMapping(defaults, override).areas.map((a) => el('option', { value: a.id, text: `${a.label} (${groupName(a.group)})` })));
   fillAreas();
   $('add-form').addEventListener('submit', (ev) => { ev.preventDefault(); select($('add-q').value, $('add-area').value); });
   $('try-profile').replaceChildren(...PROFILES.map((p) => el('option', { value: p.level, text: p.label, selected: p.level === 2 })));
@@ -407,7 +460,17 @@ async function start(root) {
   });
   $('ed-remove').addEventListener('click', () => commit(removeCell(override, defaults, selected.qid, selected.area), 'Cell removed.'));
   $('ed-reset').addEventListener('click', () => commit(resetCell(override, defaults, selected.qid, selected.area), 'Cell reset to default.'));
-  $('ed-close').addEventListener('click', () => { const s = selected; selected = null; render(); document.querySelector(`#matrix tbody tr:nth-child(${questions.findIndex((q) => q.id === s.qid) + 1}) .cell`)?.focus(); });
+  function closeEditor() {
+    const s = selected;
+    selected = null;
+    const cols = groupedAreas(mergeMapping(defaults, override).areas).flatMap((g) => g.areas);
+    const r = questions.findIndex((q) => q.id === s?.qid), c = cols.findIndex((a) => a.id === s?.area);
+    if (r >= 0 && c >= 0) active = { r, c };
+    render();
+    cellAt(active.r, active.c)?.focus();
+  }
+  $('ed-close').addEventListener('click', closeEditor);
+  $('editor').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(); } });
   $('reset-all').addEventListener('click', () => { if (confirm('Reset every cell to the default map?')) commit(emptyOverride(), 'Everything reset to the default map.'); });
 
   // Files.

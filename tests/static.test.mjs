@@ -18,7 +18,7 @@ const DESIGNS = 'designs/index.html';
 const CHANGES = 'changes/index.html';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES].map(p => join(site, p)));
+const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES, 'admin/digital-me/index.html'].map(p => join(site, p)));
 const GIS = 'https://accounts.google.com/gsi/client';
 const GIS_STYLE = 'https://accounts.google.com/gsi/style';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'";

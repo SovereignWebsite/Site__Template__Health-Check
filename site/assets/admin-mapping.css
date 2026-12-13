@@ -1,13 +1,16 @@
-/* /admin/digital-me/: the Digital Me mapping admin. Builds on policy.css (colours and type). The tables scroll inside
-   their own region, so the page itself never scrolls sideways (checked at 390 px). */
-.mapping-page main{max-width:78rem;padding-top:4rem}
-.mapping-page section{margin:2.5rem 0}
-.mapping-page h2{font-size:1.4rem;margin:0 0 .5rem}
-.mapping-page h3{font-size:1.1rem;margin:1.2rem 0 .4rem}
-.mapping-page .mark a{color:inherit}
+/* /admin/digital-me/: the Digital Me mapping admin. Wears the health check's masthead and footer (visit.css, home.css,
+   landing.css, doc.css) and takes its colours from them. The tables scroll inside their own region, so the page itself
+   never scrolls sideways (checked at 390 px). R8-06, R8-07. */
+.mapping-page{--fg:var(--ink);--bg:#fff;--accent:var(--sea)}
+.mapping-page .doc-head .eyebrow a{color:inherit}
+.mapping-page #mapping{padding-top:clamp(1rem,3vw,2rem);border-top:1px solid var(--line)}
+.mapping-page .key{font-size:.9rem;color:var(--muted)}
+#mapping section{margin:2.5rem 0}
+#mapping h2{font-size:1.4rem;margin:0 0 .5rem}
+#mapping h3{font-size:1.1rem;margin:1.2rem 0 .4rem}
 .mapping-page .hint{font-size:.9rem}
 #map-status{min-height:1.6em;font-size:.95rem;color:var(--fg);border-left:3px solid var(--accent);padding-left:.6rem}
-.scroll{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:6px;max-height:75vh}
+.scroll{max-width:100%;overflow:auto;scroll-padding:9.5rem 0 0 11rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;max-height:75vh}
 .scroll:focus-visible,.diff:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .matrix,.plain-table{border-collapse:collapse;font-size:.8rem;line-height:1.3}
 .matrix caption,.plain-table caption{caption-side:top;text-align:left;padding:.5rem;color:var(--muted)}
@@ -15,30 +18,29 @@
 .plain-table th,.plain-table td{padding:.35rem .6rem;font-size:.9rem}
 .matrix thead{position:sticky;top:0;z-index:3}
 .matrix thead th,.matrix thead td{background:var(--bg)}
-.matrix th.group{text-align:center;text-transform:uppercase;letter-spacing:.06em;font-size:.7rem;color:var(--accent)}
+.matrix th.group{text-align:center;font-size:.8rem;font-weight:700;color:var(--accent)}
 .matrix thead tr:nth-child(2) th:not(.qcol){writing-mode:vertical-rl;transform:rotate(180deg);height:7.5rem;white-space:nowrap;font-weight:600}
 .matrix .qcol{position:sticky;left:0;background:var(--bg);min-width:11rem;max-width:16rem;z-index:2}
 .matrix .corner{position:sticky;left:0;z-index:2}
-@media (max-width:40rem){.matrix .qcol{min-width:8.5rem;max-width:10rem}}
+@media (max-width:40rem){.matrix .qcol{min-width:8.5rem;max-width:10rem}.scroll{scroll-padding-left:8.5rem}}
 .matrix tbody th{font-weight:400}
 .matrix .qtext{display:block}
 .matrix code{font-size:.7rem;color:var(--muted)}
 .matrix td{padding:0;text-align:center}
-.mapping-page .cell{display:block;width:100%;min-width:2.75rem;min-height:2.75rem;border:0;background:transparent;color:var(--fg);font:inherit;font-variant-numeric:tabular-nums;cursor:pointer;padding:0 .2rem;border-radius:0}
-.mapping-page .cell.empty{color:var(--muted)}
-.mapping-page .cell:hover{background:var(--line)}
-.mapping-page .cell:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
-.mapping-page .cell.sel{outline:3px solid var(--fg);outline-offset:-3px}
+.matrix td.cell{min-width:2.75rem;height:2.75rem;color:var(--fg);font-variant-numeric:tabular-nums;cursor:pointer;padding:0 .2rem;white-space:nowrap}
+.matrix td.cell.empty{color:var(--muted)}
+.matrix td.cell:hover{background:var(--line)}
+.matrix td.cell:focus{outline:3px solid var(--accent);outline-offset:-3px}
+.matrix td.cell.sel{box-shadow:inset 0 0 0 3px var(--fg)}
 td.ov{background:#fff3c4}
 td.ov{box-shadow:inset 0 0 0 2px #b08900}
-.mapping-page td.ov .cell{color:#1d1d1b;font-weight:700}
-td.ov .cell::after{content:" *"}
+.mapping-page td.cell.ov{color:#1d1d1b;font-weight:700}
+td.cell.ov::after{content:" *"}
 .by-area li.ov,.plain-table tr.ov{background:#fff3c4;color:#1d1d1b}
 .by-area li.ov::after{content:" (overridden)";font-weight:600}
-@media (prefers-color-scheme:dark){td.ov,.by-area li.ov,.plain-table tr.ov{background:#4a3f10;color:#fff}td.ov .cell,.mapping-page td.ov .cell{color:#fff}}
 .by-area{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:0 1.5rem}
 .area-group{grid-column:1/-1;display:contents}
-.area-group h3{grid-column:1/-1;text-transform:capitalize;border-bottom:1px solid var(--line)}
+.area-group h3{grid-column:1/-1;border-bottom:1px solid var(--line)}
 .area h4{margin:.6rem 0 .2rem;font-size:1rem}
 .area ul{margin:0;padding-left:1.1rem;font-size:.85rem}
 .area .w{color:var(--muted);white-space:nowrap}

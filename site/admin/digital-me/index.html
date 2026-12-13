@@ -22,51 +22,40 @@
 <meta name="twitter:description" content="View and override how each health check question maps to body areas, try the effect on sample answers, and keep your override in your own Google Drive.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/admin/digital-me/">
-<link rel="stylesheet" href="../../policy/policy.css">
+<link rel="stylesheet" href="../../assets/visit.css">
+<link rel="stylesheet" href="../../assets/home.css">
+<link rel="stylesheet" href="../../assets/landing.css">
+<link rel="stylesheet" href="../../assets/doc.css">
 <link rel="stylesheet" href="../../assets/meter.css">
 <link rel="stylesheet" href="../../assets/admin-mapping.css">
 <script type="module" src="../../js/meter.mjs"></script>
 <script type="module" src="../../js/admin-mapping.mjs"></script>
 </head>
-<body class="mapping-page">
+<body class="landing doc-page mapping-page">
 <a class="skip" href="#main">Skip to content</a>
-<details class="family-credit">
-  <summary>Sovereign Website</summary>
-  <ul>
-    <li><a href="../../start/">Start here</a></li>
-    <li><a href="../../agents/">Use with your AI</a></li>
-    <li class="family-gap"><a href="../">How this site was made</a></li>
-    <li><a href="https://sovereignwebsite.ai/">Sovereign Website</a></li>
-    <li><a href="https://sovereignwebsite.org/">Principles</a></li>
-    <li><a href="https://sovereignwebsite.site/">Hosted</a></li>
-    <li><a href="https://hub.sovereignweb.site/">Hub</a></li>
-    <li><a href="https://agents.sovereignweb.site/">Agents</a></li>
-    <li><a href="https://vault.sovereignwebsite.site/">Vault</a></li>
-    <li><a href="https://agenticcells.ai/">AgentiCCells</a></li>
-    <li><a href="https://riskmandate.ai/">RiskMandate</a></li>
-    <li><a href="https://newsroom.sgit.ai/">Newsroom</a></li>
-  </ul>
-</details>
-<header class="top">
-  <a class="name" href="../../">Health check template</a>
-  <nav class="own" aria-label="This site">
-    <a href="../../start/">Start here</a>
-    <a href="../../agents/">Use with your AI</a>
-  </nav>
+<header class="mast">
+  <a class="brand" href="../../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../../visit/?example=1">Try an example</a><a href="../../designs/">Designs</a><a href="../../admin/digital-me/" aria-current="page">Admin</a><a href="../../privacy/">Privacy</a></nav>
   <div id="hc-credit" data-page="admin-digital-me"></div>
 </header>
-<main id="main">
-<p><strong>A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</strong></p>
-<div class="mark"><a href="../">How this site was made</a> / Digital Me</div>
+<main id="main" class="doc">
+<header class="doc-head">
+<p class="eyebrow"><a href="../">About this site</a> / Admin</p>
 <h1>Digital Me mapping</h1>
-<p>Each answer in the health check feeds one or more body areas of the Digital Me, with a weight from 0 to 1 and a direction (is a higher answer better, or a lower one). This page shows that default map, lets you override any part of it, shows the effect on sample answers, and keeps your override in your own Google Drive. The default map is an example for testing the interface, not a clinical model.</p>
+<p class="lede">Each answer in the health check feeds one or more body areas of the Digital Me, with a weight from 0 to 1 and a direction (is a higher answer better, or a lower one). This page shows that default map, lets you override any part of it, shows the effect on sample answers, and keeps your override in your own Google Drive.</p>
+<p class="doc-note">A template, not medical advice. Please enter test data only. The default map is an example for testing the interface, not a clinical model.</p>
+</header>
 <div id="mapping">
 <p id="map-status" role="status" aria-live="polite"></p>
 
 <section aria-labelledby="h-matrix">
 <h2 id="h-matrix">Questions and body areas</h2>
-<p class="hint">Choose a cell to change its weight or direction, remove it, or add a question to an area. The table scrolls sideways inside its own box.</p>
-<div class="scroll" role="region" aria-label="Matrix of questions and body areas, scrolls in both directions" tabindex="0"><table id="matrix" class="matrix"></table></div>
+<p class="hint" id="matrix-help">Choose a cell to change its weight or direction, remove it, or add a question to an area. By keyboard: Tab once into the grid, move with the arrow keys (Home and End for the row ends), and press Enter to open the cell. The grid scrolls inside its own box.</p>
+<p class="key" id="matrix-key">Each cell shows a weight (0 to 1) and a direction: ↑ a higher answer is better, ↓ a lower answer is better. Cells marked * are overridden.</p>
+<div class="scroll" role="region" aria-label="Questions and body areas, scrolls in both directions"><table id="matrix" class="matrix" role="grid" aria-labelledby="h-matrix" aria-describedby="matrix-key"></table></div>
 <form id="add-form" class="add">
 <label for="add-q">Question</label><select id="add-q"></select>
 <label for="add-area">Body area</label><select id="add-area"></select>
@@ -125,15 +114,30 @@
 </section>
 </div>
 
-<footer>
-<nav class="site-links" aria-label="About this site">
-  <a href="../../start/">Start here</a>
-  <a href="../../agents/">Use with your AI</a>
-  <a href="../">How this site was made</a>
-  <a href="../../policy/">How this site is governed</a>
-</nav>
-A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
-</footer>
 </main>
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../../how-it-works/">How it works</a></li><li><a href="../../privacy/">Privacy</a></li><li><a href="../../terms/">Terms</a></li><li><a href="mailto:agent@riskmandate.ai">Contact us</a></li><li><a href="../../designs/">Designs</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../../visit/?example=1">Example visits</a></li><li><a href="../../visit/">Rehearsal</a></li><li><a href="../../demo/">Encryption demo</a></li><li><a href="../../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../../start/">Sovereign Website</a></li><li><a href="../../admin/">About this site</a></li><li><a href="../../admin/digital-me/" aria-current="page">Digital Me mapping (admin)</a></li><li><a href="../../agents/">For agents</a></li><li><a href="../../admin/agents/">Development activity</a></li><li><a href="../../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
+</footer>
 </body>
 </html>
