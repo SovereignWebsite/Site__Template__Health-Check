@@ -15,22 +15,22 @@ const el = (tag, text, attrs = {}) => {
 };
 const dateText = t => new Date(t + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-// Per-area change between two checks: "Knees: watch to problem", only for areas whose level differs.
+// Per-area change between two checks: "Knees: from watch to problem" (R10-03: "from" so "no answer to watch" is not read as one phrase), only for areas whose level differs.
 export function areaChanges(prev, cur, questions, map) {
   const levels = c => scores(c.a, questions, map, c.p.map(([area, level, kind]) => ({ area, level, kind })));
   const before = levels(prev), after = levels(cur), out = [];
   for (const a of map.areas) {
     const x = levelOf(before[a.id], map.levels)?.label, y = levelOf(after[a.id], map.levels)?.label;
-    if (x !== y) out.push(a.label + ': ' + (x ?? 'no answer').toLowerCase() + ' to ' + (y ?? 'no answer').toLowerCase());
+    if (x !== y) out.push(a.label + ': from ' + (x ?? 'no answer').toLowerCase() + ' to ' + (y ?? 'no answer').toLowerCase());
   }
   return out;
 }
 
 // R9-05: each shared answer that changed between two checks, in words: "On a usual night, how many hours do you
-// sleep? 5 hours to 6 hours". Only questions shared in both checks; the questionnaire's order.
+// sleep? from 5 hours to 6 hours". Only questions shared in both checks; the questionnaire's order.
 export function answerChanges(prev, cur, questions) {
   return questions.filter(q => q.id in prev.a && q.id in cur.a && prev.a[q.id] !== cur.a[q.id])
-    .map(q => q.text + ' ' + formatValue(q, prev.a[q.id]) + ' to ' + formatValue(q, cur.a[q.id]));
+    .map(q => q.text + ' from ' + formatValue(q, prev.a[q.id]) + ' to ' + formatValue(q, cur.a[q.id]));
 }
 
 // R9-03: one label per check. The link carries dates only (doctor-link.mjs), so checks that share a day are told

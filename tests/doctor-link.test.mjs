@@ -68,7 +68,7 @@ test('doctor link: the report ends with the link and still passes shareSnapshot 
 
 test('doctor view: per-area change between two checks', () => {
   const prev = { a: { sleep_hours: 8 }, p: [] }, cur = { a: { sleep_hours: 8 }, p: [['knees', 8, 'pain']] };
-  assert.ok(areaChanges(prev, cur, questions, map).includes('Knees: no answer to problem'));
+  assert.ok(areaChanges(prev, cur, questions, map).includes('Knees: from no answer to problem'));
   assert.deepEqual(areaChanges(prev, prev, questions, map), []);
 });
 
@@ -118,10 +118,10 @@ test('R9-03: checks on the same day get distinct labels; a date seen once stays 
 test('R9-05: changed answers in words, only those shared in both checks', () => {
   const prev = { a: { sleep_hours: 5, wake_rested: false, stress: 2 }, p: [] };
   const cur = { a: { sleep_hours: 6, wake_rested: false, mood: 3 }, p: [] };
-  assert.deepEqual(answerChanges(prev, cur, questions), ['On a usual night, how many hours do you sleep? 5 hours to 6 hours']);
+  assert.deepEqual(answerChanges(prev, cur, questions), ['On a usual night, how many hours do you sleep? from 5 hours to 6 hours']);
   assert.deepEqual(answerChanges(prev, prev, questions), []);
   // A rating reads "out of 5" on screen.
-  assert.deepEqual(answerChanges({ a: { stress: 2 } }, { a: { stress: 4 } }, questions), [questions.find(q => q.id === 'stress').text + ' 2 out of 5 to 4 out of 5']);
+  assert.deepEqual(answerChanges({ a: { stress: 2 } }, { a: { stress: 4 } }, questions), [questions.find(q => q.id === 'stress').text + ' from 2 out of 5 to 4 out of 5']);
 });
 
 test('R9-04: the doctor view speaks to the doctor, without the patient banner (the 10p meter stays, as on every page)', () => {
