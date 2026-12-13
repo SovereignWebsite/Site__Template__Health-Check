@@ -26,6 +26,8 @@ const ADMIN_AGENTS = 'admin/agents/index.html';
 const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
+const ME = 'designs/me/index.html';
+ROUTE_POLICIES.set(ME, LAB_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
@@ -78,13 +80,13 @@ test('no HTML page embeds a script from another host', () => {
 
 test('every HTML page carries the exact notice for its route', () => {
   for (const f of htmlFiles()) {
-    const notice = f === join(site, LAB) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
+    const notice = f === join(site, ME) || f === join(site, LAB) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
     assert.ok(readFileSync(f, 'utf8').includes(notice), f);
   }
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB];
+  const pages = [ME, ...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');

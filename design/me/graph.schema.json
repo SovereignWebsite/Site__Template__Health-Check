@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Digital Me local design graph",
+  "type": "object",
+  "required": [
+    "version",
+    "ontology",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "version": {
+      "const": "design.graph/0.1"
+    },
+    "ontology": {
+      "const": {
+        "Session": {
+          "contains": "Visit",
+          "orders": "Event"
+        },
+        "Visit": {
+          "records": "Observation"
+        },
+        "Topic": {
+          "groups": "Question"
+        },
+        "Question": {
+          "measures": "Concept"
+        },
+        "Concept": {
+          "mapsTo": "Region"
+        },
+        "Observation": {
+          "answers": "Question",
+          "supersedes": "Observation"
+        },
+        "Rule": {
+          "requires": "Question",
+          "suggests": "Question"
+        },
+        "Event": {
+          "creates": "Observation",
+          "uses": "Rule",
+          "offers": "Question"
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "enum": [
+              "Session",
+              "Visit",
+              "Topic",
+              "Question",
+              "Concept",
+              "Observation",
+              "Rule",
+              "Event",
+              "Region"
+            ]
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "relation",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1
+          },
+          "relation": {
+            "enum": [
+              "contains",
+              "orders",
+              "records",
+              "groups",
+              "measures",
+              "mapsTo",
+              "answers",
+              "supersedes",
+              "requires",
+              "suggests",
+              "creates",
+              "uses",
+              "offers"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
