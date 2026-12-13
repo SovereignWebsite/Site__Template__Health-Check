@@ -7,6 +7,7 @@ import { cpSync, rmSync, readdirSync, readFileSync, writeFileSync, mkdirSync } f
 import { join, dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { stampAssets } from '../../tools/stamp-assets.mjs';
 const e = process.env;
 const version = e.SITE_VERSION || 'v0.0.0';
 const commit = (e.GITHUB_SHA || 'local').slice(0, 7);
@@ -71,4 +72,7 @@ const walk = (d) => { for (const x of readdirSync(d, { withFileTypes: true })) {
   writeFileSync(p, s); n++;
 } } };
 walk('_site');
-console.log(`built _site: ${version} · ${commit} · ${date}, chip and top bar on ${n} pages, ${changes.length} changes`);
+// Every script, module import and data file carries ?v=<deploy id>, so a new page never runs with a module cached from
+// the last deploy (tools/stamp-assets.mjs; the vendored G17 release is left byte for byte as pinned).
+const stamped = stampAssets('_site');
+console.log(`built _site: ${version} · ${commit} · ${date}, chip and top bar on ${n} pages, ${changes.length} changes, assets ?v=${stamped.id}`);
