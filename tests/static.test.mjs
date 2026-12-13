@@ -346,3 +346,14 @@ test('R4-01: the "On this page" list folds: a native details element, closed in 
   assert.equal(listener, null);
   assert.doesNotThrow(() => foldToc({ querySelector: () => null }, media)(), 'a page without the list');
 });
+
+test('R4-03: the shared footer has Contact us, the same address the privacy and terms pages give', () => {
+  const read = p => readFileSync(join(site, p), 'utf8');
+  const given = new Set(['privacy/index.html', 'terms/index.html'].map(p => read(p).match(/<h2 id="contact">Contact<\/h2>\s*<p><a href="(mailto:[^"]+)">Contact us<\/a>/)[1]));
+  assert.equal(given.size, 1, 'privacy and terms give one address');
+  const [address] = given;
+  for (const p of ['index.html', 'privacy/index.html', 'terms/index.html', 'how-it-works/index.html', 'demo/index.html', 'designs/index.html']) {
+    const foot = read(p).match(/<footer class="site-foot">[\s\S]*?<\/footer>/)[0];
+    assert.ok(foot.includes(`<li><a href="${address}">Contact us</a></li>`), p);
+  }
+});
