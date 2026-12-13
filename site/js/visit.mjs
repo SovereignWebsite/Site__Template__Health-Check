@@ -258,9 +258,9 @@ export function mountVisit(doc, questions, live = false) {
       })));
   }
   function details(item, editable) {
-    return groups.map((g, i) => box('section',
+    return box('sections', groups.map((g, i) => box('section',
       box('row', title(g.name), editable && quiet('Edit ' + g.name, () => question(i))),
-      g.questions.map(q => box('answer', h('span', {}, q.text), h('strong', {}, formatValue(q, item.answers[q.id]))))));
+      g.questions.map(q => box('answer', h('span', {}, q.text), h('strong', {}, formatValue(q, item.answers[q.id])))))));
   }
   function digitalAction(tab, source, back) {
     if (!digitalMe || !source.length) return null;

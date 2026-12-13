@@ -27,7 +27,19 @@ export function dashboard(doc, h, rows, example = false) {
   choices.append(...controls);
   panel.append(h('div', { class:'chart-title' }, h('strong', {}, example ? 'Example results' : 'Recent results'),
     h('span', {}, items.length + (items.length === 1 ? ' check' : ' checks'))), choices, plot);
+  // The chart widens with its card instead of growing taller (Dinis, 13 Dec 2026: "make most use of screen width"):
+  // the drawing is W units wide and 140 high, W chosen so the chart stays between 140 and 240 pixels tall.
+  let shown = 0, W = 420;
+  function width() {
+    const px = plot.clientWidth || 0;
+    if (!px) return 420;
+    const tall = Math.min(240, Math.max(140, px / 3));
+    return Math.max(300, Math.round(px * 140 / tall));
+  }
   function draw(i) {
+    shown = i;
+    W = width();
+    const k = W === 420 ? 1 : (plot.clientWidth || W) / W;
     controls.forEach((c,j) => c.setAttribute('aria-pressed', String(i === j)));
     const [id,,unit,caption] = metrics[i];
     const values = items.map(r => num(r.answers?.[id]));
@@ -39,7 +51,7 @@ export function dashboard(doc, h, rows, example = false) {
     }
     const nums = known.map(([v]) => v);
     const start = Math.max(0, Math.min(...nums)-1), end = Math.max(...nums)+0.5;
-    const data = known.map(([v,j]) => [items.length === 1 ? 210 : 9 + 402*j/(items.length-1), 128 - 118*(v-start)/(end-start), j]);
+    const data = known.map(([v,j]) => [items.length === 1 ? W/2 : 9 + (W-18)*j/(items.length-1), 128 - 118*(v-start)/(end-start), j]);
     const delta = nums.at(-1) - nums[0];
     plot.replaceChildren(h('div', { class:'chart-title' }, caption,
       h('strong', {}, nums.length < 2 ? 'First check' : delta === 0 ? 'No change' :
@@ -50,18 +62,18 @@ export function dashboard(doc, h, rows, example = false) {
         for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
         return el;
       };
-      const chart = svg('svg',{viewBox:'0 0 420 140', role:'img', 'aria-label': caption + '. ' +
+      const chart = svg('svg',{viewBox:'0 0 ' + W + ' 140', role:'img', 'aria-label': caption + '. ' +
         items.map((r,j) => date(r.savedAt) + ' ' + (values[j] ?? 'locked')).join(', ')});
       const defs = svg('defs',{}), gradient = svg('linearGradient',{id:'hc-fill',x1:0,x2:0,y1:0,y2:1});
       [0,1].forEach(offset => gradient.append(svg('stop',{offset,'stop-color':'#32ba97','stop-opacity': offset ? 0.025 : 0.34})));
       defs.append(gradient);
       chart.append(defs);
-      for (const y of [18,54,90,126]) chart.append(svg('path',{d:'M0 '+y+'h420',stroke:'#dfeae8','stroke-dasharray':'4 4'}));
+      for (const y of [18,54,90,126]) chart.append(svg('path',{d:'M0 '+y+'h'+W,stroke:'#dfeae8','stroke-dasharray':'4 4','vector-effect':'non-scaling-stroke'}));
       const points = data.map(([x,y]) => x + ',' + y).join(' ');
       chart.append(svg('polygon',{points:points+' '+data.at(-1)[0]+',136 '+data[0][0]+',136', fill:'url(#hc-fill)'}),
-        svg('polyline',{points,fill:'none',stroke:'#087760','stroke-width':3,'stroke-linejoin':'round'}));
-      data.forEach(([cx,cy,j],k) => {
-        const dot = svg('circle',{cx,cy,r: k === data.length-1 ? 6 : 4,fill:'#fff',stroke:'#087760','stroke-width':3});
+        svg('polyline',{points,fill:'none',stroke:'#087760','stroke-width':3,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke'}));
+      data.forEach(([cx,cy,j],n) => {
+        const dot = svg('circle',{cx,cy,r: (n === data.length-1 ? 6 : 4) / k,fill:'#fff',stroke:'#087760','stroke-width':3,'vector-effect':'non-scaling-stroke'});
         const title = svg('title',{});
         title.textContent = date(items[j].savedAt) + ' · ' + values[j] + ' ' + unit;
         dot.append(title);
@@ -73,5 +85,7 @@ export function dashboard(doc, h, rows, example = false) {
       h('b', {}, values[j] === null ? 'Locked' : String(values[j])), date(r.savedAt)))));
   }
   draw(0);
+  const RO = doc.defaultView?.ResizeObserver;
+  if (RO) new RO(() => { if (Math.abs(width() - W) > 8) draw(shown); }).observe(plot);
   return panel;
 }

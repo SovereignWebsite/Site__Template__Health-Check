@@ -452,3 +452,13 @@ aside .eyebrow { min-height: 2.5rem; display: flex; align-items: center; margin-
   .nav-toggle-icon { border-color: ButtonText }
   .nav-resize::after { background: ButtonText; opacity: 1 }
 }
+
+/* Use the screen width (Dinis, 13 Dec 2026: "make most use of screen width"): the visit fills the viewport with
+   1rem gutters on phones. Cards, charts, tables and grids take the space; running text keeps a readable measure.
+   The signed-out welcome keeps the home page's centred width. */
+body[data-mode] { --gutter: clamp(1rem, 2.5vw, 2.5rem) }
+body[data-mode] :is(.mast, main, footer) { width: calc(100% - 2 * var(--gutter)); max-width: none }
+body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem, 100% - 2 * var(--gutter)) }
+#screen > p:not(.eyebrow, .note, .warning), #screen > h2, .hint, .q, .field { max-width: 72ch }
+.sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 0 clamp(1.5rem, 3vw, 3rem) }
+.sections > .section { min-width: 0 }
