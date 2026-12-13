@@ -816,3 +816,76 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   assert.match(panel.textContent,/Knees: Pain 3 of 10/);
   assert.equal(noCalls.mock.callCount(),0);
 });
+
+// Review note (cl-1.google.dev, 13 Dec 2026): ratings from a draft that was begun and never saved must not carry into
+// the next check unasked. A rating made on Digital Me before the first question of the same check is not asked about.
+async function deskVisit(t) {
+  const noCalls=t.mock.method(globalThis,'fetch',()=>{ throw Error('Unexpected network call'); });
+  t.after(()=>assert.equal(noCalls.mock.callCount(),0));
+  const map=readJSON('site/data/body-map.json');
+  class MapNode extends Element {
+    querySelectorAll() { return []; }
+    querySelector() { return null; }
+  }
+  const boxes=Object.fromEntries(['screen','status','steps','session'].map(k=>[k,new MapNode('div')]));
+  const paper={prepend(node){ boxes.panel=node; },classList:{add(){}}};
+  const doc={ location:{origin:liveOrigin,protocol:'https:',hash:'',search:''},
+    body:{dataset:{mode:'rehearsal'}},getElementById:id=>boxes[id],createElement:tag=>new MapNode(tag),
+    createElementNS:(_,tag)=>new MapNode(tag),querySelector:s=>s==='.paper'?paper:null,
+    defaultView:{fetch:async()=>({ok:true,json:()=>map})} };
+  await mountVisit(doc,questions,false);
+  await new Promise(resolve=>setImmediate(resolve));
+  const all=()=>['screen','steps'].flatMap(k=>boxes[k].controls());
+  const tap=async name=>{
+    const b=all().find(el=>el.tagName==='BUTTON' && el.textContent===name);
+    assert.ok(b,'missing '+name+' '+boxes.status.textContent);
+    await b.emit('click');
+  };
+  const rate=async n=>{ await tap('01Digital Me'); boxes.screen.controls().find(el=>el.attributes.get('data-intensity')===String(n)).emit('click'); };
+  const asked=()=>/Keep where it hurts from your last draft\?/.test(boxes.screen.textContent);
+  return { ...boxes, tap, rate, asked };
+}
+
+test('Where it hurts: a rating before the first question carries into that check without a question', async t => {
+  const ui=await deskVisit(t);
+  await ui.rate(6);
+  await ui.tap('Start a new check');
+  assert.ok(!ui.asked());
+  assert.match(ui.screen.textContent,/Quick check/);
+  assert.match(ui.panel.textContent,/Knees: Pain 6 of 10/);
+});
+
+test('Where it hurts: an abandoned draft asks at New check; Keep keeps and Start fresh clears', async t => {
+  const ui=await deskVisit(t);
+  await ui.tap('Start a new check');
+  await ui.rate(7);
+  await ui.tap('Start a new check');
+  assert.ok(ui.asked());
+  assert.equal(ui.screen.controls().filter(el=>el.tagName==='BUTTON').map(el=>el.textContent).join('|'),'Keep|Start fresh');
+  await ui.tap('Keep');
+  assert.match(ui.screen.textContent,/Quick check/);
+  assert.match(ui.panel.textContent,/Knees: Pain 7 of 10/);
+  assert.equal(ui.status.textContent,'Kept where it hurts from your last draft.');
+  // The kept ratings belong to the draft just begun; leaving it unsaved asks again, here from History.
+  await ui.tap('03History');
+  await ui.tap('New check');
+  assert.ok(ui.asked());
+  await ui.tap('Start fresh');
+  assert.equal(ui.status.textContent,'Started fresh: where it hurts is clear.');
+  assert.doesNotMatch(ui.panel.textContent,/Knees: Pain/);
+  await ui.tap('Start a new check');
+  assert.ok(!ui.asked());
+});
+
+test('Where it hurts: nothing is asked after a verified save', async t => {
+  const ui=await deskVisit(t);
+  await ui.tap('Start a new check');
+  await ui.rate(5);
+  await ui.tap('Fill with sample answers');
+  await ui.tap('Save encrypted check');
+  assert.match(ui.screen.textContent,/Your saved check/);
+  await ui.rate(4);
+  await ui.tap('Start check');
+  assert.ok(!ui.asked());
+  assert.match(ui.panel.textContent,/Knees: Pain 4 of 10/);
+});

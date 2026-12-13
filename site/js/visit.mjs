@@ -54,6 +54,7 @@ export function mountVisit(doc, questions, live = false) {
   let onQuick = null;
   let bodyView = null;
   let savedPains = {};
+  let draftBegun = false;
   // The quick check (Dinis, 13 Dec 2026: "less questions but more effective (in terms of feedback loop)"): the 8
   // questions that between them reach every body area (body-score.mjs quickSet), the default for a new check once the
   // body map has loaded. All 18 stay one click away, and a save still takes all 18 (the Drive store's rule).
@@ -213,6 +214,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   function clearVisit() {
     body.reset();
+    draftBegun = false;
     deskSlot = null;
     deskState = freshDesk();
     savedPains = {};
@@ -261,8 +263,31 @@ export function mountVisit(doc, questions, live = false) {
   // from Drive once the person opens it (Drive is granted from that click, never at load), or the rehearsal's in-tab
   // checks. Until then it says how to see them and shows no numbers.
   const longDate = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  // Where it hurts is cleared after a verified save, not when a check starts, so a rating made on Digital Me before
+  // the first question stays with that draft. Ratings left by a draft that was begun and never saved would otherwise
+  // carry into the next check and be saved with it (review note, cl-1.google.dev, 13 Dec 2026): any new-check path
+  // asks first. draftBegun is true from a check's first question until a verified save, End session or this choice.
+  // The choice changes only this tab's memory; nothing is written to Drive.
+  function freshStart(go) {
+    if (!draftBegun || !body.pains.length) { draftBegun = false; return go(); }
+    const areas = [...new Set(body.pains.map(p => body.map?.areas.find(a => a.id === p.area)?.label ?? p.area))];
+    show(0, 'New check', 'Keep where it hurts from your last draft?',
+      p('Your last draft was not saved. It rated ' + areas.join(', ') + '. Keep these ratings for the new check, or start with none.', 'lede'),
+      actions(
+        btn('Keep', () => { draftBegun = false; go(); status.textContent = 'Kept where it hurts from your last draft.'; }),
+        alt('Start fresh', () => {
+          body.reset();
+          draftBegun = false;
+          go();
+          status.textContent = 'Started fresh: where it hurts is clear.';
+        })));
+  }
   function newCheck(entry = '') {
-    // A rating entered before the first question belongs to this same draft.
+    if (typeof entry !== 'string') entry = '';
+    return freshStart(() => beginCheck(entry));
+  }
+  function beginCheck(entry) {
+    draftBegun = true;
     answers = {};
     pending = current = null;
     selected.clear();
@@ -667,6 +692,7 @@ export function mountVisit(doc, questions, live = false) {
     // Replace the exact tab observation with its verified visit. An earlier equal score is a distinct entry.
     if (savedPains[stored.id]) deskState.log = deskState.log.filter(row => !body.pains.includes(row.pains[0]));
     body.reset();
+    draftBegun = false;
     savedCheck(stored);
   }
   function savedCheck(item) {
@@ -703,7 +729,7 @@ export function mountVisit(doc, questions, live = false) {
       rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),
       olderRows.slice().reverse().map(r => box('row', when(r.savedAt, 'Locked (older format)'))),
-      actions(btn('New check', () => { body.reset(); answers = {}; pending = current = null; selected.clear(); index = 0; start(); }),
+      actions(btn('New check', () => freshStart(() => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); })),
         Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)),
       removeOlderButton() && actions(removeOlderButton()));
     if (rows.length) bodyFrom(rows.at(-1), 'From your latest saved check, ' + checkDate(rows.at(-1).savedAt) + '.');
