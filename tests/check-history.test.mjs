@@ -118,3 +118,34 @@ test('Check: a pending sign-in blocks switches and the next mode clears all answ
   assert.equal(get('open-history').hidden, true);
   assert.equal(get('export-json').disabled, true);
 });
+
+test('R6-04: the original check lists saved dates in words, as the rest of the site does; what is stored is unchanged', async () => {
+  const { renderHistory, checkDate, checkDay, toCSV } = await import('../site/js/results.mjs');
+  class El {
+    children = [];
+    constructor(tag, doc) { this.tag = tag; this.ownerDocument = doc; }
+    setAttribute(k, v) { this[k] = v; }
+    set textContent(v) { this.children = [String(v)]; }
+    get textContent() { return this.children.map(c => c.textContent ?? c).join(''); }
+    append(...c) { this.children.push(...c); if (this.tag === 'table') this.tHead = c.find(x => x.tag === 'thead') ?? this.tHead; }
+    replaceChildren(...c) { this.children = c; }
+    all(tag) { return [...(this.tag === tag ? [this] : []), ...this.children.flatMap(c => c instanceof El ? c.all(tag) : [])]; }
+  }
+  const doc = { createElement: tag => new El(tag, doc) };
+  const [a, b] = syntheticUsers(questions, 2).map(u => u.response);
+  const rows = [{ ...a, savedAt: '2026-12-11T09:30:12.000Z' }, { ...b, savedAt: '2026-12-13T06:14:09.123Z' }];
+  const stored = structuredClone(rows);
+  const box = new El('div', doc);
+  renderHistory(box, questions, rows);
+  const text = box.textContent;
+  assert.doesNotMatch(text, /\d{4}-\d\d-\d\d/);
+  assert.match(text, new RegExp(`2 saved responses, from ${checkDay(rows[0].savedAt)} to ${checkDay(rows[1].savedAt)}\\.`));
+  assert.match(checkDay(rows[1].savedAt), /^1[23] Dec 2026$/);
+  const saved = box.all('tbody')[0].all('tr').map(tr => tr.all('td')[0].textContent);
+  assert.deepEqual(saved, rows.map(r => checkDate(r.savedAt)));
+  assert.match(saved[1], /^\d{1,2} Dec 2026, \d\d:\d\d$/);
+  renderHistory(box, questions, rows.slice(1));
+  assert.match(box.textContent, new RegExp(`1 saved response, on ${checkDay(rows[1].savedAt)}\\.`));
+  assert.deepEqual(rows, stored);
+  assert.match(toCSV(questions, rows), /2026-12-13T06:14:09\.123Z/);
+});

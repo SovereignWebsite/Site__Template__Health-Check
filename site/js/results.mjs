@@ -117,7 +117,11 @@ export function renderHistory(box, questions, responses) {
   const h = summariseHistory(questions, responses);
   box.replaceChildren();
   if (!h.count) { box.append(el(doc, 'p', 'No saved responses yet.')); return h; }
-  box.append(el(doc, 'p', `${h.count} saved response${h.count === 1 ? '' : 's'}, from ${h.first.slice(0, 10)} to ${h.last.slice(0, 10)}.`));
+  // R6-04: dates as the rest of the site writes them ("13 Dec 2026", "13 Dec 2026, 06:14"), not "2026-12-13 06:14".
+  // Display only: savedAt as stored, the summary and the exports are unchanged.
+  const span = checkDay(h.first) === checkDay(h.last)
+    ? `on ${checkDay(h.first)}` : `from ${checkDay(h.first)} to ${checkDay(h.last)}`;
+  box.append(el(doc, 'p', `${h.count} saved response${h.count === 1 ? '' : 's'}, ${span}.`));
   const wrap = el(doc, 'div', undefined, { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Saved responses' });
   const table = el(doc, 'table');
   table.append(el(doc, 'caption', 'Saved responses'));
@@ -128,7 +132,7 @@ export function renderHistory(box, questions, responses) {
   for (const r of responses) {
     const s = summarise(questions, r);
     const tr = el(doc, 'tr');
-    for (const t of [r.savedAt.replace('T', ' ').slice(0, 16), r.label || '', `${s.answered} of ${s.total}`, String(s.outside.length)]) tr.append(el(doc, 'td', t));
+    for (const t of [checkDate(r.savedAt), r.label || '', `${s.answered} of ${s.total}`, String(s.outside.length)]) tr.append(el(doc, 'td', t));
     body.append(tr);
   }
   table.append(body); wrap.append(table); box.append(wrap);
@@ -142,4 +146,6 @@ export function renderHistory(box, questions, responses) {
 // When a check was saved, for every list and heading on screen: "12 Dec 2026 at 09:30". The numeric "12/12/2026,
 // 00:00:00" was read month first by some readers and its seconds were noise (R3-02). Display only: savedAt as
 // stored is unchanged.
+// The day alone, in the same words: "13 Dec 2026".
+export const checkDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 export const checkDate = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
