@@ -31,3 +31,15 @@ export async function deviceKey(owner, wrapped, key) {
     };
   });
 }
+
+// Forget this device on sign-out: every remembered key and the return marker, whatever this session knows
+// (a key stored on an earlier visit, under an older wrapped key, or for a session that has already ended).
+export async function forgetDevice() {
+  returning(null);
+  await new Promise(resolve => {
+    try {
+      const request = indexedDB.deleteDatabase('health-device-v1');
+      request.onsuccess = request.onerror = request.onblocked = () => resolve();
+    } catch { resolve(); }
+  });
+}

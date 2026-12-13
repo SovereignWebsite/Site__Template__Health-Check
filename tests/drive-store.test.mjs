@@ -334,3 +334,25 @@ test('Drive: permission failure leaves no success receipt and points the user to
   state.shareDenied = true;
   await assert.rejects(store.shareSnapshot({ recipient, text }), e => e.code === 'share_failed' && !e.message.includes(recipient) && e.webViewLink.includes('drive.google.com'));
 });
+
+test('Drive: sign-out forgets the device unconditionally: every remembered key and the return marker', async () => {
+  const deleted = [], removed = [];
+  const saved = { indexedDB: globalThis.indexedDB, localStorage: globalThis.localStorage };
+  globalThis.indexedDB = { deleteDatabase(name) { deleted.push(name); const r = {}; queueMicrotask(() => r.onsuccess?.()); return r; } };
+  globalThis.localStorage = { removeItem: k => removed.push(k), setItem() {}, getItem: () => null };
+  try {
+    const { browser } = testDrive();
+    // Signed in, never remembered on this visit (a key may remain from an earlier one).
+    const store = browser();
+    await store.signIn();
+    await store.signOut();
+    assert.deepEqual(deleted, ['health-device-v1']);
+    assert.deepEqual(removed, ['health.return.v1']);
+    // A session that has already ended still forgets the device.
+    await store.signOut();
+    assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1']);
+  } finally {
+    globalThis.indexedDB = saved.indexedDB;
+    globalThis.localStorage = saved.localStorage;
+  }
+});

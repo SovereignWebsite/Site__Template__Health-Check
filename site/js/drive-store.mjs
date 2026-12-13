@@ -1,6 +1,6 @@
 // Visit actions on the deployed GoogleStore. Both pages share one account,
 // one wrapped key, the same sheet and the same enc2 cell format.
-import { deviceKey } from './device.mjs';
+import { deviceKey, forgetDevice } from './device.mjs';
 import { GoogleStore } from './store.mjs';
 import { checkPassphrase, createUserKey, unwrapUserKey } from './crypto.mjs';
 import { generateRecoveryPhrase } from '../vendor/g17/v0.2.0/index.mjs';
@@ -44,6 +44,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       if (err instanceof DriveStoreError) throw err;
       if (err.code === 'account_mismatch') {
         clear();
+        await forgetDevice();
         fail('account_changed', 'Account changed. Sign in with the same account at both prompts.');
       }
       if (['scope_missing', 'scope_refused', 'sign_in_cancelled'].includes(err.code)) {
@@ -190,10 +191,9 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       await store.revokeShare(receipt);
       shares.delete(receipt.fileId);
     }),
+    // Ending a session forgets the device unconditionally (privacy page: it removes the remembered sign-in and key).
     signOut: () => exclusive(async () => {
-      try {
-        if (remembered && knownKey) await deviceKey(user.sub, knownKey, null);
-      } finally { clear(); }
+      try { await forgetDevice(); } finally { clear(); }
     }),
   };
 }
