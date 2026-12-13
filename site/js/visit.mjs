@@ -18,6 +18,7 @@ import { samplePanel } from './sample-panel.mjs';
 import { mountLayout } from './visit-layout.mjs';
 import { meDesk } from './me-desk.mjs';
 import { mountBody } from './visit-body.mjs';
+import { kindsFor } from './body-score.mjs';
 const PRODUCT = siteConfig.productName || 'Health check'; // config.productName: a site's own name in UI strings
 
 // Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay
@@ -793,7 +794,8 @@ export function mountVisit(doc, questions, live = false) {
   // read them back, and keep them for the body map. None entered: nothing is written.
   async function savePainsFor(item) {
     if (!body.pains.length || !drive.savePains) return;
-    const result = await drive.savePains({ checkId: item.id, savedAt: item.savedAt, pains: body.pains, areaIds: body.areaIds });
+    const kinds = body.map ? Object.fromEntries(body.map.areas.map(a => [a.id, kindsFor(body.map, a.id)])) : null;
+    const result = await drive.savePains({ checkId: item.id, savedAt: item.savedAt, pains: body.pains, areaIds: body.areaIds, kinds });
     savedPains = { ...savedPains, [item.id]: result.pains };
     if (result.created) record('Saved ' + result.created + ' encrypted entries for where it hurts, and read them back.');
   }

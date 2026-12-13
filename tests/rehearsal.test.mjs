@@ -210,3 +210,16 @@ test('Delete chosen checks: they and their entries for where it hurts go; the ot
   assert.equal((await drive.removeChecks([users[0].id])).removed, 1);
   assert.deepEqual(await drive.history(), [users[2]]);
 });
+
+test('Where it hurts: on save, only the kinds that make sense for an area (review nit on 3bb2bb7)', async t => {
+  t.mock.method(globalThis, 'fetch', () => { throw Error('A rehearsal must stay offline'); });
+  const demo = createRehearsal();
+  const drive = driveStore(demo);
+  await drive.signIn(); await drive.grantDrive();
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  await drive.save(response);
+  const kinds = { heart: ['pain'], knees: ['pain', 'stiff', 'weak'] };
+  await assert.rejects(drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4, kind: 'stiff' }], areaIds: ['heart', 'knees'], kinds }), e => e.code === 'invalid_pain');
+  const ok = await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4, kind: 'pain' }, { area: 'knees', level: 6, kind: 'weak' }], areaIds: ['heart', 'knees'], kinds });
+  assert.equal(ok.created, 2);
+});
