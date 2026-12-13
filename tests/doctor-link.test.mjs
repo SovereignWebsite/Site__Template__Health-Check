@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPayload, encodePayload, decodePayload, doctorLink, fromHash, validatePayload, DOCTOR_URL } from '../site/js/doctor-link.mjs';
-import { areaChanges } from '../site/js/doctor-page.mjs';
+import { areaChanges, answerChanges, checkLabels, DOCTOR_HINT } from '../site/js/doctor-page.mjs';
 import { reportText } from '../site/js/visit-model.mjs';
 import { shareSnapshot } from '../site/js/report-file.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
@@ -97,4 +97,39 @@ test('doctor link: the two review ticks leave out earlier checks or where it hur
 test('doctor link: its area labels match body-map.json', async () => {
   const { AREA_LABELS } = await import('../site/js/doctor-link.mjs');
   assert.deepEqual(AREA_LABELS, Object.fromEntries(map.areas.map(a => [a.id, a.label])));
+});
+
+test('R9-07: one earlier check reads "date", more read "dates"', async () => {
+  const { describePayload } = await import('../site/js/doctor-link.mjs');
+  const one = { v: 1, c: [{ t: '2026-12-13', a: { sleep_hours: 5 }, p: [] }, { t: '2026-12-13', a: { sleep_hours: 6 }, p: [] }] };
+  assert.match(describePayload(one), /from your 1 earlier check \(date: 13 Dec 2026\)/);
+  const two = { v: 1, c: [one.c[0], one.c[0], one.c[1]] };
+  assert.match(describePayload(two), /from your 2 earlier checks \(dates: 13 Dec 2026, 13 Dec 2026\)/);
+});
+
+test('R9-03: checks on the same day get distinct labels; a date seen once stays plain', () => {
+  const checks = [{ t: '2026-12-01' }, { t: '2026-12-13' }, { t: '2026-12-13' }, { t: '2026-12-14' }];
+  assert.deepEqual(checkLabels(checks), ['1 Dec 2026', '13 Dec 2026 (1)', '13 Dec 2026 (2)', '14 Dec 2026']);
+  assert.equal(new Set(checkLabels(checks)).size, checks.length);
+  // The link itself is unchanged: dates only, so the report written to Drive is too.
+  assert.throws(() => validatePayload({ v: 1, c: [{ t: '2026-12-13T10:37', a: {} }] }, questions, map), /date/);
+});
+
+test('R9-05: changed answers in words, only those shared in both checks', () => {
+  const prev = { a: { sleep_hours: 5, wake_rested: false, stress: 2 }, p: [] };
+  const cur = { a: { sleep_hours: 6, wake_rested: false, mood: 3 }, p: [] };
+  assert.deepEqual(answerChanges(prev, cur, questions), ['On a usual night, how many hours do you sleep? 5 hours to 6 hours']);
+  assert.deepEqual(answerChanges(prev, prev, questions), []);
+  // A rating reads "out of 5" on screen.
+  assert.deepEqual(answerChanges({ a: { stress: 2 } }, { a: { stress: 4 } }, questions), [questions.find(q => q.id === 'stress').text + ' 2 out of 5 to 4 out of 5']);
+});
+
+test('R9-04: the doctor view speaks to the doctor, without the patient banner or the credit chip', () => {
+  assert.equal(DOCTOR_HINT, 'An illustration of the patient’s answers, not a diagnosis. Every answer changes at least one area.');
+  const html = readFileSync(new URL('../site/doctor/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /your own Google account|hc-credit|meter\.mjs/);
+  const main = html.slice(html.indexOf('<main'));
+  assert.doesNotMatch(main.replace(/<[^>]+>/g, ' '), /\b[Yy]our?\b/, 'no "you" or "your" in the doctor page');
+  const page = readFileSync(new URL('../site/js/doctor-page.mjs', import.meta.url), 'utf8');
+  assert.match(page, /bodyPanel\(document, \{ questions: qs, map, hint: DOCTOR_HINT \}\)/);
 });

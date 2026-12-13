@@ -6,7 +6,7 @@ import { questions, readJSON } from './helpers.mjs';
 import {
   mergeMapping, validateMap, validateOverride, tidyOverride, setCell, removeCell, resetCell, cellState,
   areaScores, levelFor, concern, emptyOverride, groupedAreas, readLocal, writeLocal, createMappingDrive,
-  DRIVE_FILE, DRIVE_SCOPE, MAPPING_KEY, groupName, cellLabel,
+  DRIVE_FILE, DRIVE_SCOPE, MAPPING_KEY, groupName, cellLabel, overrideWords,
 } from '../site/js/admin-mapping.mjs';
 import { profileAnswers } from '../site/js/sample-profiles.mjs';
 import { readFileSync } from 'node:fs';
@@ -179,4 +179,18 @@ test('R8-06 and R8-07: group headings read as words, and each matrix cell has a 
   assert.match(html, /<table id="matrix" class="matrix" role="grid"/);
   assert.match(html, /<header class="mast">/);
   assert.doesNotMatch(html, /family-credit|<header class="top">|policy\.css/);
+});
+
+test('R9-08: the override count is singular or plural, and Apply is announced beside the editor', () => {
+  assert.equal(overrideWords(emptyOverride()), 'No override: the default map is in use.');
+  const one = { version: 1, questions: { wake_rested: [] } };
+  assert.equal(overrideWords(one), '1 question overridden.');
+  assert.equal(overrideWords({ version: 1, questions: { a: [], b: [] }, levels: [] }), '2 questions overridden, levels changed.');
+  assert.equal(overrideWords({ version: 1, questions: {}, areas: [] }), 'Areas changed.');
+  const html = readFileSync(new URL('../site/admin/digital-me/index.html', import.meta.url), 'utf8');
+  const editor = html.slice(html.indexOf('<form id="editor"'), html.indexOf('</form>', html.indexOf('<form id="editor"')));
+  assert.match(editor, /<p id="ed-said" role="status" aria-live="polite"><\/p>/);
+  const page = readFileSync(new URL('../site/js/admin-mapping.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /question\(s\)/);
+  assert.match(page, /'Cell updated\.'\); applied\('Applied\.'\);/);
 });

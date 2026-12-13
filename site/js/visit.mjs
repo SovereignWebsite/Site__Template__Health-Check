@@ -8,7 +8,7 @@ import { syntheticUsers } from './synthetic.mjs';
 import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
-import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL } from './doctor-link.mjs';
+import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL, KINDS } from './doctor-link.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
@@ -711,37 +711,54 @@ export function mountVisit(doc, questions, live = false) {
   }
   // The review screen. The two ticks (both on by default) rebuild the link and the text at once, so what is shown is
   // what is shared: the report, and in plain words what its encoded link carries (review M1, informed consent).
-  function preview(include = { earlier: true, pains: true }) {
+  // R9-01: a tick updates the report, its link and the words in place, so keyboard focus stays on the tick; each
+  // change still clears the confirmation tick. R9-02: "Include where it hurts" is offered only when this check has
+  // an entry for where it hurts (pains travel with the current check only), so the line then says "nothing about
+  // where it hurts" without a tick that has nothing to include.
+  function preview() {
+    const include = { earlier: true, pains: true };
     let text, target, payload;
+    const build = choice => {
+      const data = buildPayload(questions, rows, current, selected, savedPains, choice);
+      return [data, reportText(questions, current, selected, doctorLink(data))];
+    };
     try {
       try { target = recipientEmail(recipient); } catch (err) {
         reportProblem?.(err.message === 'Enter one test email address.' ?
           'Enter the test doctor’s email address above, then press Preview report again.' : err.message, true);
         throw err;
       }
-      payload = buildPayload(questions, rows, current, selected, savedPains, include);
-      text = reportText(questions, current, selected, doctorLink(payload));
+      [payload, text] = build(include);
     } catch (err) {
       if (!target) return alertUser(err.message);
       reportProblem?.(err.message);
       return alertUser(err.message);
     }
-    const words = describePayload(payload);
+    const report = pre(text), words = p(describePayload(payload), 'note');
     const confirm = input('checkbox');
-    const option = (key, label) => tick(input('checkbox', { checked: include[key],
-      onchange: e => preview({ ...include, [key]: e.target.checked }) }), label);
+    const hasPains = (savedPains[current.id] ?? []).some(e => KINDS.includes(e?.kind));
+    const option = (key, label) => tick(input('checkbox', { checked: true, onchange: e => {
+      const choice = { ...include, [key]: e.target.checked };
+      try { [payload, text] = build(choice); } catch (err) {
+        e.target.checked = !e.target.checked;
+        return alertUser(err.message);
+      }
+      Object.assign(include, choice);
+      report.textContent = text;
+      words.textContent = describePayload(payload);
+      confirm.checked = false;
+    } }), label);
     show(3, 'Report  /  2 of 2', 'Review the exact report',
-      p('Reader · ' + target, 'note'), pre(text),
-      p(words, 'note'),
-      option('earlier', 'Include earlier checks'), option('pains', 'Include where it hurts'),
+      p('Reader · ' + target, 'note'), report, words,
+      option('earlier', 'Include earlier checks'), hasPains && option('pains', 'Include where it hurts'),
       p('This creates a readable Drive file. The reader can copy it. No email will be sent.', 'warning'),
       tick(confirm, 'I control this test address and these answers are fictional.'),
       actions(btn('Grant read access', async () => {
         if (!confirm.checked) return alertUser('Confirm the test address and fictional answers first.');
         confirm.checked = false;
-        const report = await drive.shareSnapshot({ recipient: target, text });
+        const shared = await drive.shareSnapshot({ recipient: target, text });
         record('Created a separate readable report and granted one account access.');
-        shares.unshift({ ...report, text, recipient: target });
+        shares.unshift({ ...shared, text, recipient: target });
         selected.clear();
         manageShares();
       }), alt('Edit selection', selectReport)));

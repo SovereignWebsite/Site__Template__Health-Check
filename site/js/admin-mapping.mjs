@@ -132,6 +132,13 @@ export function tidyOverride(override, defaults) {
 }
 
 // One cell's state: the default entry, the effective entry, and whether the override changed it.
+// What the override changes, in words: "1 question overridden", "2 questions overridden, areas changed" (R9-08).
+export function overrideWords(override) {
+  const k = Object.keys(override.questions).length;
+  const parts = [k ? `${k} question${k === 1 ? '' : 's'} overridden` : '', override.areas ? 'areas changed' : '', override.levels ? 'levels changed' : ''].filter(Boolean);
+  return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) + '.' : 'No override: the default map is in use.';
+}
+
 export function cellState(defaults, override, qid, area) {
   const def = (defaults.questions[qid] || []).find((e) => e.area === area) || null;
   const list = override.questions?.[qid];
@@ -435,13 +442,19 @@ async function start(root) {
   function renderDiff() {
     const n = Object.keys(override.questions).length + (override.areas ? 1 : 0) + (override.levels ? 1 : 0);
     $('diff').textContent = JSON.stringify(override, null, 2).replace(/\{\s+("area": [^,]+),\s+("weight": [^,]+),\s+("better": "\w+")\s+\}/g, '{ $1, $2, $3 }');
-    $('diff-count').textContent = n ? `${Object.keys(override.questions).length} question(s) overridden${override.areas ? ', areas changed' : ''}${override.levels ? ', levels changed' : ''}.` : 'No override: the default map is in use.';
+    $('diff-count').textContent = overrideWords(override);
     $('reset-all').disabled = !n;
   }
 
   function render() { renderMatrix(); renderAreas(); renderLevels(); renderTry(); renderEditor(); renderDiff(); }
 
-  function select(qid, area) { selected = { qid, area }; render(); $('ed-weight').focus(); }
+  function select(qid, area) { selected = { qid, area }; render(); $('ed-said').textContent = ''; $('ed-weight').focus(); }
+  // R9-08: after Apply, Remove or Reset the editor says what changed beside its buttons, in a status line that a
+  // screen reader announces while focus stays on the button.
+  function applied(msg) {
+    const { eff } = cellState(defaults, override, selected.qid, selected.area);
+    $('ed-said').textContent = `${msg} ${eff ? `Now weight ${eff.weight}, better ${eff.better}.` : 'Now not mapped.'} ${overrideWords(override)} Try it, below, shows the effect.`;
+  }
 
   // Add an area to a question from the selects (the same as choosing an empty cell).
   $('add-q').replaceChildren(...questions.map((q) => el('option', { value: q.id, text: q.text })));
@@ -455,11 +468,11 @@ async function start(root) {
     ev.preventDefault();
     const w = Number($('ed-weight').value);
     if (!(w >= 0 && w <= 1)) { say('Weight must be a number from 0 to 1.'); return; }
-    try { commit(setCell(override, defaults, selected.qid, selected.area, { weight: w, better: $('ed-better').value }), 'Cell updated.'); }
+    try { commit(setCell(override, defaults, selected.qid, selected.area, { weight: w, better: $('ed-better').value }), 'Cell updated.'); applied('Applied.'); }
     catch (err) { say(err.message); }
   });
-  $('ed-remove').addEventListener('click', () => commit(removeCell(override, defaults, selected.qid, selected.area), 'Cell removed.'));
-  $('ed-reset').addEventListener('click', () => commit(resetCell(override, defaults, selected.qid, selected.area), 'Cell reset to default.'));
+  $('ed-remove').addEventListener('click', () => { commit(removeCell(override, defaults, selected.qid, selected.area), 'Cell removed.'); applied('Removed from this area.'); });
+  $('ed-reset').addEventListener('click', () => { commit(resetCell(override, defaults, selected.qid, selected.area), 'Cell reset to default.'); applied('Reset to default.'); });
   function closeEditor() {
     const s = selected;
     selected = null;

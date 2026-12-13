@@ -65,9 +65,11 @@ function svgEl(doc, tag, attrs = {}) {
   return el;
 }
 
-// bodyPanel(doc, { questions, map, editable }) -> { root, update(answers, pains, source), pains }
+export const HINT = 'An illustration of your answers, not a diagnosis. Every answer changes at least one area.';
+// bodyPanel(doc, { questions, map, editable, hint }) -> { root, update(answers, pains, source), pains }
+// hint: the note under the figure; the doctor view passes its own, about the patient's answers (R9-04).
 // update() recolours in place; onPains(pains) is called when the person adds or removes one.
-export function bodyPanel(doc, { questions, map, onPains, onChoose }) {
+export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT }) {
   const h = (tag, attrs = {}, ...kids) => {
     const el = doc.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -156,7 +158,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose }) {
     h('summary', {}, h('span', { class: 'body-title' }, 'Digital Me body map'), dots, summary),
     h('div', { class: 'body-inner' },
       source, svg, legend,
-      h('p', { class: 'hint' }, 'An illustration of your answers, not a diagnosis. Every answer changes at least one area.'),
+      h('p', { class: 'hint' }, hint),
       listBox, painForm));
 
   function choose(id, byKey = false) {

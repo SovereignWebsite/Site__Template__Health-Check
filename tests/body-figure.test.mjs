@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions, readJSON } from './helpers.mjs';
-import { bodyPanel, hitShape, regionName, KEY_ORDER } from '../site/js/body-figure.mjs';
+import { bodyPanel, hitShape, regionName, KEY_ORDER, HINT } from '../site/js/body-figure.mjs';
 import { adaptNote, mountBody } from '../site/js/visit-body.mjs';
 import { quickSet, adaptQuick } from '../site/js/body-score.mjs';
 
@@ -129,4 +129,13 @@ test('R8-02: the line clears as soon as the next entry begins', async () => {
   assert.doesNotMatch(line.textContent, /Knees/);
   root.all().find(e => e.getAttribute('data-area') === 'heart').emit('click');
   assert.equal(line.textContent, '', 'a tap on the figure starts a new entry too');
+});
+
+test('R9-04: the note under the figure is the caller\'s, the patient\'s own by default', () => {
+  const hints = p => p.root.all().filter(e => e.getAttribute('class') === 'hint').map(e => e.textContent);
+  assert.ok(hints(bodyPanel(doc, { questions, map })).includes(HINT));
+  assert.match(HINT, /your answers/);
+  const doctor = bodyPanel(doc, { questions, map, hint: 'An illustration of the patient’s answers, not a diagnosis.' });
+  assert.ok(hints(doctor).includes('An illustration of the patient’s answers, not a diagnosis.'));
+  assert.ok(!hints(doctor).includes(HINT));
 });

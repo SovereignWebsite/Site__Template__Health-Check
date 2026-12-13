@@ -26,6 +26,22 @@ export function areaChanges(prev, cur, questions, map) {
   return out;
 }
 
+// R9-05: each shared answer that changed between two checks, in words: "On a usual night, how many hours do you
+// sleep? 5 hours to 6 hours". Only questions shared in both checks; the questionnaire's order.
+export function answerChanges(prev, cur, questions) {
+  return questions.filter(q => q.id in prev.a && q.id in cur.a && prev.a[q.id] !== cur.a[q.id])
+    .map(q => q.text + ' ' + formatValue(q, prev.a[q.id]) + ' to ' + formatValue(q, cur.a[q.id]));
+}
+
+// R9-03: one label per check. The link carries dates only (doctor-link.mjs), so checks that share a day are told
+// apart by their order that day: "13 Dec 2026 (1)", "13 Dec 2026 (2)". A date that appears once stays as it is.
+export function checkLabels(checks) {
+  const total = {}, seen = {};
+  for (const c of checks) total[c.t] = (total[c.t] ?? 0) + 1;
+  return checks.map(c => dateText(c.t) + (total[c.t] > 1 ? ' (' + (seen[c.t] = (seen[c.t] ?? 0) + 1) + ')' : ''));
+}
+export const DOCTOR_HINT = 'An illustration of the patient’s answers, not a diagnosis. Every answer changes at least one area.';
+
 async function main() {
   const status = $('doctor-status');
   const raw = fromHash(location.hash);
@@ -39,14 +55,15 @@ async function main() {
   catch (err) { status.textContent = err.message + ' Nothing is shown.'; return; }
   const qs = questions.questions;
   const checks = data.c;
-  const panel = bodyPanel(document, { questions: qs, map });
+  const panel = bodyPanel(document, { questions: qs, map, hint: DOCTOR_HINT });
   panel.root.open = true;
   $('figure').append(panel.root);
   const several = checks.length > 1;
   $('history-box').hidden = !several;
   $('change-box').hidden = !several;
+  const labels = checkLabels(checks);
   const buttons = checks.map((c, i) => {
-    const b = el('button', dateText(c.t), { type: 'button', 'aria-pressed': 'false' });
+    const b = el('button', labels[i], { type: 'button', 'aria-pressed': 'false' });
     b.addEventListener('click', () => select(i));
     return b;
   });
@@ -55,13 +72,16 @@ async function main() {
   function select(i) {
     const c = checks[i];
     buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
-    panel.update(c.a, 'Check of ' + dateText(c.t) + (several ? ' (' + (i + 1) + ' of ' + checks.length + ')' : '') + '.', false,
+    panel.update(c.a, 'Check of ' + labels[i] + (several ? ', ' + (i + 1) + ' of ' + checks.length : '') + '.', false,
       c.p.map(([area, level, kind]) => ({ area, level, kind })));
     const changes = $('changes');
     if (i === 0) changes.replaceChildren(el('li', several ? 'This is the first shared check.' : ''));
     else {
       const list = areaChanges(checks[i - 1], c, qs, map);
-      changes.replaceChildren(...(list.length ? list.map(t => el('li', t)) : [el('li', 'No area changed level since ' + dateText(checks[i - 1].t) + '.')]));
+      const answered = answerChanges(checks[i - 1], c, qs);
+      changes.replaceChildren(...(list.length ? list.map(t => el('li', t)) : [el('li', 'No area changed level since ' + labels[i - 1] + '.')]),
+        ...answered.map(t => el('li', t)),
+        ...(answered.length ? [] : [el('li', 'No shared answer changed since ' + labels[i - 1] + '.')]));
     }
     const answers = $('answers');
     answers.replaceChildren(...qs.filter(q => q.id in c.a).flatMap(q => [el('dt', q.text), el('dd', formatValue(q, c.a[q.id]))]));

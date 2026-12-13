@@ -140,7 +140,7 @@ export function describePayload(data, labels = AREA_LABELS) {
   const cur = data.c.at(-1), earlier = data.c.slice(0, -1);
   const label = id => labels[id] ?? (id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' '));
   const parts = ['your ' + plural(Object.keys(cur.a).length, 'ticked answer') + ' from this check (' + longDate(cur.t) + ')'];
-  parts.push(earlier.length ? 'the same questions from your ' + plural(earlier.length, 'earlier check') + ' (dates: ' +
+  parts.push(earlier.length ? 'the same questions from your ' + plural(earlier.length, 'earlier check') + ' (' + (earlier.length === 1 ? 'date' : 'dates') + ': ' +
     earlier.map(c => longDate(c.t)).join(', ') + ')' : 'no earlier checks');
   const pains = cur.p ?? [];
   parts.push(pains.length ? 'where it hurts: ' + pains.map(([area, level, kind]) => label(area) + ' ' + KIND_WORDS[kind] + ' ' + level).join(', ')

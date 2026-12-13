@@ -210,11 +210,20 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
   await ui.click('Sharing');
   assert.ok(!ui.find('Revoke access'));
   await ui.click('Preview report');
-  // The review screen's ticks: include earlier checks, include where it hurts (both on), then the confirmation last.
-  assert.deepEqual(ui.checks().map(e => e.checked), [true, true, false]);
-  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check/);
-  for (const i of [0, 1]) { const box = ui.checks()[i]; box.checked = false; await box.emit('change'); }
-  assert.deepEqual(ui.checks().map(e => e.checked), [false, false, false]);
+  // The review screen's ticks: include earlier checks (on), then the confirmation last. R9-02: this check has no entry
+  // for where it hurts, so "Include where it hurts" is not offered and the words say so.
+  assert.deepEqual(ui.checks().map(e => e.checked), [true, false]);
+  assert.doesNotMatch(ui.screen.textContent, /Include where it hurts/);
+  assert.match(ui.screen.textContent, /Include earlier checks/);
+  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check .*nothing about where it hurts\. Nothing else\./);
+  // R9-01: the tick updates the words and the report in place, so the same tick stays in the page and keyboard focus
+  // stays on it; the confirmation tick still clears.
+  const [earlier, confirmBox] = ui.checks(), heading = ui.screen.children[1];
+  confirmBox.checked = true;
+  earlier.checked = false; await earlier.emit('change');
+  assert.equal(ui.checks()[0], earlier, 'the same tick, not a redrawn one');
+  assert.equal(ui.screen.children[1], heading, 'the step was not redrawn');
+  assert.deepEqual(ui.checks().map(e => e.checked), [false, false]);
   assert.match(ui.screen.textContent, /no earlier checks and nothing about where it hurts\. Nothing else\./);
   assert.ok(ui.screen.textContent.includes('#d='));
   ui.tick(ui.checks().at(-1));

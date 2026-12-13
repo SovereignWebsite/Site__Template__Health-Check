@@ -16,6 +16,8 @@ const FEEDBACK = 'designs/feedback/index.html';
 const LAB = 'designs/lab/index.html';
 const DESIGNS = 'designs/index.html';
 const CHANGES = 'changes/index.html';
+// R9-04: the doctor view speaks to the doctor, not to the patient whose Google account holds the data.
+const DOCTOR_NOTICE = 'A template, not medical advice. Test data only: the answers in this link should be fictional.';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES, 'admin/digital-me/index.html'].map(p => join(site, p)));
@@ -102,7 +104,7 @@ test('no HTML page embeds a script from another host', () => {
 
 test('every HTML page carries the exact notice for its route', () => {
   for (const f of htmlFiles()) {
-    const notice = [join(site, LAB), join(site, FEEDBACK), join(site, DESIGNS)].includes(f) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
+    const notice = f === join(site, DOCTOR) ? DOCTOR_NOTICE : [join(site, LAB), join(site, FEEDBACK), join(site, DESIGNS)].includes(f) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
     assert.ok(readFileSync(f, 'utf8').includes(notice), f);
   }
 });
@@ -223,7 +225,8 @@ test('the home page is a static product page: Google sign-in and the rehearsal a
     // Dinis, 13 Dec 2026: "note that all pages, including the home page should cost 10p" (superseding the earlier
     // demo-only meter). The one exception is /admin/agents/: a page with no script and no script-src, built from other
     // repositories' public text, so nothing it shows can run; it stays script-free.
-    const unmetered = [ADMIN_AGENTS].map(p => join(site, p)).includes(f);
+    // R9-04 (round 9): /doctor/ is read by the doctor, not the account holder, so it carries no credit chip either.
+    const unmetered = [ADMIN_AGENTS, DOCTOR].map(p => join(site, p)).includes(f);
     assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
     assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
   }
