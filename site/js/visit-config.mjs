@@ -16,3 +16,5 @@ export const SYNTHETIC_LABEL = 'Synthetic test visit';
 export const pickVisitLabel = v => typeof v === 'string' && v.trim() && v.length <= 120 ? v : SYNTHETIC_LABEL;
 export const visitLabel = pickVisitLabel(config.visitLabel);
 export const liveStoreOptions = config.labelRule === undefined ? {} : { labelRule: config.labelRule };
+// realData: the site takes people's own data (config.labelRule null), so it does not ask for fictional answers.
+export const realData = config.labelRule === null;

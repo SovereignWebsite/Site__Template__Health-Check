@@ -10,7 +10,7 @@ import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
 import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL, KINDS } from './doctor-link.mjs';
-import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions } from './visit-config.mjs';
+import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions, realData } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
@@ -540,20 +540,22 @@ export function mountVisit(doc, questions, live = false) {
     const entry = box('intro',
       p('Personal health check', 'eyebrow'),
       h('h2', {}, 'See how your habits change over time.'),
-      p('Track sleep, activity and how you feel. Compare check-ups side by side and choose what to share at your next appointment.', 'lede'));
+      // Copy follows the site's options: no sharing line without sharing, no "fictional answers" where people keep real data.
+      p('Track sleep, activity and how you feel. Compare check-ups side by side' + (shareOn ? ' and choose what to share at your next appointment.' : '.'), 'lede'));
     // The same split hero as the homepage (R1-11): focus goes from the copy to the card beside it, then the actions.
     const next = box('intro hero-next',
       returning && p('You signed in on this browser before. Continue to sign in with Google again; End session in the visit makes this browser forget it.', 'note'),
       actions(btn(returning ? 'Continue as before' : 'Sign in with Google', signIn, 'primary google-login'),
         h('a', { href: doc.location.pathname?.includes('/google/') ? '../visit/?example=1' : 'visit/?example=1' }, 'Explore a sample')),
-      p('Use your Gmail or Google account. Sign-in asks once for who you are and access to the files this site creates in your Drive and its app data. Use fictional answers only.', 'fine'),
+      p('Use your Gmail or Google account. Sign-in asks once for who you are and access to the files this site creates in your Drive and its app data.' + (realData ? '' : ' Use fictional answers only.'), 'fine'),
       p('On a shared or public computer, sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'));
     const card = dashboard(doc,h,samples,true);
     screen.replaceChildren(box('hero split', entry, next, card),
       box('benefits', ...[
-        ['01', 'Check in', 'Answer 18 questions across five areas of daily life.'],
+        ['01', 'Check in', 'Answer ' + questions.length + ' questions across ' + (['one','two','three','four','five','six','seven','eight','nine'][new Set(questions.map(q => q.section)).size - 1] ?? new Set(questions.map(q => q.section)).size) + ' areas of daily life.'],
         ['02', 'Compare visits', 'Look back at your results in a chart, a table or a single check.'],
-        ['03', 'Choose what to share', 'Preview a report and give one test reader access.'],
+        shareOn ? ['03', 'Choose what to share', 'Preview a report and give one test reader access.'] :
+          ['03', 'Keep it yours', 'Your check-ups stay encrypted in your own Google Drive.'],
       ].map(([n,t,d]) => box('benefit',h('span',{},n),box('copy',title(t),p(d))))));
     heroOrder(doc.defaultView, card, next);
   }

@@ -580,3 +580,13 @@ test('the visit: the template labels saves "Synthetic test visit" and keeps the 
   assert.equal(vc.pickVisitLabel('Check-up'), 'Check-up');
   assert.equal(vc.pickVisitLabel('x'.repeat(120)), 'x'.repeat(120));
 });
+
+test('the Google entry copy follows the site options; the template keeps its sharing and fictional-answers lines', async () => {
+  const vc = await import('../site/js/visit-config.mjs');
+  assert.equal(vc.realData, false);
+  assert.equal(vc.shareOn, true);
+  const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
+  assert.match(src, /\(shareOn \? ' and choose what to share at your next appointment\.' : '\.'\)/);
+  assert.match(src, /\(realData \? '' : ' Use fictional answers only\.'\)/);
+  assert.match(src, /shareOn \? \['03', 'Choose what to share'/);
+});
