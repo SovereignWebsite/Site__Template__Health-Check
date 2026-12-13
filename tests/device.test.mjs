@@ -17,12 +17,13 @@ const error = code => e => e.code === code;
 // come back for a different Google account than the one signed in.
 function browser(t) {
   const device = installDeviceStorage(t);
-  const sim = createRehearsal(), state = { otherAccount: false, refuseSilent: false, requests: [] };
+  const sim = createRehearsal(), state = { otherAccount: false, popupBlocked: false, requests: [] };
   const env = {
     gis: { initTokenClient: options => {
       state.requests.push({ scope: options.scope, prompt: options.prompt });
-      if (options.prompt === 'none' && state.refuseSilent) {
-        return { requestAccessToken: () => options.callback({ error: 'interaction_required' }) };
+      if (state.popupBlocked) {
+        state.popupBlocked = false;
+        return { requestAccessToken: () => options.error_callback({ type: 'popup_failed_to_open' }) };
       }
       return sim.driveEnv.gis.initTokenClient({ ...options, client_id: sim.driveClientId });
     } },
@@ -149,16 +150,15 @@ test('Device: sign-in keeps the sign-in flag; sign-out and a changed account rem
   nothingLeft(device);
 });
 
-test('Device: a silent sign-in asks Google with prompt none and identity only; a refusal removes nothing', async t => {
+test('Device: sign-in sets no prompt of its own; a blocked pop-up removes nothing and leaves no session', async t => {
   const { device, open, state } = browser(t);
   rememberSignIn();
   const store = open();
-  const me = await store.signIn({ silent: true });
-  assert.ok(me.email);
-  assert.deepEqual(state.requests.at(-1), { scope: 'openid email profile', prompt: 'none' });
-  await store.grantDrive();
-  assert.equal(state.requests.at(-1).prompt, undefined, 'Drive is asked for normally, from a click');
-  state.refuseSilent = true;
-  await assert.rejects(open().signIn({ silent: true }), error('sign_in'));
+  assert.ok((await store.signIn()).email);
+  assert.deepEqual(state.requests.at(-1), { scope: 'openid email profile', prompt: undefined });
+  state.popupBlocked = true;
+  const blocked = open();
+  await assert.rejects(blocked.signIn(), error('sign_in'));
+  await assert.rejects(blocked.grantDrive(), error('sign_in'));
   assert.ok(device.items.has(SIGNED_IN_FLAG));
 });

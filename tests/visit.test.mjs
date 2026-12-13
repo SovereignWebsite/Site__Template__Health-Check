@@ -151,10 +151,10 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
 });
 
 // Exercise the actual setup and account prompts, intercepting all Google calls locally.
-// `silent` records the prompt option of each token request; silentFails makes Google refuse prompt 'none' as it does
-// when it would need to ask the person (signed out of Google, several accounts, a blocked pop-up).
-function mockGoogle(t, { silentFails = false, picture = null } = {}) {
-  const sim = createRehearsal(), prompts = [], writes = [], urls = [], silent = [];
+// `silent` records the prompt option of each token request (always none set: no silent sign-in). popupBlocked answers
+// the next token request through error_callback, as GIS does when the browser blocks its pop-up.
+function mockGoogle(t, { picture = null } = {}) {
+  const sim = createRehearsal(), prompts = [], writes = [], urls = [], silent = [], state = { popupBlocked: false };
   const prior = globalThis.google;
   t.after(() => { if (prior) globalThis.google = prior; else delete globalThis.google; });
   globalThis.google = { accounts: { oauth2: {
@@ -162,8 +162,9 @@ function mockGoogle(t, { silentFails = false, picture = null } = {}) {
       prompts.push(options.scope);
       silent.push(options.prompt ?? null);
       assert.ok([driveClientId, sim.driveClientId].includes(options.client_id));
-      if (options.prompt === 'none' && silentFails) {
-        return { requestAccessToken: () => options.callback({ error: 'interaction_required' }) };
+      if (state.popupBlocked) {
+        state.popupBlocked = false;
+        return { requestAccessToken: () => options.error_callback({ type: 'popup_failed_to_open' }) };
       }
       return sim.driveEnv.gis.initTokenClient({ ...options, client_id: sim.driveClientId });
     },
@@ -178,7 +179,7 @@ function mockGoogle(t, { silentFails = false, picture = null } = {}) {
     }
     return sim.driveEnv.fetch(url, init);
   });
-  return { sim, prompts, writes, urls, silent };
+  return { sim, prompts, writes, urls, silent, state };
 }
 
 test('Google: sign-in asks for identity only, from a click, and History asks for Drive from its own click', async t => {
@@ -287,58 +288,69 @@ test('Advanced compares a saved row with its local previews and clears on exit; 
   assert.equal(writes.length, count);
 });
 
-// A refresh remembers sign-in (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember me").
-test('Refresh: after a sign-in, a reload signs in silently with identity only; End session forgets it', async t => {
+// A refresh remembers sign-in (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember me"), with a
+// button, not a sign-in at load ("Both: button now, silent later", after cl-1.google.dev's review S1).
+test('Refresh: after a sign-in, a reload offers Continue as before and asks Google for nothing until the click', async t => {
   const device = installDeviceStorage(t);
   const { prompts, silent, writes } = mockGoogle(t);
   const first = await visit(t, true);
   assert.equal(prompts.length, 0, 'no flag: nothing is requested at page load');
+  assert.ok(!first.find('Continue as before'));
   await first.click('Sign in with Google');
-  assert.deepEqual(silent, [null], 'the click signs in with the normal prompt');
   assert.deepEqual([...device.items.keys()], [SIGNED_IN_FLAG]);
   const flag = device.items.get(SIGNED_IN_FLAG);
   assert.match(flag, /^\d+$/, 'a time only: no email, name or token');
   assert.ok(!/@|example|token|simulation/i.test(flag));
   const reload = await visit(t, true);
+  assert.equal(prompts.length, 1, 'no sign-in is attempted at load');
+  assert.ok(reload.find('Continue as before'));
+  assert.ok(!reload.find('Sign in with Google'), 'one primary button');
+  assert.match(reload.screen.textContent, /signed in on this browser before/);
+  await reload.click('Continue as before');
   assert.deepEqual(prompts, ['openid email profile', 'openid email profile']);
-  assert.deepEqual(silent, [null, 'none'], 'the reload asks Google with prompt none');
-  assert.ok(!reload.find('Sign in with Google'));
+  assert.deepEqual(silent, [null, null], 'no prompt none anywhere');
   assert.ok(reload.find('Fill with sample answers'));
   assert.match(reload.session.textContent, /Signed in/);
   assert.deepEqual(writes, [], 'no Drive call until a Drive action');
-  assert.equal(prompts.length, 2);
   await reload.click('End session');
   await reload.click('End and clear');
   assert.deepEqual(device.leftovers(), []);
+  assert.ok(reload.find('Sign in with Google'));
   const after = await visit(t, true);
   assert.ok(after.find('Sign in with Google'));
-  assert.equal(prompts.length, 2, 'after End session a reload asks for nothing');
+  assert.ok(!after.find('Continue as before'));
+  assert.equal(prompts.length, 2);
 });
 
-test('Refresh: when Google cannot sign in silently, the Sign in button shows and the flag stays', async t => {
+test('Refresh: a blocked pop-up (error_callback popup_failed_to_open) leaves a clean signed-out state', async t => {
   const device = installDeviceStorage(t);
   device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
-  const { silent } = mockGoogle(t, { silentFails: true });
+  const { state, writes } = mockGoogle(t);
   const ui = await visit(t, true);
-  assert.deepEqual(silent, ['none']);
-  assert.ok(ui.find('Sign in with Google'));
-  assert.equal(ui.status.textContent, '');
-  assert.ok(device.items.has(SIGNED_IN_FLAG), 'a failed silent attempt removes nothing');
-  await ui.click('Sign in with Google');
-  assert.deepEqual(silent, ['none', null]);
+  state.popupBlocked = true;
+  await ui.click('Continue as before');
+  assert.match(ui.status.textContent, /Sign-in was cancelled or could not be verified/);
+  assert.equal(ui.session.textContent, '', 'nobody shown as signed in');
+  assert.ok(!ui.find('Fill with sample answers'));
+  assert.ok(!ui.find('Open history'));
+  assert.ok(ui.find('Continue as before'), 'the button is offered again');
+  assert.ok(device.items.has(SIGNED_IN_FLAG), 'a blocked pop-up removes nothing');
+  assert.deepEqual(writes, []);
+  await ui.click('Continue as before');
   assert.ok(ui.find('Fill with sample answers'));
 });
 
-test('Refresh: no silent sign-in after seven idle days, in the rehearsal or away from the live origin', async t => {
+test('Refresh: no Continue button after seven idle days, away from the live origin, and the rehearsal leaves the flag', async t => {
   const device = installDeviceStorage(t);
   const { prompts } = mockGoogle(t);
   device.items.set(SIGNED_IN_FLAG, String(Date.now() - 8 * 24 * 60 * 60 * 1000));
   const idle = await visit(t, true);
   assert.ok(idle.find('Sign in with Google'));
+  assert.ok(!idle.find('Continue as before'));
   assert.ok(!device.items.has(SIGNED_IN_FLAG), 'an expired flag is removed');
   device.items.set(SIGNED_IN_FLAG, String(Date.now()));
-  await visit(t, true, 'https://example.org');
-  assert.equal(prompts.length, 0);
+  const away = await visit(t, true, 'https://example.org');
+  assert.ok(!away.find('Continue as before'));
   const rehearsal = await visit(t);
   await rehearsal.click('Fill with sample answers');
   await rehearsal.click('Save encrypted check');

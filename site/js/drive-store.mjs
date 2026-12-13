@@ -102,20 +102,21 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
   }
 
   return {
-    // { silent: true }: the page-load re-sign-in (prompt 'none'). Every sign-in first removes anything an earlier
-    // version left on this device, and leaves the sign-in flag (device.mjs): a failed attempt removes nothing.
-    signIn: ({ silent = false } = {}) => exclusive(async () => {
+    // Every sign-in first removes anything an earlier version left on this device, and leaves the sign-in flag
+    // (device.mjs). Any failure after Google answers revokes the token (S2), then forgets the session.
+    signIn: () => exclusive(async () => {
       clear();
       if (!/^374618197906-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
         fail('configuration', 'Configure the Health Check client in sovereign-web-platform.');
       }
       await forgetEarlierVersions();
       try {
-        const me = await store.signIn({ silent });
+        const me = await store.signIn();
         if (!me.email) throw Error();
         user = { ...me, sub: store.keyOwner };
         return { ...user };
       } catch {
+        await store.signOut().catch(() => {});
         clear();
         fail('sign_in', 'Sign-in was cancelled or could not be verified. Check the connection and allowed origin.');
       }

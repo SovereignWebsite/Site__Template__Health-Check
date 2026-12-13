@@ -299,15 +299,22 @@ export function mountVisit(doc, questions, live = false) {
     }
     return true;
   }
+  // A refresh or a later visit in this browser (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember
+  // me"; then, after cl-1.google.dev's review found that browsers block a sign-in pop-up opened without a click:
+  // "Both: button now, silent later"). While device.mjs holds the sign-in flag (a time only, removed at End session,
+  // an account change or seven idle days), the entry offers one "Continue as before" button. Nothing is asked of
+  // Google at page load: the click signs in as usual, and for one consented account Google's pop-up closes by itself.
   function login() {
     layout?.classList.add('welcome');
     steps.replaceChildren();
     session.replaceChildren();
+    const returning = live && doc.location.origin === liveOrigin && signInRemembered();
     const entry = box('intro',
       p('Personal health check', 'eyebrow'),
       h('h2', {}, 'See how your habits change over time.'),
       p('Track sleep, activity and how you feel. Compare check-ups side by side and choose what to share at your next appointment.', 'lede'),
-      actions(btn('Sign in with Google', signIn, 'primary google-login'),
+      returning && p('You signed in on this browser before. Continue to sign in with Google again; End session in the visit makes this browser forget it.', 'note'),
+      actions(btn(returning ? 'Continue as before' : 'Sign in with Google', signIn, 'primary google-login'),
         h('a', { href: doc.location.pathname?.includes('/google/') ? '../visit/?example=1' : 'visit/?example=1' }, 'Explore a sample')),
       p('Use your Gmail or Google account. Sign-in asks only who you are; Google asks for Drive access when you first save or open your checks. Use fictional answers only.', 'fine'),
       p('On a shared or public computer, sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'));
@@ -331,34 +338,6 @@ export function mountVisit(doc, questions, live = false) {
     }
     rememberSignIn();
     record('Google sign-in confirmed. No Drive data requested.');
-    start();
-  }
-  // A refresh or a later visit in this browser (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember
-  // me"; chosen: "Silent re-sign-in, any visit"). Only when device.mjs holds the sign-in flag (no email, name or token),
-  // set at a sign-in and removed by End session, an account change or seven idle days. Google is asked with prompt
-  // 'none': it never shows a chooser or consent screen. If it cannot sign in silently (signed out of Google, several
-  // accounts, a blocked pop-up), the normal Sign in button stays and nothing is removed. Drive still waits for a click.
-  async function resume() {
-    if (doc.location.origin !== liveOrigin || !signInRemembered()) return;
-    const attempt = createDriveStore({ questions, clientId });
-    drive = attempt;
-    status.textContent = 'Signing you back in…';
-    let timer, me;
-    try {
-      me = await Promise.race([attempt.signIn({ silent: true }),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(Error('timeout')), 20000); })]);
-    } catch {
-      if (drive === attempt) {
-        drive = null;
-        if (status.textContent === 'Signing you back in…') status.textContent = '';
-      }
-      return;
-    } finally { clearTimeout(timer); }
-    // The person clicked Sign in meanwhile: that sign-in wins.
-    if (drive !== attempt || owner) return;
-    owner = me;
-    rememberSignIn();
-    record('Signed in again without a prompt. No Drive data requested.');
     start();
   }
   function sheetActions(snapshot) {
@@ -564,10 +543,8 @@ export function mountVisit(doc, questions, live = false) {
       actions(alt('New report', selectReport), alt('Open history', history)));
   }
 
-  if (live) {
-    login();
-    return resume();
-  } else if (example) {
+  if (live) login();
+  else if (example) {
     return run(() => connectDrive(async () => {
       for (const [i, point] of samples.slice(-3).entries()) {
         const { response } = syntheticUsers(questions,1,2026+i)[0];

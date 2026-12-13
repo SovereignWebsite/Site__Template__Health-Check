@@ -1,5 +1,5 @@
-// What this device keeps: one flag saying "this browser signed in to the Google visit", so a refresh can sign the
-// person back in silently (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember me"). The flag is a
+// What this device keeps: one flag saying "this browser signed in to the Google visit", so a refresh offers
+// "Continue as before" (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember me"). The flag is a
 // time only (when this browser last signed in), never an email, name, token, key or answer. It lives until the person
 // ends the session (End session, sign-out, account change) or until it has not been renewed for seven days.
 // Earlier versions could keep a return marker in local storage and a key in IndexedDB ("Remember me"); forgetDevice
@@ -11,7 +11,7 @@ export const SIGNED_IN_FLAG = 'health.signed-in.v1';
 export const IDLE_DAYS = 7;
 const IDLE_MS = IDLE_DAYS * 24 * 60 * 60 * 1000;
 
-// Set or renew the flag at a sign-in (interactive or silent). Never throws.
+// Set or renew the flag at each sign-in. Never throws.
 export function rememberSignIn(now = Date.now()) {
   try { localStorage.setItem(SIGNED_IN_FLAG, String(Math.floor(now))); } catch { /* No local storage: a refresh asks again. */ }
 }
@@ -37,7 +37,7 @@ export async function forgetDevice() {
 }
 
 // At every sign-in: remove what an earlier version stored here (every remembered key and the return marker), and
-// leave the sign-in flag, so a failed silent attempt or a rehearsal sign-in removes nothing. Never throws.
+// leave the sign-in flag, so a failed or cancelled sign-in, or a rehearsal sign-in, removes nothing. Never throws.
 export async function forgetEarlierVersions() {
   try { localStorage.removeItem(marker); } catch { /* No local storage: nothing to remove. */ }
   await new Promise(resolve => {

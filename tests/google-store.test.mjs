@@ -10,6 +10,7 @@ import { GoogleStore, StoreError, profilePhoto, PHOTO_HOST, SIGN_IN_SCOPES, DRIV
 import { createUserKey, unwrapUserKey, createDataKey, isEncrypted } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { config } from '../site/js/config.js';
+import { createDriveStore } from '../site/js/drive-store.mjs';
 
 const PASS = 'test passphrase (synthetic)';
 const APPDATA = DRIVE_SCOPES[0], FILE = DRIVE_SCOPES[1];
@@ -406,4 +407,35 @@ test('sign-in returns the name, email and a Google-hosted photo from userinfo, w
     assert.equal(profilePhoto(bad), '', String(bad));
   }
   // Nothing about the person is put in storage: static.test.mjs keeps browser storage to device.mjs and meter.mjs.
+});
+
+// cl-1.google.dev's review S2: once Google has granted a token, any failure in sign-in revokes it, not only forgets it.
+test('sign-in revokes the token when userinfo fails after Google granted it', async () => {
+  const fake = fakeGoogle();
+  const env = { gis: fake.env.gis, fetch: async (url, init) => url.endsWith('/oauth2/v3/userinfo')
+    ? new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } }) : fake.env.fetch(url, init) };
+  const g = new GoogleStore({ clientId: config.clientId }, { questions, env });
+  await assert.rejects(g.signIn(), (e) => e.status === 500);
+  assert.deepEqual(fake.log.revoked, ['token-1']);
+  assert.equal(g.user, null);
+  await assert.rejects(g.grantDrive(), (e) => e.code === 'not_signed_in');
+});
+
+test('the visit store revokes the token when the account cannot be confirmed after the token arrived', async () => {
+  const fake = fakeGoogle();
+  const env = { gis: fake.env.gis, fetch: async (url, init) => {
+    const res = await fake.env.fetch(url, init);
+    if (!url.endsWith('/oauth2/v3/userinfo') || !res.ok) return res;
+    const { email, ...rest } = await res.json();
+    return Response.json(rest);
+  } };
+  const visit = createDriveStore({ clientId: config.clientId, questions, env });
+  await assert.rejects(visit.signIn(), (e) => e.code === 'sign_in');
+  assert.deepEqual(fake.log.revoked, ['token-1']);
+  await assert.rejects(visit.grantDrive(), (e) => e.code === 'sign_in');
+  // A cancel at Google brings no token, so there is nothing to revoke.
+  const cancel = fakeGoogle();
+  cancel.env.gis.initTokenClient = (cfg) => ({ requestAccessToken: () => cfg.error_callback({ type: 'popup_failed_to_open' }) });
+  await assert.rejects(createDriveStore({ clientId: config.clientId, questions, env: cancel.env }).signIn(), (e) => e.code === 'sign_in');
+  assert.deepEqual(cancel.log.revoked, []);
 });
