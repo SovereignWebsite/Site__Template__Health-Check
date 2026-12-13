@@ -56,7 +56,7 @@ with sync_playwright() as pw:
           values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(x=>[x.id,x.nodes[0].target])""")
         assert not issues, issues
 
-    for path in ['/google/?digitalMe=1']:
+    for path in ['/visit/?digitalMe=0', '/google/?digitalMe=1']:
         page.goto(origin + path)
         page.locator('#screen button').first.wait_for()
         if button('Fill with sample answers').count():

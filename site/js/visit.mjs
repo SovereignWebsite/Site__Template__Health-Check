@@ -13,7 +13,8 @@ import { renderInspector } from './inspector.mjs';
 // in this tab, on the live site as well as locally. Never in Google mode until sharing and export are designed (H11).
 // Never accept an answer, visit or asset URL here.
 function digitalMeEnabled(doc, live) {
-  return !live && doc.body?.dataset.mode === 'rehearsal' && ['http:', 'https:'].includes(doc.location.protocol);
+  return !live && doc.body?.dataset.mode === 'rehearsal' && ['http:', 'https:'].includes(doc.location.protocol) &&
+    new URLSearchParams(doc.location.search).get('digitalMe') !== '0';
 }
 
 export function mountVisit(doc, questions, live = false) {
