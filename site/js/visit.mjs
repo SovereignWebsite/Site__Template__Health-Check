@@ -234,9 +234,9 @@ export function mountVisit(doc, questions, live = false) {
   function journey(name, detail) {
     return h('li', {}, h('strong', {}, name), h('span', {}, detail));
   }
-  function adaptiveStart() {
+  function adaptiveStart(entry = '') {
     if (activeDraft?.answers !== answers) {
-      const model = adaptiveFactory({doc, h, questions, answers, previous: byVisitDate(rows).at(-1)?.answers,
+      const model = adaptiveFactory({doc, h, questions, answers, entry, previous: byVisitDate(rows).at(-1)?.answers,
         change: (q, v) => { answers[q.id] = v; pending = current = null; selected.clear(); },
         fixed: () => run(() => question(0)), sample: () => run(sample), tools: sampleTools() });
       activeDraft = { ...model, answers };
@@ -249,16 +249,17 @@ export function mountVisit(doc, questions, live = false) {
   // from Drive once the person opens it (Drive is granted from that click, never at load), or the rehearsal's in-tab
   // checks. Until then it says how to see them and shows no numbers.
   const longDate = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  function newCheck() {
+  function newCheck(entry = '') {
     body.reset();
     answers = {};
     pending = current = null;
     selected.clear();
     index = 0;
-    if (body.quick) { quick = true; return question(0); }
-    quick = false;
+    // A requested rehearsal view wins even when the body map finished loading first.
+    quick = !entry && !!body.quick;
+    if (quick) return question(0);
     // In the rehearsal a new check starts with the short check-in; the full form is one click away.
-    if (rehearsal && adaptiveFactory) return adaptiveStart();
+    if (rehearsal && adaptiveFactory) return adaptiveStart(entry);
     question(0);
   }
   function overview() {
@@ -293,6 +294,12 @@ export function mountVisit(doc, questions, live = false) {
   function start() {
     show(0, live ? 'Signed in  /  Dashboard' : 'Dashboard', rows.length ? 'Your check-ups at a glance' : 'A check-up you can share',
       !rows.length && p('18 questions in 5 sections about sleep, activity and how you feel. Use fictional details only.', 'lede'),
+      rehearsal && adaptiveFactory && box('ag-next',
+        p('Digital Me · fictional rehearsal', 'eyebrow'),
+        p('Compare three sample visits or see how answers change the next question.'),
+        actions(btn('Explore Digital Me', () => newCheck('#changes')),
+          alt('Graph studio', () => newCheck('#graph')),
+          alt('Question map', () => newCheck('#overview')))),
       overview(),
       box('dash-tools', alt('Fill with sample answers', sample), sampleTools()),
       !rows.length && h('ol', { class: 'journey' },
@@ -720,6 +727,8 @@ export function mountVisit(doc, questions, live = false) {
 
   if (rehearsal) return import('./adaptive.mjs').then(({ adaptive }) => {
     adaptiveFactory = adaptive;
+    const entry = doc.location.hash;
+    if (['#graph', '#overview', '#changes', '#decisions', '#check-in'].includes(entry)) return newCheck(entry);
     start();
   }).catch(() => {
     adaptiveFactory = null;

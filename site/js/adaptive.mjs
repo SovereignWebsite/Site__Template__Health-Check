@@ -7,7 +7,7 @@ import {selection,project,portrait} from './digital-me.mjs'
 import {formatValue} from './results.mjs'
 import {rangeHint} from './questionnaire.mjs'
 
-export function adaptive({doc,h,questions,answers,previous={},change,fixed,sample,tools}){
+export function adaptive({doc,h,questions,answers,previous={},change,fixed,sample,tools,entry=doc.location?.hash}){
  const box=(cls,...xs)=>h('div',{class:cls},...xs)
  const button=(text,onclick,cls='secondary',active)=>h('button',{type:'button',class:cls,onclick,'aria-pressed':active==null?null:String(active)},text)
  const hint=text=>h('p',{class:'hint'},text)
@@ -15,9 +15,9 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
  const tag=text=>h('p',{class:'eyebrow'},text)
  const head=text=>h('h3',{},text)
  const root=box('adaptive'),bar=box('ag-bar'),body=box('ag-body'),note=h('div',{role:'status',class:'ag-note'})
- let autoDemo=doc.location?.hash==='#changes'
+ let autoDemo=entry==='#changes'
  const custom={},log=[],positions={},history=[]
- let serial=0,g=initial(questions),screen=({'#graph':'Graph studio','#overview':'Overview','#decisions':'Decisions'})[doc.location?.hash]||'Check-in',id='wake_rested',zoom=0,mode='Compact',viewer,chosen=null
+ let serial=0,g=initial(questions),screen=({'#graph':'Graph studio','#overview':'Overview','#decisions':'Decisions'})[entry]||'Check-in',id='wake_rested',zoom=0,mode='Compact',viewer,chosen=null
  const state=()=>({...answers,...custom})
  const qFor=k=>g.nodes.find(q=>q.id===k)
  const val=q=>state()[q.id]
@@ -114,6 +114,8 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
      draft?button('Change selection',choose):null,
      draft&&chosen?button('Show every answer',()=>{chosen=null;live()},'quiet'):null),
     note&&hint(note),
+    draft&&hint('Question map · '+q.label+' → '+q.section+' → '+regions[q.section]+
+     (q.local?' · Local question only':!snapshot.questions.some(n=>n.id===id)?' · Outside this view':' · '+fmt(q,val(q)))),
     viewer.view,reflection(h,snapshot,expanded),navigation())
   }
   // Topic shortcuts with their place on the figure: a mapping for finding your way, never a statement about the body.
@@ -167,6 +169,7 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
   const customText=h('input',{type:'text',maxlength:160,'aria-label':'New yes or no question',placeholder:'Write a yes or no question'})
   const editor=box('ag-editor',tag('Question node'),nodeList,hint(q.text),
    h('label',{},'Display label',label),h('label',{},'Topic',topic),
+   hint('Question map · '+q.section+' → '+regions[q.section]+'. Editing the topic changes the local route map only. The 3D viewer uses the original catalogue.'),
    row(button('Apply node',()=>{
     if(!label.value.trim()){note.textContent='Enter a short label.';return}
     commit(g.nodes.map(n=>n===q?{...n,label:label.value.trim(),section:topic.value}:n),g.rules,'Updated the rehearsal label and topic.')
