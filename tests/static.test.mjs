@@ -206,7 +206,7 @@ test('the home page is a static product page: Google sign-in and the rehearsal a
   assert.deepEqual(home.match(/<script\b[^>]*>/gi), ['<script type="module" src="js/home.mjs">', '<script type="module" src="js/meter.mjs">']);
   assert.match(home, /<a class="google-login" href="google\/">Sign in with Google<\/a>/);
   assert.ok(home.includes('<a href="visit/?example=1">Explore a sample</a>'));
-  assert.match(home, /<nav aria-label="Health check"><a href="visit\/\?example=1">Try an example<\/a><a href="designs\/">Designs<\/a><a href="privacy\/">Privacy<\/a><\/nav>/);
+  assert.match(home, /<nav aria-label="Health check"><a href="visit\/\?example=1">Try an example<\/a><a href="designs\/">Designs<\/a><a href="admin\/digital-me\/">Admin<\/a><a href="privacy\/">Privacy<\/a><\/nav>/);
   // The five designs stay visible (Dinis, 13 Dec 2026): a strip of five thumbnails near the top, each opening its design in the lab.
   const strip = home.slice(home.indexOf('<section class="design-strip"'), home.indexOf('</section>', home.indexOf('<section class="design-strip"')));
   assert.ok(home.indexOf('<section class="design-strip"') > 0 && home.indexOf('<section class="design-strip"') < home.indexOf('<section class="benefits"'), 'design strip right after the hero');
