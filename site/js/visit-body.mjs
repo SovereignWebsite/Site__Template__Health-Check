@@ -4,9 +4,10 @@
 // Entries for where it hurts are held here for the draft; a confirmed save writes them to their own spreadsheet
 // (pain-store.mjs, Dinis 13 Dec 2026), never into the answers sheet, which keeps exactly its 18 answer columns.
 import { bodyPanel } from './body-figure.mjs';
+import { quickSet } from './body-score.mjs';
 
 export function mountBody(doc, questions) {
-  let panel = null, pending = null, pains = [], areaIds = [];
+  let panel = null, pending = null, pains = [], areaIds = [], quick = null;
   const paper = doc.querySelector?.('.paper');
   const fetcher = doc.defaultView?.fetch;
   const api = {
@@ -16,6 +17,8 @@ export function mountBody(doc, questions) {
       panel?.update(answers, text, mine, mine ? pains : saved);
     },
     get areaIds() { return areaIds; },
+    // The quick check's questions (body-score.mjs quickSet), or null until the map has loaded.
+    get quick() { return quick; },
     reset() { pains = []; panel?.reset(); },
     get pains() { return pains; },
   };
@@ -24,6 +27,7 @@ export function mountBody(doc, questions) {
   fetcher.call(doc.defaultView, new URL('../data/body-map.json', import.meta.url), { credentials: 'omit' })
     .then(r => r.ok ? r.json() : Promise.reject(Error('body map'))).then(map => {
       areaIds = map.areas.map(a => a.id);
+      quick = quickSet(questions, map, 8);
       panel = bodyPanel(doc, { questions, map, onPains: list => { pains = list; } });
       panel.root.open = doc.defaultView.matchMedia?.('(min-width: 64rem)').matches ?? true;
       paper.prepend(panel.root);

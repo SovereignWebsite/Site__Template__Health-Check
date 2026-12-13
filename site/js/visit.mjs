@@ -42,6 +42,11 @@ export function mountVisit(doc, questions, live = false) {
   const body = mountBody(doc, questions);
   let bodyView = null;
   let savedPains = {};
+  // The quick check (Dinis, 13 Dec 2026: "less questions but more effective (in terms of feedback loop)"): the 8
+  // questions that between them reach every body area (body-score.mjs quickSet), the default for a new check once the
+  // body map has loaded. All 18 stay one click away, and a save still takes all 18 (the Drive store's rule).
+  let quick = false;
+  const quickGroups = () => sections(body.quick || questions);
   const drawBody = () => bodyView ? body.show(bodyView.answers, bodyView.text, false, savedPains[bodyView.id]) :
     body.show(answers, Object.keys(answers).length ? 'From your answers in this check, as you go.' : 'Start a check and watch it change as you answer.', true);
   // One set of listeners per screen element, even when End and clear mounts the visit again.
@@ -231,6 +236,8 @@ export function mountVisit(doc, questions, live = false) {
     pending = current = null;
     selected.clear();
     index = 0;
+    if (body.quick) { quick = true; return question(0); }
+    quick = false;
     // In the rehearsal a new check starts with the short check-in; the full form is one click away.
     if (rehearsal && adaptiveFactory) return adaptiveStart();
     question(0);
@@ -318,7 +325,8 @@ export function mountVisit(doc, questions, live = false) {
   }
   function question(i) {
     index = i;
-    const group = groups[i];
+    const list = quick && body.quick ? quickGroups() : groups;
+    const group = list[i] || groups[0];
     const change = (q, value) => {
       answers[q.id] = value;
       pending = null;
@@ -340,20 +348,35 @@ export function mountVisit(doc, questions, live = false) {
           name: q.id, value: o.value + '', checked: answers[q.id] === o.value, onchange: () => change(q, o.value),
         }), h('span', {}, o.label)))));
     };
-    show(0, 'Section ' + (i + 1) + ' of ' + groups.length, group.name,
-      h('progress', { max: groups.length, value: i + 1, 'aria-label': 'Questionnaire progress' }),
+    show(0, 'Section ' + (i + 1) + ' of ' + list.length + (list === groups ? '' : '  /  Quick check (8 questions)'), group.name,
+      h('progress', { max: list.length, value: i + 1, 'aria-label': 'Questionnaire progress' }),
+      body.quick && (list === groups ? quiet('Quick check (8 questions)', () => { quick = true; question(0); }) :
+        quiet('All 18 questions', () => { quick = false; question(0); })),
       rehearsal && adaptiveFactory && quiet('Back to adaptive check-in', adaptiveStart),
       group.questions.map(control),
-      actions(alt('Back', () => i ? question(i - 1) : start()), btn(i + 1 === groups.length ? 'Review answers' : 'Continue', () => {
+      actions(alt('Back', () => i ? question(i - 1) : start()), btn(i + 1 === list.length ? 'Review answers' : 'Continue', () => {
         const issue = validateAnswers(group.questions, answers).errors[0];
         if (issue) return alertUser(group.questions.find(q => q.id === issue.id).text + ' ' + issue.message);
-        if (i + 1 === groups.length) review();
+        if (i + 1 === list.length && list !== groups) quickDone();
+        else if (i + 1 === list.length) review();
         else question(i + 1);
       })));
   }
+  // The end of the quick check: the body map beside it shows the result; saving takes the other questions too.
+  function quickDone() {
+    const left = questions.filter(q => answers[q.id] === undefined);
+    if (!left.length) { quick = false; return review(); }
+    show(0, 'Quick check  /  8 of 8', 'Your quick check',
+      p('You answered the 8 questions that between them reach every area of your body map. The map shows the result: an illustration, not a diagnosis.', 'lede'),
+      p('To save this check, answer the other ' + left.length + ': a saved check keeps all 18 answers together.', 'note'),
+      actions(btn('Answer the other ' + left.length, () => {
+        quick = false;
+        question(groups.findIndex(g => g.questions.some(q => answers[q.id] === undefined)));
+      }), alt('Back', () => question(quickGroups().length - 1))));
+  }
   function details(item, editable) {
     return box('sections', groups.map((g, i) => box('section',
-      box('row', title(g.name), editable && quiet('Edit ' + g.name, () => question(i))),
+      box('row', title(g.name), editable && quiet('Edit ' + g.name, () => { quick = false; question(i); })),
       g.questions.map(q => box('answer', h('span', {}, q.text), h('strong', {}, formatValue(q, item.answers[q.id])))))));
   }
   function digitalAction(tab, source, back) {
@@ -384,6 +407,7 @@ export function mountVisit(doc, questions, live = false) {
   function review() {
     const issue = validateAnswers(questions, answers).errors[0];
     if (issue) {
+      quick = false;
       question(groups.findIndex(g => g.questions.some(q => q.id === issue.id)));
       return alertUser('Finish this section before reviewing your visit.');
     }
@@ -393,7 +417,7 @@ export function mountVisit(doc, questions, live = false) {
       digitalAction(1, [{ answers }], review),
       p('Check each answer before saving. All 18 values will be encrypted in ' +
         (live ? 'your private Google spreadsheet.' : 'a simulated spreadsheet in this tab.') + ' Sharing comes later.', 'lede'),
-      actions(btn('Save encrypted check', save), alt('Edit answers', () => question(0))),
+      actions(btn('Save encrypted check', save), alt('Edit answers', () => { quick = false; question(0); })),
       details({ answers }, true), actions(btn('Save encrypted check', save)));
   }
 
