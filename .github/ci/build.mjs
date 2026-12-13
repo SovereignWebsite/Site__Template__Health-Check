@@ -41,7 +41,7 @@ if (!gated) {
   } catch { changes = []; } // no git history here (a local build): an empty list
   writeFileSync('_site/changes.json', JSON.stringify({ version, commit, date, repository: repoUrl, changes }, null, 1) + '\n');
 }
-const top = gated ? '' : `<nav class="sws-top" aria-label="Version and source"><a href="/changes.json" title="What changed in each version">${version}: what changed</a>${repoUrl ? ` <a href="${repoUrl}" title="This site's source on GitHub">★ GitHub</a>` : ''}</nav>`;
+const top = gated ? '' : `<nav class="sws-top" aria-label="Version and source"><a href="/changes/" title="What changed in each version">${version}: what changed</a>${repoUrl ? ` <a href="${repoUrl}" title="This site's source on GitHub">★ GitHub</a>` : ''}</nav>`;
 const chip = `<a class="sws-version" href="${run || '/version.json'}" title="This build: its checks and its deploy">${version} · ${commit} · ${date}</a>`;
 const css = '.sws-version{display:block;width:max-content;margin:1.5rem auto 1rem;padding:.15rem .55rem;border:1px solid rgba(127,127,127,.35);border-radius:999px;font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:inherit;font-size:11px;text-decoration:none}.sws-version:hover,.sws-version:focus-visible{text-decoration:underline}.sws-top{display:flex;gap:1rem;justify-content:flex-end;padding:.2rem .8rem;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;border-bottom:1px solid rgba(127,127,127,.25)}.sws-top a{color:inherit;text-decoration:none}.sws-top a:hover,.sws-top a:focus-visible{text-decoration:underline}@media print{.sws-version,.sws-top{display:none}}@media (max-width:599px){.sws-version{font-size:15px}}';
 mkdirSync('_site/assets', { recursive: true });
