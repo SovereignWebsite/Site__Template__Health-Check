@@ -42,6 +42,9 @@ ROUTE_POLICIES.set(CHANGES, REHEARSAL_CSP);
 ROUTE_POLICIES.set(DOCTOR, REHEARSAL_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
+// The slide decks (site/presentations/): plain pages with the meter and no Google calls.
+const PRESENTATIONS = ['presentations/index.html', 'presentations/sovereign-health-check/index.html', 'presentations/patient-journey/index.html', 'presentations/doctor-and-data/index.html'];
+for (const p of PRESENTATIONS) ROUTE_POLICIES.set(p, REHEARSAL_CSP);
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
 
 test('only the meter, trusted device and layout preference modules use browser storage, no cookies or eval and only gis.mjs can create a script', () => {
@@ -110,7 +113,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, LAB, FEEDBACK, DESIGNS, CHANGES, DOCTOR];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, LAB, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
