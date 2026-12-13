@@ -44,12 +44,13 @@
 <header class="doc-head">
 <p class="eyebrow"><a href="../">About this site</a> / Admin</p>
 <h1>Decisions for Dinis</h1>
-<p class="lede">The product questions on this template that wait for your decision, each with what it is, the options and what I recommend. Kept by cl-1.health.template@dinis; answers go to that session. The ids come from the research rounds in AgileCell__Template__Health-Check, formerly AgileCell__Product__Health-Check (docs/research/) and from your brief of 13 December 2026 (docs/2026-12-13-data-points-plan.md).</p>
+<p class="lede">Your answers of 13 December are marked Decided on each item. The product questions on this template that wait for your decision, each with what it is, the options and what I recommend. Kept by cl-1.health.template@dinis; answers go to that session. The ids come from the research rounds in AgileCell__Template__Health-Check, formerly AgileCell__Product__Health-Check (docs/research/) and from your brief of 13 December 2026 (docs/2026-12-13-data-points-plan.md).</p>
 <p class="doc-note">A template, not medical advice. Please enter test data only.</p>
 </header>
 <section aria-labelledby="h-open"><h2 id="h-open">From the research rounds</h2>
 <article class="decision" id="r10-04">
 <h3>R10-04: which body leads</h3>
+<p class="decided"><strong>Decided (13 Dec): one body, the portrait. Control left and right from it: knees, hips and arms (and the other paired areas). Add a choice of body shape: male, female, smaller, larger (not a child for now).</strong></p>
 <p>The site has two bodies, both called Digital Me: the portrait on the first step (continuous colour, no thresholds) and the schematic map beside the questions (Fine, Watch or Problem, with its own form for where it hurts). A person meets two vocabularies for the same thing.</p>
 <div class="figs"><figure><img src="img/digital-me-portrait.webp" alt="The Digital Me portrait: a body figure with Front, Back and Inside, the knees selected, and a 0 to 10 pain scale." width="1130" height="825" loading="lazy"><figcaption>The portrait, on the first step of the visit.</figcaption></figure>
 <figure><img src="../../presentations/img/quick-answered-focus.webp" alt="The schematic body map beside the questions, coloured green and amber." width="1600" height="1104" loading="lazy"><figcaption>The schematic map beside the questions (Fine, Watch, Problem).</figcaption></figure>
@@ -60,6 +61,7 @@
 </article>
 <article class="decision" id="r9-02-r10-05">
 <h3>R9-02 and R10-05: earlier pains in the doctor link</h3>
+<p class="decided"><strong>Decided (13 Dec): earlier checks carry their own pains in the doctor link: each pain is a dated point, and the doctor must see how it changed.</strong></p>
 <p>When a patient shares a check with earlier checks included, only the current check's pains travel; a doctor reads "from no answer to watch" for knees the patient rated both times.</p>
 <div class="figs"><figure><img src="../../presentations/img/doctor-change-focus.webp" alt="The doctor view: change since the previous check." width="1600" height="1091" loading="lazy"><figcaption>What the doctor reads from a shared report.</figcaption></figure>
 </div>
@@ -69,6 +71,7 @@
 </article>
 <article class="decision" id="r8-08-r10-07">
 <h3>R8-08 and R10-07: organs, stiffness and weakness only where they make sense</h3>
+<p class="decided"><strong>Decided (13 Dec): offer organs, stiffness and weakness only where they make sense.</strong></p>
 <p>"Where it hurts" offers organs (brain, heart, lungs, liver, kidneys) and Stiffness and Weakness for every area, so "Liver, stiffness 8 of 10" can be recorded and shown as Problem: the closest the site comes to reading as a diagnosis.</p>
 <div class="figs"><figure><img src="../../presentations/img/pain-head-focus.webp" alt="The form for where it hurts: area, 0 to 10, and pain, stiffness or weakness." width="1600" height="1104" loading="lazy"><figcaption>The form for where it hurts, which offers every area and kind.</figcaption></figure>
 </div>
@@ -78,6 +81,7 @@
 </article>
 <article class="decision" id="r8-01-r1-05">
 <h3>R8-01 and R1-05: may a short check save on its own</h3>
+<p class="decided"><strong>Decided (13 Dec): yes, single entries save on their own. Think in a graph of data points: Google Sheets stays the store, kept in a structure, not necessarily edited there, shown in a nicer way. Questions become customisable, so the person can challenge and change them.</strong></p>
 <p>Today a check saves only with all 18 answers, so the Quick check of 8 leads to the long form before anything is kept.</p>
 <div class="figs"><figure><img src="../../presentations/img/quick-check-focus.webp" alt="Section 1 of 3 of the Quick check, Activity." width="1600" height="1104" loading="lazy"><figcaption>The Quick check of 8 questions.</figcaption></figure>
 </div>
@@ -87,6 +91,7 @@
 </article>
 <article class="decision" id="r8-03">
 <h3>R8-03: the body map on a phone</h3>
+<p class="decided"><strong>Decided (13 Dec): on a phone, zoom in and out on the map, with a folded (compact) version of the body as an option.</strong></p>
 <p>On a phone the body map starts folded above the questions, and once open pushes them about 1,000 pixels down.</p>
 <div class="figs"><figure><img src="../../presentations/img/quick-phone.webp" alt="The body map on a phone, above the questions." width="780" height="1688" loading="lazy"><figcaption>On a phone the map comes first and the questions below it.</figcaption></figure>
 </div>
@@ -98,6 +103,7 @@
 <section aria-labelledby="h-brief"><h2 id="h-brief">From your brief of 13 December</h2>
 <article class="decision" id="b1">
 <h3>B1: staying signed in after a refresh</h3>
+<p class="decided"><strong>Decided (13 Dec): sign in once. Keep the access token, encrypted with a device key pair made in the browser, whose private key never leaves it (not extractable). Simple for now; PKI later.</strong></p>
 <p>You asked to sign in and consent once, and not to sign in again on a refresh or a return soon after. Today the site remembers who you are (a flag on this device, and Google's own silent sign-in) but keeps the Google access token in page memory only, so a refresh needs one tap.</p>
 <p class="see">See it: <a href="../../google/">sign in with Google</a>, then reload the page.</p>
 <p><strong>Options.</strong> Keep the access token in this tab's session storage until it expires (about an hour; gone when the tab closes); or keep it in memory and re-ask Google silently on load.</p>
@@ -105,6 +111,7 @@
 </article>
 <article class="decision" id="b2">
 <h3>B2: a key pair per person</h3>
+<p class="decided"><strong>Decided (13 Dec): two key pairs: one for the person, kept in Drive app data; one for the device, kept in the browser, its private key never exposed. Rekeying everything is the way to shut others out later; keep it simple for now.</strong></p>
 <p>You asked for a public and private key made at the first sign-in, the private key kept in the person's Drive app data, reusable wherever they sign in. Today the site makes one AES data key there.</p>
 <p><strong>Options.</strong> Add an ECDH key pair (for encrypting to the person, and from others later) and an ECDSA pair (for signing), both private halves in app data; or one pair for both.</p>
 <p><strong>Recommended.</strong> Two pairs (P-256: one ECDH, one ECDSA) in app data beside the data key, published as a small reusable module under /api/. Note: app data belongs to one Google client, so "everywhere" means every site that shares that client.</p>

@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T23:40Z
+- Dinis answered the decisions (this session): R10-04 one body (portrait) with left/right and body shapes; R9-02/R10-05 earlier pains travel; R8-08/R10-07 only where they make sense; R8-01/R1-05 single entries, graph of data points, customisable questions; R8-03 zoom and folded body on phones; B1/B2 token encrypted with a browser device key pair, person key pair in app data. Recorded on /admin/decisions/ and in the plan (new B10 customisable questions, B11 body shapes, B12 limits by area). ChatGPT Note-HT-3 (T-14 body shapes and sides). Told cl-1.google.dev (G17 v0.9.0 persist matches B1).
+
 ## 2026-12-13T23:38Z
 - Dinis: "start on What we know about you now". Landed: sign-in opens Drive data at once on the one consent (no second tap) and lands on "What we know about you" when checks exist: latest value of each answer, its date, what it was before; Change one value saves a new check keeping the rest (delta on the current store); Change buttons named by their question. Dashboard has the entry too. Tests: visit (returning account, change one value, read back), dashboard reworked. Screens checked at 1280 and 390.
 

@@ -5,3 +5,4 @@
 .decisions-page figure img{display:block;width:100%;height:auto;max-height:28rem;object-fit:contain;object-position:left top;border:1px solid #d6e5e8;border-radius:8px;background:#fff}
 .decisions-page figcaption{font-size:.9rem;color:#405969;margin-top:.3rem}
 .decisions-page .see{font-size:.95rem}
+.decisions-page .decided{background:#e4f6ee;border-left:4px solid #086455;padding:.5rem .8rem;border-radius:4px}
