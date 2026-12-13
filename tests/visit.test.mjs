@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRehearsal } from '../site/js/rehearsal.mjs';
 import { driveClientId, liveOrigin } from '../site/js/visit-config.mjs';
-import { questions, installDeviceStorage } from './helpers.mjs';
+import { questions, installDeviceStorage, readJSON } from './helpers.mjs';
 import { SIGNED_IN_FLAG } from '../site/js/device.mjs';
 import { mountVisit } from '../site/js/visit.mjs';
 import { sections } from '../site/js/questionnaire.mjs';
@@ -687,4 +687,36 @@ test('Dashboard: the rehearsal draws its stats from the checks in this tab', asy
   assert.match(ui.screen.textContent, /since/);
   await ui.click('Start a new check');
   assert.match(ui.screen.textContent, /Section 1 of 5/);
+});
+
+test('Rehearsal shortcuts take precedence over a loaded quick check, ordinary starts keep it', async () => {
+  const map = readJSON('site/data/body-map.json');
+  async function open(hash, search = '', loaded = true) {
+    const boxes = Object.fromEntries(['screen', 'steps', 'session', 'status'].map(id => [id, new Element('div')]));
+    const paper = { prepend() {}, classList: { add() {} } };
+    class MapElement extends Element {
+      querySelectorAll() { return []; }
+    }
+    const doc = {
+      location: { origin: liveOrigin, protocol: 'https:', hash, search }, body: { dataset: { mode: 'rehearsal' } },
+      getElementById: id => boxes[id], createElement: tag => new MapElement(tag), createElementNS: (_, tag) => new MapElement(tag),
+      querySelector: selector => loaded && selector === '.paper' ? paper : null,
+      defaultView: { fetch: async () => ({ ok: true, json: () => map }) },
+    };
+    await mountVisit(doc, questions, false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(boxes.status.textContent, '');
+    return boxes.screen;
+  }
+  for (const loaded of [false, true]) {
+    assert.match((await open('#graph', '', loaded)).textContent, /Connected rules/);
+    assert.match((await open('#decisions', '', loaded)).textContent, /Decision history/);
+  }
+  assert.doesNotMatch((await open('#graph', '?digitalMe=0')).textContent, /Graph studio|Explore Digital Me/);
+  for (const [label, expected] of [['Start a new check', /All 18 questions/], ['Graph studio', /Connected rules/]]) {
+    const screen = await open('#unknown');
+    const button = screen.controls().find(el => el.tagName === 'BUTTON' && el.textContent === label);
+    await button.emit('click');
+    assert.match(screen.textContent, expected);
+  }
 });
