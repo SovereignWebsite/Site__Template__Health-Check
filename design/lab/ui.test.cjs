@@ -11,7 +11,7 @@ const read = file=>fs.readFileSync(join(__dirname,'../../site/designs/lab',file)
 const health=fs.existsSync(join(__dirname,'../../site/designs/lab','health.js'))
 const list=health?['health-data.js','garden.js','health.js']:['run.js','map.js','app.js']
 const source=['tokens.js',...list,'common.js','briefs.js','packs.js','start.js'].map(read).join('\n')
-function page(search=''){
+function page(search='',code=source){
  const elems={}
  const element=k=>elems[k]??={dataset:{},style:{},addEventListener(){},querySelector:element,
  querySelectorAll(){return []},focus(){},getBoundingClientRect(){return {top:0,bottom:200}},
@@ -19,7 +19,7 @@ function page(search=''){
  const context=vm.createContext({URLSearchParams,location:{search},matchMedia:()=>({matches:false}),
   document:{querySelector:element,documentElement:element('html'),addEventListener(){}},
   requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn(),window:{innerHeight:820,scrollTo(){}}})
- vm.runInContext(source,context)
+ vm.runInContext(code,context)
  return code=>vm.runInContext(code,context)
 }
 test('25 combinations use 5 distinct instructions, preserve one main heading and expose the chooser',()=>{
@@ -162,4 +162,19 @@ test('Design packs escape every brief, name, rule and token before they reach HT
   assert.doesNotMatch(html,/<s>/,'raw markup in pack '+(i+1))
   assert.match(html,/&lt;s&gt;/)
  }
+})
+// cl-1.google.dev review N1 on 26dcb2d (house rule since HC4-L1): constants pass through esc() too, so a product
+// name, repository or stamp label with markup characters renders as text.
+test('the header, footer and stamp escape the product name, repository and label',()=>{
+ if(!health)return
+ const odd='A <b>"lab"</b> & co'
+ const code=source.replace("const product='Health check'","const product="+JSON.stringify(odd))
+  .replace("repository='Site__Template__Health-Check'","repository='x\"><b>r</b>'")
+ assert.notEqual(code,source)
+ const ui=page('?design=1',code),html=ui('root.innerHTML')
+ assert.doesNotMatch(html,/<b>/)
+ assert.match(html,/A &lt;b&gt;&quot;lab&quot;&lt;\/b&gt; &amp; co<\/a>/)
+ assert.match(html,/aria-label="A &lt;b&gt;&quot;lab&quot;&lt;\/b&gt; &amp; co"/)
+ assert.match(html,/x&quot;&gt;&lt;b&gt;r&lt;\/b&gt;" rel=/)
+ assert.equal(ui("stamp('<i>\"x\"</i>')"),'<p class="tagline"><strong>&lt;i&gt;&quot;x&quot;&lt;/i&gt;</strong><span class="sample">Sample answers</span></p>')
 })

@@ -5,7 +5,7 @@ const parts=['Full wellbeing template','Illustrated questionnaire','Visit histor
 const concepts=[['Daybreak','Walk through a fictional visit, one chapter at a time.'],['Journal','Explore six earlier visits and a draft side by side.'],['Atlas','Enter through any of five illustrated topics.'],['Reader view','Decide which answers a second person can see.'],['Visit sheet','Scan, edit and print the whole questionnaire.']]
 const groups=[...new Set(healthQuestions.map(q=>q.group))]
 const qset=g=>healthQuestions.filter(q=>q.group===groups[g])
-const stamp=(label='Personal health check')=>'<p class="tagline"><strong>'+label+'</strong><span class="sample">Sample answers</span></p>'
+const stamp=(label='Personal health check')=>'<p class="tagline"><strong>'+esc(label)+'</strong><span class="sample">Sample answers</span></p>'
 const art=n=>gardenArt(n,theme,'art'+(++unique))
 const metrics=['sleep_hours','exercise_days','outdoor_minutes','energy','water_glasses']
 const labels=['Sleep','Exercise','Outdoors','Energy','Water']

@@ -36,17 +36,17 @@ function draw(focus='',msg=''){
  if(typeof history!=='undefined'&&location.protocol.startsWith('http')){try{history.replaceState(null,'','?'+url.toString()+location.hash)}catch{}}
  document.documentElement.dataset.theme=theme
  document.documentElement.dataset.design=String(design+1)
- root.innerHTML=`<header><div class="wrap head"><a class="brand" href="../../">${pulse}${product}</a>
- <nav class="sitenav" aria-label="${product}"><a href="../../visit/?example=1">Try an example</a><a href="../../privacy/">Privacy</a></nav>
+ root.innerHTML=`<header><div class="wrap head"><a class="brand" href="../../">${pulse}${esc(product)}</a>
+ <nav class="sitenav" aria-label="${esc(product)}"><a href="../../visit/?example=1">Try an example</a><a href="../../privacy/">Privacy</a></nav>
  <div class="nav labbar" role="group" aria-label="Design lab"><span class="labname wideonly">Design lab</span>
  ${B('designs',ic('grid')+'<span class="fullword">Choose a design</span><span class="mini">Designs</span>','','aria-label="Choose a design"')}
  ${B('themes','<span class="themeDot" aria-hidden="true"></span><span class="hidetab paletteName">'+themeName(theme)+'</span>'+ic('down'),'','aria-label="Choose a theme"')}
  ${feedback(design,theme)}</div></div></header>
  <main id="main" tabindex="-1" class="wrap bodyframe" data-design="${design}">${view(design)}</main>
- <div class="wrap labfoot" id="labcredits"><div class="foot-brand"><a class="brand" href="../../">${pulse}${product}</a><p class="hint">${disclaimer}</p><p class="hint">Built by ${link(sw,'Sovereign Website')}</p></div>
+ <div class="wrap labfoot" id="labcredits"><div class="foot-brand"><a class="brand" href="../../">${pulse}${esc(product)}</a><p class="hint">${disclaimer}</p><p class="hint">Built by ${link(sw,'Sovereign Website')}</p></div>
  <nav aria-labelledby="foot-product"><h2 id="foot-product">Product</h2><ul><li><a href="../../">Home</a></li><li><a href="../../how-it-works/">How it works</a></li><li><a href="../../privacy/">Privacy</a></li><li><a href="../../terms/">Terms</a></li></ul></nav>
  <nav aria-labelledby="foot-lab"><h2 id="foot-lab">Design lab</h2><ul><li><a href="../">All designs</a></li><li>${B('compare','Compare designs')}</li><li>${B('packs','Design packs')}</li></ul></nav>
- <nav aria-labelledby="foot-build"><h2 id="foot-build">Build with it</h2><ul><li>${B('fork','API &amp; fork')}</li><li>${B('custom','Get a custom version')}</li><li>${link(gh+repository,'Source code')}</li></ul></nav></div>`
+ <nav aria-labelledby="foot-build"><h2 id="foot-build">Build with it</h2><ul><li>${B('fork','API &amp; fork')}</li><li>${B('custom','Get a custom version')}</li><li>${link(esc(gh+repository),'Source code')}</li></ul></nav></div>`
  const target=$('#sitefooter')
  if(target?.prepend){target.querySelector('#labcredits')?.remove();target.prepend($('#labcredits'))}
  if(focus){let el=root.querySelector(focus)||$('#main');if(el.disabled)el=el.closest('.counter')?.querySelector('button:not(:disabled)')||$('#main');el.focus({preventScroll:true});const r=el.getBoundingClientRect();if(r.top<0||r.bottom>window.innerHeight||(!focus.startsWith('[data-act="themes')&&r.top<76&&el.closest?.('main')))el.scrollIntoView({block:'nearest'})}
