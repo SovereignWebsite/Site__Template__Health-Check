@@ -567,3 +567,13 @@ test('config.productName names the product in UI strings; the health check is th
     assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ''), /'[^']*\bHealth check\b(?! pains)[^']*'(?<!'Health check')/, `${f}: no product name left in a string`);
   }
 });
+
+test('the visit: the template labels saves "Synthetic test visit" and keeps the label rule; a live site sets visitLabel and labelRule', async () => {
+  const vc = await import('../site/js/visit-config.mjs');
+  assert.equal(vc.visitLabel, 'Synthetic test visit');
+  assert.deepEqual(vc.liveStoreOptions, {});
+  const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
+  assert.equal(src.match(/createDriveStore\(\{ questions, clientId, \.\.\.liveStoreOptions \}\)/g)?.length, 2, 'both live stores take the site options');
+  assert.equal(src.match(/label: live \? visitLabel : SYNTHETIC_LABEL/g)?.length, 2, 'the rehearsal always saves the synthetic label');
+  assert.doesNotMatch(src, /label: 'Synthetic test visit'/);
+});

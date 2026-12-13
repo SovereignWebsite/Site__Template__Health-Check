@@ -6,3 +6,11 @@ export const driveClientId = config.clientId;
 
 // config.sharing false: no report sharing on this site (no Sharing tab, no share buttons, no doctor link).
 export const shareOn = config.sharing !== false;
+
+// Google mode on a live site with people's own data (Dinis, 13 Dec 2026 ~18:46Z, cl-1.health.conductor's decisions.md
+// 3dc1c55): config.visitLabel names each saved check (kept short and free of health content: the label column is clear
+// text in the sheet), and config.labelRule null lifts the synthetic-only rule on save, with config.responseLabel null
+// on read. The template keeps both defaults; the rehearsal always saves "Synthetic test visit".
+export const SYNTHETIC_LABEL = 'Synthetic test visit';
+export const visitLabel = typeof config.visitLabel === 'string' && config.visitLabel.trim() && config.visitLabel.length <= 120 ? config.visitLabel : SYNTHETIC_LABEL;
+export const liveStoreOptions = config.labelRule === undefined ? {} : { labelRule: config.labelRule };

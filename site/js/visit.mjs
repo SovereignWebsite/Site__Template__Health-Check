@@ -10,7 +10,7 @@ import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
 import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL, KINDS } from './doctor-link.mjs';
-import { driveClientId, liveOrigin, shareOn } from './visit-config.mjs';
+import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
@@ -389,7 +389,7 @@ export function mountVisit(doc, questions, live = false) {
     selected.clear();
     answers = profileAnswers(questions, level);
     const savedAt = sim && ago ? backdate(new Date(), ago, unit) : null;
-    pending = savedAt ? { id: crypto.randomUUID(), savedAt, label: 'Synthetic test visit', answers: { ...answers } } : null;
+    pending = savedAt ? { id: crypto.randomUUID(), savedAt, label: live ? visitLabel : SYNTHETIC_LABEL, answers: { ...answers } } : null;
     review();
     status.textContent = PROFILES[level - 1].label + '. ' + (savedAt ? 'Saving dates this check ' +
       new Date(savedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + '.' : 'Saving dates this check now.');
@@ -568,7 +568,7 @@ export function mountVisit(doc, questions, live = false) {
     if (resumed || !live || doc.location.origin !== liveOrigin || !signInRemembered()) return;
     resumed = true;
     return run(async () => {
-      drive = createDriveStore({ questions, clientId });
+      drive = createDriveStore({ questions, clientId, ...liveStoreOptions });
       try {
         owner = await drive.autoSignIn();
       } catch {
@@ -587,7 +587,7 @@ export function mountVisit(doc, questions, live = false) {
   // which asks for the token before its first await. GIS is loaded at page load (visit-page.mjs).
   async function signIn() {
     if (!onOrigin()) return;
-    drive = createDriveStore({ questions, clientId });
+    drive = createDriveStore({ questions, clientId, ...liveStoreOptions });
     try {
       owner = await drive.signIn();
     } catch (error) {
@@ -700,7 +700,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   async function save() {
     if (!granted) return connectDrive(save);
-    pending ||= { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: 'Synthetic test visit', answers: { ...answers } };
+    pending ||= { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: live ? visitLabel : SYNTHETIC_LABEL, answers: { ...answers } };
     lockRows();
     const result = await drive.save(pending);
     record(result.created ? 'Appended one row with all 18 answers encrypted.' : 'Matched an existing check. No duplicate row added.');
