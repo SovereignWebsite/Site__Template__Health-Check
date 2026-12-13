@@ -97,6 +97,10 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       if (trust) {
         try { await deviceKey(user.sub, knownKey, key); remembered = true; }
         catch { remembered = false; }
+      } else if (knownKey) {
+        // Without "Remember me", a key remembered on an earlier visit must not outlive this choice (privacy page:
+        // ending a session removes the remembered sign-in and key).
+        await deviceKey(user.sub, knownKey, null).catch(() => {});
       }
     }
     store.useKey(key);

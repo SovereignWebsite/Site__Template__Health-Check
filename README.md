@@ -65,7 +65,7 @@ Record the deployed revision, browser versions, step outcomes, answer and row co
 
 ## The agents at work (/admin/agents/)
 
-`site/admin/agents/index.html` and `site/data/agents.json` are built by `tools/agents-status.mjs` from public sources only: each agent's `agent.json` and last commit in its home repository, the cells' pull requests, the code reviews and the security attestations (`tools/agents-sources.json` lists them). The page is plain HTML with no script, so it works without JavaScript; the browser never calls GitHub or Claude.
+`site/admin/agents/index.html` and `site/data/agents.json` are built by `tools/agents-status.mjs` from public sources only: each agent's `agent.json` and last commit in its home repository, the cells' pull requests, the code reviews and the security attestations (`tools/agents-sources.json` lists them). The page is plain HTML whose only script is the site's own credit meter (meter.mjs, simulated, no money moves); the agent status itself needs no JavaScript, and the browser never calls GitHub or Claude.
 
 ```
 node tools/agents-status.mjs                 # clones the sources shallow, then writes both files
