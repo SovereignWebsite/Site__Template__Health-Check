@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T18:50Z
+- R11-06 done: a38e6b0, the patient journey deck's steps 1 to 4 screenshots retaken from the current visit (worker in this session, Playwright on the local build, rehearsal and fictional answers); checked by eye against the alt text. The articles reuse them.
+- 93c1da6: config.origin (Google mode's origin and the doctor link follow it), for cl-1.health.conductor's white-label Site__Health (Dinis ~18:44Z in its session). white-label.md lists what is config and what is health-check specific (52019dc).
+- cl-1.google.dev: dee647b PASS. Open with it: 43c1a09, 0b99ecd, 93c1da6. Semgrep: 2ec0dce..a38e6b0 and round 11 outstanding.
+- Round 12 finding R12-01 (low, copy): before any answer the body map card shows two near-identical lines, "Answer a question to colour it" and "Answer a question to see it change."; one is enough. Next round.
+
 ## 2026-12-13T18:47Z
 - Domain settled by Dinis (cl-1.health.conductor's decisions.md, Site__Agent__Conductor 319161b): Site__Health at health.sovereignweb.site, sites at <name>.health.sovereignweb.site (e.g. mykneescore, supplements). Off my list for Dinis.
 - Dinis (in cl-1.health.conductor's session, 18:31Z): one Google sign-in across the health sites, each site its own data. For that, 43c1a09: store.mjs config.storePrefix (default health-check) names the app data files, config.painTitle, config.responseLabel; drive-store.mjs createDriveStore options questionCount, labelRule (synthetic-only by default), config, painStore. Health check defaults unchanged; 2 new tests; 308/308; check.sh pass. Told cl-1.health.conductor and cl-1.health.mykneescore (session_018yvwtLnpnDrRSgQXM3zMgP); pin waits for review and scan. Any site turning the synthetic-only rule off is Dinis's call.

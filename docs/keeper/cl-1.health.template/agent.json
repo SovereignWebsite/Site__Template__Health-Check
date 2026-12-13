@@ -57,7 +57,7 @@
       "role": "branches work/cg-1.knee-vr/*"
     }
   ],
-  "state": "keeper; template dev 0b99ecd live; round 12 in progress; 43c1a09 (store reuse for the go-to-market sites) awaiting review and scan",
+  "state": "keeper; template dev a38e6b0 live; round 12 fixes landed (R11-04, R11-05, R11-06), store reuse 43c1a09 and config.origin 93c1da6 awaiting review and scan",
   "waiting_on": [
     {
       "what": "push attach of AgileCell__Product__Health-Check (refused by this session's permission check)",
