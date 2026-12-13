@@ -30,6 +30,8 @@ test('the list of articles: each article with title, summary, thumbnail, date an
     assert.match(c, /<\/a><p>[^<]{20,}<\/p>/, `${slug}: summary`);
     assert.match(c, /<time datetime="2026-12-13">13 December 2026<\/time>/, `${slug}: date`);
     assert.match(c, new RegExp(`href="\\.\\./presentations/${slug}/"`), `${slug}: deck`);
+    // Each deck link names its deck, so a screen reader's list of links tells the three apart (R11-05).
+    assert.match(c, new RegExp(`href="\\.\\./presentations/${slug}/">See the [a-z ]+ as a presentation</a>`), `${slug}: deck link names its deck`);
     const [, src] = c.match(/<img src="\.\.\/(presentations\/img\/[^"]+)" alt="[^"]+"/);
     assert.ok(existsSync(site + src), `${slug}: thumbnail ${src}`);
   });
