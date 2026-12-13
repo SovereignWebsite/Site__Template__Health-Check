@@ -16,7 +16,8 @@ export function changeText(series, value) {
   const known = series.filter(s => s.level != null);
   const last = known.at(-1);
   if (!last) return value == null ? 'Choose a number to see it on the map.' : 'First rating for this area and symptom.';
-  const when = last.source === 'Tab' ? time(last.at) : day(last.at);
+  // R10-06: hours and minutes, as the reading's caption under Over time shows it.
+  const when = last.source === 'Tab' ? clock(last.at) : day(last.at);
   const earlier = last.level + (last.source === 'Tab' ? '/10 at ' : '/10 on ') + when;
   if (value == null) return 'Last reported ' + earlier + '.';
   const delta = value-last.level;
@@ -59,13 +60,16 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
   const scaleBox = h('div',{class:'me-scale',role:'group'},scale);
   const score = h('strong',{}), question=h('h3',{}), trend=h('p',{class:'me-change',role:'status'});
   const summary=h('span',{class:'me-current'}), context=h('p',{class:'me-caption'});
-  const story=div('me-story'), range=h('span',{}), notice=h('span',{class:'me-message',role:'status'});
+  // R11-01: the "3–7 of 7" range is announced when the ‹ › buttons page the readings.
+  const story=div('me-story'), range=h('span',{'aria-live':'polite'}), notice=h('span',{class:'me-message',role:'status'});
   // R10-01: Record, Clear and Return to now disable or hide themselves, which would drop keyboard focus to the page;
   // focus moves to the reading now selected under "Over time" instead.
   const clear = button('Clear rating',()=>{rate(null); focusSelected();},{class:'me-link'});
   const today = button('Return to now',()=>{past=null; offset=0; paint(); focusSelected();},{class:'me-back'});
-  const prev = button('‹',()=>{offset++;paint();},{'aria-label':'Older readings'});
-  const more = button('›',()=>{offset--;paint();},{'aria-label':'Newer readings'});
+  // R11-01: at the first or last page the button pressed disables itself; focus moves to the other one, not the page.
+  const page = (step, from, to) => { offset+=step; paint(); if (from.disabled && !to.disabled) to.focus?.({preventScroll:true}); };
+  const prev = button('‹',()=>page(1,prev,more),{'aria-label':'Older readings'});
+  const more = button('›',()=>page(-1,more,prev),{'aria-label':'Newer readings'});
   const samples = live ? [] : examples();
   const sample = !live && button('Try sample history',()=>{
     state.samples=!state.samples;
@@ -121,7 +125,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     const values = new Map(body.pains.filter(p=>p.kind===kind).map(p=>[p.area,p.level]));
     map.render(view,area,past ? new Map([[area,past.level]]) : values,title(area));
     summary.textContent=(past ? day(past.at)+' · ' : '')+title(area)+' · '+kinds[kind]+' · '+(active==null?'Unrated':active+'/10');
-    question.textContent=past ? past.source+' · '+day(past.at)+' · '+time(past.at) :
+    question.textContent=past ? past.source+' · '+day(past.at)+(past.source==='Sample'?'':' · '+time(past.at)) :
       kind==='pain' ? 'How much does it hurt?' : 'How much '+kinds[kind].toLowerCase()+' do you feel?';
     score.textContent=active ?? '–';
     context.textContent=area==='knees'?'Either knee selects the same rating for both knees.':'The colours show your own ratings.';
@@ -155,7 +159,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
         past=current?null:p;
         paint();
         story.children[i]?.focus?.({preventScroll:true});
-      },{'aria-pressed':String(!!selected),'aria-label':p.source+' '+(now?'':day(p.at)+' '+time(p.at)+' ')+
+      },{'aria-pressed':String(!!selected),'aria-label':p.source+' '+(now?'':day(p.at)+' '+(p.source==='Sample'?'':time(p.at)+' '))+
           (p.level==null?'unrated':p.level+' of 10'),disabled:!now && p.level==null});
       return btn;
     });

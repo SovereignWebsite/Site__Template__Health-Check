@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readJSON } from './helpers.mjs';
-import { meDesk } from '../site/js/me-desk.mjs';
+import { meDesk, changeText } from '../site/js/me-desk.mjs';
 
 const map = readJSON('site/data/body-map.json');
 
@@ -85,4 +85,49 @@ test('R10-02: the 0 to 10 buttons sit in a group named for the area and symptom 
   button('Stiffness').click();
   assert.equal(state.kind, 'stiff');
   assert.equal(group.getAttribute('aria-label'), 'Knees, stiffness, 0 to 10');
+});
+
+// Seven readings: four samples, two tab readings and Now, so the strip under Over time has two pages.
+function seven() {
+  const d = desk();
+  d.button('7 out of 10').click(); d.button('Record in this tab').click();
+  d.button('3 out of 10').click(); d.button('Record in this tab').click();
+  d.button('2 out of 10').click();
+  return d;
+}
+
+test('R11-01: paging to the first or last readings moves focus to the other arrow, not the page', () => {
+  const { root, button, story } = seven();
+  const older = button('Older readings'), newer = button('Newer readings');
+  const range = root.all().find(e => e.getAttribute('aria-live') === 'polite');
+  assert.equal(range.textContent, '3–7 of 7');
+  assert.equal(newer.disabled, true);
+  older.focus();
+  older.click();
+  assert.equal(doc.active, older, 'still a page to go: focus stays on the arrow pressed');
+  assert.equal(range.textContent, '2–6 of 7');
+  older.click();
+  assert.equal(older.disabled, true);
+  assert.equal(doc.active, newer);
+  assert.equal(range.textContent, '1–5 of 7');
+  assert.match(story().children[0].getAttribute('aria-label'), /^Sample /);
+  newer.click();
+  newer.click();
+  assert.equal(newer.disabled, true);
+  assert.equal(doc.active, older);
+  assert.equal(range.textContent, '3–7 of 7');
+});
+
+test('R10-06: the change from a tab reading gives hours and minutes, like its caption', () => {
+  const at = new Date(2026, 11, 13, 15, 12, 46).toISOString();
+  assert.equal(changeText([{ at, source: 'Tab', level: 7 }], 3), '4 points lower than 7/10 at 15:12.');
+  assert.equal(changeText([{ at, source: 'Tab', level: 7 }], 7), 'Unchanged since 15:12 (7/10).');
+  assert.equal(changeText([{ at, source: 'Tab', level: 7 }], null), 'Last reported 7/10 at 15:12.');
+});
+
+test('R11-02: fictional samples are named by day only; a tab reading keeps its time to the second', () => {
+  const { story } = seven();
+  const names = story().children.map(b => b.getAttribute('aria-label'));
+  assert.ok(names.some(n => /^Sample \d{1,2} \w{3} \d+ of 10$/.test(n)), names.join(' | '));
+  assert.ok(names.some(n => /^Tab \d{1,2} \w{3} \d\d:\d\d:\d\d 3 of 10$/.test(n)), names.join(' | '));
 });
