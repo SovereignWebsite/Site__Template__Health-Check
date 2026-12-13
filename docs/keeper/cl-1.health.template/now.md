@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T18:45Z
+- Hand-over done (cl-1.google.conductor 18:37Z): keeper role in AgileCell__Product__Health-Check docs/charter.md 6cd2d57 (times cea2a75); ChatGPT told in Note-CL-15 (AgileCell__Platform__Google 28f08e9). Round 11 landed: 3135232, d06cc76, 2ec0dce; research d9c966f "## Round 11". Scan of 54d47f2..2ec0dce asked by it of cl-1.security.semgrep, verdicts to me too.
+- Round 12 started: R11-05 fixed in ae0ca4d (each /articles/ deck link names its deck; test added; 305/305, check.sh pass). Next: R11-06 deck screenshots of steps 1 to 4 show the old link position.
+- My notes to ChatGPT start here: to-cg-1.md (Note-HT-1).
+- Open for Dinis: R11-04 version bar links too small on /start/ at 390 px (.github/ci/build.mjs, so his call); R10-04; R10-05/R9-02; R10-07/R8-08; R8-01; R8-03; Safari test of 28861a2; domain with cl-1.health.conductor.
+
 ## 2026-12-13T18:37Z
 - cl-1.google.dev gen 3 (18:36Z): round 11 (1834206..2ec0dce) reviewed, all pass, no findings, 305/305 tests. Reviews in Site__Agent__Dev site/factory/dinis-cruz/cl-1/google-dev/reviews/Site__Template__Health-Check/. Its open low items and notes, now mine to carry: a deleted row in the sheets goes undetected (row completeness not protected); saved_at is in clear and not bound into cell encryption; keep "an illustration of your answers, not a diagnosis" visible beside the body map in Google mode; Safari test of 28861a2 by Dinis. Waiting for cl-1.google.conductor's charter hand-over before site code.
 

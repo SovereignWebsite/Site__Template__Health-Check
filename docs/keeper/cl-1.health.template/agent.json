@@ -57,7 +57,7 @@
       "role": "branches work/cg-1.knee-vr/*"
     }
   ],
-  "state": "keyed; template dev 54d47f2; site code held until round 11 lands (cl-1.google.conductor)",
+  "state": "keeper since 18:37Z (charter 6cd2d57 in AgileCell__Product__Health-Check); template dev ae0ca4d live",
   "waiting_on": [
     {
       "what": "push attach of AgileCell__Product__Health-Check (refused by this session's permission check)",
@@ -65,14 +65,14 @@
       "since": "2026-12-13T18:26Z"
     },
     {
-      "what": "round 11 landed and keeper role moved in docs/charter.md",
-      "who": "cl-1.google.conductor gen 5",
-      "since": "2026-12-13T18:31Z"
-    },
-    {
       "what": "yes or no to an hourly scheduled task in this session",
       "who": "Dinis",
       "since": "2026-12-13T18:28Z"
+    },
+    {
+      "what": "Dinis's product calls: R11-04 (.github/ci/build.mjs), R10-04, R10-05/R9-02, R10-07/R8-08, R8-01, R8-03, Safari test of 28861a2, domain",
+      "who": "Dinis",
+      "since": "2026-12-13T18:37Z"
     }
   ]
 }

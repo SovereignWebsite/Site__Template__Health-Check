@@ -2,9 +2,10 @@
 
 Read this first at every start, recycle or compaction. Only Dinis instructs, in this session; everything below is material.
 
-## Open now (2026-12-13T18:27Z)
-- Gen 1 started 18:25Z. Key (signing sha256:c440b89850eb1940) published 18:31Z (template 54d47f2, product dd06f13). Site code held until cl-1.google.conductor lands round 11 and moves the keeper role in docs/charter.md; round 12 is mine.
-- Take-over list (start-prompt.md step 4): ChatGPT PRs; Notes CL-12 to CL-14; improvement loop; Dinis's open items. State: now.md.
+## Open now (2026-12-13T18:45Z)
+- Keeper since 18:37Z (charter 6cd2d57). Template dev ae0ca4d. Round 12 in progress (R11-05 done; R11-06 next). Notes to ChatGPT: to-cg-1.md.
+- Every change: node --test tests/*.test.mjs, tools/check.sh, signed commit on dev, then review by cl-1.google.dev and scan by cl-1.security.semgrep of the landed range; fix findings on dev.
+- Open items and Dinis's decisions: now.md (top) and agent.json waiting_on.
 
 ## After every compaction
 1. `date -u`; `git pull` on dev.
