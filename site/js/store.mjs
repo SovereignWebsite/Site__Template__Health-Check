@@ -109,6 +109,12 @@ export const DATA_KEY_FILE = 'health-check-data-key.json';
 export const CONFIG_FILE = 'health-check-config.json';
 export const SHEET_TAB = 'responses';
 export const FIXED_COLUMNS = Object.freeze(['response_id', 'saved_at', 'label']);
+// Where it hurts (Dinis, 13 Dec 2026: "Yes pain is saved on the sheet ... think of them as a distributed database"):
+// a second spreadsheet made by this app, its pointer in app data, one row per entry. The answers sheet is unchanged.
+// G17 makes one tab ("data") per spreadsheet, so the entries live in their own file rather than a second tab.
+export const PAIN_CONFIG_FILE = 'health-check-pains-config.json';
+export const PAIN_TITLE = 'Health check pains';
+export const PAIN_COLUMNS = Object.freeze(['check_id', 'saved_at', 'entry', 'area', 'level', 'kind']);
 
 export const headerRow = (questions) => [...FIXED_COLUMNS, ...questions.map((q) => q.id)];
 
@@ -687,6 +693,47 @@ export class GoogleStore {
     if (!await this.#g17(() => this.#appData.find(DATA_KEY_FILE))) invalidRecord();
     await this.#g17(() => guardedData(this.#guarded, { remove: true }).remove(KEY_FILE));
     this.#wrappedKey = null;
+  }
+  // The pains spreadsheet (PAIN_CONFIG_FILE): its id, made on the first write only. Its header is checked on every
+  // read, as the answers sheet's is.
+  #painSheets() {
+    const header = JSON.stringify(['_row', ...PAIN_COLUMNS]);
+    const session = this.#guarded;
+    return createSheets({
+      has: session.has,
+      async fetch(url, init = {}) {
+        const res = await session.fetch(url, init);
+        if (res.ok && !init.method) {
+          const rows = (await res.clone().json()).values;
+          if (!Array.isArray(rows) || JSON.stringify(rows[0]) !== header) invalidRecord();
+        }
+        return res;
+      },
+    });
+  }
+  async painSheetId(create = false) {
+    this.#needDrive();
+    const cfg = await this.#g17(() => this.#appData.read(PAIN_CONFIG_FILE));
+    if (cfg) {
+      if (cfg.version !== 1 || !validId(cfg.spreadsheetId)) invalidRecord();
+      return cfg.spreadsheetId;
+    }
+    if (!create) return null;
+    const made = await this.#g17(() => this.#painSheets().create(PAIN_TITLE, PAIN_COLUMNS.map(name => ({ name }))));
+    if (!validId(made?.id)) throw new StoreError('Google did not return the new spreadsheet', { code: 'no_spreadsheet' });
+    await this.#g17(() => this.#appData.write(PAIN_CONFIG_FILE, { version: 1, spreadsheetId: made.id, g17: G17_VERSION }));
+    const stored = await this.#g17(() => this.#appData.read(PAIN_CONFIG_FILE));
+    if (stored?.spreadsheetId !== made.id) invalidRecord();
+    return made.id;
+  }
+  // rows: [{ check_id, saved_at, entry, area, level, kind }], cells already encrypted by pain-store.mjs.
+  async appendPainRows(id, rows) {
+    this.#needDrive();
+    await this.#g17(() => this.#painSheets().append(id, rows));
+  }
+  async readPainRows(id) {
+    this.#needDrive();
+    return this.#g17(() => this.#painSheets().read(id));
   }
   async shareSnapshot({ recipient, text }) {
     this.#needDrive();

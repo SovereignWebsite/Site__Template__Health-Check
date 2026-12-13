@@ -10,6 +10,7 @@ import { checkPassphrase, createDataKey, decryptField, encryptField, migrateUser
 import { DriveStoreError } from './report-file.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { config } from './config.js';
+import { savePains, listPains } from './pain-store.mjs';
 
 export { DriveStoreError };
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(value);
@@ -252,6 +253,24 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       }
       await store.revokeShare(receipt);
       shares.delete(receipt.fileId);
+    }),
+    // Where it hurts, for a check already saved and read back (pain-store.mjs): written once to the pains
+    // spreadsheet with the same data key, then read back and compared. Additive: the answers sheet is not touched.
+    savePains: ({ checkId, savedAt, pains, areaIds }) => exclusive(async () => {
+      requireAccess();
+      if (!opened) fail('locked', 'Open or save a response before saving where it hurts.');
+      try { return await savePains(store, { checkId, savedAt, pains, areaIds }); }
+      catch (err) {
+        if (err.code === 'conflict') fail('conflict', 'This check already has different entries for where it hurts. Reopen history.');
+        if (err.code === 'invalid_pain') fail('invalid_pain', 'An entry for where it hurts is not valid. Check the area, level and kind.');
+        throw err;
+      }
+    }),
+    // { checkId: [{ area, level, kind }] } for the open account, read after history() or save() unlocked it.
+    pains: () => exclusive(async () => {
+      requireAccess();
+      if (!opened) return {};
+      return listPains(store);
     }),
     // Ending a session forgets the device unconditionally, including any key an earlier version stored there, and
     // turns Google's automatic sign-in off for this site.

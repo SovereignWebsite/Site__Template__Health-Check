@@ -47,6 +47,7 @@ function uploadParts(headers, body) {
 export function createRehearsal() {
   const reports = new Map(), rows = [];
   const sheet = 'rehearsalSheet', files = '/drive/v3/files';
+  const painSheet = 'rehearsalPainSheet', sheets = new Map([[sheet, rows]]);
   const appData = new Map(); // One entry per named file, just like the check page.
   let fileNumber = 0, appDataNumber = 0;
 
@@ -54,16 +55,25 @@ export function createRehearsal() {
     if (!grants.has(scope('drive.file')) || !grants.has(scope('drive.appdata'))) return denied();
     if (origin === 'https://sheets.googleapis.com') {
       const base = '/v4/spreadsheets';
-      const range = base + '/' + sheet + '/values/data';
-      if (method === 'POST' && pathname === base && !rows.length) {
-        return Response.json({ spreadsheetId: sheet });
+      // Two spreadsheets, as the visit makes: the answers, then (on a first entry for where it hurts) the pains.
+      if (method === 'POST' && pathname === base) {
+        const title = JSON.parse(body)?.properties?.title;
+        if (!rows.length && title !== 'Health check pains') return Response.json({ spreadsheetId: sheet });
+        if (title === 'Health check pains' && !sheets.has(painSheet)) {
+          sheets.set(painSheet, []);
+          return Response.json({ spreadsheetId: painSheet });
+        }
+        return denied();
       }
-      if (method === 'POST' && pathname === range + '!A1:append' && searchParams.get('valueInputOption') === 'RAW') {
-        rows.push(...JSON.parse(body).values);
+      const [, id, rest] = pathname.match(/^\/v4\/spreadsheets\/(\w+)\/values\/(data.*)$/) || [];
+      const table = sheets.get(id);
+      if (!table) return missing();
+      if (method === 'POST' && rest === 'data!A1:append' && searchParams.get('valueInputOption') === 'RAW') {
+        table.push(...JSON.parse(body).values);
         return Response.json({});
       }
-      if (method === 'GET' && pathname === range + '!1:1') return Response.json({ values: rows.slice(0, 1) });
-      if (method === 'GET' && pathname === range) return Response.json({ values: rows });
+      if (method === 'GET' && rest === 'data!1:1') return Response.json({ values: table.slice(0, 1) });
+      if (method === 'GET' && rest === 'data') return Response.json({ values: table });
       return missing();
     }
     if (origin !== 'https://www.googleapis.com') return denied();

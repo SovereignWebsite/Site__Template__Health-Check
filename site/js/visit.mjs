@@ -41,7 +41,8 @@ export function mountVisit(doc, questions, live = false) {
   // answers already in this tab's memory and writes nothing.
   const body = mountBody(doc, questions);
   let bodyView = null;
-  const drawBody = () => bodyView ? body.show(bodyView.answers, bodyView.text, false) :
+  let savedPains = {};
+  const drawBody = () => bodyView ? body.show(bodyView.answers, bodyView.text, false, savedPains[bodyView.id]) :
     body.show(answers, Object.keys(answers).length ? 'From your answers in this check, as you go.' : 'Start a check and watch it change as you answer.', true);
   // One set of listeners per screen element, even when End and clear mounts the visit again.
   if (!bodyHooks.has(screen)) {
@@ -158,7 +159,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   // Show a saved check's answers on the body map (its saved answers only; pains are not saved).
   function bodyFrom(item, text) {
-    bodyView = { answers: item?.answers || {}, text };
+    bodyView = { answers: item?.answers || {}, text, id: item?.id };
     drawBody();
   }
   // Who is signed in: name, photo and email from Google's userinfo answer at sign-in (the profile and email scopes),
@@ -178,6 +179,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   function clearVisit() {
     body.reset();
+    savedPains = {};
     activeDraft = null;
     current = pending = owner = null;
     exists = granted = legacy = false;
@@ -531,10 +533,19 @@ export function mountVisit(doc, questions, live = false) {
     lockRows();
     setRows(await drive.history());
     record('Read ' + rows.length + ' saved checks for this account.' + (olderRows.length ? ' ' + olderRows.length + ' older checks are locked (older format).' : ''));
+    savedPains = rows.length && drive.pains ? await drive.pains() : {};
   }
   function setRows(all) {
     rows = byVisitDate(all.filter(r => !r.older));
     olderRows = byVisitDate(all.filter(r => r.older));
+  }
+  // After a verified save: write the draft's entries for where it hurts to the pains spreadsheet (pain-store.mjs),
+  // read them back, and keep them for the body map. None entered: nothing is written.
+  async function savePainsFor(item) {
+    if (!body.pains.length || !drive.savePains) return;
+    const result = await drive.savePains({ checkId: item.id, savedAt: item.savedAt, pains: body.pains, areaIds: body.areaIds });
+    savedPains = { ...savedPains, [item.id]: result.pains };
+    if (result.created) record('Saved ' + result.created + ' encrypted entries for where it hurts, and read them back.');
   }
   async function save() {
     if (!granted) return connectDrive(save);
@@ -549,6 +560,7 @@ export function mountVisit(doc, questions, live = false) {
       return alertUser('Could not verify the saved check. Open history before trying again.');
     }
     record('Verified all 18 answers by reading back the saved row.');
+    await savePainsFor(stored);
     savedCheck(stored);
   }
   function savedCheck(item) {

@@ -58,7 +58,7 @@ export function bodyPanel(doc, { questions, map, onPains }) {
     return el;
   };
   const label = Object.fromEntries(map.areas.map(a => [a.id, a.label]));
-  let pains = [], editable = true, last = { answers: {}, source: '' };
+  let pains = [], fixed = [], editable = true, last = { answers: {}, source: '' };
 
   const svg = svgEl(doc, 'svg', { viewBox: '0 0 250 360', class: 'body-svg', role: 'img', 'aria-labelledby': 'body-svg-title' });
   const svgTitle = svgEl(doc, 'title', { id: 'body-svg-title' });
@@ -137,7 +137,7 @@ export function bodyPanel(doc, { questions, map, onPains }) {
   function draw() {
     // While the pain form is open, its slider previews live before it is added.
     const extra = editable && painForm.open ? [{ area: area.value, level: Number(level.value), kind: kind.value }] : [];
-    const shown = editable ? pains : [];
+    const shown = editable ? pains : fixed;
     const s = scores(last.answers, questions, map, [...shown, ...extra]);
     const items = [];
     let watch = 0, problem = 0;
@@ -172,11 +172,13 @@ export function bodyPanel(doc, { questions, map, onPains }) {
 
   return {
     root,
-    // answers: the answers to draw; text: where they come from; mine: the person's current draft, which can take pains.
+    // answers: the answers to draw; text: where they come from; mine: the person's current draft, which can take pains;
+    // painsNow: the draft's entries, or a saved check's entries (shown, not editable).
     update(answers, text, mine = true, painsNow) {
       last = { answers: answers || {}, source: text || '' };
       editable = mine;
-      if (painsNow) pains = painsNow;
+      if (mine && painsNow) pains = painsNow;
+      if (!mine) fixed = painsNow || [];
       painForm.hidden = !mine;
       draw();
     },
