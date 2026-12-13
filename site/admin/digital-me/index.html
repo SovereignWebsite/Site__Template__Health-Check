@@ -66,7 +66,7 @@
 <section aria-labelledby="h-matrix">
 <h2 id="h-matrix">Questions and body areas</h2>
 <p class="hint">Choose a cell to change its weight or direction, remove it, or add a question to an area. The table scrolls sideways inside its own box.</p>
-<div class="scroll" role="region" aria-labelledby="h-matrix" tabindex="0"><table id="matrix" class="matrix"></table></div>
+<div class="scroll" role="region" aria-label="Matrix of questions and body areas, scrolls in both directions" tabindex="0"><table id="matrix" class="matrix"></table></div>
 <form id="add-form" class="add">
 <label for="add-q">Question</label><select id="add-q"></select>
 <label for="add-area">Body area</label><select id="add-area"></select>
@@ -97,20 +97,20 @@
 
 <section aria-labelledby="h-levels">
 <h2 id="h-levels">Levels and colours</h2>
-<div class="scroll" role="region" aria-labelledby="h-levels" tabindex="0"><table id="levels" class="plain-table"></table></div>
+<div class="scroll" role="region" aria-label="Levels table" tabindex="0"><table id="levels" class="plain-table"></table></div>
 </section>
 
 <section aria-labelledby="h-try">
 <h2 id="h-try">Try it</h2>
 <p><label for="try-profile">Sample answers</label> <select id="try-profile"></select></p>
-<div class="scroll" role="region" aria-labelledby="h-try" tabindex="0"><table id="try" class="plain-table"></table></div>
+<div class="scroll" role="region" aria-label="Scores table, default and with your override" tabindex="0"><table id="try" class="plain-table"></table></div>
 </section>
 
 <section aria-labelledby="h-override">
 <h2 id="h-override">Your override</h2>
 <p id="diff-count"></p>
 <p><button type="button" id="reset-all">Reset all to default</button></p>
-<pre id="diff" class="diff" tabindex="0" aria-label="Your override as JSON"></pre>
+<pre id="diff" class="diff" tabindex="0"></pre>
 <h3>Keep it</h3>
 <p id="drive-where"></p>
 <div class="row">

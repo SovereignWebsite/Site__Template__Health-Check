@@ -381,7 +381,7 @@ async function start(root) {
 
   function renderDiff() {
     const n = Object.keys(override.questions).length + (override.areas ? 1 : 0) + (override.levels ? 1 : 0);
-    $('diff').textContent = JSON.stringify(override, null, 2);
+    $('diff').textContent = JSON.stringify(override, null, 2).replace(/\{\s+("area": [^,]+),\s+("weight": [^,]+),\s+("better": "\w+")\s+\}/g, '{ $1, $2, $3 }');
     $('diff-count').textContent = n ? `${Object.keys(override.questions).length} question(s) overridden${override.areas ? ', areas changed' : ''}${override.levels ? ', levels changed' : ''}.` : 'No override: the default map is in use.';
     $('reset-all').disabled = !n;
   }
@@ -398,7 +398,7 @@ async function start(root) {
   $('try-profile').replaceChildren(...PROFILES.map((p) => el('option', { value: p.level, text: p.label, selected: p.level === 2 })));
   $('try-profile').addEventListener('change', renderTry);
 
-  $('ed-form').addEventListener('submit', (ev) => {
+  $('editor').addEventListener('submit', (ev) => {
     ev.preventDefault();
     const w = Number($('ed-weight').value);
     if (!(w >= 0 && w <= 1)) { say('Weight must be a number from 0 to 1.'); return; }
