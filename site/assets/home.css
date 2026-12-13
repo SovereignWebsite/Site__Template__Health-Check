@@ -73,3 +73,12 @@ footer a { font-size:.85rem }
  .chart-dates { font-size:.625rem; gap:.15rem; line-height:1.4 }
  .hero .trends::before { inset:-3% -1% }
 }
+.drive-optin { display:flex; align-items:center; gap:1rem 2rem; margin:0 0 1.5rem; padding:clamp(1rem,2.5vw,1.6rem) clamp(1rem,3vw,2rem); background:white; border:2px solid var(--sea); border-radius:1.1rem }
+.drive-optin h2 { margin:.2rem 0 .4rem; font:500 clamp(1.35rem,2.4vw,1.8rem)/1.2 Georgia,serif; color:var(--deep) }
+.drive-optin p:not(.eyebrow) { margin:0; max-width:62ch; line-height:1.55 }
+.use-drive { display:inline-flex; align-items:center; justify-content:center; gap:.75rem; margin-left:auto; flex:none; padding:.75rem 1.2rem; min-height:2.85rem; border-radius:.7rem; background:var(--deep); color:white; text-decoration:none; font-weight:700 }
+.use-drive:hover { background:var(--sea) }
+@media (max-width: 46rem) {
+  .drive-optin { flex-direction:column; align-items:stretch }
+  .use-drive { margin:0; width:100% }
+}

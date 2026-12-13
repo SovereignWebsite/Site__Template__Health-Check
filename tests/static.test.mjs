@@ -25,7 +25,7 @@ const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'sel
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const ADMIN_AGENTS = 'admin/agents/index.html';
 const ADMIN_AGENTS_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
-const ROUTE_POLICIES = new Map([['index.html', GOOGLE_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
+const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
 ROUTE_POLICIES.set(FEEDBACK, LAB_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
@@ -147,7 +147,7 @@ test('HC-3 / H7: no page allows unsafe-inline, has a style element or a style at
     assert.ok(!s.includes('unsafe-inline'), `${f}: unsafe-inline`);
     assert.ok(!/<style\b/i.test(s), `${f}: <style>`);
     assert.ok(!/<[^>]*\sstyle\s*=/i.test(s), `${f}: style attribute`);
-    if (f === join(site, GOOGLE) || f === join(site, 'index.html')) {
+    if (f === join(site, GOOGLE)) {
       assert.ok(s.includes(`<meta http-equiv="Content-Security-Policy" content="${GOOGLE_CSP}">`), `${f}: GIS stylesheet only`);
     } else {
       assert.match(s, /<meta http-equiv="Content-Security-Policy" content="[^"]*style-src 'self';/, `${f}: CSP style-src 'self'`);
@@ -176,9 +176,11 @@ test('no root-absolute links: every href and src is relative or an external http
   }
 });
 
-test('the root opens sign-in and links to a separate example. Policy, Design lab and design feedback stay unmetered', () => {
+test('the root mounts the same private rehearsal as the visit, with explicit Google entry and a separate example. Policy, Design lab and design feedback stay unmetered', () => {
   const home = readFileSync(join(site, 'index.html'), 'utf8');
-  assert.match(home, /<body data-mode="google">/);
+  assert.match(home, /<body data-mode="rehearsal">/);
+  assert.match(home, /href="google\/">Use Google Drive/);
+  assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com/);
   assert.ok(home.includes('href="visit/?example=1"'));
   for (const f of htmlFiles()) {
     const html = readFileSync(f,'utf8');
