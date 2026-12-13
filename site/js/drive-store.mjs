@@ -251,7 +251,15 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         fail('unknown_check', 'Choose saved checks from your history to delete.');
       }
       const kept = before.filter(item => !ids.includes(item.id));
-      const removed = await store.removeChecks(ids);
+      // A delete that stops part way (the sheet changed meanwhile, or Google did not confirm) leaves nothing hidden:
+      // where it hurts goes first, so the checks are still there to delete again (review note on c3c88d9).
+      let removed;
+      try { removed = await store.removeChecks(ids); }
+      catch (err) {
+        if (err instanceof DriveStoreError) throw err;
+        if (err?.status === 401 || err?.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
+        fail('delete_stopped', 'The delete stopped before it finished, so nothing else was changed. Open History and try Delete again.');
+      }
       const after = await open(false);
       const byId = new Map(after.map(item => [item.id, JSON.stringify(item)]));
       if (removed !== ids.length || after.some(item => ids.includes(item.id)) ||

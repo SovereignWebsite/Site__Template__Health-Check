@@ -201,5 +201,12 @@ test('Delete chosen checks: they and their entries for where it hurts go; the ot
   assert.deepEqual(Object.keys(await drive.pains()), [users[2].id]);
   await assert.rejects(drive.removeChecks([users[0].id]), e => e.code === 'unknown_check');
   await assert.rejects(drive.removeChecks([]), e => e.code === 'unknown_check');
+  // A delete that stops part way says to try again (review note on c3c88d9).
+  const real = demo.driveEnv.fetch;
+  const stop = t.mock.method(demo.driveEnv, 'fetch', async (url, init) => String(url).includes(':batchUpdate') ? new Response('{}', { status: 500 }) : real(url, init));
+  await drive.save(users[0]);
+  await assert.rejects(drive.removeChecks([users[0].id]), e => e.code === 'delete_stopped' && /try Delete again/.test(e.message));
+  stop.mock.restore();
+  assert.equal((await drive.removeChecks([users[0].id])).removed, 1);
   assert.deepEqual(await drive.history(), [users[2]]);
 });
