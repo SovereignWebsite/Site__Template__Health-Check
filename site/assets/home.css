@@ -127,3 +127,28 @@ footer a { font-size:.85rem }
 /* R3-03: the filled Sign in with Google link has no border, so in high contrast it read as plain text beside an
    outlined secondary action. A border in forced colours gives the main action back its button shape. */
 @media (forced-colors: active) { .google-login { border:2px solid ButtonText } }
+/* The five designs, visible from the top of the home page (Dinis, 13 Dec 2026: "They need to be visible at all times"). */
+.design-strip { margin:clamp(1rem,2.5vw,1.75rem) 0 clamp(1.5rem,3vw,2.5rem); padding:1rem 1.1rem 1.1rem; border:1px solid var(--line); border-radius:1.25rem; background:white }
+.strip-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.4rem 1rem; margin-bottom:.8rem }
+.strip-head h2 { margin:0; font:500 1.45rem/1.2 Georgia,serif; letter-spacing:-.02em; color:var(--deep) }
+.strip-head .more { font-weight:600 }
+.strip-cards { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.75rem }
+.strip-cards a { display:flex; flex-direction:column; gap:.45rem; height:100%; padding:.4rem .4rem .6rem; border:1px solid var(--line); border-radius:.9rem; color:var(--deep); font-weight:600; font-size:.9rem; text-decoration:none; background:white }
+.strip-cards a:hover, .strip-cards a:focus-visible { border-color:var(--sea); background:#edfbf6 }
+.strip-cards img { display:block; width:100%; height:auto; aspect-ratio:600/330; object-fit:cover; border-radius:.6rem; background:#e8f1ee }
+.strip-cards a > span { padding:0 .3rem }
+@media (max-width: 48rem) {
+  .strip-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .strip-cards li:last-child { grid-column:1 / -1 }
+  .strip-cards li:last-child img { aspect-ratio:600/200 }
+}
+/* On wide screens the strip is one compact row, so it sits above the fold at 1280 px. */
+@media (min-width: 60.01rem) {
+  .hero.split { padding-bottom:1.5rem }
+  .design-strip { display:grid; grid-template-columns:10.5rem minmax(0,1fr); align-items:center; gap:1rem; margin-top:0; padding:.7rem .8rem }
+  .strip-head { flex-direction:column; align-items:flex-start; gap:0; margin:0 }
+  .strip-head .more { min-height:2rem; font-size:.9rem }
+  .strip-cards a { flex-direction:row; align-items:center; gap:.55rem; padding:.35rem; line-height:1.25 }
+  .strip-cards img { flex:none; width:4.75rem; aspect-ratio:600/420 }
+  .strip-cards a > span { padding:0 }
+}

@@ -1,0 +1,163 @@
+// The Digital Me mapping admin (site/js/admin-mapping.mjs): default + override -> effective map, editing cells,
+// checking an override from Drive or a file, scoring sample answers, and Drive with drive.appdata only. No network.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { questions, readJSON } from './helpers.mjs';
+import {
+  mergeMapping, validateMap, validateOverride, tidyOverride, setCell, removeCell, resetCell, cellState,
+  areaScores, levelFor, concern, emptyOverride, groupedAreas, readLocal, writeLocal, createMappingDrive,
+  DRIVE_FILE, DRIVE_SCOPE, MAPPING_KEY,
+} from '../site/js/admin-mapping.mjs';
+import { profileAnswers } from '../site/js/sample-profiles.mjs';
+
+const defaults = validateMap(readJSON('site/data/body-map.json'), questions);
+
+test('the default body map maps every question, to known areas, with the three levels', () => {
+  for (const q of questions) assert.ok(defaults.questions[q.id]?.length, q.id);
+  const ids = new Set(defaults.areas.map((a) => a.id));
+  for (const id of ['head', 'neck', 'shoulders', 'upper_back', 'lower_back', 'chest', 'arms', 'elbows', 'wrists_hands', 'hips', 'knees', 'ankles_feet', 'heart', 'lungs', 'stomach', 'liver', 'kidneys', 'brain']) assert.ok(ids.has(id), id);
+  for (const id of ['heart', 'lungs', 'stomach', 'liver', 'kidneys', 'brain']) assert.equal(defaults.areas.find((a) => a.id === id).group, 'organ');
+  assert.deepEqual(defaults.levels.map((l) => l.label), ['Fine', 'Watch', 'Problem']);
+});
+
+test('merge: no override gives the defaults, and neither input is changed', () => {
+  const before = JSON.stringify(defaults);
+  assert.deepEqual(mergeMapping(defaults, emptyOverride()), defaults);
+  assert.deepEqual(mergeMapping(defaults), defaults);
+  const o = { version: 1, questions: { smoking: [{ area: 'lungs', weight: 0.5, better: 'low' }] } };
+  const oBefore = JSON.stringify(o);
+  const m = mergeMapping(defaults, o);
+  m.questions.smoking[0].weight = 0.1;
+  m.areas[0].label = 'x';
+  assert.equal(JSON.stringify(defaults), before);
+  assert.equal(JSON.stringify(o), oBefore);
+});
+
+test('merge: a question entry replaces the default for that question only; [] unmaps it', () => {
+  const o = { version: 1, questions: { smoking: [{ area: 'lungs', weight: 0.5, better: 'low' }], mood: [] } };
+  const m = mergeMapping(defaults, o);
+  assert.deepEqual(m.questions.smoking, [{ area: 'lungs', weight: 0.5, better: 'low' }]);
+  assert.deepEqual(m.questions.mood, []);
+  assert.deepEqual(m.questions.stress, defaults.questions.stress);
+});
+
+test('merge: areas replace by id (new ids are added); levels replace whole', () => {
+  const levels = [{ max: 0.5, colour: '#000000', label: 'Low' }, { max: 1, colour: '#ffffff', label: 'High' }];
+  const o = { version: 1, questions: {}, areas: [{ id: 'heart', label: 'Heart (cardio)', group: 'organ' }, { id: 'skin', label: 'Skin', group: 'organ' }], levels };
+  const m = mergeMapping(defaults, o);
+  assert.equal(m.areas.length, defaults.areas.length + 1);
+  assert.equal(m.areas.find((a) => a.id === 'heart').label, 'Heart (cardio)');
+  assert.equal(m.areas.indexOf(m.areas.find((a) => a.id === 'heart')), defaults.areas.findIndex((a) => a.id === 'heart'));
+  assert.equal(m.areas.at(-1).id, 'skin');
+  assert.deepEqual(m.levels, levels);
+});
+
+test('edit: set, add, remove and reset a cell; the override holds only real changes', () => {
+  let o = setCell(emptyOverride(), defaults, 'smoking', 'lungs', { weight: 0.4, better: 'low' });
+  assert.deepEqual(Object.keys(o.questions), ['smoking']);
+  assert.equal(cellState(defaults, o, 'smoking', 'lungs').changed, true);
+  assert.equal(cellState(defaults, o, 'smoking', 'heart').changed, false, 'the other cell of the question keeps its default');
+  o = setCell(o, defaults, 'smoking', 'chest', { weight: 0.7, better: 'low' });
+  assert.deepEqual(cellState(defaults, o, 'smoking', 'chest'), { def: null, eff: { area: 'chest', weight: 0.7, better: 'low' }, changed: true });
+  o = removeCell(o, defaults, 'smoking', 'heart');
+  assert.equal(cellState(defaults, o, 'smoking', 'heart').eff, null);
+  assert.equal(cellState(defaults, o, 'smoking', 'heart').changed, true);
+  for (const area of ['lungs', 'chest', 'heart']) o = resetCell(o, defaults, 'smoking', area);
+  assert.deepEqual(o, emptyOverride(), 'all reset: nothing left to save');
+  assert.deepEqual(setCell(emptyOverride(), defaults, 'smoking', 'lungs', { ...defaults.questions.smoking[0] }), emptyOverride(), 'setting the default is no change');
+  assert.throws(() => setCell(emptyOverride(), defaults, 'smoking', 'lungs', { weight: 2, better: 'low' }), /0 to 1/);
+  assert.throws(() => setCell(emptyOverride(), defaults, 'smoking', 'nowhere', { weight: 0.2, better: 'low' }), /unknown area/);
+});
+
+test('validate: an override from Drive or a file is checked before use', () => {
+  const ok = { version: 1, questions: { stress: [{ area: 'head', weight: 1, better: 'low' }] } };
+  assert.deepEqual(validateOverride(ok, defaults, questions), ok);
+  const bad = [
+    null, [], { questions: {} }, { version: 2, questions: {} }, { version: 1, extra: 1 },
+    { version: 1, questions: { nope: [] } },
+    { version: 1, questions: { stress: [{ area: 'head', weight: -0.1, better: 'low' }] } },
+    { version: 1, questions: { stress: [{ area: 'head', weight: 0.1, better: 'up' }] } },
+    { version: 1, questions: { stress: [{ area: 'head', weight: 0.1, better: 'low' }, { area: 'head', weight: 0.2, better: 'low' }] } },
+    { version: 1, questions: { stress: [{ area: 'head', weight: 0.1, better: 'low', note: 'x' }] } },
+    { version: 1, levels: [{ max: 0.5, colour: 'red', label: 'x' }, { max: 1, colour: '#000000', label: 'y' }] },
+    { version: 1, levels: [{ max: 0.5, colour: '#000000', label: 'x' }] },
+    { version: 1, areas: [{ id: 'Bad Id', label: 'x', group: 'y' }] },
+  ];
+  for (const b of bad) assert.throws(() => validateOverride(b, defaults, questions), Error, JSON.stringify(b));
+  // A new area may be used by a question in the same override.
+  const withArea = { version: 1, areas: [{ id: 'skin', label: 'Skin', group: 'organ' }], questions: { outdoor_minutes: [{ area: 'skin', weight: 0.5, better: 'low' }] } };
+  assert.deepEqual(validateOverride(withArea, defaults, questions), withArea);
+  assert.deepEqual(tidyOverride({ version: 1, questions: { mood: defaults.questions.mood } }, defaults), emptyOverride());
+});
+
+test('scores: the override changes the per-area scores the way it says', () => {
+  const answers = profileAnswers(questions, 2); // poor habits, a smoker
+  const before = areaScores(defaults, questions, answers);
+  assert.equal(before.chest, null, 'no question feeds the chest by default');
+  assert.ok(before.lungs > 0.5);
+  assert.equal(levelFor(defaults.levels, before.lungs).label, 'Problem');
+  const o = setCell(emptyOverride(), defaults, 'smoking', 'chest', { weight: 1, better: 'low' });
+  const after = areaScores(mergeMapping(defaults, o), questions, answers);
+  assert.equal(after.chest, 1);
+  assert.equal(after.lungs, before.lungs);
+  const good = areaScores(defaults, questions, profileAnswers(questions, 7));
+  for (const [area, s] of Object.entries(good)) if (s !== null) assert.ok(s <= 0.2, `${area} ${s}`);
+  assert.equal(levelFor(defaults.levels, null), null);
+  const smoking = questions.find((q) => q.id === 'smoking');
+  assert.equal(concern(smoking, true, 'low'), 1);
+  assert.equal(concern(smoking, false, 'low'), 0);
+  const steps = questions.find((q) => q.id === 'steps_estimate');
+  assert.equal(concern(steps, 8000, 'high'), 0, 'inside the typical range is fine');
+  assert.equal(concern(steps, 0, 'high'), 1);
+  const meals = questions.find((q) => q.id === 'meal_pattern');
+  assert.equal(concern(meals, 'regular', 'high'), 0);
+  assert.equal(concern(meals, 'irregular', 'high'), 1);
+});
+
+test('columns: each group\'s areas together', () => {
+  const groups = groupedAreas(defaults.areas);
+  assert.deepEqual(groups.flatMap((g) => g.areas).length, defaults.areas.length);
+  assert.equal(new Set(groups.map((g) => g.name)).size, groups.length);
+});
+
+test('this browser: one key, the override only; storage that throws is survived', () => {
+  const items = new Map();
+  const storage = { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, v) };
+  assert.equal(readLocal(storage), null);
+  const o = setCell(emptyOverride(), defaults, 'mood', 'brain', { weight: 0.2, better: 'high' });
+  assert.equal(writeLocal(storage, o), true);
+  assert.deepEqual([...items.keys()], [MAPPING_KEY]);
+  assert.deepEqual(readLocal(storage), o);
+  const broken = { getItem() { throw Error('SecurityError'); }, setItem() { throw Error('SecurityError'); } };
+  assert.equal(readLocal(broken), null);
+  assert.equal(writeLocal(broken, o), false);
+  assert.equal(readLocal(null), null);
+});
+
+test('Drive: asks for drive.appdata only, and writes the override alone to digital-me-mapping.json in appDataFolder', async () => {
+  assert.equal(DRIVE_FILE, 'digital-me-mapping.json');
+  assert.equal(DRIVE_SCOPE, 'https://www.googleapis.com/auth/drive.appdata');
+  const asked = [], calls = [];
+  const gis = {
+    initTokenClient(cfg) {
+      return { requestAccessToken() { asked.push(cfg.scope); cfg.callback({ access_token: 'test-token', expires_in: 3600, scope: cfg.scope }); } };
+    },
+    revoke(_t, done) { done?.(); },
+  };
+  const fetch = async (url, init = {}) => {
+    calls.push({ url, method: init.method || 'GET', body: init.body });
+    if (url.includes('/drive/v3/files?')) return Response.json({ files: [] });
+    return Response.json({ id: 'f1', name: DRIVE_FILE });
+  };
+  const drive = createMappingDrive({ clientId: '374618197906-test.apps.googleusercontent.com', env: { gis, fetch } });
+  await drive.connect();
+  assert.deepEqual(asked, ['openid email profile https://www.googleapis.com/auth/drive.appdata']);
+  const o = setCell(emptyOverride(), defaults, 'mood', 'brain', { weight: 0.2, better: 'high' });
+  await drive.save(o);
+  const write = calls.find((c) => c.method === 'POST');
+  assert.match(write.url, /^https:\/\/www\.googleapis\.com\/upload\/drive\/v3\/files\?uploadType=multipart/);
+  assert.match(write.body, /"name":"digital-me-mapping\.json","parents":\["appDataFolder"\]/);
+  assert.ok(write.body.includes(JSON.stringify(o)), 'the override, and nothing else');
+  assert.ok(!write.body.includes('"levels"') && !write.body.includes('"areas"'), 'not the default map');
+  for (const c of calls) assert.match(c.url, /^https:\/\/www\.googleapis\.com\//);
+});
