@@ -1,5 +1,7 @@
 // One in-memory rehearsal per page. The shared store handles consent, encryption and recovery.
 // The injected services never fall through to network requests, even for unsupported operations.
+import { config } from './config.js';
+const PAIN_TITLE = config.painTitle || 'Health check pains'; // the pains spreadsheet's title, as store.mjs makes it
 const driveClientId = '374618197906-rehearsal.apps.googleusercontent.com';
 const recipient = 'doctor@example.org';
 const identity = {
@@ -58,8 +60,8 @@ export function createRehearsal() {
       // Two spreadsheets, as the visit makes: the answers, then (on a first entry for where it hurts) the pains.
       if (method === 'POST' && pathname === base) {
         const title = JSON.parse(body)?.properties?.title;
-        if (!rows.length && title !== 'Health check pains') return Response.json({ spreadsheetId: sheet });
-        if (title === 'Health check pains' && !sheets.has(painSheet)) {
+        if (!rows.length && title !== PAIN_TITLE) return Response.json({ spreadsheetId: sheet });
+        if (title === PAIN_TITLE && !sheets.has(painSheet)) {
           sheets.set(painSheet, []);
           return Response.json({ spreadsheetId: painSheet });
         }

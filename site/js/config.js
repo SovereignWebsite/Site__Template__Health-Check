@@ -12,4 +12,6 @@ export const config = Object.freeze({
   origin: 'https://health-check.template.sovereignweb.site',
   clientId: '374618197906-2s8j54sf9ggcdmodhl1mdlvk0o3a6b8r.apps.googleusercontent.com',
   spreadsheetTitle: 'Health check responses',
+  // The product's name in UI strings, sheet notes and the report heading (a site reusing this code sets its own).
+  productName: 'Health check',
 });

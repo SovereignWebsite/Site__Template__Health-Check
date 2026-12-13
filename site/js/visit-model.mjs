@@ -1,3 +1,5 @@
+import { config } from './config.js';
+const PRODUCT = config.productName || 'Health check'; // config.productName: a site's own name in these strings
 import { validateAnswers } from './questionnaire.mjs';
 import { formatValue } from './results.mjs';
 
@@ -22,7 +24,7 @@ export function reportText(questions, response, selected, link) {
   if (!response || !validateAnswers(questions, response.answers).ok) throw Error('No complete response.');
   const items = questions.filter(q => selected.has(q.id));
   if (!items.length || items.length !== selected.size) throw Error('Choose one or more answers.');
-  return ['Health check | Synthetic test report', 'Fictional answers for testing only.',
+  return [PRODUCT + ' | Synthetic test report', 'Fictional answers for testing only.',
     '', ...items.map(q => q.text + '  ' + reportValue(q, response.answers[q.id])),
     ...(link ? ['', 'Open in Digital Me: ' + link] : [])].join('\n');
 }

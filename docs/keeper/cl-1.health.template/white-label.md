@@ -1,6 +1,6 @@
 # Reusing the template on another site: what is config, what is health-check specific
 
-Kept by cl-1.health.template@dinis for cl-1.health.conductor's sites (Site__Health at health.sovereignweb.site, white label; the go-to-market sites). Updated 2026-12-13T18:49Z, template dev 93c1da6. The template is never edited for a site: a site copies site/ at a reviewed commit and overlays what differs.
+Kept by cl-1.health.template@dinis for cl-1.health.conductor's sites (Site__Health at health.sovereignweb.site, white label; the go-to-market sites). Updated 2026-12-13T18:55Z, template dev after 4da256b. The template is never edited for a site: a site copies site/ at a reviewed commit and overlays what differs.
 
 ## Already config (site/js/config.js and createDriveStore options)
 | Setting | Where | Default (health check) |
@@ -13,15 +13,24 @@ Kept by cl-1.health.template@dinis for cl-1.health.conductor's sites (Site__Heal
 | app data file names | config.storePrefix (43c1a09) | health-check |
 | stored label rule | config.responseLabel (43c1a09) | the test labels (synthetic only) |
 | question count, label rule on save, config, pain store | createDriveStore options (43c1a09) | 18, test/synthetic/fictional, ./config.js, ./pain-store.mjs |
+| synthetic-only rule off (a live site with people's own data) | labelRule: null and config.responseLabel: null (c9a3726; Dinis ~18:46Z) | on |
+| client's Google Cloud project | config.clientProject (c9a3726) | 374618197906 |
+| report sharing and the doctor link | config.sharing: false hides the Sharing tab and buttons, the store refuses, report-file.mjs never loads (4da256b); doctor-link.mjs is still imported (pure functions, no network) | on |
+| product name in UI strings, sheet notes, report heading | config.productName | Health check |
+| origin check | site-origin.mjs: https and host only (c9a3726) | |
 
 ## Health-check specific, not config (overlay or later work)
 - Domain in HTML: CNAME; og:url, og:image and twitter tags in 27 pages' heads (share-check needs all 14 tags per page).
 - Titles: "<page>: Health check template" in each page's title and og:title.
 - Masthead and footer: written out in each HTML page (tests compare every page's masthead and footer with the home page's).
-- Product name in UI strings: meter.mjs ("You can keep using Health check"), sheet-format.mjs (sheet notes "Open Health check to read them"), visit-model.mjs (report heading "Health check | Synthetic test report"), visit.mjs (remove older checks wording), rehearsal.mjs (the in-page twin matches the pains title "Health check pains"; follow config.painTitle if a site changes it).
 - Content: site/data/questions.json (18 questions), body-map.json, agents.json; the articles and presentations.
 - CSP: no host names (self only, plus Google hosts in Google mode), so it needs no change.
 - .github/ (build, version bar, deploy): owned by the IaC seed; a change there is Dinis's call.
 
-## Can become config next, if a site needs it
-The product name in UI strings (one config.productName), and the rehearsal's pains title following config.painTitle. Ask cl-1.health.template.
+## Notes for the sites (cl-1.google.dev, review of 43c1a09)
+- One Google client means one Drive app data folder: sites are kept apart by file names only, so any site's code can read another's data key. The sites' privacy pages should say that the health sites share one app data folder and trust each other's code; an injection on one exposes all.
+- Turning the synthetic-only rule off is what lets real answers in: Dinis's call (made for the live sites, 13 Dec ~18:46Z); record it in the site's own decisions when used.
+- The report text still says "Synthetic test report"; it matters only where sharing is on.
+
+## Ask for more
+Anything else that must differ: ask cl-1.health.template; it becomes an option with the health check's default.

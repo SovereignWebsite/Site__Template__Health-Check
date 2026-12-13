@@ -1,4 +1,5 @@
 // The visit lives in one tab. Network operations always start from a button.
+import { config as siteConfig } from './config.js';
 import { dashboard, heroOrder, samples, checkSummary } from './dashboard.mjs';
 import { forgetDevice, rememberSignIn, signInRemembered } from './device.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
@@ -17,6 +18,7 @@ import { samplePanel } from './sample-panel.mjs';
 import { mountLayout } from './visit-layout.mjs';
 import { meDesk } from './me-desk.mjs';
 import { mountBody } from './visit-body.mjs';
+const PRODUCT = siteConfig.productName || 'Health check'; // config.productName: a site's own name in UI strings
 
 // Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay
 // in this tab, on the live site as well as locally. Never in Google mode until sharing and export are designed (H11).
@@ -658,7 +660,7 @@ export function mountVisit(doc, questions, live = false) {
     show(2, 'Older checks', 'Remove older checks?',
       p(owner?.email),
       p('Remove ' + n + ' older ' + (n === 1 ? 'check' : 'checks') + ' saved with a passphrase? They cannot be opened without it. ' +
-        'This deletes those rows from your Health check spreadsheet and the old passphrase key from your Drive app data. ' +
+        'This deletes those rows from your ' + PRODUCT + ' spreadsheet and the old passphrase key from your Drive app data. ' +
         'Your newer checks are not touched. This cannot be undone here. ' +
         'For a time, deleted rows can be restored from the spreadsheet\'s version history in Google Sheets (File, Version history), but they will stay locked: the old key is removed with them.', 'lede'),
       tick(confirm, 'I understand these older checks will be deleted for good.'),

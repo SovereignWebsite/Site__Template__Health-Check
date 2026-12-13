@@ -558,3 +558,12 @@ test('a site without sharing (config.sharing false) refuses to share; the templa
   // The module graph: store.mjs and drive-store.mjs no longer import report-file.mjs statically.
   for (const f of ['store.mjs', 'drive-store.mjs']) assert.doesNotMatch(readFileSync(new URL(`../site/js/${f}`, import.meta.url), 'utf8'), /^import[^;]*report-file/m, f);
 });
+
+test('config.productName names the product in UI strings; the health check is the default', () => {
+  assert.equal(config.productName, 'Health check');
+  for (const f of ['meter.mjs', 'sheet-format.mjs', 'visit-model.mjs', 'visit.mjs']) {
+    const src = readFileSync(new URL(`../site/js/${f}`, import.meta.url), 'utf8');
+    assert.match(src, /const PRODUCT = (?:config|siteConfig)\.productName \|\| 'Health check';/, f);
+    assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ''), /'[^']*\bHealth check\b(?! pains)[^']*'(?<!'Health check')/, `${f}: no product name left in a string`);
+  }
+});
