@@ -128,3 +128,29 @@ test('Rehearsal: a generated series can be inspected under Advanced, alongside a
   assert.equal((await drive.history()).length, 7);
   assert.equal(external.mock.callCount(), 0);
 });
+
+// Round 1, R1-02 (screen only): ratings read "3 out of 5" in the visit, while the text written to the shared report
+// in Drive stays byte for byte as it was, until Dinis decides what that file says.
+test('Report: ratings read "out of 5" on screen; the Drive report text is unchanged', async () => {
+  const { formatValue } = await import('../site/js/results.mjs');
+  const q = id => questions.find(x => x.id === id);
+  assert.equal(formatValue(q('sleep_quality'), 3), '3 out of 5');
+  assert.equal(formatValue(q('sleep_hours'), 8), '8 hours');
+  assert.equal(formatValue(q('smoking'), false), 'No');
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  const answers = { ...response.answers, sleep_hours: 8, sleep_quality: 3, wake_rested: true, meal_pattern: 'mixed',
+    stress: 2, mood: 4, energy: 5 };
+  const ids = ['sleep_hours', 'sleep_quality', 'wake_rested', 'meal_pattern', 'stress', 'mood', 'energy'];
+  assert.equal(reportText(questions, { ...response, answers }, new Set(ids)), [
+    'Health check | Synthetic test report',
+    'Fictional answers for testing only.',
+    '',
+    'On a usual night, how many hours do you sleep?  8 hours',
+    'How would you rate your sleep quality?  3 1 to 5',
+    'Do you usually wake feeling rested?  Yes',
+    'How regular are your mealtimes?  Sometimes regular',
+    'Over the last two weeks, how stressed have you felt?  2 1 to 5',
+    'Over the last two weeks, how would you rate your mood?  4 1 to 5',
+    'How would you rate your energy on a usual day?  5 1 to 5',
+  ].join('\n'));
+});

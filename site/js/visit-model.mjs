@@ -9,13 +9,17 @@ export function recipientEmail(value) {
   return email;
 }
 
+// The text written to the shared report in Drive, byte for byte as before round 1: a rating stays "3 1 to 5" there.
+// The on-screen "3 out of 5" (R1-02) waits for Dinis's decision before it reaches the readable Drive file.
+const reportValue = (q, v) => q.type === 'scale' ? `${v} ${q.unit}` : formatValue(q, v);
+
 // Explicit selection only. Internal IDs, keys, the patient label and other answers stay out.
 export function reportText(questions, response, selected) {
   if (!response || !validateAnswers(questions, response.answers).ok) throw Error('No complete response.');
   const items = questions.filter(q => selected.has(q.id));
   if (!items.length || items.length !== selected.size) throw Error('Choose one or more answers.');
   return ['Health check | Synthetic test report', 'Fictional answers for testing only.',
-    '', ...items.map(q => q.text + '  ' + formatValue(q, response.answers[q.id]))].join('\n');
+    '', ...items.map(q => q.text + '  ' + reportValue(q, response.answers[q.id]))].join('\n');
 }
 
 // History and Digital Me list visits by the visit's date, oldest first, not by the order they were saved: back-dated
