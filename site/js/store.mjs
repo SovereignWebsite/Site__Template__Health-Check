@@ -181,9 +181,7 @@ export class DemoStore {
     this.sheet.values.push(row);
     return { updatedRange: `${SHEET_TAB}!A${this.sheet.values.length}` };
   }
-  // older: an account that still has a passphrase-wrapped key (from before passphrases were removed). A row the key
-  // in memory cannot open is then returned with every encrypted answer locked and `older: true`, instead of failing.
-  async listResponses({ older = false } = {}) {
+  async listResponses() {
     this.#needUser();
     if (!this.driveGranted) return [];
     const [header, ...rows] = this.sheet.values;
@@ -382,6 +380,7 @@ export class GoogleStore {
   #siteError = null; // a refusal from the site's own scope check, raised in place of G17's generic one
   #spreadsheetId = null;
   #wrappedKey = null;
+  #dataKeyCreated = null;
   #identity = null; // G17 createIdentity, made once per store so signOut() can still turn automatic sign-in off
   #fromIdentity = false; // signed in by autoSignIn(): a person, and no token yet
 
@@ -553,6 +552,7 @@ export class GoogleStore {
   endSession() {
     this.#session = null; this.#guarded = null; this.#appData = null; this.#sheets = null;
     this.user = null; this.key = null; this.#spreadsheetId = null; this.#wrappedKey = null; this.driveGranted = false;
+    this.#dataKeyCreated = null;
     this.#fromIdentity = false;
   }
 
@@ -589,9 +589,10 @@ export class GoogleStore {
     await this.#g17(() => this.#sheets.append(this.sheetId, [row]));
     return { updatedRange: `${SHEET_TAB}: one row appended` };
   }
-  // older: an account that still has a passphrase-wrapped key (from before passphrases were removed). A row the key
-  // in memory cannot open is then returned with every encrypted answer locked and `older: true`, instead of failing.
-  async listResponses({ older = false } = {}) {
+  // olderBefore (ms): only for an account that still has a passphrase-wrapped key (from before passphrases were
+  // removed). A row the key in memory cannot open, saved before that time, is returned with every encrypted answer
+  // locked and `older: true`. Any other row that will not open fails closed.
+  async listResponses({ olderBefore = null } = {}) {
     this.#needUser();
     if (!this.driveGranted) return [];
     await this.refreshSpreadsheet();
@@ -606,7 +607,7 @@ export class GoogleStore {
       const cells = header.map((h) => r[h] ?? '');
       try { out.push(await fromRow(this.questions, header, cells, this.key, this.sheetId)); }
       catch (err) {
-        if (!older || err.code !== 'cell_open_failed') throw err;
+        if (err.code !== 'cell_open_failed' || !(olderBefore > Date.parse(r.saved_at))) throw err;
         out.push({ ...(await fromRow(this.questions, header, cells, null, this.sheetId)), older: true });
       }
     }
@@ -661,10 +662,17 @@ export class GoogleStore {
   async loadDataKey() {
     this.#needDrive();
     const record = await this.#g17(() => this.#appData.read(DATA_KEY_FILE));
+    this.#dataKeyCreated = null;
     if (!record) return null;
     if (!this.hasSheet) invalidRecord();
-    try { return await importDataKey(record); } catch { invalidRecord(); }
+    let key;
+    try { key = await importDataKey(record); } catch { invalidRecord(); }
+    const created = typeof record.created === 'string' ? Date.parse(record.created) : NaN;
+    if (Number.isFinite(created)) this.#dataKeyCreated = created;
+    return key;
   }
+  // When the data key last read was created (ms), from its record's `created`, or null when it has none.
+  get dataKeyCreated() { return this.#dataKeyCreated; }
   // Write the data key record once (never replace one), then read it back.
   async saveDataKey(record) {
     this.#needDrive();
