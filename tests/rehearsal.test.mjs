@@ -6,6 +6,7 @@ import { GoogleStore } from '../site/js/store.mjs';
 import { createUserKey, isEncrypted } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { reportText } from '../site/js/visit-model.mjs';
+import { formatValue } from '../site/js/results.mjs';
 import { questions } from './helpers.mjs';
 
 const driveStore = demo => createDriveStore({ clientId: demo.driveClientId, questions, env: demo.driveEnv });
@@ -153,4 +154,28 @@ test('Report: ratings read "out of 5" on screen; the Drive report text is unchan
     'Over the last two weeks, how would you rate your mood?  4 1 to 5',
     'How would you rate your energy on a usual day?  5 1 to 5',
   ].join('\n'));
+});
+
+// Review note: reportValue's answered() guard must not change one byte of the report for any complete response.
+test('the shared report text is byte-identical for every complete response, with the answered() guard', () => {
+  const before = (response, items) => ['Health check | Synthetic test report', 'Fictional answers for testing only.', '',
+    ...items.map(q => q.text + '  ' + (q.type === 'scale' ? `${response.answers[q.id]} ${q.unit}` : formatValue(q, response.answers[q.id])))].join('\n');
+  const all = new Set(questions.map(q => q.id));
+  const scales = questions.filter(q => q.type === 'scale');
+  let compared = 0;
+  for (const { response } of syntheticUsers(questions, 60, 7)) {
+    for (let value = 1; value <= 5; value++) {
+      const r = { ...response, answers: { ...response.answers, ...Object.fromEntries(scales.map(q => [q.id, value])) } };
+      assert.equal(reportText(questions, r, all), before(r, questions));
+      const one = questions.filter((q, i) => i % 3 === value % 3);
+      assert.equal(reportText(questions, r, new Set(one.map(q => q.id))), before(r, one));
+      compared += 2;
+    }
+  }
+  assert.equal(compared, 600);
+  // A rating left out is not a complete response, so the guard's "no answer" never reaches a report.
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  for (const missing of [undefined, null, '']) {
+    assert.throws(() => reportText(questions, { ...response, answers: { ...response.answers, stress: missing } }, new Set(['stress'])), /No complete response/);
+  }
 });

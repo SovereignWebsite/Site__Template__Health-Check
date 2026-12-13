@@ -11,7 +11,10 @@ export function recipientEmail(value) {
 
 // The text written to the shared report in Drive, byte for byte as before round 1: a rating stays "3 1 to 5" there.
 // The on-screen "3 out of 5" (R1-02) waits for Dinis's decision before it reaches the readable Drive file.
-const reportValue = (q, v) => q.type === 'scale' ? `${v} ${q.unit}` : formatValue(q, v);
+// The answered() guard sends a missing rating to formatValue ("no answer") rather than "undefined 1 to 5". reportText
+// accepts only a complete response, where every rating is answered, so the report's text is unchanged (tested).
+const answered = v => v !== undefined && v !== null && v !== '';
+const reportValue = (q, v) => q.type === 'scale' && answered(v) ? `${v} ${q.unit}` : formatValue(q, v);
 
 // Explicit selection only. Internal IDs, keys, the patient label and other answers stay out.
 export function reportText(questions, response, selected) {
