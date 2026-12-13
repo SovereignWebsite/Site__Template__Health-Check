@@ -1,7 +1,9 @@
 // Visit actions on the deployed GoogleStore. Both pages share one account, the same sheet and the same enc2 cell
 // format. The visit's key is a data key in the account's Drive app data, with no passphrase (Dinis, 13 Dec 2026):
 // Google, and any sign-in of this site with app data access, can read the answers. Encryption still keeps them from
-// anyone who only sees or is sent the sheet, and from other apps. An older passphrase-wrapped key is migrated once.
+// anyone who only sees or is sent the sheet, and from other apps. An account that still has an older
+// passphrase-wrapped key is never asked for it to save (Dinis, 13 Dec 2026): it starts fresh with a new data key, its
+// older rows show as locked (older format), and the passphrase is only an optional way to unlock those rows.
 import { forgetDevice, forgetEarlierVersions } from './device.mjs';
 import { GoogleStore } from './store.mjs';
 import { checkPassphrase, createDataKey, decryptField, encryptField, migrateUserKey } from './crypto.mjs';
@@ -28,12 +30,16 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
   if (questions.length !== 18 || new Set(questions.map(q => q.id)).size !== 18) invalidRecord();
   const store = new GoogleStore({ ...config, clientId }, { questions, env });
   let user, busy = false, opened = false;
+  // older: this account still has a passphrase-wrapped key. olderKey: that key, unlocked in this session only.
+  let older = false, olderKey = null;
   const shares = new Map();
 
   function clear() {
     store.endSession();
     user = null;
     opened = false;
+    older = false;
+    olderKey = null;
     shares.clear();
   }
   async function exclusive(fn) {
@@ -61,26 +67,41 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     if (!user) fail('sign_in', 'Sign in to Google first.');
     if (!store.driveGranted) fail('consent', 'Connect Drive first.');
   }
-  const migrateFirst = () => fail('migrate', 'Your older checks are protected with a passphrase. Unlock older checks with your passphrase once.');
-  // The data key from app data. With none: an older wrapped key asks for migration; otherwise a new key is made only
-  // for a first save, and never beside saved rows it could not read.
+  // The data key from app data. With none, a new key is made only for a save. An older account (a wrapped key) starts
+  // fresh the same way, in its existing sheet: the new data key is written beside the wrapped key, which is kept, and
+  // nothing is deleted. Without a wrapped key, a new key is never made beside saved rows it could not read.
   async function dataKey(create) {
     const key = await store.loadDataKey();
+    older = Boolean(await store.loadKey());
     if (key) return key;
-    if (await store.loadKey()) migrateFirst();
-    if (store.hasSheet && (await store.listResponses()).length) invalidRecord();
+    if (!older && store.hasSheet && (await store.listResponses()).length) invalidRecord();
     if (!create) return null;
     const made = await createDataKey();
-    await store.ensureSpreadsheet();
-    if (await store.loadKey()) invalidRecord();
+    if (!older) {
+      await store.ensureSpreadsheet();
+      if (await store.loadKey()) invalidRecord();
+    }
     await store.saveDataKey(made.record);
     return store.loadDataKey();
   }
+  // In an older account, a row the data key cannot open is listed as locked (older format), unless the older key was
+  // unlocked in this session and opens it.
   async function rows() {
-    const previous = await store.listResponses();
+    let previous = await store.listResponses({ older });
+    if (older && olderKey && previous.some(item => item.locked.length)) {
+      const key = store.key;
+      store.useKey(olderKey);
+      try {
+        const back = await store.listResponses({ older: true });
+        previous = previous.map((item, i) => item.locked.length && back[i]?.id === item.id && !back[i].locked.length ? back[i] : item);
+      } finally { store.useKey(key); }
+    }
     if (new Set(previous.map(item => item.id)).size !== previous.length) invalidRecord();
     return previous.map(({ id, savedAt, label, answers, locked }) => {
-      if (locked?.length) invalidRecord();
+      if (locked?.length) {
+        if (!older || !validId(id) || typeof savedAt !== 'string' || !Number.isFinite(Date.parse(savedAt))) invalidRecord();
+        return { id, savedAt, label, answers, locked, older: true };
+      }
       const item = { id, savedAt, label, answers };
       checkResponse(item, questions);
       return item;
@@ -91,9 +112,10 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     store.useKey(null);
     await store.refreshSpreadsheet();
     const key = await dataKey(create);
-    if (!key) return [];
-    if (key.extractable !== false || key.algorithm?.name !== 'AES-GCM') invalidRecord();
-    store.useKey(key);
+    if (key) {
+      if (key.extractable !== false || key.algorithm?.name !== 'AES-GCM') invalidRecord();
+      store.useKey(key);
+    }
     return rows();
   }
   // Same key: a probe encrypted with the unwrapped key opens with the key read back from app data.
@@ -144,7 +166,8 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       if (!user) fail('sign_in', 'Sign in to Google first.');
       opened = false;
       await store.grantDrive({ create: false });
-      const legacy = !(await store.loadDataKey()) && Boolean(await store.loadKey());
+      // legacy: an older passphrase-wrapped key is still there. Nothing waits on it; unlocking is optional.
+      const legacy = Boolean(await store.loadKey());
       return { exists: legacy || (store.hasSheet && (await store.listResponses()).length > 0), legacy };
     }),
     formatSheet: () => exclusive(async () => {
@@ -161,21 +184,27 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       opened = previous.length > 0;
       return previous;
     }),
-    // Once per older account: unwrap with the passphrase, check the key opens every saved row, write the data key,
-    // read it back and check it is the same key, and only then delete the wrapped key.
+    // Optional, never needed to save. Before any new save: unwrap with the passphrase, check the key opens every saved
+    // row, write the data key, read it back and check it is the same key, and only then delete the wrapped key. After
+    // a fresh start (a data key beside the wrapped key): unlock the older rows for this session only, writing nothing.
     migrate: phrase => exclusive(async () => {
       opened = false;
       requireAccess();
       store.useKey(null);
       await store.refreshSpreadsheet();
-      if (!(await store.loadDataKey())) {
-        const wrapped = await store.loadKey();
+      const wrapped = await store.loadKey();
+      const fresh = !(await store.loadDataKey());
+      let made;
+      if (fresh || wrapped) {
         if (!wrapped || !store.hasSheet) invalidRecord();
         try { checkPassphrase(phrase); }
         catch { fail('phrase', 'Enter the passphrase or recovery phrase of at least 12 characters.'); }
-        let made;
         try { made = await migrateUserKey(wrapped, phrase, store.keyOwner); }
         catch { fail('unlock', 'Could not unlock older checks. Check the account and passphrase.'); }
+        if (!fresh) olderKey = made.key;
+      }
+      if (fresh) {
+        older = false; // the unwrapped key must open every saved row before it moves
         store.useKey(made.key);
         const before = await rows();
         await store.saveDataKey(made.record);

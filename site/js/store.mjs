@@ -181,7 +181,9 @@ export class DemoStore {
     this.sheet.values.push(row);
     return { updatedRange: `${SHEET_TAB}!A${this.sheet.values.length}` };
   }
-  async listResponses() {
+  // older: an account that still has a passphrase-wrapped key (from before passphrases were removed). A row the key
+  // in memory cannot open is then returned with every encrypted answer locked and `older: true`, instead of failing.
+  async listResponses({ older = false } = {}) {
     this.#needUser();
     if (!this.driveGranted) return [];
     const [header, ...rows] = this.sheet.values;
@@ -587,7 +589,9 @@ export class GoogleStore {
     await this.#g17(() => this.#sheets.append(this.sheetId, [row]));
     return { updatedRange: `${SHEET_TAB}: one row appended` };
   }
-  async listResponses() {
+  // older: an account that still has a passphrase-wrapped key (from before passphrases were removed). A row the key
+  // in memory cannot open is then returned with every encrypted answer locked and `older: true`, instead of failing.
+  async listResponses({ older = false } = {}) {
     this.#needUser();
     if (!this.driveGranted) return [];
     await this.refreshSpreadsheet();
@@ -599,7 +603,12 @@ export class GoogleStore {
       // Only the two supported layouts may be decrypted, never a partly downgraded visit.
       const full = this.questions.some(q => !q.confidential && isEncrypted(r[q.id]));
       if (this.questions.some(q => (full || q.confidential) && !isEncrypted(r[q.id]))) invalidRecord();
-      out.push(await fromRow(this.questions, header, header.map((h) => r[h] ?? ''), this.key, this.sheetId));
+      const cells = header.map((h) => r[h] ?? '');
+      try { out.push(await fromRow(this.questions, header, cells, this.key, this.sheetId)); }
+      catch (err) {
+        if (!older || err.code !== 'cell_open_failed') throw err;
+        out.push({ ...(await fromRow(this.questions, header, cells, null, this.sheetId)), older: true });
+      }
     }
     return out;
   }

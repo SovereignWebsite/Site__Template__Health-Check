@@ -246,8 +246,11 @@ test('Drive: an older passphrase-wrapped account migrates once, verified before 
   const second = browser();
   await second.signIn();
   assert.deepEqual(await second.grantDrive(), { exists: true, legacy: true });
-  await assert.rejects(second.history(), error('migrate'));
-  await assert.rejects(second.save(another), error('migrate'));
+  // History reads without a passphrase and writes nothing: the older row is listed, locked (older format).
+  const n = calls.length;
+  const [locked] = await second.history();
+  assert.deepEqual([locked.id, locked.savedAt, locked.older, locked.locked.length], [response.id, response.savedAt, true, 18]);
+  assert.ok(calls.slice(n).every(c => c.method === 'GET'));
   await assert.rejects(second.migrate(generateRecoveryPhrase()), error('unlock'));
   assert.ok(KEY_FILE in data.appData && !(DATA_KEY_FILE in data.appData));
   // A data key that does not read back as the same key stops the migration with the wrapped key kept.
@@ -268,6 +271,53 @@ test('Drive: an older passphrase-wrapped account migrates once, verified before 
   assert.deepEqual(await third.history(), [response]);
   assert.deepEqual(await third.save(another), { created: true });
   assert.deepEqual(await third.history(), [response, another]);
+});
+
+test('Drive: an older passphrase-wrapped account saves with no passphrase: a new data key, the row saved, nothing deleted', async () => {
+  const { connect, accounts, browser, calls } = testDrive();
+  const first = await connect();
+  await first.save(response);
+  const data = accounts.get('A');
+  const phrase = generateRecoveryPhrase();
+  const older = await createUserKey(phrase, 'A');
+  const { toRow } = await import('../site/js/store.mjs');
+  const cells = await toRow(questions, response, older.key, data.sheet, { encryptAll: true });
+  data.rows[1] = [data.rows[1][0], ...cells];
+  delete data.appData[DATA_KEY_FILE];
+  data.appData[KEY_FILE] = older.wrapped;
+  const sheet = data.sheet;
+  const second = browser();
+  await second.signIn();
+  assert.deepEqual(await second.grantDrive(), { exists: true, legacy: true });
+  calls.length = 0;
+  // Save goes straight through: no migrate error, no passphrase.
+  assert.deepEqual(await second.save(another), { created: true });
+  // Written: only the new data key and one appended row, in the same sheet. Nothing deleted, the wrapped key kept.
+  assert.ok(!calls.some(c => c.method === 'DELETE'));
+  assert.equal(data.sheet, sheet);
+  assert.equal(data.rows.length, 3);
+  assert.ok(data.rows[2].slice(4).every(isEncrypted));
+  assert.deepEqual(Object.keys(data.appData).sort(), [CONFIG_FILE, DATA_KEY_FILE, KEY_FILE].sort());
+  assert.deepEqual(data.appData[KEY_FILE], older.wrapped);
+  // The older row is locked (older format); the new one reads back in full, in this session and the next.
+  const check = rows => {
+    assert.deepEqual(rows.map(r => [r.id, Boolean(r.older)]), [[response.id, true], [another.id, false]]);
+    assert.deepEqual(rows[1], another);
+  };
+  check(await second.history());
+  const third = browser();
+  await third.signIn();
+  assert.deepEqual(await third.grantDrive(), { exists: true, legacy: true });
+  check(await third.history());
+  assert.deepEqual(await third.save({ ...another, id: crypto.randomUUID() }).then(r => r.created), true);
+  // Optional: the passphrase unlocks the older row for this session only, writing nothing.
+  calls.length = 0;
+  await assert.rejects(third.migrate(generateRecoveryPhrase()), error('unlock'));
+  const unlocked = await third.migrate(phrase);
+  assert.deepEqual(unlocked[0], response);
+  assert.deepEqual(unlocked[1], another);
+  assert.ok(calls.every(c => c.method === 'GET'));
+  assert.ok(KEY_FILE in data.appData);
 });
 
 test('Drive: retry after a lost acknowledgement, reject conflicting IDs and allow a different response', async () => {

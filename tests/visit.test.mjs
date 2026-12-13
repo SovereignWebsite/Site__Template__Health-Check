@@ -6,6 +6,9 @@ import { questions, installDeviceStorage } from './helpers.mjs';
 import { SIGNED_IN_FLAG } from '../site/js/device.mjs';
 import { mountVisit } from '../site/js/visit.mjs';
 import { sections } from '../site/js/questionnaire.mjs';
+import { GoogleStore } from '../site/js/store.mjs';
+import { createUserKey } from '../site/js/crypto.mjs';
+import { syntheticUsers } from '../site/js/synthetic.mjs';
 
 // Exercise the page controller with its real stores and the in-memory Google rehearsal.
 // This small DOM models controls and events only. Layout needs a separate browser check.
@@ -298,6 +301,38 @@ test('Google: sign-in asks for identity only, from a click, and History asks for
   assert.match(prompts[1], /drive\.appdata .*drive\.file/);
   assert.match(ui.screen.textContent, /No checks saved/);
   assert.deepEqual(writes, []);
+});
+
+test('Google: an account with an older passphrase-wrapped key saves straight away, with no passphrase screen', async t => {
+  const { sim } = mockGoogle(t);
+  // An account from before passphrases were removed: a wrapped key and one row only that key opens.
+  const check = new GoogleStore({ clientId: sim.driveClientId }, { questions, env: sim.driveEnv });
+  await check.signIn();
+  await check.grantDrive();
+  const [{ person, response }] = syntheticUsers(questions, 1, 2026);
+  const { key, wrapped } = await createUserKey(person.passphrase, check.keyOwner);
+  await check.saveKey(wrapped);
+  check.useKey(key);
+  await check.saveResponse(response);
+  await check.signOut();
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  assert.doesNotMatch(ui.screen.textContent, /passphrase/i);
+  assert.match(ui.screen.textContent, /Your saved check/);
+  assert.ok(ui.find('Choose answers to share'));
+  await ui.click('All checks');
+  assert.match(ui.screen.textContent, /Locked \(older format\)/);
+  assert.ok(ui.find('Open check 1'));
+  assert.ok(!ui.find('Open check 2'));
+  assert.ok(ui.find('Unlock older checks with your passphrase'));
+  // A new data key now sits beside the older wrapped key, which is kept.
+  const after = new GoogleStore({ clientId: sim.driveClientId }, { questions, env: sim.driveEnv });
+  await after.signIn();
+  await after.grantDrive();
+  assert.ok(await after.loadDataKey());
+  assert.equal((await after.loadKey()).wrappedKey, wrapped.wrappedKey);
 });
 
 test('Configured client: save without a passphrase, reopen in a clean tab straight to history, grant one reader and revoke', async t => {

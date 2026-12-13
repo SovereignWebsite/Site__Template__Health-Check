@@ -89,7 +89,9 @@ test('Rehearsal: a wrapped key from the deployed check migrates once to the visi
   const visit = driveStore(demo);
   await visit.signIn();
   assert.deepEqual(await visit.grantDrive(), { exists: true, legacy: true });
-  await assert.rejects(visit.history(), { code: 'migrate' });
+  const [locked] = await visit.history();
+  assert.deepEqual([locked.id, locked.older, locked.locked.length], [first.id, true, 4]);
+  assert.equal(writes.length, before);
   await assert.rejects(visit.migrate('wrong test passphrase'), { code: 'unlock' });
   assert.deepEqual(await visit.migrate(person.passphrase), [first]);
   assert.deepEqual(writes.slice(before), ['/upload/drive/v3/files']);

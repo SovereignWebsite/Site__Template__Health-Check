@@ -1,5 +1,5 @@
 // The visit lives in one tab. Network operations always start from a button.
-import { dashboard, heroOrder, samples, checkSummary, cellSummary } from './dashboard.mjs';
+import { dashboard, heroOrder, samples, checkSummary } from './dashboard.mjs';
 import { forgetDevice, rememberSignIn, signInRemembered } from './device.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
 import { sections, validateAnswers, rangeHint } from './questionnaire.mjs';
@@ -10,7 +10,6 @@ import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
-import { isEncrypted } from './crypto.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
 import { samplePanel } from './sample-panel.mjs';
@@ -46,7 +45,9 @@ export function mountVisit(doc, questions, live = false) {
   }
   let busy = false, page = 0, index = 0, answers = {}, pending, current;
   let drive, owner, granted = false, exists = false, legacy = false;
-  let rows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
+  // olderRows: checks saved with a passphrase before it was removed, listed as locked (older format) and kept out of
+  // everything else.
+  let rows = [], olderRows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
   // Only describe completed actions in this tab. Keep values, addresses and credentials out of the timeline.
   const events = [];
   function record(action) {
@@ -159,7 +160,7 @@ export function mountVisit(doc, questions, live = false) {
     exists = granted = legacy = false;
     answers = {};
     index = 0;
-    rows = [];
+    rows = olderRows = [];
     selected.clear();
     shares = [];
     events.length = 0;
@@ -459,7 +460,7 @@ export function mountVisit(doc, questions, live = false) {
     record('Read the sheet reference and key file status. Found ' + snapshot.rows.length + ' saved checks. No changes made.');
     show(4, null, null,
       actions(alt('Refresh stored data', inspect), btn('Open history', history),
-        legacy && alt('Unlock older checks with your passphrase', () => migrate(history))),
+        legacy && alt('Unlock older checks with your passphrase', migrate)),
       renderInspector(doc, snapshot, { questions, responses: rows, live, events }),
       ...sheetActions(snapshot));
   }
@@ -479,51 +480,46 @@ export function mountVisit(doc, questions, live = false) {
     record(exists ? 'Connected Drive. Found your saved checks.' : 'Connected Drive. No saved checks yet.');
     return next();
   }
-  // Older accounts only: their key is still wrapped with a passphrase. Unlocking once moves it to Drive app data.
-  function migrate(next) {
+  // Older accounts only, and optional (never needed to save): their older checks were saved with a passphrase.
+  function migrate() {
     const key = input('password', { spellcheck: 'false', autocomplete: 'off' });
     show(2, 'Older checks', 'Unlock older checks with your passphrase',
       p(owner.email),
-      p('These checks were saved with a passphrase. Enter it once: the key then moves to your Google Drive app data, and this site will not ask for it again.', 'lede'),
+      p('These older checks were saved with a passphrase. You do not need it to save new checks. Enter it only if you want to read the older ones.', 'lede'),
       field('Passphrase or recovery phrase', key),
       actions(btn('Unlock older checks', async () => {
         const phrase = key.value;
         key.value = '';
         lockRows();
-        rows = byVisitDate(await drive.migrate(phrase));
+        setRows(await drive.migrate(phrase));
         legacy = false;
         exists = true;
-        record('Unlocked older checks and moved the key to Drive app data.');
-        return next === save ? review() : displayHistory();
-      }), alt('See how it is saved', inspect)));
+        record('Unlocked older checks.');
+        return displayHistory();
+      }), alt('Back to history', history)));
   }
   function lockRows() {
-    rows = [];
+    rows = olderRows = [];
     current = null;
     selected.clear();
   }
   async function refresh() {
     lockRows();
-    rows = byVisitDate(await drive.history());
-    record('Read ' + rows.length + ' saved checks for this account.');
+    setRows(await drive.history());
+    record('Read ' + rows.length + ' saved checks for this account.' + (olderRows.length ? ' ' + olderRows.length + ' older checks are locked (older format).' : ''));
+  }
+  function setRows(all) {
+    rows = byVisitDate(all.filter(r => !r.older));
+    olderRows = byVisitDate(all.filter(r => r.older));
   }
   async function save() {
     if (!granted) return connectDrive(save);
-    if (legacy) return migrate(save);
     pending ||= { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: 'Synthetic test visit', answers: { ...answers } };
     lockRows();
-    try {
-      const result = await drive.save(pending);
-      record(result.created ? 'Appended one row with all 18 answers encrypted.' : 'Matched an existing check. No duplicate row added.');
-      exists = true;
-      await refresh();
-    } catch (err) {
-      if (err.code === 'migrate') {
-        legacy = exists = true;
-        return migrate(save);
-      }
-      throw err;
-    }
+    const result = await drive.save(pending);
+    record(result.created ? 'Appended one row with all 18 answers encrypted.' : 'Matched an existing check. No duplicate row added.');
+    exists = true;
+    await refresh();
     const stored = rows.find(r => r.id === pending.id);
     if (!stored || questions.some(q => stored.answers[q.id] !== pending.answers[q.id])) {
       return alertUser('Could not verify the saved check. Open history before trying again.');
@@ -545,49 +541,26 @@ export function mountVisit(doc, questions, live = false) {
   async function history() {
     if (!granted) return connectDrive(history);
     // A previous write may have reached Drive even when the response was lost.
-    try {
-      await refresh();
-      if (rows.length) exists = true;
-    } catch (err) {
-      if (err.code !== 'migrate') throw err;
-      legacy = exists = true;
-      return lockedHistory();
-    }
+    await refresh();
+    if (rows.length || olderRows.length) exists = true;
     displayHistory();
-  }
-  // An older account before migration: saved dates and the original cells, read only.
-  async function lockedHistory() {
-    const snapshot = await drive.inspectStorage();
-    // By the visit's date, newest first; each row still opens its own sheet row.
-    const at = snapshot.headers.indexOf('saved_at');
-    const dated = byVisitDate(snapshot.rows.map((r, row) => ({ savedAt: r[at], row })));
-    show(2, 'Private history', 'Your checks',
-      p(dated.length + (dated.length === 1 ? ' saved check' : ' saved checks') + ' · Encrypted answers are locked.', 'lede'),
-      actions(btn('Unlock older checks with your passphrase', () => migrate(history)), alt('View spreadsheet', inspect)),
-      dated.slice().reverse().map(({ savedAt, row }, i) => box('row', when(savedAt, lockedSummary(snapshot, row)),
-        quiet('View check ' + (dated.length-i), () => inspectRow(snapshot, row)))),
-      p('You can see the original cells now. The passphrase is needed once, to move the key to your Drive app data.', 'note'));
   }
   // A History row: the date, then a one-line summary of sleep, activity and energy (R5-05).
   function when(savedAt, summary) {
     return h('div', { class: 'when' }, p(checkDate(savedAt)), p(summary, 'summary'));
   }
-  // Before migration, from the cells already read: a clear cell is its value, an encrypted one is locked.
-  const lockedSummary = (snapshot, row) => cellSummary(snapshot.headers, snapshot.rows[row], isEncrypted);
-  function inspectRow(snapshot, selectedIndex) {
-    show(4,null,null,actions(alt('Back to history', history),btn('Unlock older checks with your passphrase', () => migrate(history))),
-      renderInspector(doc,snapshot,{questions,live,events,selectedIndex}));
-  }
   function displayHistory() {
     show(2, 'Private history', 'Your checks',
       digitalAction(2, rows, displayHistory),
-      p(rows.length ? 'Open a check to view it or share selected answers.' : 'No checks saved yet.', 'lede'),
+      p(rows.length ? 'Open a check to view it or share selected answers.' : olderRows.length ? 'No new checks saved yet.' : 'No checks saved yet.', 'lede'),
       rows.length > 0 && dashboard(doc,h,rows),
       actions(alt('View spreadsheet', inspect)),
       rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),
+      olderRows.slice().reverse().map(r => box('row', when(r.savedAt, 'Locked (older format)'))),
       actions(btn('New check', () => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); }),
-        Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)));
+        Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)),
+      legacy && olderRows.length > 0 && actions(alt('Unlock older checks with your passphrase', migrate)));
   }
 
   function sharing() {
