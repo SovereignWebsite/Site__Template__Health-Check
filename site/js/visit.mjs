@@ -7,7 +7,7 @@ import { formatValue, download, toJSON } from './results.mjs';
 import { syntheticUsers } from './synthetic.mjs';
 import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
-import { reportText, recipientEmail } from './visit-model.mjs';
+import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
@@ -405,7 +405,7 @@ export function mountVisit(doc, questions, live = false) {
         const phrase = key.value;
         key.value = '';
         lockRows();
-        rows = await drive.migrate(phrase);
+        rows = byVisitDate(await drive.migrate(phrase));
         legacy = false;
         exists = true;
         record('Unlocked older checks and moved the key to Drive app data.');
@@ -419,7 +419,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   async function refresh() {
     lockRows();
-    rows = await drive.history();
+    rows = byVisitDate(await drive.history());
     record('Read ' + rows.length + ' saved checks for this account.');
   }
   async function save() {
@@ -473,12 +473,14 @@ export function mountVisit(doc, questions, live = false) {
   // An older account before migration: saved dates and the original cells, read only.
   async function lockedHistory() {
     const snapshot = await drive.inspectStorage();
-    const dates = snapshot.rows.map(r => r[snapshot.headers.indexOf('saved_at')]);
+    // By the visit's date, newest first; each row still opens its own sheet row.
+    const at = snapshot.headers.indexOf('saved_at');
+    const dated = byVisitDate(snapshot.rows.map((r, row) => ({ savedAt: r[at], row })));
     show(2, 'Private history', 'Your checks',
-      p(dates.length + (dates.length === 1 ? ' saved check' : ' saved checks') + ' · Encrypted answers are locked.', 'lede'),
+      p(dated.length + (dated.length === 1 ? ' saved check' : ' saved checks') + ' · Encrypted answers are locked.', 'lede'),
       actions(btn('Unlock older checks with your passphrase', () => migrate(history)), alt('View spreadsheet', inspect)),
-      dates.reverse().map((date,i) => box('row', p(new Date(date).toLocaleString('en-GB')),
-        quiet('View check ' + (dates.length-i), () => inspectRow(snapshot, dates.length-1-i)))),
+      dated.slice().reverse().map(({ savedAt, row }, i) => box('row', p(new Date(savedAt).toLocaleString('en-GB')),
+        quiet('View check ' + (dated.length-i), () => inspectRow(snapshot, row)))),
       p('You can see the original cells now. The passphrase is needed once, to move the key to your Drive app data.', 'note'));
   }
   function inspectRow(snapshot, selectedIndex) {

@@ -4,6 +4,7 @@ import { questions } from './helpers.mjs';
 import { mountVisit } from '../site/js/visit.mjs';
 import { samplePanel } from '../site/js/sample-panel.mjs';
 import { profileAnswers } from '../site/js/sample-profiles.mjs';
+import { byVisitDate } from '../site/js/visit-model.mjs';
 
 // The test data panel in the rehearsal, with the real stores and the in-memory Google rehearsal.
 // A small DOM that models controls and events only, like tests/visit.test.mjs.
@@ -31,11 +32,13 @@ class Element {
   }
 }
 
-async function rehearsal(t) {
+async function rehearsal(t, { digitalMe = false } = {}) {
   const network = t.mock.method(globalThis, 'fetch', () => { throw Error('Unexpected network call'); });
   t.after(() => assert.equal(network.mock.callCount(), 0));
   const boxes = Object.fromEntries(['screen', 'steps', 'session', 'status'].map(id => [id, new Element('div')]));
-  await mountVisit({ location: { origin: 'http://127.0.0.1' }, getElementById: id => boxes[id], createElement: tag => new Element(tag) }, questions);
+  const doc = { location: { origin: 'http://127.0.0.1' }, getElementById: id => boxes[id], createElement: tag => new Element(tag) };
+  if (digitalMe) Object.assign(doc, { body: { dataset: { mode: 'rehearsal' } }, location: { origin: 'http://127.0.0.1', protocol: 'http:', search: '' } });
+  await mountVisit(doc, questions);
   const all = () => Object.values(boxes).flatMap(box => box.all());
   const named = name => all().find(e => e.name === name);
   const label = e => e instanceof Element ? e.children.map(label).join('') : String(e);
@@ -116,4 +119,44 @@ test('Sample panel: in Google mode only the profile is offered, never past dates
   assert.deepEqual(names, ['profile']);
   assert.match(panel.textContent, /available in the offline rehearsal only/);
   assert.ok(!panel.textContent.includes('Generate series'));
+});
+
+// Follow-up from 248fa64: History and Digital Me list visits by the visit's date, not the order they were saved.
+test('History and Digital Me: back-dated checks appear in date order, not save order', async t => {
+  const ui = await rehearsal(t, { digitalMe: true });
+  const save = async (profile, when, ago) => {
+    if (!ui.named('ago')) { await ui.click('All checks'); await ui.click('New check'); }
+    ui.set({ profile, when, ago });
+    await ui.click('Fill with this profile');
+    await ui.click('Save encrypted check');
+  };
+  await save(7, 'weeks', 0);   // today, saved first
+  await save(1, 'months', 3);  // three months ago, saved second
+  await save(4, 'weeks', 2);   // two weeks ago, saved last
+  await ui.click('All checks');
+  const dates = [...ui.screen.textContent.matchAll(/(\d{2})\/(\d{2})\/(\d{4}), \d{2}:\d{2}:\d{2}Open check (\d)/g)]
+    .map(([, d, m, y, n]) => ({ at: Date.UTC(y, m - 1, d), n: Number(n) }));
+  assert.deepEqual(dates.map(x => x.n), [3, 2, 1], 'newest first, numbered by date');
+  assert.ok(dates[0].at > dates[1].at && dates[1].at > dates[2].at, 'listed newest first');
+  await ui.click('Open check 1');
+  assert.ok(ui.screen.textContent.includes(questions.find(q => q.id === 'smoking').text + 'Yes'), 'check 1 is the oldest (profile 1)');
+  await ui.click('All checks');
+  await ui.click('Digital Me');
+  const labels = ui.all().filter(e => e.tagName === 'SPAN' && /^Check \d/.test(ui.label(e))).map(e => ui.label(e));
+  assert.equal(labels.length, 3);
+  const times = labels.map(l => { const [d, m, y] = l.split(' · ')[1].split(',')[0].split('/'); return Date.UTC(y, m - 1, d); });
+  assert.deepEqual(labels.map(l => l.split(' · ')[0]), ['Check 1', 'Check 2', 'Check 3']);
+  assert.ok(times[0] < times[1] && times[1] < times[2], 'Digital Me lists visits oldest first');
+});
+
+test('byVisitDate: oldest first, equal dates keep save order, input unchanged', () => {
+  const rows = [
+    { id: 'a', savedAt: '2026-12-13T09:00:00.000Z' },
+    { id: 'b', savedAt: '2026-09-13T09:00:00.000Z' },
+    { id: 'c', savedAt: '2026-11-29T09:00:00.000Z' },
+    { id: 'd', savedAt: '2026-09-13T09:00:00.000Z' },
+  ];
+  assert.deepEqual(byVisitDate(rows).map(r => r.id), ['b', 'd', 'c', 'a']);
+  assert.deepEqual(rows.map(r => r.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(byVisitDate([]), []);
 });
