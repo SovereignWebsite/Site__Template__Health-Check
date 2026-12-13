@@ -150,7 +150,7 @@ test('Example: each History row has a one-line summary of sleep, activity and en
   await ui.click('Row details');
   const cells = () => ui.screen.textContent.split('Select a saved row')[1].split('Local copies')[0];
   const stored = cells();
-  assert.match(stored, /saved_atClear2026-12-12T00:00:00\.000Z/);
+  assert.match(stored, /saved_atClear.*2026-12-12T00:00:00\.000Z/);
   assert.match(stored, /enc2:/);
   await ui.click('History');
   await ui.click('Advanced');

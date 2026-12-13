@@ -50,6 +50,9 @@
 .inspector td summary { margin-block: -.65rem }
 .inspector td details[open] summary { margin-bottom: 0 }
 .inspect-clear { display: block; font-size: .85rem; color: var(--muted); font-weight: 650 }
+/* R5-07: Row details shows the saved date in words, the stored value below it */
+.inspect-when { display: block }
+.inspector code.inspect-raw { display: block; font-size: .8rem; color: var(--muted) }
 .inspect-warning {
   padding: .75rem 1rem;
   background: var(--warn-bg, #fff5e7);

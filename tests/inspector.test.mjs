@@ -128,3 +128,48 @@ test('only matching unlocked answers become local JSON and CSV, and each downloa
   assert.equal(panel.all('pre').length, 0);
   assert.equal(panel.all('button').length, 4);
 });
+
+// R5-07: the spreadsheet view and Row details write the saved date in words, as the rest of the site; the stored
+// value stays visible (the cell's note, Row details, As saved) and the snapshot itself is not changed.
+test('R5-07: saved dates read "13 Dec 2026, 06:14" on screen while the stored cells stay identical', async t => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('Inspector contacted the network'));
+  const sim = createRehearsal();
+  const store = new GoogleStore({ clientId: sim.driveClientId }, { questions, env: sim.driveEnv });
+  await store.signIn();
+  await store.grantDrive();
+  const { key, wrapped } = await createUserKey('Synthetic test phrase', store.keyOwner);
+  await store.saveKey(wrapped);
+  store.useKey(key);
+  const [first] = syntheticUsers(questions, 1);
+  const savedAt = '2026-12-13T06:14:09.123Z';
+  await store.saveResponse({ ...first.response, savedAt });
+  const snapshot = await store.inspectStorage();
+  const stored = structuredClone(snapshot);
+  const responses = await store.listResponses();
+  const panel = renderInspector(document(), snapshot, { questions, responses });
+  const shown = checkDate(savedAt);
+  assert.match(shown, /^13 Dec 2026, \d\d:\d\d$/);
+  const at = snapshot.headers.indexOf('saved_at');
+  const cell = () => panel.all('button').find(b => (b.attrs['aria-label'] ?? '').includes(' saved_at '));
+  // Spreadsheet: the date in words, never the numeric form; selecting the cell shows the stored value too.
+  assert.equal(cell().textContent, shown);
+  assert.doesNotMatch(panel.textContent, /\d\d\/\d\d\/\d{4}/);
+  cell().click();
+  assert.ok(panel.all('output')[0].textContent.endsWith(shown + ' · stored as ' + savedAt));
+  // As saved stays raw: the exact stored value.
+  panel.all('button').find(b => b.textContent === 'As saved').click();
+  assert.equal(cell().textContent, savedAt);
+  // Row details: the option names the date in words; the stored value is kept below it, exactly.
+  panel.all('button').find(b => b.textContent === 'Row details').click();
+  const [select] = panel.all('select');
+  assert.match(select.all('option')[0].textContent, new RegExp('^Row 2 · ' + shown + ' · '));
+  const row = panel.all('tr').find(tr => tr.all('th')[0]?.textContent === 'saved_at');
+  const td = row.all('td')[0];
+  assert.equal(td.all('span').find(s => s.attrs.class === 'inspect-when').textContent, shown);
+  assert.equal(td.all('code')[0].textContent, savedAt);
+  // What is stored, and so what is written and exported, is unchanged.
+  assert.deepEqual(snapshot, stored);
+  assert.equal(snapshot.rows[0][at], savedAt);
+  assert.equal((await store.listResponses())[0].savedAt, savedAt);
+  assert.match(toCSV(questions, responses), new RegExp(savedAt.replaceAll('.', '\\.')));
+});

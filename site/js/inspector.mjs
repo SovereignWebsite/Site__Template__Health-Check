@@ -80,6 +80,10 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
         const details = el('details');
         details.append(el('summary', 'Encrypted · Show ciphertext'), el('code', row[i]));
         cell.append(details);
+      } else if (name === 'saved_at') {
+        // R5-07: the date as the rest of the site writes it, with the stored value kept below it.
+        cell.append(el('span', 'Clear', { class: 'inspect-clear' }), el('span', checkDate(row[i]), { class: 'inspect-when' }),
+          el('code', row[i], { class: 'inspect-raw' }));
       } else {
         cell.append(el('span', 'Clear', { class: 'inspect-clear' }), el('code', row[i]));
       }
@@ -101,7 +105,8 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
     const cell = (tr, text, scope, cls = '') => tr.append(el(scope ? 'th' : 'td', text, scope ? {scope,class:cls} : {class:cls}));
     const tr = el('tr');
     const letter = i => String.fromCharCode(65+i);
-    const date = row => new Date(row[headers.indexOf('saved_at')]).toLocaleDateString('en-GB');
+    // R5-07: "13 Dec 2026, 06:14" (checkDate) as everywhere else, not "13/12/2026"; the cell's note keeps the stored value.
+    const date = row => checkDate(row[headers.indexOf('saved_at')]);
     const group = id => 'group-' + groupIndex(questions.find(q => q.id === id));
 
     const byId = new Map(responses.map(r => [r.id,r]));
@@ -156,7 +161,8 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
           const button = el('button',label,{type:'button', 'aria-label':addr+' '+headers[i]+' '+label});
           button.addEventListener('click', () => {
             const q = questions.find(q => q.id === name);
-            input.textContent = addr + ' · ' + (raw ? name : q?.text ?? name) + '   ' + (raw ? v : label);
+            input.textContent = addr + ' · ' + (raw ? name : q?.text ?? name) + '   ' + (raw ? v : label) +
+              (!raw && name === 'saved_at' ? ' · stored as ' + v : '');
           });
           td.append(button);
           line.append(td);
@@ -174,7 +180,7 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
     const label = el('label', 'Select a saved row');
     const select = el('select');
     rows.forEach((row,index) => select.append(el('option',
-      'Row ' + (index+2) + ' · ' + row[headers.indexOf('saved_at')] + ' · ' + row[headers.indexOf('label')], {value:index})));
+      'Row ' + (index+2) + ' · ' + checkDate(row[headers.indexOf('saved_at')]) + ' · ' + row[headers.indexOf('label')], {value:index})));
     label.append(select);
     select.value = String(selectedIndex ?? rows.length-1);
     const detail = el('div');
