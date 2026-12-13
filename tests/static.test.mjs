@@ -225,8 +225,7 @@ test('the home page is a static product page: Google sign-in and the rehearsal a
     // Dinis, 13 Dec 2026: "note that all pages, including the home page should cost 10p" (superseding the earlier
     // demo-only meter). The one exception is /admin/agents/: a page with no script and no script-src, built from other
     // repositories' public text, so nothing it shows can run; it stays script-free.
-    // R9-04 (round 9): /doctor/ is read by the doctor, not the account holder, so it carries no credit chip either.
-    const unmetered = [ADMIN_AGENTS, DOCTOR].map(p => join(site, p)).includes(f);
+    const unmetered = [ADMIN_AGENTS].map(p => join(site, p)).includes(f);
     assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
     assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
   }

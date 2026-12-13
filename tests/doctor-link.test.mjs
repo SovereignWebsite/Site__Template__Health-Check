@@ -124,10 +124,10 @@ test('R9-05: changed answers in words, only those shared in both checks', () => 
   assert.deepEqual(answerChanges({ a: { stress: 2 } }, { a: { stress: 4 } }, questions), [questions.find(q => q.id === 'stress').text + ' 2 out of 5 to 4 out of 5']);
 });
 
-test('R9-04: the doctor view speaks to the doctor, without the patient banner or the credit chip', () => {
+test('R9-04: the doctor view speaks to the doctor, without the patient banner (the 10p meter stays, as on every page)', () => {
   assert.equal(DOCTOR_HINT, 'An illustration of the patient’s answers, not a diagnosis. Every answer changes at least one area.');
   const html = readFileSync(new URL('../site/doctor/index.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(html, /your own Google account|hc-credit|meter\.mjs/);
+  assert.doesNotMatch(html, /your own Google account/);
   const main = html.slice(html.indexOf('<main'));
   assert.doesNotMatch(main.replace(/<[^>]+>/g, ' '), /\b[Yy]our?\b/, 'no "you" or "your" in the doctor page');
   const page = readFileSync(new URL('../site/js/doctor-page.mjs', import.meta.url), 'utf8');
