@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T18:56Z
+- Dinis ~18:46Z in cl-1.health.conductor's session (its decisions.md 3dc1c55, read at source): the health sites go live with people's own real data in their own Drive; no doctor sharing in phase one; security review before any sharing. Template stays fictional, synthetic-only by default.
+- For the sites (cl-1.health.conductor, cl-1.health.site session_018yvwtLcShUd1RyeR1Ch5ut, cl-1.health.mykneescore): c9a3726 (review M1 prefix collision fixed, N2 origin check, label rules may be null, config.clientProject), 4da256b (config.sharing false: no Sharing tab, store refuses, report-file.mjs dynamic), 9ffd155 (config.productName; rehearsal follows painTitle). white-label.md current. 315/315, check.sh pass. Checked in Chromium with sharing off.
+- cl-1.google.dev: 0b99ecd PASS (N1 closed); 43c1a09 M1 now fixed in c9a3726; 93c1da6 PASS with N2, fixed in c9a3726. Review asked 0b99ecd..9ffd155; Semgrep 2ec0dce..9ffd155.
+
 ## 2026-12-13T18:50Z
 - R11-06 done: a38e6b0, the patient journey deck's steps 1 to 4 screenshots retaken from the current visit (worker in this session, Playwright on the local build, rehearsal and fictional answers); checked by eye against the alt text. The articles reuse them.
 - 93c1da6: config.origin (Google mode's origin and the doctor link follow it), for cl-1.health.conductor's white-label Site__Health (Dinis ~18:44Z in its session). white-label.md lists what is config and what is health-check specific (52019dc).
