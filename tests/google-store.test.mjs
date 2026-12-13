@@ -493,3 +493,11 @@ test('the reuse options refuse what would mix sites or loosen checks by mistake'
   assert.throws(() => createDriveStore({ clientId: config.clientId, questions: ten, questionCount: 10, painStore: {} }), (e) => e.code === 'configuration');
   assert.ok(createDriveStore({ clientId: config.clientId, questions: ten, questionCount: null }));
 });
+
+test('the site origin is one setting: Google mode and the doctor link both follow config.origin', async () => {
+  const { liveOrigin } = await import('../site/js/visit-config.mjs');
+  const { DOCTOR_URL } = await import('../site/js/doctor-link.mjs');
+  assert.equal(config.origin, 'https://health-check.template.sovereignweb.site');
+  assert.equal(liveOrigin, config.origin);
+  assert.equal(DOCTOR_URL, `${config.origin}/doctor/`);
+});
