@@ -262,17 +262,18 @@ export function mountVisit(doc, questions, live = false) {
         label: row.savedAt ? 'Check ' + (i + 1) + ' · ' + new Date(row.savedAt).toLocaleString('en-GB') : 'Current answers',
         answers: row.answers,
       }));
-      const cancel = () => run(back);
-      const panel = selection(doc, questions, visits, rows => run(() => {
+      // Straight to the viewer with every visit and question; "Change selection" opens the picker as it stands.
+      const view = rows => {
         const snapshot = project(questions, rows);
         const { frame, dispose } = portrait(doc, snapshot);
         show(tab, 'Local rehearsal', 'Digital Me',
-          actions(alt('Change selection', () => { showPicker(); panel.edit(); }), quiet('Close Digital Me', back)), frame,
+          actions(alt('Change selection', () => { show(tab, 'Local rehearsal', 'Digital Me', panel); panel.edit(); }),
+            quiet('Close Digital Me', back)), frame,
           p('The figure groups your selected answers by topic. It does not assess your health.', 'hint'));
         closePortrait = dispose;
-      }), cancel);
-      function showPicker() { show(tab, 'Local rehearsal', 'Digital Me', panel); }
-      showPicker();
+      };
+      const panel = selection(doc, questions, visits, rows => run(() => view(rows)), () => run(back));
+      view(panel.selections());
     }
     return alt('Digital Me', pick);
   }

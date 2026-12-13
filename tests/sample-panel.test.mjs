@@ -24,6 +24,7 @@ class Element {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   focus() {}
+  remove() {}
   addEventListener(type, fn) { this.handlers.set(type, fn); }
   emit(type) { return this.handlers.get(type)?.({ target: this, currentTarget: this }); }
   all() {
@@ -37,7 +38,9 @@ async function rehearsal(t, { digitalMe = false } = {}) {
   t.after(() => assert.equal(network.mock.callCount(), 0));
   const boxes = Object.fromEntries(['screen', 'steps', 'session', 'status'].map(id => [id, new Element('div')]));
   const doc = { location: { origin: 'http://127.0.0.1' }, getElementById: id => boxes[id], createElement: tag => new Element(tag) };
-  if (digitalMe) Object.assign(doc, { body: { dataset: { mode: 'rehearsal' } }, location: { origin: 'http://127.0.0.1', protocol: 'http:', search: '' } });
+  // Digital Me opens its sandboxed frame at once; the frame host listens for pagehide on the window.
+  if (digitalMe) Object.assign(doc, { body: { dataset: { mode: 'rehearsal' } }, location: { origin: 'http://127.0.0.1', protocol: 'http:', search: '' },
+    defaultView: { addEventListener() {}, removeEventListener() {} } });
   await mountVisit(doc, questions);
   const all = () => Object.values(boxes).flatMap(box => box.all());
   const named = name => all().find(e => e.name === name);
@@ -141,7 +144,8 @@ test('History and Digital Me: back-dated checks appear in date order, not save o
   await ui.click('Open check 1');
   assert.ok(ui.screen.textContent.includes(questions.find(q => q.id === 'smoking').text + 'Yes'), 'check 1 is the oldest (profile 1)');
   await ui.click('All checks');
-  await ui.click('Digital Me');
+  await ui.click('Digital Me');                // opens the viewer with every visit and question
+  await ui.click('Change selection');          // the picker lists the visits; this also closes the frame
   const labels = ui.all().filter(e => e.tagName === 'SPAN' && /^Check \d/.test(ui.label(e))).map(e => ui.label(e));
   assert.equal(labels.length, 3);
   const times = labels.map(l => { const [d, m, y] = l.split(' · ')[1].split(',')[0].split('/'); return Date.UTC(y, m - 1, d); });

@@ -6,7 +6,7 @@ A reusable browser component for exploring selected self-reports across visits. 
 
 ## Try it in under a minute
 
-**In Health Check** use the [local rehearsal instructions](../../docs/digital-me/README.md#try-it-in-health-check) from this branch. The renderer is already bundled. Select visits and questions in Review or History, preview the selection and choose **View in 3D**. Try changing Sleep duration from 0 to 8.5 hours between visits. [See the complete embedded screen](docs/health-check.jpg). On a narrow stage, scroll below the figure to read the comparison.
+**In Health Check** use the [local rehearsal instructions](../../docs/digital-me/README.md#try-it-in-health-check) from this branch. The renderer is already bundled. Choose **Digital Me** in Review or History: it opens with every visit and question, and **Change selection** narrows them. Try changing Sleep duration from 0 to 8.5 hours between visits. [See the complete embedded screen](docs/health-check.jpg). On a narrow stage, scroll below the figure to read the comparison.
 
 **On its own** build from this directory with Node 24 and npm.
 

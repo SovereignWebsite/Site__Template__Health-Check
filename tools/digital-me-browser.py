@@ -40,14 +40,24 @@ with sync_playwright() as pw:
         button(name).click()
     def check(index):
         page.get_by_role('checkbox').nth(index).check()
-    def view():
-        assert page.locator('iframe').count() == 0
-        click('Preview selection')
-        assert page.locator('iframe').count() == 0
-        click('View in 3D')
+    def frame_ready():
         page.frame_locator('iframe').locator('#world canvas').wait_for()
         assert page.locator('iframe').get_attribute('sandbox') == 'allow-scripts'
         return page.frames[1]
+    def open_dm():
+        # Digital Me opens straight into the viewer with every visit and question (Dinis, 13 Dec 2026).
+        assert page.locator('iframe').count() == 0
+        click('Digital Me')
+        assert not page.locator('.dm-selection').count()
+        return frame_ready()
+    def view():
+        assert page.locator('iframe').count() == 0
+        click('Show in Digital Me')
+        return frame_ready()
+    def only(indexes):
+        boxes = page.get_by_role('checkbox')
+        for i in range(boxes.count()):
+            boxes.nth(i).set_checked(i in indexes)
     def mode(frame, name):
         frame.locator('.toolbar [data-mode="' + name + '"]').click()
         frame.locator('.shell[data-mode="' + name + '"]').wait_for()
@@ -125,14 +135,21 @@ with sync_playwright() as pw:
     page.locator('[name=sleep_hours]').fill('0')
     page.locator('[name=wake_rested][value=false]').locator('..').click()
     click('Review')
-    click('Digital Me')
-    page.locator(".dm-selection").wait_for()
-    assert page.get_by_role('checkbox').count() == 19
-    assert not page.locator(':checked').count() and button('Preview selection').is_disabled()
-    check(0)
-    assert button('Preview selection').is_disabled()
-    check(1)
-    check(3)
+    frame = open_dm()
+    data = page.evaluate('window.lastProjection')
+    assert len(data['visits']) == 1 and len(data['questions']) == 18
+    assert data['visits'][0]['answers']['sleep_hours'] == {'state':'value','value':0}
+    reading(frame, '0', 'hours')
+    if os.getenv('SHOT_DIRECT'):
+        page.wait_for_timeout(600)
+        page.screenshot(path=os.environ['SHOT_DIRECT'])
+    click('Change selection')
+    assert gone(frame)
+    page.locator('.dm-selection').wait_for()
+    assert page.get_by_role('checkbox').count() == 19 and page.locator(':checked').count() == 19
+    only({0})
+    assert button('Show in Digital Me').is_disabled()
+    only({0, 1, 3})
     axe(page)
     frame = view()
     assert frame.evaluate('self.origin') == 'null'
@@ -149,12 +166,15 @@ with sync_playwright() as pw:
     axe(frame)
     click('Change selection')
     assert gone(frame) and page.locator(':checked').count() == 3
-    click('Cancel')
+    frame = view()
+    assert len(page.evaluate('window.lastProjection')['questions']) == 2
+    click('Close Digital Me')
+    assert gone(frame)
     button('Save encrypted check').first.click()
-    click('Digital Me')
-    page.locator(".dm-selection").wait_for()
-    assert not page.locator(':checked').count()
-    click('Cancel')
+    frame = open_dm()
+    assert len(page.evaluate('window.lastProjection')['questions']) == 18
+    click('Close Digital Me')
+    assert gone(frame)
     click('All checks')
     click('New check')
     click('Fill with sample answers')
@@ -163,10 +183,11 @@ with sync_playwright() as pw:
     click('Review')
     button('Save encrypted check').first.click()
     click('History')
-    click('Digital Me')
-    page.locator(".dm-selection").wait_for()
-    for index in [1,0,2,3,4,5,9,14,17]:
-        check(index)
+    frame = open_dm()
+    assert len(page.evaluate('window.lastProjection')['visits']) == 2
+    click('Change selection')
+    assert gone(frame)
+    only({1,0,2,3,4,5,9,14,17})
     frame = view()
     count = len(requests)
     data = page.evaluate('window.lastProjection')

@@ -1,8 +1,11 @@
 // Host only. No selection is shared with the report flow or remembered on re-entry.
 import { sections } from './questionnaire.mjs';
-import { formatValue } from './results.mjs';
 
-export function selection(doc, questions, visits, onView, onCancel) {
+// Opening Digital Me shows every visit and every question at once (Dinis, 13 Dec 2026 ~01:30Z: "pic2 should be the
+// default [all visits and all questions ticked] and in fact why do we need these screens? since it will be much better
+// to go directly to pic4 [the viewer]"). The picker stays behind "Change selection", with the current selection
+// ticked, and goes straight back to the viewer. Only the ticked answers are projected for the frame.
+export function selection(doc, questions, visits, onView, onClose) {
   const el = (tag, cls, ...children) => {
     const node = doc.createElement(tag);
     if (cls) node.className = cls;
@@ -17,7 +20,7 @@ export function selection(doc, questions, visits, onView, onCancel) {
   };
   const root = el('div', 'dm-selection');
   const picker = el('div', '', el('p', 'lede',
-    'Choose visits and the questions to show for each one. You can check the values before opening the 3D view.'));
+    'Choose the visits and the questions to show. Only the ticked answers go to the viewer in this tab, labelled by visit number, with no names or dates.'));
   const visitInputs = new Map(), questionInputs = new Map();
   function options(title, items, inputs) {
     const group = el('fieldset', '', el('legend', '', title));
@@ -25,6 +28,7 @@ export function selection(doc, questions, visits, onView, onCancel) {
       const check = el('input');
       check.type = 'checkbox';
       check.autocomplete = 'off';
+      check.checked = true;
       inputs.set(item, check);
       const label = el('span', '', item.text ?? item.label);
       if (item.confidential) label.append(el('small', 'dm-private', 'Confidential'));
@@ -36,50 +40,35 @@ export function selection(doc, questions, visits, onView, onCancel) {
   const chosenQuestions = () => questions.filter(q => questionInputs.get(q).checked);
   const count = el('p', 'hint');
   count.setAttribute('role', 'status');
-  const next = button('Preview selection', preview);
+  const show = button('Show in Digital Me', () => { const rows = root.selections(); if (rows) onView(rows); });
   function update() {
     const n = chosenVisits().length, m = chosenQuestions().length;
     count.textContent = n + (n === 1 ? ' visit' : ' visits') + ' · ' + m + (m === 1 ? ' question' : ' questions');
-    next.disabled = !n || !m;
+    show.disabled = !n || !m;
   }
-  picker.append(options('1. Choose visits', visits, visitInputs),
-    el('h3', '', '2. Choose questions'),
+  picker.append(options('Visits', visits, visitInputs),
+    el('h3', '', 'Questions'),
     el('div', 'dm-topics', ...sections(questions).map(g => options(g.name, g.questions, questionInputs))),
-    count, el('div', 'actions', next, button('Cancel', onCancel, 'secondary')));
+    count, el('div', 'actions', show, button('Close Digital Me', onClose, 'quiet')));
   picker.addEventListener('change', update);
   update();
   root.append(picker);
 
+  // The picker with the current selection ticked.
   root.edit = () => {
     root.replaceChildren(picker);
-    visitInputs.get(chosenVisits()[0])?.focus();
+    (visitInputs.get(chosenVisits()[0]) ?? visitInputs.values().next().value)?.focus();
   };
 
-  function preview() {
+  // A copy of the ticked answers, one entry per ticked visit, or null when nothing is ticked.
+  root.selections = () => {
     const rows = chosenVisits(), fields = chosenQuestions();
-    if (!rows.length || !fields.length) return;
-    // Preview and confirm the same copy, even if the source visit changes.
+    if (!rows.length || !fields.length) return null;
     const ids = fields.map(q => q.id);
-    const selections = rows.map(({ answers }) => ({
+    return rows.map(({ answers }) => ({
       answers: Object.fromEntries(ids.filter(id => Object.hasOwn(answers, id)).map(id => [id, answers[id]])),
       ids: [...ids],
     }));
-    const heading = el('h3', '', 'Check your selection');
-    heading.tabIndex = -1;
-    root.replaceChildren(heading, el('p', 'lede',
-      'Only these answers go to the viewer in this tab. It labels visits by number and receives no names or dates.'));
-    selections.forEach(({ answers }, i) => {
-      root.append(el('h4', '', 'Visit ' + (i + 1) + ' · ' + rows[i].label));
-      for (const q of fields) {
-        const value = answers[q.id];
-        const display = q.type === 'scale' && typeof value === 'number'
-          ? value + ' out of ' + q.max : formatValue(q, value);
-        root.append(el('div', 'answer', el('span', '', q.text), el('strong', '', display)));
-      }
-    });
-    root.append(el('div', 'actions', button('View in 3D', () => onView(selections)),
-      button('Change selection', root.edit, 'secondary'), button('Cancel', onCancel, 'quiet')));
-    heading.focus();
-  }
+  };
   return root;
 }
