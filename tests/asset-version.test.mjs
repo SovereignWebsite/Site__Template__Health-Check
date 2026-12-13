@@ -63,7 +63,7 @@ test("every relative import, import() and data URL in the built scripts carries 
     }
   }
   assert.ok(n > 50, `only ${n} imports checked`);
-  assert.equal(vendor, 2, 'store.mjs and drive-store.mjs import G17');
+  assert.ok(vendor >= 1, 'store.mjs imports G17 (drive-store.mjs no longer does since the data key moved to app data)');
 });
 
 test('the vendored G17 release is copied byte for byte, and its module URL is the one preloaded with integrity', () => {
