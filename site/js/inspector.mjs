@@ -97,6 +97,10 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
   const book = el('div', undefined, { class: 'book' });
   const modes = el('div', undefined, { class: 'modes', role: 'group', 'aria-label': 'Data view' });
   const view = el('div');
+  // R6-02: the view buttons stay in the document when the view changes (only the stage below them is redrawn),
+  // so a button pressed from the keyboard keeps focus and the next Tab goes on from it.
+  const stage = el('div');
+  book.append(modes, stage);
   function tabular(compare,raw) {
     const area = el('div', undefined, { class: 'scroll-grid', tabindex: '0', role: 'region',
       'aria-label': compare ? 'Compare checks by question' : 'Stored spreadsheet' });
@@ -169,7 +173,7 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
         });
         body.append(line);
       });
-      book.append(input);
+      stage.append(input);
     }
     head.append(tr);
     table.append(head,body);
@@ -196,7 +200,7 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
     });
     function show(i) {
       tabs.forEach((b,j) => b.setAttribute('aria-pressed',String(i === j)));
-      book.replaceChildren(modes);
+      stage.replaceChildren();
       if (i === 3) {
         update();
         view.replaceChildren(label,detail);
@@ -205,7 +209,7 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
           rows.length + ' saved · ' + headers.length + ' columns · ' + rows.at(-1).filter(isEncrypted).length + ' encrypted in the latest row';
         view.replaceChildren(el('p', caption, {class:'hint'}),tabular(i === 1,i === 2));
       }
-      book.append(view);
+      stage.append(view);
     }
     modes.append(...tabs);
     panel.append(book);

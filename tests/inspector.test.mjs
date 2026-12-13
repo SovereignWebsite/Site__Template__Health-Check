@@ -173,3 +173,45 @@ test('R5-07: saved dates read "13 Dec 2026, 06:14" on screen while the stored ce
   assert.equal((await store.listResponses())[0].savedAt, savedAt);
   assert.match(toCSV(questions, responses), new RegExp(savedAt.replaceAll('.', '\\.')));
 });
+
+test('R6-02: a view button stays in the document when pressed, so keyboard focus stays on it', async t => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('Inspector contacted the network'));
+  const sim = createRehearsal();
+  const store = new GoogleStore({ clientId: sim.driveClientId }, { questions, env: sim.driveEnv });
+  await store.signIn();
+  await store.grantDrive();
+  const { key, wrapped } = await createUserKey('Synthetic test phrase', store.keyOwner);
+  await store.saveKey(wrapped);
+  store.useKey(key);
+  const [first, second] = syntheticUsers(questions, 2);
+  await store.saveResponse(first.response);
+  await store.saveResponse(second.response);
+  const snapshot = await store.inspectStorage();
+  // A shim that counts how often each node is put into a parent: a node put in again would have left the
+  // document for a moment, which in a browser drops focus to the body.
+  const inserted = new Map();
+  const count = nodes => nodes.forEach(n => inserted.set(n, (inserted.get(n) ?? 0) + 1));
+  const doc = { createElement: tag => {
+    const node = new Element(tag);
+    const { append, replaceChildren } = node;
+    node.append = (...c) => { count(c); append.apply(node, c); };
+    node.replaceChildren = (...c) => { count(c); replaceChildren.apply(node, c); };
+    return node;
+  } };
+  const panel = renderInspector(doc, snapshot, { questions, responses: await store.listResponses() });
+  const [modes] = panel.all('div').filter(d => d.attrs.role === 'group');
+  const tabs = modes.all('button');
+  const book = panel.all('div').find(d => d.children[0] === modes);
+  assert.deepEqual(tabs.map(b => b.textContent), ['Spreadsheet', 'Compare', 'As saved', 'Row details']);
+  const pressed = () => tabs.map(b => b.attrs['aria-pressed']);
+  assert.deepEqual(pressed(), ['true', 'false', 'false', 'false']);
+  for (const [i, name] of [[1, 'Compare'], [2, 'As saved'], [3, 'Row details'], [0, 'Spreadsheet'], [1, 'Compare']]) {
+    tabs[i].click();
+    assert.equal(book.children[0], modes, name);
+    assert.deepEqual(modes.children, tabs, name);
+    assert.deepEqual(pressed(), tabs.map((_, j) => String(i === j)), name);
+  }
+  assert.equal(inserted.get(modes), 1);
+  tabs.forEach(b => assert.equal(inserted.get(b), 1));
+  assert.match(panel.textContent, /Checks side by side/);
+});
