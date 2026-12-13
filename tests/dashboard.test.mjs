@@ -1,6 +1,7 @@
 // The History dashboard draws only readable numbers: a locked (encrypted) or missing answer never becomes NaN.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { dashboard, samples } from '../site/js/dashboard.mjs';
 
 class Node {
@@ -54,4 +55,27 @@ test('Dashboard: a metric with no readable value shows a note instead of a chart
   noNaN(panel);
   assert.equal(panel.all().filter(n => n.tag === 'svg').length, 0);
   assert.match(panel.textContent, /No readable values/);
+});
+
+// Round 1, R1-11: on a wide screen Tab went down to the hero's actions and back up to the example card beside them.
+test('heroOrder puts the example card before the actions on wide screens and after them on narrow ones', async () => {
+  const { heroOrder } = await import('../site/js/dashboard.mjs');
+  const order = ['intro', 'next'];
+  const node = name => ({ name,
+    before(el) { order.splice(order.indexOf(el.name), 1); order.splice(order.indexOf(name), 0, el.name); },
+    after(el) { order.splice(order.indexOf(el.name), 1); order.splice(order.indexOf(name) + 1, 0, el.name); } });
+  const card = node('card'), next = node('next');
+  order.push('card');
+  let listener;
+  const query = { matches: true, addEventListener: (type, fn) => { assert.equal(type, 'change'); listener = fn; } };
+  heroOrder({ matchMedia: q => (assert.equal(q, '(min-width: 60.01rem)'), query) }, card, next);
+  assert.deepEqual(order, ['intro', 'card', 'next']);
+  query.matches = false; listener();
+  assert.deepEqual(order, ['intro', 'next', 'card']);
+  heroOrder(undefined, card, next); // No window (tests, older browsers): the page order stays.
+  assert.deepEqual(order, ['intro', 'next', 'card']);
+  const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<div class="hero split">\s*<div class="intro">[\s\S]*?<\/div>\s*<div class="intro hero-next">[\s\S]*?<section class="trends" id="example-results"/);
+  const css = readFileSync(new URL('../site/assets/home.css', import.meta.url), 'utf8');
+  assert.match(css, /@media\(min-width:60\.01rem\) \{\n \.hero\.split \{ grid-template-areas:"intro card" "next card"/);
 });

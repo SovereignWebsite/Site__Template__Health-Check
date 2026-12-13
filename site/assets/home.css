@@ -25,6 +25,15 @@ body .sws-top { border:0; font-size:11px; color:#52696b; padding:.25rem var(--gu
 .fine { font-size:.825rem; line-height:1.55; max-width:55ch; margin:.35rem 0 0; color:var(--muted) }
 .trends { min-width:0; background:white; border:1px solid #d8e5e2; padding:clamp(1rem,2.3vw,2.15rem); border-radius:1.45rem; box-shadow:0 2px 4px #15493f03,0 22px 55px -28px #104f4540 }
 .hero .trends { position:relative }
+/* A split hero (R1-11): on wide screens the copy (.intro) and its actions (.hero-next) stack on the left and the
+   example card spans both rows on the right. dashboard.mjs heroOrder() puts the card between them in the page
+   on wide screens and after them on narrow ones, so keyboard focus follows what is on screen at every width. */
+@media(min-width:60.01rem) {
+ .hero.split { grid-template-areas:"intro card" "next card"; row-gap:0; align-items:normal }
+ .hero.split > .intro { grid-area:intro; align-self:end }
+ .hero.split > .hero-next { grid-area:next; align-self:start }
+ .hero.split > .trends { grid-area:card; align-self:center }
+}
 .hero .trends::before { position:absolute; content:''; z-index:-1; inset:-5% -3%; background:#ddf1ea; border-radius:2.4rem; transform:rotate(-3deg) }
 .chart-title,.chart-dates { display:flex; justify-content:space-between; align-items:center; gap:.4rem; font-size:.85rem; color:var(--muted) }
 .chart-title strong { font-size:1rem; font-weight:650; color:var(--deep) }

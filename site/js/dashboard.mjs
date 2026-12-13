@@ -99,3 +99,14 @@ export function dashboard(doc, h, rows, example = false, options = {}) {
   if (RO) new RO(() => { if (Math.abs(width() - W) > 8) draw(shown); }).observe(plot);
   return panel;
 }
+
+// A split hero (round 1, R1-11): wide, the example card sits beside the copy, level with the heading, and comes
+// before the actions in the page, so Tab no longer goes down to the actions and back up to the card. Narrow, the
+// card is below the actions, and comes after them. The layout itself is in home.css (.hero.split).
+export function heroOrder(win, card, next) {
+  const wide = win?.matchMedia?.('(min-width: 60.01rem)');
+  if (!wide || !next) return;
+  const place = () => (wide.matches ? next.before(card) : next.after(card));
+  place();
+  wide.addEventListener('change', place);
+}
