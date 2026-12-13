@@ -14,6 +14,7 @@ import { renderInspector } from './inspector.mjs';
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
 import { samplePanel } from './sample-panel.mjs';
 import { mountLayout } from './visit-layout.mjs';
+import { mountBody } from './visit-body.mjs';
 
 // Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay
 // in this tab, on the live site as well as locally. Never in Google mode until sharing and export are designed (H11).
@@ -23,6 +24,7 @@ function digitalMeEnabled(doc, live) {
     new URLSearchParams(doc.location.search).get('digitalMe') !== '0';
 }
 
+const bodyHooks = new WeakMap();
 export function mountVisit(doc, questions, live = false) {
   const screen = doc.getElementById('screen');
   const steps = doc.getElementById('steps');
@@ -35,6 +37,19 @@ export function mountVisit(doc, questions, live = false) {
   const clientId = driveClientId;
   const layout = doc.querySelector?.('.layout');
   mountLayout(doc);
+  // Digital Me's body map beside the questions, in the rehearsal and in Google mode (visit-body.mjs). It draws only
+  // answers already in this tab's memory and writes nothing.
+  const body = mountBody(doc, questions);
+  let bodyView = null;
+  const drawBody = () => bodyView ? body.show(bodyView.answers, bodyView.text, false) :
+    body.show(answers, Object.keys(answers).length ? 'From your answers in this check, as you go.' : 'Start a check and watch it change as you answer.', true);
+  // One set of listeners per screen element, even when End and clear mounts the visit again.
+  if (!bodyHooks.has(screen)) {
+    screen.addEventListener?.('input', () => bodyHooks.get(screen)());
+    screen.addEventListener?.('change', () => bodyHooks.get(screen)());
+    screen.addEventListener?.('click', () => queueMicrotask(() => bodyHooks.get(screen)()));
+  }
+  bodyHooks.set(screen, drawBody);
   const example = !live && new URLSearchParams(doc.location.search).get('example') === '1';
   const rehearsal = digitalMe && !example;
   // The example runs on the rehearsal's simulated storage; its banner names it as the example the side panel names.
@@ -138,6 +153,13 @@ export function mountVisit(doc, questions, live = false) {
       ...(owner ? [profile(owner)] : []),
       quiet('End session', confirmEnd));
     screen.replaceChildren(...(heading ? [p(kicker, 'eyebrow'), h('h2', {}, heading)] : []), ...content.flat().filter(Boolean));
+    bodyView = null;
+    drawBody();
+  }
+  // Show a saved check's answers on the body map (its saved answers only; pains are not saved).
+  function bodyFrom(item, text) {
+    bodyView = { answers: item?.answers || {}, text };
+    drawBody();
   }
   // Who is signed in: name, photo and email from Google's userinfo answer at sign-in (the profile and email scopes),
   // held in page memory only and gone at End session or reload. The photo only on the live page, whose CSP allows
@@ -155,6 +177,7 @@ export function mountVisit(doc, questions, live = false) {
       h('p', { class: 'email', title: who.email }, parts.map(part => h('span', {}, part)))));
   }
   function clearVisit() {
+    body.reset();
     activeDraft = null;
     current = pending = owner = null;
     exists = granted = legacy = false;
@@ -201,6 +224,7 @@ export function mountVisit(doc, questions, live = false) {
   // checks. Until then it says how to see them and shows no numbers.
   const longDate = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   function newCheck() {
+    body.reset();
     answers = {};
     pending = current = null;
     selected.clear();
@@ -537,6 +561,7 @@ export function mountVisit(doc, questions, live = false) {
       actions(btn('Choose answers to share', selectReport), alt('See how it is saved', inspect), quiet('All checks', history)),
       details(item, false), p('A download contains readable answers. Keep the file private.', 'warning'),
       actions(alt('Download JSON', () => download(doc, 'test-check.json', toJSON(questions, [item]), 'application/json'))));
+    bodyFrom(item, 'From this saved check, ' + checkDate(item.savedAt) + '.');
   }
   async function history() {
     if (!granted) return connectDrive(history);
@@ -558,9 +583,10 @@ export function mountVisit(doc, questions, live = false) {
       rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),
       olderRows.slice().reverse().map(r => box('row', when(r.savedAt, 'Locked (older format)'))),
-      actions(btn('New check', () => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); }),
+      actions(btn('New check', () => { body.reset(); answers = {}; pending = current = null; selected.clear(); index = 0; start(); }),
         Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)),
       legacy && olderRows.length > 0 && actions(alt('Unlock older checks with your passphrase', migrate)));
+    if (rows.length) bodyFrom(rows.at(-1), 'From your latest saved check, ' + checkDate(rows.at(-1).savedAt) + '.');
   }
 
   function sharing() {

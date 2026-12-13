@@ -621,3 +621,35 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
   body[data-mode] :is(.row, .answer, .trends) { break-inside: avoid }
   body[data-mode] #screen :is(h2, h3) { break-after: avoid }
 }
+
+/* Digital Me's body map (body-figure.mjs): beside the questions on a wide screen, a strip above them on a phone. */
+.paper.with-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start }
+.layout.welcome .body-panel { display: none }
+.body-panel { border: 1px solid #c2ddd4; border-radius: 1rem; background: #f6fbf9; margin: 0 0 1rem; min-width: 0 }
+.body-panel > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; min-height: 2.75rem; padding: .45rem .85rem; cursor: pointer; font-weight: 650; color: var(--deep) }
+.body-title { font-size: 1rem }
+.body-sum { font-weight: 450; font-size: .85rem; color: var(--muted) }
+.body-dots { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 12rem }
+.body-dots .swatch { width: .6rem; height: .6rem }
+.body-inner { padding: 0 .85rem .85rem }
+.body-source { margin: 0 0 .4rem; font-size: .85rem; color: var(--muted) }
+.body-svg { display: block; width: 100%; max-width: 15rem; height: auto; margin: 0 auto }
+.body-svg .region { cursor: pointer }
+.body-svg .region > :not(title) { stroke: #3e5a52; stroke-width: 1 }
+.body-svg .region:hover > :not(title) { stroke-width: 2.5 }
+.body-caption { font-size: 11px; fill: #48606b }
+.body-legend { display: flex; flex-wrap: wrap; gap: .25rem .9rem; list-style: none; padding: 0; margin: .5rem 0; font-size: .85rem }
+.body-legend li, .body-list li { display: flex; align-items: center; gap: .4rem }
+.swatch { display: inline-block; flex: none; width: .85rem; height: .85rem; border-radius: 50%; border: 1px solid #3e5a52; background: #f4f7f5 }
+.body-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .2rem; font-size: .85rem }
+.body-list-box > summary, .pain-box > summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-size: .9rem; font-weight: 600; color: var(--sea) }
+.pain-box select, .pain-box input[type=range] { width: 100%; min-height: 2.75rem }
+.pain-range { display: flex; align-items: center; gap: .6rem }
+.pain-range output { min-width: 1.5rem; font-weight: 650 }
+.pain-list { list-style: none; padding: 0; margin: .4rem 0 0; font-size: .85rem }
+@media (min-width: 64rem) {
+  .paper.with-body { grid-template-columns: minmax(0, 1fr) minmax(14rem, 17rem); column-gap: 1.5rem }
+  .paper.with-body > #status, .paper.with-body > #screen { grid-column: 1 }
+  .paper.with-body > .body-panel { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow: auto; margin: 0 }
+}
+@media print { .body-panel { display: none } }
