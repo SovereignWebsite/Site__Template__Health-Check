@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T19:02Z
+- Dinis, this session: allowed the push attach of AgileCell__Product__Health-Check (cloned at /home/user/agilecell__product__health-check, dev cea2a75). Blocker cleared.
+- Dinis, this session: Safari sign-in "has worked" (28861a2). Closed.
+- Dinis asked for a place on the site documenting the questions in full, as part of the template's admin: 00948ce /admin/questions/ (from questions.json and body-map.json: wording, answer and range, typical range, body areas with weights and direction, Quick check, adaptation rule, levels). axe pass at 390 and desktop; 317/317.
+- Dinis has usability issues to give next; the template is the base for the main project (Site__Health white label).
+
 ## 2026-12-13T18:58Z
 - cl-1.google.dev: PASS on 0b99ecd..9ffd155 (M1, N2 closed). Note: shareSnapshot refuses report text without "synthetic"/"fictional"; lift it in the same change that turns sharing on for a live site (after Dinis's security review).
 - Semgrep (Site__Platform__Semgrep 61938ad): PASS 28861a2..2ec0dce and 2ec0dce..ebbf197; product repo dd06f13 whole tree PASS. Every range to ebbf197 attested. Open: ebbf197..c369718.
