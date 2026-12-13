@@ -89,7 +89,9 @@
 </ul>
 <h2>What stays on this device</h2>
 <p>The credit counter keeps test spending and top-up totals in browser storage. Each tab remembers which views it counted. The meter receives no answers or account details. The opening £5 and top-ups are simulated.</p>
-<p>The Google visit keeps no key, answer or account marker in browser storage. Signing in and ending a session delete any key or marker that an earlier version (“Remember me”) left on this device. Clearing this site’s browser data does the same and resets test credit.</p>
+<p>The Google visit keeps one item in this browser’s local storage, <code>health.signed-in.v1</code>: the time you last signed in, and nothing else. It holds no email address, name, photo, access token, key or answer. It lets a refresh or a later visit sign you back in without a click: the page asks Google, with no account chooser or consent screen, for the identity of the account this browser is signed in to Google with. If Google cannot answer without asking you, the page shows the normal Sign in button. Drive access is still asked for only when you open or save your checks.</p>
+<p>The item is removed when you select End session, when the account changes during a session, and when you have not signed in for 7 days. Clearing this site’s browser data also removes it and resets test credit. Signing in and ending a session also delete any key or marker that an earlier version (“Remember me”) left on this device.</p>
+<p>No access token is stored anywhere: it stays in page memory and is gone when the tab closes or reloads.</p>
 <h2>Google permissions</h2>
 <ul>
 <li>Sign-in uses <code>openid</code>, <code>email</code> and <code>profile</code> to identify the selected account.</li>

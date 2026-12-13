@@ -2,7 +2,7 @@
 // format. The visit's key is a data key in the account's Drive app data, with no passphrase (Dinis, 13 Dec 2026):
 // Google, and any sign-in of this site with app data access, can read the answers. Encryption still keeps them from
 // anyone who only sees or is sent the sheet, and from other apps. An older passphrase-wrapped key is migrated once.
-import { forgetDevice } from './device.mjs';
+import { forgetDevice, forgetEarlierVersions } from './device.mjs';
 import { GoogleStore } from './store.mjs';
 import { checkPassphrase, createDataKey, decryptField, encryptField, migrateUserKey } from './crypto.mjs';
 import { DriveStoreError } from './report-file.mjs';
@@ -102,15 +102,16 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
   }
 
   return {
-    signIn: () => exclusive(async () => {
+    // { silent: true }: the page-load re-sign-in (prompt 'none'). Every sign-in first removes anything an earlier
+    // version left on this device, and leaves the sign-in flag (device.mjs): a failed attempt removes nothing.
+    signIn: ({ silent = false } = {}) => exclusive(async () => {
       clear();
       if (!/^374618197906-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
         fail('configuration', 'Configure the Health Check client in sovereign-web-platform.');
       }
-      // Remove any key an earlier version remembered on this device: nothing is kept here now.
-      await forgetDevice();
+      await forgetEarlierVersions();
       try {
-        const me = await store.signIn();
+        const me = await store.signIn({ silent });
         if (!me.email) throw Error();
         user = { ...me, sub: store.keyOwner };
         return { ...user };

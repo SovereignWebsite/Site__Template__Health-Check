@@ -401,7 +401,7 @@ test('Drive: sign-out forgets the device unconditionally: every remembered key a
     assert.deepEqual(removed, ['health.return.v1']);
     await store.signOut();
     assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1']);
-    assert.deepEqual(removed, ['health.return.v1', 'health.return.v1']);
+    assert.deepEqual(removed, ['health.return.v1', 'health.signed-in.v1', 'health.return.v1']);
     // A session that has already ended still forgets the device.
     await store.signOut();
     assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1', 'health-device-v1']);

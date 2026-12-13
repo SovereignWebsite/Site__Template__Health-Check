@@ -1,6 +1,6 @@
 // The visit lives in one tab. Network operations always start from a button.
 import { dashboard, samples } from './dashboard.mjs';
-import { forgetDevice } from './device.mjs';
+import { forgetDevice, rememberSignIn, signInRemembered } from './device.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
 import { sections, validateAnswers } from './questionnaire.mjs';
 import { formatValue, download, toJSON } from './results.mjs';
@@ -320,7 +320,36 @@ export function mountVisit(doc, questions, live = false) {
       login();
       throw error;
     }
+    rememberSignIn();
     record('Google sign-in confirmed. No Drive data requested.');
+    start();
+  }
+  // A refresh or a later visit in this browser (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember
+  // me"; chosen: "Silent re-sign-in, any visit"). Only when device.mjs holds the sign-in flag (no email, name or token),
+  // set at a sign-in and removed by End session, an account change or seven idle days. Google is asked with prompt
+  // 'none': it never shows a chooser or consent screen. If it cannot sign in silently (signed out of Google, several
+  // accounts, a blocked pop-up), the normal Sign in button stays and nothing is removed. Drive still waits for a click.
+  async function resume() {
+    if (doc.location.origin !== liveOrigin || !signInRemembered()) return;
+    const attempt = createDriveStore({ questions, clientId });
+    drive = attempt;
+    status.textContent = 'Signing you back in…';
+    let timer, me;
+    try {
+      me = await Promise.race([attempt.signIn({ silent: true }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(Error('timeout')), 20000); })]);
+    } catch {
+      if (drive === attempt) {
+        drive = null;
+        if (status.textContent === 'Signing you back in…') status.textContent = '';
+      }
+      return;
+    } finally { clearTimeout(timer); }
+    // The person clicked Sign in meanwhile: that sign-in wins.
+    if (drive !== attempt || owner) return;
+    owner = me;
+    rememberSignIn();
+    record('Signed in again without a prompt. No Drive data requested.');
     start();
   }
   function sheetActions(snapshot) {
@@ -524,8 +553,10 @@ export function mountVisit(doc, questions, live = false) {
       actions(alt('New report', selectReport), alt('Open history', history)));
   }
 
-  if (live) login();
-  else if (example) {
+  if (live) {
+    login();
+    return resume();
+  } else if (example) {
     return run(() => connectDrive(async () => {
       for (const [i, point] of samples.slice(-3).entries()) {
         const { response } = syntheticUsers(questions,1,2026+i)[0];

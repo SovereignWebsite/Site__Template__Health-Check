@@ -364,6 +364,7 @@ export class GoogleStore {
   #siteError = null; // a refusal from the site's own scope check, raised in place of G17's generic one
   #spreadsheetId = null;
   #wrappedKey = null;
+  #silent = false; // true only while a silent sign-in (prompt 'none') builds its token client
 
   // env (for tests): { gis: a stand-in for google.accounts.oauth2, fetch }. In the page both default to the real ones,
   // looked up at the moment they are used (the GIS script is added only when Google mode is chosen).
@@ -402,6 +403,7 @@ export class GoogleStore {
         return oauth2.initTokenClient({
           ...cfg,
           ...(this.user?.sub ? { login_hint: this.user.sub } : {}),
+          ...(this.#silent ? { prompt: 'none' } : {}),
           include_granted_scopes: false,
           callback: (r) => {
             if (r && !r.error) {
@@ -464,11 +466,14 @@ export class GoogleStore {
   }
 
   // Sign in with openid email profile only. Call it from a user action (a click), so Google's pop-up may open.
-  async signIn() {
+  // { silent: true } asks Google with prompt 'none' (no account chooser, no consent screen): used at page load when
+  // this browser signed in before. It fails, and nothing changes, when Google would need to ask the person anything.
+  async signIn({ silent = false } = {}) {
     this.#ready();
     this.endSession();
     this.#start();
-    await this.#g17(() => this.#session.signIn());
+    this.#silent = silent === true;
+    try { await this.#g17(() => this.#session.signIn()); } finally { this.#silent = false; }
     const me = await this.#whoAmI();
     this.user = { sub: me.sub, email: me.email, name: me.name || me.email };
     return { email: this.user.email, name: this.user.name };
