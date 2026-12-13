@@ -247,3 +247,11 @@ test('the comparison cards wrap onto more rows rather than scroll or clip sidewa
   assert.doesNotMatch(rule('.trajectory'), /overflow-x|nowrap/);
   assert.match(rule('.trajectory div'), /min-width:0/);
 });
+
+// Review note: the Design lab footer escaped the product name but wrote the disclaimer into its HTML as given.
+test('the Design lab footer escapes every value it writes into its HTML, the disclaimer included', () => {
+  const common = readFileSync(join(site, 'designs/lab/common.js'), 'utf8');
+  const foot = common.match(/<div class="wrap labfoot"[^\n]*/)[0];
+  assert.match(foot, /<p class="hint">\$\{esc\(disclaimer\)\}<\/p>/);
+  assert.doesNotMatch(foot, /\$\{(?:disclaimer|product)\}/);
+});

@@ -43,7 +43,7 @@ function draw(focus='',msg=''){
  ${B('themes','<span class="themeDot" aria-hidden="true"></span><span class="hidetab paletteName">'+themeName(theme)+'</span>'+ic('down'),'','aria-label="Choose a theme"')}
  ${feedback(design,theme)}</div></div></header>
  <main id="main" tabindex="-1" class="wrap bodyframe" data-design="${design}">${view(design)}</main>
- <div class="wrap labfoot" id="labcredits"><div class="foot-brand"><a class="brand" href="../../">${pulse}${esc(product)}</a><p class="hint">${disclaimer}</p><p class="hint">Built by ${link(sw,'Sovereign Website')}</p></div>
+ <div class="wrap labfoot" id="labcredits"><div class="foot-brand"><a class="brand" href="../../">${pulse}${esc(product)}</a><p class="hint">${esc(disclaimer)}</p><p class="hint">Built by ${link(sw,'Sovereign Website')}</p></div>
  <nav aria-labelledby="foot-product"><h2 id="foot-product">Product</h2><ul><li><a href="../../">Home</a></li><li><a href="../../how-it-works/">How it works</a></li><li><a href="../../privacy/">Privacy</a></li><li><a href="../../terms/">Terms</a></li></ul></nav>
  <nav aria-labelledby="foot-lab"><h2 id="foot-lab">Design lab</h2><ul><li><a href="../">All designs</a></li><li>${B('compare','Compare designs')}</li><li>${B('packs','Design packs')}</li></ul></nav>
  <nav aria-labelledby="foot-build"><h2 id="foot-build">Build with it</h2><ul><li>${B('fork','API &amp; fork')}</li><li>${B('custom','Get a custom version')}</li><li>${link(esc(gh+repository),'Source code')}</li></ul></nav></div>`
