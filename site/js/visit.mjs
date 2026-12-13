@@ -13,6 +13,7 @@ import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
 import { samplePanel } from './sample-panel.mjs';
+import { mountLayout } from './visit-layout.mjs';
 
 // Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay
 // in this tab, on the live site as well as locally. Never in Google mode until sharing and export are designed (H11).
@@ -33,6 +34,7 @@ export function mountVisit(doc, questions, live = false) {
   const sim = live ? null : createRehearsal();
   const clientId = driveClientId;
   const layout = doc.querySelector?.('.layout');
+  mountLayout(doc);
   const example = !live && new URLSearchParams(doc.location.search).get('example') === '1';
   function meter(id, kind) {
     if (doc.dispatchEvent) doc.dispatchEvent(new CustomEvent('hc-view', { detail: { id, kind } }));

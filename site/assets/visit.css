@@ -81,11 +81,12 @@ footer { justify-content: center; padding-block: .5rem 2rem }
 /* The navigation shares one binding with the current page. */
 .layout {
   display: grid;
-  grid-template-columns: clamp(13rem, 22vw, 15.5rem) minmax(0, 1fr);
+  grid-template-columns: var(--nav-w, clamp(13rem, 22vw, 15.5rem)) minmax(0, 1fr);
   border-radius: var(--radius);
   box-shadow: 0 2px 5px #163d3910, 0 16px 32px -18px #163d3920;
 }
 aside {
+  position: relative;
   min-width: 0;
   padding: 2.5rem 1rem 1.5rem;
   background: var(--deep);
@@ -372,3 +373,82 @@ pre, code { white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.65 ui-
 .sample-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0 1rem }
 .sample-grid .field { margin: .75rem 0 0 }
 .sample-set .actions { margin: 1rem 0 0 }
+
+/* The left column collapses and resizes (visit-layout.mjs). Wide screens only: phones stack it above the page. */
+.nav-toggle {
+  position: absolute;
+  top: 1.6rem;
+  right: .9rem;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  background: transparent;
+  border: 1px solid #477073;
+  border-radius: .6rem;
+}
+.nav-toggle:enabled:hover { background: #255858 }
+.nav-toggle-icon {
+  width: .6rem;
+  height: .6rem;
+  border-left: 2px solid var(--mint);
+  border-bottom: 2px solid var(--mint);
+  transform: translateX(.12rem) rotate(45deg);
+}
+.nav-collapsed .nav-toggle-icon { transform: translateX(-.12rem) rotate(-135deg) }
+aside .eyebrow { min-height: 2.5rem; display: flex; align-items: center; margin-top: -.9rem; padding-right: 3rem }
+.nav-resize {
+  position: absolute;
+  top: 0;
+  right: -.5rem;
+  bottom: 0;
+  z-index: 2;
+  width: 1rem;
+  cursor: col-resize;
+  touch-action: none;
+}
+.nav-resize::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 3rem;
+  margin-top: -1.5rem;
+  border-radius: 2px;
+  background: #8cbbb2;
+  opacity: 0;
+  transition: opacity .15s;
+}
+.nav-resize:hover::after, .nav-resize:focus-visible::after, .nav-resizing .nav-resize::after { opacity: 1 }
+.nav-resize:focus-visible { outline-offset: -3px }
+.nav-resizing { cursor: col-resize; user-select: none }
+.nav-collapsed { grid-template-columns: 4.75rem minmax(0, 1fr) }
+.nav-collapsed aside { padding-inline: .7rem }
+.nav-collapsed .nav-toggle { position: static; margin: 0 auto 1.4rem; width: 100% }
+.nav-collapsed aside .eyebrow { display: none }
+.nav-collapsed #steps button { justify-content: center; padding-inline: 0; gap: 0; font-size: 0 }
+.nav-collapsed #steps button span { font-size: .83rem }
+.nav-collapsed #session:not(:empty) { padding-inline: 0; display: grid; justify-items: center; gap: .6rem }
+.nav-collapsed #session > p, .nav-collapsed #session .who { display: none }
+.nav-collapsed #session .profile { margin: 0; justify-content: center }
+.nav-collapsed #session .quiet { display: grid; place-items: center; width: 2.75rem; padding: 0; font-size: 0; text-decoration: none }
+.nav-collapsed #session .quiet::before { content: "End"; font-size: .8rem; font-weight: 650; text-decoration: underline; text-underline-offset: .22em }
+@media (max-width: 46rem) {
+  .nav-toggle, .nav-resize { display: none }
+  aside .eyebrow { min-height: 0; margin-top: 0; padding-right: 0 }
+  .layout.nav-collapsed { grid-template-columns: minmax(0, 1fr) }
+  .nav-collapsed aside { padding-inline: .75rem }
+  .nav-collapsed aside .eyebrow { display: flex }
+  .nav-collapsed #steps button { justify-content: flex-start; padding-inline: .4rem; gap: .4rem; font-size: .85rem }
+  .nav-collapsed #steps button span { font-size: .75rem }
+  .nav-collapsed #session:not(:empty) { display: flex; padding-inline: .4rem; justify-items: normal }
+  .nav-collapsed #session > p, .nav-collapsed #session .who { display: block }
+  .nav-collapsed #session .quiet { display: inline-flex; width: auto; padding-inline: .35rem; font-size: inherit; text-decoration: underline }
+  .nav-collapsed #session .quiet::before { content: none }
+}
+@media (forced-colors: active) {
+  .nav-toggle-icon { border-color: ButtonText }
+  .nav-resize::after { background: ButtonText; opacity: 1 }
+}

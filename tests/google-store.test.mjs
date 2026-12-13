@@ -416,7 +416,7 @@ test('sign-in returns the name, email and a Google-hosted photo from userinfo, w
     'https://user@lh3.googleusercontent.com/a', 'javascript:alert(1)', 'data:image/png;base64,AAAA', 42, null, undefined]) {
     assert.equal(profilePhoto(bad), '', String(bad));
   }
-  // Nothing about the person is put in storage: static.test.mjs keeps browser storage to device.mjs and meter.mjs.
+  // Nothing about the person is put in storage: static.test.mjs keeps browser storage to device.mjs, meter.mjs and the layout preferences in visit-layout.mjs.
 });
 
 // cl-1.google.dev's review S2: once Google has granted a token, any failure in sign-in revokes it, not only forgets it.

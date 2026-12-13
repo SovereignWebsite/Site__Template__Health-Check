@@ -36,7 +36,7 @@ const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.h
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
 
-test('only meter and trusted device modules use browser storage, no cookies or eval and only gis.mjs can create a script', () => {
+test('only the meter, trusted device and layout preference modules use browser storage, no cookies or eval and only gis.mjs can create a script', () => {
   const banned = [/\blocalStorage\b/, /\bsessionStorage\b/, /\bindexedDB\b/i, /document\s*\.\s*cookie/, /\bcookieStore\b/, /\beval\s*\(/, /\bnew\s+Function\s*\(/,
     /import\s*\(\s*['"`]https?:/, /from\s+['"]https?:/, /\.src\s*=\s*['"`]https?:/, /<script[^>]+src=["']?https?:/i];
   const files = walk(join(site, 'js'));
@@ -46,12 +46,18 @@ test('only meter and trusted device modules use browser storage, no cookies or e
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
     const rules = f === join(site, 'js/meter.mjs') ? banned.slice(2) :
-      f === join(site, 'js/device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) : banned;
+      f === join(site, 'js/device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) :
+      f === join(site, 'js/visit-layout.mjs') ? banned.slice(1) : banned;
     for (const re of rules) assert.ok(!re.test(s), `${f}: ${re}`);
     const scripts = s.match(/createElement\s*\(\s*['"`]script['"`]\s*\)/gi) ?? [];
     assert.equal(scripts.length, f === loader ? 1 : 0, f);
     if (!canUseGis.has(f)) assert.doesNotMatch(s, /loadGis|gis\.mjs/, f);
   }
+  // The visit layout keeps two layout preferences (collapsed, width) under one key, never anything about the person.
+  const prefs = readFileSync(join(site, 'js/visit-layout.mjs'), 'utf8');
+  assert.match(prefs, /export const LAYOUT_KEY = 'health\.layout\.v1';/);
+  assert.deepEqual(prefs.match(/\.(?:get|set|remove)Item\([^,)]*/g), ['.getItem(LAYOUT_KEY', '.setItem(LAYOUT_KEY']);
+  assert.match(prefs, /JSON\.stringify\(\{ collapsed: prefs\.collapsed, width: prefs\.width \}\)/);
   const gis = readFileSync(loader, 'utf8');
   assert.deepEqual([...new Set(gis.match(/https?:\/\/[^'"`\s]+/g))], [GIS]);
   assert.deepEqual(gis.match(/\b\w+\.src\s*=[^;]*;/g), ['s.src = GIS_URL;']);
