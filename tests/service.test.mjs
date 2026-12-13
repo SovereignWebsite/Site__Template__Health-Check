@@ -23,7 +23,7 @@ test('credit counts one charge per view per tab and allows debt', () => {
   assert.throws(()=>readAccount({getItem:()=>'{"spent":-5,"added":0}'}));
 });
 
-test('sign-in asks who you are only, never silently, and Drive comes at the first Drive action',async () => {
+test('sign-in asks once, never silently, for who you are and Drive; the first Drive action asks nothing more',async () => {
   const sim=createRehearsal(), prompts=[], requests=[];
   const env={gis:{initTokenClient(options){
     prompts.push({prompt:options.prompt, scope:options.scope});
@@ -32,14 +32,13 @@ test('sign-in asks who you are only, never silently, and Drive comes at the firs
   const store=new GoogleStore({clientId:sim.driveClientId},{questions,env});
   assert.equal(store.startVisit,undefined);
   await store.signIn();
-  assert.equal(store.driveGranted,false);
+  assert.equal(store.driveGranted,true);
   assert.equal(requests.length,1);
   assert.ok(requests[0].endsWith('/userinfo'));
   await store.grantDrive({create:false});
   assert.equal(store.driveGranted,true);
-  assert.deepEqual(prompts.map(p=>p.prompt),[undefined,undefined]);
-  assert.doesNotMatch(prompts[0].scope,/drive/);
-  assert.match(prompts[1].scope,/drive\.appdata/);
+  assert.deepEqual(prompts.map(p=>p.prompt),[undefined]);
+  assert.match(prompts[0].scope,/drive\.appdata .*drive\.file/);
 });
 
 test('formatting targets the actual data tab, preserves cell values and fails independently',async () => {

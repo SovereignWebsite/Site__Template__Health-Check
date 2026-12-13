@@ -33,12 +33,10 @@ test('Inspector: empty Drive requests only pre-authorised metadata and makes no 
   const check = google(), account = visit();
   await assert.rejects(check.inspectStorage(), { code: 'not_signed_in' });
   await check.signIn();
-  await assert.rejects(check.inspectStorage(), { code: 'drive_not_granted' });
   await check.grantDrive({ create: false });
   const empty = { sheetId: null, tab: 'data', headers: [], rows: [], configFile: CONFIG_FILE, keyFile: KEY_FILE, hasKey: false };
   assert.deepEqual(await check.inspectStorage(), empty);
   await account.signIn();
-  await assert.rejects(account.inspectStorage(), { code: 'consent' });
   await account.grantDrive();
   assert.deepEqual(await account.inspectStorage(), empty);
   assert.ok(calls.every(c => c.method === 'GET' && !c.path.includes('spreadsheets')));

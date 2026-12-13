@@ -89,18 +89,18 @@ test('Check inspects without writes, reuses the Drive grant and clears old snaps
   const pass = 'test words for this check';
   await signIn();
   assert.equal(grants.length, 1);
-  assert.doesNotMatch(grants[0], /drive/);
+  assert.match(grants[0], /drive\.appdata .*drive\.file/, 'one consent: identity and Drive');
   await click('inspect');
   assert.match(view(), /No spreadsheet found/);
   await click('inspect');
   await click('open-history');
-  assert.equal(grants.length, 2);
+  assert.equal(grants.length, 1, 'no second consent');
   assert.deepEqual(writes, []);
   get('passphrase').value = pass;
   await click('fill');
   await save();
   assert.match(get('status').textContent, /Saved one row/);
-  assert.equal(grants.length, 2);
+  assert.equal(grants.length, 1);
   assert.match(view(), /4 encrypted/);
   assert.match(view(), /Added one row/);
   details();
@@ -126,7 +126,7 @@ test('Check inspects without writes, reuses the Drive grant and clears old snaps
   await click('open-history');
   assert.equal(view(), '');
   assert.equal(get('export-json').disabled, true);
-  assert.equal(grants.length, 4);
+  assert.equal(grants.length, 2, 'one consent per sign-in');
   assert.equal(writes.length, count);
 });
 

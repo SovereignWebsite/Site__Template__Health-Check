@@ -88,62 +88,47 @@ function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0
 
 const newStore = (fake, extra = {}) => new GoogleStore({ clientId: config.clientId, ...extra }, { questions, env: fake.env });
 
-test('sign-in asks for openid email profile only, with include_granted_scopes false and no Drive call', async () => {
+test('sign-in asks once for identity, drive.appdata and drive.file, with include_granted_scopes false, and revokes nothing', async () => {
   const fake = fakeGoogle();
   const g = newStore(fake);
   const me = await g.signIn();
   assert.equal(me.email, 'synthetic-sub-0001@example.invalid');
   assert.equal(g.keyOwner, 'synthetic-sub-0001');
-  assert.deepEqual(fake.log.tokenRequests, [{ scope: 'openid email profile', include_granted_scopes: false, client_id: config.clientId }]);
+  assert.deepEqual(fake.log.tokenRequests, [{ scope: ['openid', 'email', 'profile', APPDATA, FILE].join(' '), include_granted_scopes: false, client_id: config.clientId }]);
   assert.deepEqual(fake.log.fetches.map((f) => new URL(f.url).pathname), ['/oauth2/v3/userinfo']);
-  await assert.rejects(g.saveKey({ wrappedKey: 'x' }), (e) => e.code === 'drive_not_granted');
-  assert.deepEqual([...SIGN_IN_SCOPES], ['openid', 'email', 'profile']);
+  assert.equal(g.driveGranted, true);
+  assert.deepEqual([...SIGN_IN_SCOPES], ['openid', 'email', 'profile', APPDATA, FILE]);
+  assert.deepEqual(fake.log.revoked, []);
 });
 
-test('the Drive grant asks for identity, drive.appdata and drive.file together, and revokes nothing', async () => {
+test('after sign-in, Drive set-up asks Google for no second consent', async () => {
   const fake = fakeGoogle();
   const g = newStore(fake);
   await g.signIn();
   await g.grantDrive();
-  assert.equal(fake.log.tokenRequests.length, 2);
-  assert.deepEqual(fake.log.tokenRequests[1].scope.split(' ').sort(), ['openid', 'email', 'profile', APPDATA, FILE].sort());
-  assert.equal(fake.log.tokenRequests[1].include_granted_scopes, false);
+  assert.equal(fake.log.tokenRequests.length, 1);
   assert.deepEqual(fake.log.revoked, [], 'no revoke on grant (R1)');
   assert.match(g.sheetId, /^synthetic-sheet-/);
   // The spreadsheet pointer is in the app data folder.
   assert.deepEqual([...fake.files.values()].map((f) => [f.name, f.parents]), [[CONFIG_FILE, ['appDataFolder']]]);
 });
 
-test('a token with a scope beyond the five is refused and revoked; one beyond what was asked is refused', async () => {
-  let fake = fakeGoogle({ grant: (s) => `${s} https://www.googleapis.com/auth/drive` });
-  let g = newStore(fake);
+test('a token with a scope beyond the five is refused and revoked', async () => {
+  const fake = fakeGoogle({ grant: (s) => `${s} https://www.googleapis.com/auth/drive` });
+  const g = newStore(fake);
   await assert.rejects(g.signIn(), (e) => e instanceof StoreError && e.code === 'scope_refused' && /auth\/drive/.test(e.message));
   assert.deepEqual(fake.log.revoked, ['token-1']);
   assert.equal(fake.log.fetches.length, 0, 'the refused token was never used');
   assert.equal(g.user, null);
-  // Within the five but more than sign-in asked for: G17 refuses it.
-  fake = fakeGoogle({ grant: (s) => `${s} ${FILE}` });
-  g = newStore(fake);
-  await assert.rejects(g.signIn(), (e) => e.code === 'scope_refused' && /more access than was asked/.test(e.message));
-  assert.equal(fake.log.fetches.length, 0);
 });
 
-test('a Drive grant missing a scope fails with a clear message and touches no file', async () => {
+test('Drive declined at the one consent fails sign-in with a clear message and touches no file', async () => {
   const fake = fakeGoogle({ grant: (s) => s.split(' ').filter((x) => x !== FILE).join(' ') });
   const g = newStore(fake);
-  await g.signIn();
-  await assert.rejects(g.grantDrive(), (e) => e.code === 'scope_missing' && /files this app makes \(drive\.file\)/.test(e.message));
+  await assert.rejects(g.signIn(), (e) => e.code === 'scope_missing' && /files this app makes \(drive\.file\)/.test(e.message));
   assert.equal(g.driveGranted, false);
-  assert.ok(!fake.log.fetches.some((f) => /drive|spreadsheets/.test(f.url)));
-});
-
-test('if another account gives Drive access, the save stops before any file is touched', async () => {
-  const fake = fakeGoogle({ account: (n) => (n === 1 ? 'synthetic-sub-0001' : 'synthetic-sub-0002') });
-  const g = newStore(fake);
-  await g.signIn();
-  await assert.rejects(g.grantDrive(), (e) => e.code === 'account_mismatch');
-  assert.equal(g.driveGranted, false);
-  assert.ok(!fake.log.fetches.some((f) => /drive\/v3|upload|spreadsheets/.test(f.url)));
+  assert.equal(g.user, null);
+  assert.equal(fake.log.fetches.length, 0);
 });
 
 test('the token goes only to the two API hosts, over https, and is held in memory only', async () => {
@@ -264,12 +249,11 @@ test('Cancel at Google (access_denied, G17 v0.2.0 "Sign-in was cancelled") is si
   const g = new GoogleStore({ clientId: config.clientId }, { questions, env });
   const cancelled = (e) => e instanceof StoreError && e.code === 'sign_in_cancelled' && e.status === 401 && /^Sign-in was cancelled/.test(e.message);
   await assert.rejects(g.signIn(), cancelled);
+  assert.equal(g.driveGranted, false);
+  assert.deepEqual(fake.log.fetches, []);
   deny = false;
   await g.signIn();
-  deny = true;
-  await assert.rejects(g.grantDrive(), cancelled);
-  assert.equal(g.driveGranted, false);
-  assert.deepEqual(fake.log.fetches.map((f) => new URL(f.url).pathname), ['/oauth2/v3/userinfo']);
+  assert.equal(g.driveGranted, true);
 });
 
 test('without the GIS script, sign-in fails with a plain message; with no client ID, "not configured"', async () => {

@@ -116,8 +116,7 @@
 <p>No access token is stored anywhere: it stays in page memory and is gone when the tab closes or reloads. After sign-in the Google visit shows your name, profile photo and email address, which Google returns for the <code>profile</code> and <code>email</code> permissions sign-in already uses. They are held in page memory only and never stored. Your browser loads the photo from Google’s <code>lh3.googleusercontent.com</code>, the only outside image address the page allows.</p>
 <h2 id="permissions">Google permissions</h2>
 <ul>
-<li>Sign-in uses <code>openid</code>, <code>email</code> and <code>profile</code> to identify the selected account.</li>
-<li>Both pages ask for Drive access separately, when you first save or open your checks. Drive uses <code>drive.appdata</code> for the key record and <code>drive.file</code> for files created or opened with this app, including the sheet and any shared report.</li>
+<li>Sign-in asks once for who you are and access to the files this site creates in your Drive and its app data: <code>openid</code>, <code>email</code> and <code>profile</code> identify the selected account, and Drive uses <code>drive.appdata</code> for the key record and <code>drive.file</code> for files created or opened with this app, including the sheet and any shared report.</li>
 </ul>
 <h2 id="recipient">What a recipient sees</h2>
 <p>Only when you choose answers, review the preview and confirm sharing does the site give a named test doctor’s Google account access to a separate, readable snapshot in Drive. Future changes to your check stay out of that copy. The private spreadsheet and the key stay out of the report. Check the reader’s address before confirming. The app sends no automatic notification. Copy the link and give it to the test reader yourself.</p>

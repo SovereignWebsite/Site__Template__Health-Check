@@ -25,14 +25,15 @@ function testDrive() {
     const gis = {
       initTokenClient({ scope, include_granted_scopes, callback, error_callback, login_hint }) {
         assert.equal(include_granted_scopes, false);
-        const drive = scope.includes(SCOPES.file);
-        assert.equal(login_hint, drive ? subject : undefined);
-        assert.deepEqual(scope.split(' '), drive ? Object.values(SCOPES) : SIGN_IN_SCOPES);
+        // One consent: sign-in (no hint) and a later grant (hinted with the signed-in subject) both ask for all five.
+        const later = login_hint !== undefined;
+        if (later) assert.equal(login_hint, subject);
+        assert.deepEqual(scope.split(' '), Object.values(SCOPES));
         grants.push(scope);
         return { requestAccessToken() {
           if (!state.consent) return error_callback({ type: 'popup_closed' });
           if (state.denied) return callback({ error: 'access_denied' });
-          account = drive ? grantAs : subject;
+          account = later ? grantAs : subject;
           callback({ scope, expires_in: state.expires, access_token: state.missing ? '' : 'test-' + account });
         } };
       },
@@ -155,43 +156,50 @@ test('Drive: reject a different project and a missing grant before requesting pr
   assert.deepEqual(calls, []);
 });
 
-test('Drive: explicit staged consent, empty history never writes, sign-out clears access', async () => {
+test('Drive: one consent at sign-in, empty history never writes, sign-out clears access', async () => {
   const { browser, calls, grants, state } = testDrive();
   const store = browser();
   assert.deepEqual(grants, []);
   await assert.rejects(store.grantDrive(), error('sign_in'));
   assert.deepEqual(await store.signIn(), { sub: 'A', email: 'A@example.test', name: 'Test A', picture: '' });
-  assert.equal(grants.length, 1);
-  await assert.rejects(store.save(response), error('consent'));
+  assert.deepEqual(grants, [Object.values(SCOPES).join(' ')]);
+  // Drive is ready: setting it up asks Google nothing, even if a pop-up could not open now.
   state.consent = false;
-  await assert.rejects(store.grantDrive());
-  assert.deepEqual(calls, []);
-  state.consent = true;
   assert.deepEqual(await store.grantDrive(), { exists: false, legacy: false });
+  assert.equal(grants.length, 1);
+  state.consent = true;
   assert.deepEqual(await store.history(), []);
   await store.signOut();
   await assert.rejects(store.history(''), error('sign_in'));
   assert.ok(calls.every(c => c.method === 'GET'));
 });
 
-test('Drive: Cancel at Google (access_denied) on the Drive grant shows the consent message, not "access expired"', async () => {
-  const { browser, calls, state } = testDrive();
+test('Drive: after sign-in, Save makes no further consent or token request', async () => {
+  const { browser, grants, state } = testDrive();
+  const store = browser();
+  await store.signIn();
+  assert.equal(grants.length, 1);
+  state.consent = false; // any new token request would now fail
+  await store.grantDrive();
+  assert.deepEqual(await store.save(response), { created: true });
+  assert.equal(grants.length, 1);
+});
+
+test('Drive: Cancel at Google (access_denied) at the one consent is a failed sign-in and touches nothing', async () => {
+  const { browser, calls, grants, state } = testDrive();
   const store = browser();
   state.denied = true;
   await assert.rejects(store.signIn(), error('sign_in'));
+  await assert.rejects(store.grantDrive(), error('sign_in'));
   state.denied = false;
   await store.signIn();
-  state.denied = true;
-  await assert.rejects(store.grantDrive(), error('consent'));
-  assert.deepEqual(calls, []);
+  await store.grantDrive();
+  assert.equal(grants.length, 2);
+  assert.ok(calls.every(c => c.method === 'GET'));
 });
 
-test('Drive: reject a changed subject before any file access and refuse expired requests', async () => {
-  const { browser, calls, state, connect } = testDrive();
-  const mismatch = browser('A', 'B');
-  await mismatch.signIn();
-  await assert.rejects(mismatch.grantDrive(), error('account_changed'));
-  assert.deepEqual(calls, []);
+test('Drive: refuse expired requests before any file access', async () => {
+  const { calls, state, connect } = testDrive();
   const current = await connect();
   state.now += 3600001;
   const n = calls.length;

@@ -132,6 +132,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
   }
 
   return {
+    // One consent: who you are and Drive (store.signIn), so grantDrive() after it asks Google nothing.
     // Every sign-in first removes anything an earlier version left on this device, and leaves the sign-in flag
     // (device.mjs). Any failure after Google answers revokes the token (S2), then forgets the session.
     signIn: () => exclusive(async () => {
@@ -145,14 +146,19 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
         if (!me.email) throw Error();
         user = { ...me, sub: store.keyOwner };
         return { ...user };
-      } catch {
+      } catch (err) {
         await store.signOut().catch(() => {});
         clear();
+        // Drive unticked on Google's one consent: say so, and the page offers Grant Drive access.
+        if (err?.code === 'scope_missing') {
+          fail('drive_declined', 'Google signed you in without Drive access. This site needs it to save and open your checks: choose Grant Drive access and allow both Drive permissions.');
+        }
         fail('sign_in', 'Sign-in was cancelled or could not be verified. Check the connection and allowed origin.');
       }
     }),
     // A return visit while the sign-in flag is present: who is signed in, from Google's ID token, with no pop-up and
-    // no access token (store.autoSignIn). Any refusal or timeout leaves nobody signed in; the page offers its button.
+    // no access token (store.autoSignIn): browsers block a token window opened without a click, so the first Drive
+    // action asks for the token, and for an account that granted it before Google's window closes by itself. Any refusal or timeout leaves nobody signed in; the page offers its button.
     autoSignIn: () => exclusive(async () => {
       clear();
       if (!/^374618197906-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {

@@ -87,13 +87,15 @@ test('Device: sign-out removes orphaned keys from a changed wrapped key, not onl
   nothingLeft(device);
 });
 
-test('Device: a changed account forgets the device (case 4)', async t => {
+test('Device: one consent at sign-in: Drive set-up asks Google nothing more and keeps the device clean', async t => {
   const { device, open, state } = browser(t);
   const store = open();
-  await store.signIn();
   earlierVersion(device);
-  state.otherAccount = true;
-  await assert.rejects(store.grantDrive(), error('account_changed'));
+  await store.signIn();
+  const n = state.requests.length;
+  await store.grantDrive();
+  assert.equal(state.requests.length, n);
+  await store.signOut();
   nothingLeft(device);
 });
 
@@ -134,20 +136,14 @@ test('Device: the sign-in flag is a time only, read back within seven idle days 
   }
 });
 
-test('Device: sign-in keeps the sign-in flag; sign-out and a changed account remove it', async t => {
-  const { device, open, state } = browser(t);
+test('Device: sign-in keeps the sign-in flag; sign-out removes it', async t => {
+  const { device, open } = browser(t);
   rememberSignIn();
   const store = open();
   await store.signIn();
   assert.ok(device.items.has(SIGNED_IN_FLAG));
   await store.signOut();
   assert.ok(!device.items.has(SIGNED_IN_FLAG));
-  rememberSignIn();
-  const other = open();
-  await other.signIn();
-  state.otherAccount = true;
-  await assert.rejects(other.grantDrive(), error('account_changed'));
-  nothingLeft(device);
 });
 
 test('Device: sign-in sets no prompt of its own; a blocked pop-up removes nothing and leaves no session', async t => {
@@ -155,7 +151,7 @@ test('Device: sign-in sets no prompt of its own; a blocked pop-up removes nothin
   rememberSignIn();
   const store = open();
   assert.ok((await store.signIn()).email);
-  assert.deepEqual(state.requests.at(-1), { scope: 'openid email profile', prompt: undefined });
+  assert.deepEqual(state.requests.at(-1), { scope: 'openid email profile https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file', prompt: undefined });
   state.popupBlocked = true;
   const blocked = open();
   await assert.rejects(blocked.signIn(), error('sign_in'));

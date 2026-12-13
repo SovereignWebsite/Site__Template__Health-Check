@@ -1,7 +1,9 @@
 // Where a person's answers live. One interface, two back ends:
 //
-//   signIn()            -> { email, name, picture }   identity only (openid email profile), no Drive access yet
-//   grantDrive()        asks for Drive access (drive.appdata and drive.file); call it from a user action, such as Save
+//   signIn()            -> { email, name, picture }   one consent: who you are and Drive (openid email profile,
+//                       drive.appdata, drive.file), so the first Save needs no second pop-up (Dinis, 13 Dec 2026)
+//   grantDrive()        sets up Drive with the access sign-in granted; asks Google only when it is not held yet (after
+//                       an automatic sign-in, or when Drive was declined); call it from a user action, such as Save
 //   signOut()
 //   keyOwner            what the wrapped key is bound to: the Google account's sub, or "demo"
 //   sheetId             what each encrypted cell is bound to: the spreadsheet id, or "demo"
@@ -33,10 +35,13 @@ const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
 // The only five scopes this site may ever hold.
 export const SCOPES = Object.freeze(['openid', 'email', 'profile', DRIVE_APPDATA, DRIVE_FILE]);
-// Asked for at sign-in: who you are, nothing else.
-export const SIGN_IN_SCOPES = Object.freeze(['openid', 'email', 'profile']);
-// Asked for later, from a user action (Save): the app data folder and the files this app makes.
+// Who you are.
+export const IDENTITY_SCOPES = Object.freeze(['openid', 'email', 'profile']);
+// The app data folder and the files this app makes.
 export const DRIVE_SCOPES = Object.freeze([DRIVE_APPDATA, DRIVE_FILE]);
+// Asked for at sign-in, in one consent (Dinis, 13 Dec 2026 ~10:44Z: "let's just ask what is needed once"): who you
+// are and Drive, exactly the five scopes above and no other.
+export const SIGN_IN_SCOPES = Object.freeze([...IDENTITY_SCOPES, ...DRIVE_SCOPES]);
 // The only hosts the access token is ever sent to.
 export const API_HOSTS = Object.freeze(['www.googleapis.com', 'sheets.googleapis.com']);
 export const NOT_CONFIGURED = "not configured: needs the site's own OAuth client";
@@ -221,8 +226,8 @@ export class DemoStore {
 //
 // What G17 does here:
 // - token.mjs createSession: the GIS token model, the token in memory only (inside G17's closure, never on this
-//   object, never in storage), sign-in with openid email profile only, grant(['appdata','file']) from a user action
-//   asking for identity and Drive together, include_granted_scopes false, a token holding more than was asked refused,
+//   object, never in storage), sign-in through grant(['appdata','file']) with nothing held,
+//   asking for identity and Drive together in one consent, include_granted_scopes false, a token holding more than was asked refused,
 //   and the token sent only to https://www.googleapis.com and https://sheets.googleapis.com.
 // - appdata.mjs createAppData: the Drive app data folder (hidden, private to this app): the visit's data key
 //   (health-check-data-key.json), an older passphrase-wrapped key (health-check-key.json) and the spreadsheet pointer
@@ -492,20 +497,25 @@ export class GoogleStore {
     if (!res.ok) throw new GoogleApiError(res.status, '', 'sheet formatting');
   }
 
-  // Sign in with openid email profile only. Call it from a user action (a click), so Google's pop-up may open.
+  // Sign in with who you are and Drive in one consent (SIGN_IN_SCOPES; Dinis, 13 Dec 2026: "I should not get another
+  // oauth pop up here, let's just ask what is needed once"). Call it from a user action (a click), so Google's pop-up
+  // may open. G17's grant with nothing held asks for openid email profile plus drive.appdata and drive.file in one
+  // request. The Drive token is the sign-in token, so it is the same person by construction. If the person unticks
+  // Drive on Google's screen, sign-in fails with scope_missing and the page offers "Grant Drive access".
   // If Google grants a token but the account cannot then be confirmed, the token is revoked, not only forgotten
   // (cl-1.google.dev's review, S2).
   async signIn() {
     this.#ready();
     this.endSession();
     this.#start();
-    await this.#g17(() => this.#session.signIn());
+    await this.#g17(() => this.#session.grant(['appdata', 'file']));
     let me;
     try { me = await this.#whoAmI(); } catch (err) {
       await this.signOut().catch(() => {});
       throw err;
     }
     this.user = { sub: me.sub, email: me.email, name: me.name || me.email, picture: profilePhoto(me.picture) };
+    this.driveGranted = this.#session.has('appdata') && this.#session.has('file');
     return { email: this.user.email, name: this.user.name, picture: this.user.picture };
   }
 
@@ -528,9 +538,10 @@ export class GoogleStore {
     try { this.#id().signOut(); } catch { /* GIS not loaded: nothing to turn off */ }
   }
 
-  // Ask for Drive access (identity, drive.appdata and drive.file in one request, nothing revoked). Call it from a user
-  // action (the Save button), never at page load. G17's grant asks for the union with what is held. After an automatic
-  // sign-in there is no token yet: this click is the first token request, and its account must be the same person.
+  // Set up Drive (the spreadsheet pointer in app data). After signIn() the access is already held and nothing is
+  // asked of Google. Otherwise (an automatic sign-in holds no token yet) this asks for identity, drive.appdata and
+  // drive.file in one request, nothing revoked, from a user action (the Save button), never at page load; its account
+  // must be the same person. For an account that granted them before, Google's window closes by itself, no consent.
   async grantDrive({ create = true } = {}) {
     if (this.#fromIdentity && this.user && !this.#session) { this.#ready(); this.#start(); } else this.#needUser();
     if (!this.driveGranted) {

@@ -9,6 +9,8 @@ import { sections } from '../site/js/questionnaire.mjs';
 import { GoogleStore } from '../site/js/store.mjs';
 import { createUserKey } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
+// What sign-in asks for, in one consent (Dinis, 13 Dec 2026): who you are, drive.appdata and drive.file.
+const ONE_CONSENT = 'openid email profile https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
 
 // Exercise the page controller with its real stores and the in-memory Google rehearsal.
 // This small DOM models controls and events only. Layout needs a separate browser check.
@@ -284,7 +286,7 @@ function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
   return { sim, prompts, writes, urls, silent, state, ids, revoked };
 }
 
-test('Google: sign-in asks for identity only, from a click, and History asks for Drive from its own click', async t => {
+test('Google: sign-in asks once, from a click, for identity and Drive; History opens with no second consent', async t => {
   const { prompts, writes } = mockGoogle(t);
   const wrong = await visit(t, true, 'https://example.org');
   await wrong.click('Sign in with Google');
@@ -295,10 +297,9 @@ test('Google: sign-in asks for identity only, from a click, and History asks for
   assert.equal(ui.checks().length, 0, 'no Remember me');
   assert.match(ui.screen.textContent, /shared or public computer/);
   await ui.click('Sign in with Google');
-  assert.deepEqual(prompts, ['openid email profile']);
+  assert.deepEqual(prompts, [ONE_CONSENT]);
   await ui.click('Open history');
-  assert.equal(prompts.length, 2);
-  assert.match(prompts[1], /drive\.appdata .*drive\.file/);
+  assert.equal(prompts.length, 1, 'History asks Google for no second consent');
   assert.match(ui.screen.textContent, /No checks saved/);
   assert.deepEqual(writes, []);
 });
@@ -389,7 +390,7 @@ test('Advanced opens straight after sign-in and can inspect again without saving
   assert.match(ui.screen.textContent, /No checks saved/);
   await ui.click('Advanced');
   assert.match(ui.screen.textContent, /No saved rows/);
-  assert.equal(prompts.length, 2);
+  assert.equal(prompts.length, 1);
   assert.deepEqual(writes, []);
 });
 
@@ -418,7 +419,7 @@ test('Advanced compares a saved row with its local previews and clears on exit; 
   await next.click('Advanced');
   await next.click('Row details');
   assert.match(next.screen.textContent, /Preview JSON/);
-  assert.equal(prompts.length, 4);
+  assert.equal(prompts.length, 2, 'one consent per sign-in');
   assert.equal(writes.length, count);
 });
 
@@ -441,7 +442,7 @@ test('Refresh: after a sign-in, a reload offers Continue as before and asks Goog
   assert.ok(!reload.find('Sign in with Google'), 'one primary button');
   assert.match(reload.screen.textContent, /signed in on this browser before/);
   await reload.click('Continue as before');
-  assert.deepEqual(prompts, ['openid email profile', 'openid email profile']);
+  assert.deepEqual(prompts, [ONE_CONSENT, ONE_CONSENT]);
   assert.deepEqual(silent, [null, null], 'no prompt none anywhere');
   assert.ok(reload.find('Fill with sample answers'));
   assert.match(reload.session.textContent, /Signed in/);
@@ -544,7 +545,7 @@ test('Return visit: when Google cannot sign in without asking, the Continue as b
   assert.equal(ui.status.textContent, '', 'no error for a quiet refusal');
   assert.ok(device.items.has(SIGNED_IN_FLAG));
   await ui.click('Continue as before');
-  assert.deepEqual(prompts, ['openid email profile']);
+  assert.deepEqual(prompts, [ONE_CONSENT]);
   assert.ok(ui.find('Fill with sample answers'));
 });
 
@@ -588,7 +589,7 @@ test('Signed in: the session panel shows the name, photo with alt text and email
   const { prompts } = mockGoogle(t, { picture: photo });
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
-  assert.deepEqual(prompts, ['openid email profile'], 'no scope beyond identity');
+  assert.deepEqual(prompts, [ONE_CONSENT], 'the one consent, nothing more');
   const img = ui.session.controls().find(e => e.tagName === 'IMG');
   assert.ok(img);
   assert.equal(img.attributes.get('src'), photo);
@@ -630,7 +631,7 @@ test('Dashboard: signed in without Drive, it asks to open history, shows no numb
   const { prompts } = mockGoogle(t);
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
-  assert.deepEqual(prompts, ['openid email profile'], 'no Drive request at the dashboard');
+  assert.deepEqual(prompts, [ONE_CONSENT], 'no Drive request at the dashboard');
   assert.match(ui.screen.textContent, /Open your history to see your stats/);
   assert.doesNotMatch(ui.screen.textContent, /Your results|\d+ checks?\b|since/);
   assert.ok(ui.find('Open history') && ui.find('Start a new check') && ui.find('Fill with sample answers'));

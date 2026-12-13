@@ -282,7 +282,7 @@ export function mountVisit(doc, questions, live = false) {
       h('section', { class: 'dash-empty', 'aria-label': 'Your stats' },
         p('Your stats', 'eyebrow'),
         h('h3', {}, locked ? 'Open your history to see your stats' : 'No checks yet'),
-        p(locked ? 'Sleep, activity and energy from your saved checks appear here, with a chart over time. Google asks for Drive access when you open them.' :
+        p(locked ? 'Sleep, activity and energy from your saved checks appear here, with a chart over time. They open with the Drive access you gave at sign-in.' :
           live ? 'Save your first check to start your stats.' :
             'Save a check, or add a series of sample checks under Test data, to see your stats here.'),
         h('ul', { class: 'dash-ghost', 'aria-hidden': 'true' }, ghost),
@@ -473,7 +473,7 @@ export function mountVisit(doc, questions, live = false) {
       returning && p('You signed in on this browser before. Continue to sign in with Google again; End session in the visit makes this browser forget it.', 'note'),
       actions(btn(returning ? 'Continue as before' : 'Sign in with Google', signIn, 'primary google-login'),
         h('a', { href: doc.location.pathname?.includes('/google/') ? '../visit/?example=1' : 'visit/?example=1' }, 'Explore a sample')),
-      p('Use your Gmail or Google account. Sign-in asks only who you are; Google asks for Drive access when you first save or open your checks. Use fictional answers only.', 'fine'),
+      p('Use your Gmail or Google account. Sign-in asks once for who you are and access to the files this site creates in your Drive and its app data. Use fictional answers only.', 'fine'),
       p('On a shared or public computer, sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'));
     const card = dashboard(doc,h,samples,true);
     screen.replaceChildren(box('hero split', entry, next, card),
@@ -507,7 +507,9 @@ export function mountVisit(doc, questions, live = false) {
       start();
     });
   }
-  // Identity only. Drive access is asked for at the first Drive action (Save, History or Advanced), from that click.
+  // One consent (Dinis, 13 Dec 2026: "let's just ask what is needed once"): who you are and Drive access together, so
+  // the first Drive action (Save, History or Advanced) opens no second pop-up. If Drive is unticked on Google's screen,
+  // a clear message and Grant Drive access, the only case where a second consent appears.
   async function signIn() {
     if (!onOrigin()) return;
     drive = createDriveStore({ questions, clientId });
@@ -515,12 +517,21 @@ export function mountVisit(doc, questions, live = false) {
       owner = await drive.signIn();
     } catch (error) {
       clearVisit();
-      login();
+      if (error?.code === 'drive_declined') driveDeclined(); else login();
       throw error;
     }
     rememberSignIn();
-    record('Google sign-in confirmed. No Drive data requested.');
+    record('Google sign-in confirmed, with Drive access. No Drive data read yet.');
     start();
+  }
+  function driveDeclined() {
+    layout?.classList.add('welcome');
+    steps.replaceChildren();
+    session.replaceChildren();
+    screen.replaceChildren(box('intro',
+      h('h2', {}, 'Drive access is needed'),
+      p('You signed in without allowing Drive. Your checks are saved, encrypted, in a spreadsheet this site creates in your Drive, with its key in the app data folder. Allow both Drive permissions to continue.', 'lede'),
+      actions(btn('Grant Drive access', signIn, 'primary google-login'), alt('Back', login))));
   }
   function sheetActions(snapshot) {
     if (!live || !snapshot.sheetId) return [];
