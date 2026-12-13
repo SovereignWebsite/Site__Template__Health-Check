@@ -31,7 +31,7 @@ On 13 December 2026 the classic bundle was checked against the host built from `
 
 ## Keeper revision, 13 December 2026
 
-The keeper (cl-1.google.conductor) rebuilt the classic bundle from this source with the locked packages after the design review on PR #9. Its SHA-256 is `f899ffdb94ed349251987edde2e8279f8a5b8742168a7fe2a309da5780e0c213`; the original `94201b06…` build also reproduced byte for byte before the changes. The revision keeps the projection, the mount interface and the frame boundary as they were.
+The keeper (cl-1.google.conductor) rebuilt the classic bundle from this source with the locked packages after the design review on PR #9. Its SHA-256 was `f899ffdb94ed349251987edde2e8279f8a5b8742168a7fe2a309da5780e0c213`; after the escaping change below it is the value pinned in tests/digital-me-boundary.test.mjs; the original `94201b06…` build also reproduced byte for byte before the changes. The revision keeps the projection, the mount interface and the frame boundary as they were.
 
 - Every control is at least 44 by 44 CSS pixels, in Full and Compact. Visit stops and history bars can be narrower in a long series on a phone; Previous visit, Next visit, Compare, the arrow keys and Text view are 44px equivalents. Figure labels get a 44px hit area.
 - Compact has no second scroll region: the details panel grows with its content, and the visit controls stay directly below the figure, as in Full.
@@ -39,3 +39,7 @@ The keeper (cl-1.google.conductor) rebuilt the classic bundle from this source w
 - In Full, the selected topic's questions are listed apart from their observations at the current visit. A row selects its question. Nothing leaves the frame.
 
 Run the [component and host checks](../README.md#reproduce-the-checks) on any proposed replacement. Device review and a signed release remain separate.
+
+## Escaping at the builder, 13 December 2026
+
+Semgrep finding HC9-1 (info): values reached paint() unescaped; the element and attribute allow-list confined the effect. Every value placed in a view template now goes through esc() in elements.js, which replaces &, <, >, " and '. paint() restores those five references in text and attribute values, so the screen reads as before and a value can never open a tag or end an attribute. Tests: tests/digital-me-elements.test.mjs.

@@ -3,13 +3,20 @@
 // HTML parser, resource attributes, event attributes, dynamic styles or URLs.
 const names = new Set(('div span section aside h1 h2 h3 p b strong label small nav i select option button dialog input table thead tbody th tr td svg ellipse path circle').split(' '))
 const attributes = new Set(('id class type title role hidden selected disabled value step min max width height viewBox fill stroke stroke-width stroke-linecap stroke-linejoin cx cy rx ry r d transform').split(' '))
+// Every value placed in a template goes through esc() once, here at the builder's edge,
+// so a value can never open a tag or end an attribute. paint() turns the five
+// references back into the original characters in text and attribute values.
+const escapes = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}
+const unescapes = {'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"}
+export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => escapes[c])
+const unesc = text => text.replace(/&(?:amp|lt|gt|quot|#39);/g, r => unescapes[r])
 export function paint(element, template){
   const fragment = document.createDocumentFragment()
   const stack=[fragment]
   for(const token of template.match(/<[^>]*>|[^<]+/g) || []){
     const parent=stack.at(-1)
     if(!token.startsWith('<')){
-      parent.append(document.createTextNode(token))
+      parent.append(document.createTextNode(unesc(token)))
       continue
     }
     if(token.startsWith('</')){
@@ -29,7 +36,7 @@ export function paint(element, template){
       const [,key,value='']=match
       if(!attributes.has(key)&&!/^(aria|data)-[a-z-]+$/.test(key))throw Error('Unexpected view attribute')
       if((key==='fill'||key==='stroke')&&!['none','currentColor'].includes(value))throw Error('Unexpected paint')
-      node.setAttribute(key,value)
+      node.setAttribute(key,unesc(value))
       pos=attr.lastIndex
     }
     parent.append(node)

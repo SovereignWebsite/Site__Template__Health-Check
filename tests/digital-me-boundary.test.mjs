@@ -28,7 +28,7 @@ function checkBoundary(source, renderer = false) {
 test('viewer and bridge have no runtime imports, storage, service clients or HTML injection', () => {
   const viewer = script('-viewer.js');
   assert.equal(createHash('sha256').update(viewer).digest('hex'),
-    'f899ffdb94ed349251987edde2e8279f8a5b8742168a7fe2a309da5780e0c213');
+    '52f4a76a4688cd862b939277a9ca94760cedd1142b18aaf4b19cf309a4c99741');
   checkBoundary(viewer, true);
   checkBoundary(script('-receiver.js'));
 });

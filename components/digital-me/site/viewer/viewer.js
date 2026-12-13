@@ -1,4 +1,4 @@
-import {paint} from './elements.js'
+import {paint,esc} from './elements.js'
 import {makeStage,regions} from './stage.js'
 import {validate,format,titleFor,sectionList} from './projection.js'
 import {historyView} from './history.js'
@@ -8,7 +8,7 @@ import css from './viewer.css'
 
 const modes={human:['body','Human'],hologram:['holo','Hologram'],graph:['graph','Living graph'],timeline:['timeline','Timeline'],observatory:['planet','Observatory']}
 const symbols={'Body map':'body',Sleep:'moon',Activity:'activity','Food and drink':'food',Habits:'habit',Wellbeing:'wellbeing'}
-const button=(id,symbol,label,extra='')=>'<button class="tool" data-action="'+id+'" aria-label="'+label+'" title="'+label+'" '+extra+'>'+icon(symbol)+'</button>'
+const button=(id,symbol,label,extra='')=>'<button class="tool" data-action="'+esc(id)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'" '+extra+'>'+icon(symbol)+'</button>'
 const pad=n=>String(n).padStart(2,'0')
 const att=key=>' data-'+key
 const instances=new WeakMap()
@@ -45,7 +45,7 @@ export function create(root,projection,demos=null) {
   const current=()=>data.visits[visit]
   const demoBody=()=>!!regions[query().id]
   const isFlat=()=>['timeline','text'].includes(mode)
-  const nav=Object.entries(modes).map(([id,[symbol,name]])=>'<button data-mode="'+id+'" title="'+name+'">'+icon(symbol)+'<span>'+name+'</span></button>').join('')
+  const nav=Object.entries(modes).map(([id,[symbol,name]])=>'<button data-mode="'+esc(id)+'" title="'+esc(name)+'">'+icon(symbol)+'<span>'+esc(name)+'</span></button>').join('')
   paint(wrap,`<div class="shell">
     <div class="toolbar">
       <div class="wordmark">${mark}<h1>Digital Me</h1>${demos?'<button class="mini-sample" data-action="studio">Fictional demo</button>':''}</div>
@@ -80,7 +80,7 @@ export function create(root,projection,demos=null) {
   </div>`)
   const shell=$('.shell'),world=$('#world'),flat=$('#flat'),popup=$('dialog')
   const announce=m=>{if(!disposed)$('#status').textContent=m}
-  const options=(values,selected)=>values.map(([v,name])=>'<option value="'+v+'"'+(String(v)===String(selected)?' selected':'')+'>'+name+'</option>').join('')
+  const options=(values,selected)=>values.map(([v,name])=>'<option value="'+esc(v)+'"'+(String(v)===String(selected)?' selected':'')+'>'+esc(name)+'</option>').join('')
   function pickSection(i) {
     question=lastChoice[i]??data.questions.findIndex(q=>q.section===sections[i].name)
     render()
@@ -119,22 +119,22 @@ export function create(root,projection,demos=null) {
     stop()
     refreshTransport()
     settingsButton=dom.activeElement
-    const list=(key,values,current,inner=v=>v)=>'<div class="choice">'+values.map(v=>'<button data-'+key+'="'+v+'" aria-pressed="'+(v===current)+'">'+inner(v)+'</button>').join('')+'</div>'
+    const list=(key,values,current,inner=esc)=>'<div class="choice">'+values.map(v=>'<button data-'+key+'="'+esc(v)+'" aria-pressed="'+(v===current)+'">'+inner(v)+'</button>').join('')+'</div>'
     let content
     if(type==='studio')content=`
       <h2 id="dt">Display${demos?' & examples':''}</h2>
       ${demos?`<h3>Fictional dataset</h3>${list('sample',Object.keys(demos),sample)}
       <p>Body journal adds six direct reports to the example. Health Check uses the standard questionnaire. Switching examples clears edits.</p>`:''}
-      <h3>Colour theme</h3>${list('theme',Object.keys(themes),theme,v=>'<i></i>'+v)}
+      <h3>Colour theme</h3>${list('theme',Object.keys(themes),theme,v=>'<i></i>'+esc(v))}
       <h3>Layout</h3>${list('size',['Full','Compact','Focus'],size)}
       <h3>Ambient motion</h3>${list('motion',['Still','Animate'],motion?'Animate':'Still')}
       <p>All controls work in either setting. You can also read the answers in Text view.</p>
       ${demos?'<button class="outline" data-action="restore">Restore the fictional example</button>':''}`
     else if(type==='notes'){
       const note=visit===3&&query().id==='left_arm'?'No answer was recorded for the left arm at this visit. Would you like to leave it blank?':visit===0?'Which daily activities would you like to discuss at the next visit?':'What was happening on the days you chose these ratings? Which change would you like to discuss?'
-      content=`<h2 id="dt">Visit discussion</h2><h3>Fictional journal · ${current().label}</h3>
-      <p>${query().text}</p><p><strong>${format(query(),current().answers[query().id])}</strong></p>
-      <h3>Example clinician question</h3><p>${note}</p>
+      content=`<h2 id="dt">Visit discussion</h2><h3>Fictional journal · ${esc(current().label)}</h3>
+      <p>${esc(query().text)}</p><p><strong>${esc(format(query(),current().answers[query().id]))}</strong></p>
+      <h3>Example clinician question</h3><p>${esc(note)}</p>
       <p>This fictional discussion prompt is separate from the reported answers. No clinician has reviewed this example. This viewer neither generates nor stores advice.</p>`
     }
     else content=`<h2 id="dt">Explore your reports</h2>
@@ -158,7 +158,7 @@ export function create(root,projection,demos=null) {
   function drawTopics(index){
     $('#total').textContent=pad(sections.length)
     paint($('#topics'),sections.map((s,i)=>`<button data-section="${i}" aria-pressed="${i===index}">
-      ${icon(symbols[s.name])}<span>${s.name}</span>${icon('arrow')}</button>`).join(''))
+      ${icon(symbols[s.name])}<span>${esc(s.name)}</span>${icon('arrow')}</button>`).join(''))
     dom.querySelectorAll('[data-section]').forEach((el,i)=>el.style.setProperty('--topic',sections[i].color))
     if(demos){$('#sample').textContent=sample;$('.mini-sample').title=sample}
   }
@@ -170,29 +170,29 @@ export function create(root,projection,demos=null) {
       const b=v.answers[q.id]
       const n=b.state==='value'&&typeof b.value==='number'
       const h=n?(b.value-q.min)/(q.max-q.min):.5
-      return `<button data-visit="${i}" aria-label="${v.label}, ${format(q,b)}" title="${v.label} · ${format(q,b)}" aria-pressed="${visit===i}" class="${b.state}${baseIndex()===i?' ref':''}"><span data-fill="${Math.max(3,h*100)}"></span><small>${i+1}</small></button>`
+      return `<button data-visit="${i}" aria-label="${esc(v.label)}, ${esc(format(q,b))}" title="${esc(v.label)} · ${esc(format(q,b))}" aria-pressed="${visit===i}" class="${esc(b.state)}${baseIndex()===i?' ref':''}"><span data-fill="${Math.max(3,h*100)}"></span><small>${i+1}</small></button>`
     }).join('')+'</div>'
   }
   // The selected topic's questions beside their observations at this visit. Each row
   // keeps the question and the observation apart; a row selects that question.
   function topicList(q,v){
-    const rows=data.questions.flatMap((k,i)=>k.section===q.section?['<button data-topicq="'+i+'" aria-pressed="'+(i===question)+'"><span>'+titleFor(k)+'</span><b>'+format(k,v.answers[k.id])+'</b></button>']:[])
-    return rows.length<2?'':'<div class="topic-list" role="group" aria-label="'+q.section+' questions and observations"><div class="tl-head"><span>Question</span><span>Observation</span></div>'+rows.join('')+'</div>'
+    const rows=data.questions.flatMap((k,i)=>k.section===q.section?['<button data-topicq="'+i+'" aria-pressed="'+(i===question)+'"><span>'+esc(titleFor(k))+'</span><b>'+esc(format(k,v.answers[k.id]))+'</b></button>']:[])
+    return rows.length<2?'':'<div class="topic-list" role="group" aria-label="'+esc(q.section)+' questions and observations"><div class="tl-head"><span>Question</span><span>Observation</span></div>'+rows.join('')+'</div>'
   }
   function editor(q,a){
     let field
     if(q.type==='number'||q.type==='scale'){
       const value=a.state==='value'?a.value:q.min
-      field=`<div class="range"><input id="modify" aria-label="Fictional ${titleFor(q)}" type="range" value="${value}" min="${q.min}" max="${q.max}" step="${q.step}"><div><span>${q.min}</span><span>${q.max}</span></div></div>`
+      field=`<div class="range"><input id="modify" aria-label="Fictional ${esc(titleFor(q))}" type="range" value="${esc(value)}" min="${esc(q.min)}" max="${esc(q.max)}" step="${esc(q.step)}"><div><span>${esc(q.min)}</span><span>${esc(q.max)}</span></div></div>`
     }else{
       const opts=q.type==='choice'?q.options:[{value:true,label:'Yes'},{value:false,label:'No'}]
       field='<select id="modify" aria-label="Fictional answer">'+options([['','Choose a value'],...opts.map(o=>[o.value,o.label])],a.value??'')+'</select>'
     }
-    return `<div class="edit"><strong>Fictional report</strong>${field}<div class="states">${q.type==='number'||q.type==='scale'?'<button data-action="minimum">Set '+q.min+'</button>':''}<button data-state="missing">Missing</button><button data-state="withheld">Withheld</button></div><div class="states"><button data-action="cancel">Cancel</button><button class="save" data-action="save">Done</button></div></div>`
+    return `<div class="edit"><strong>Fictional report</strong>${field}<div class="states">${q.type==='number'||q.type==='scale'?'<button data-action="minimum">Set '+esc(q.min)+'</button>':''}<button data-state="missing">Missing</button><button data-state="withheld">Withheld</button></div><div class="states"><button data-action="cancel">Cancel</button><button class="save" data-action="save">Done</button></div></div>`
   }
   function answerValue(q,ans){
-    if(ans.state!=='value'||typeof ans.value!=='number')return '<strong class="words">'+format(q,ans)+'</strong>'
-    return '<strong>'+ans.value+'</strong><span>'+(q.type==='scale'?'/ '+q.max:q.unit)+'</span>'
+    if(ans.state!=='value'||typeof ans.value!=='number')return '<strong class="words">'+esc(format(q,ans))+'</strong>'
+    return '<strong>'+esc(ans.value)+'</strong><span>'+esc(q.type==='scale'?'/ '+q.max:q.unit)+'</span>'
   }
   function drawDetails(){
     const q=query(), v=current(), a=v.answers[q.id], b=baseIndex(), ref=data.visits[b]
@@ -201,12 +201,12 @@ export function create(root,projection,demos=null) {
     const choices=data.questions.flatMap((k,i)=>k.section===q.section?[[i,titleFor(k)]]:[])
     paint($('.details'),`
     <div class="panel">
-       <div class="panel-head"><span class="eyebrow">${q.section}</span><span>${v.label}</span></div>
+       <div class="panel-head"><span class="eyebrow">${esc(q.section)}</span><span>${esc(v.label)}</span></div>
        <div class="select-question"><select aria-label="Choose question" id="question">${options(choices,question)}</select>${icon('down')}</div>
-       <p class="prompt">${q.text}</p>
+       <p class="prompt">${esc(q.text)}</p>
        <div class="reading">${answerValue(q,a)}</div>
        ${size==='Compact'?'':topicList(q,v)}
-       ${ref?`<div class="versus"><span>${ref.label} · ${format(q,ref.answers[q.id])}</span>${diff!==null?'<b>'+(diff>0?'+':'')+diff+'</b>':''}</div>`:''}
+       ${ref?`<div class="versus"><span>${esc(ref.label)} · ${esc(format(q,ref.answers[q.id]))}</span>${diff!==null?'<b>'+(diff>0?'+':'')+esc(diff)+'</b>':''}</div>`:''}
        ${draft?editor(q,a):`<div class="trend"><div class="tr-head"><span>Visit history</span><button data-mode="timeline" title="See timeline" aria-label="See timeline">${icon('timeline')}</button></div>${graph(q)}</div>
        ${demos?'<button class="edit-open" data-action="edit">'+icon('edit')+'Edit example</button><button class="discussion" data-action="notes">Visit discussion '+icon('arrow')+'</button>':''}`}
     </div>`)
@@ -227,7 +227,7 @@ export function create(root,projection,demos=null) {
       const ref=data.visits[baseIndex()]
       if(ref&&$('.versus')){
         const prior=ref.answers[q.id]
-        paint($('.versus'),'<span>'+ref.label+' · '+format(q,prior)+'</span>'+(prior.state==='value'?'<b>'+((value-prior.value)>0?'+':'')+(value-prior.value)+'</b>':''))
+        paint($('.versus'),'<span>'+esc(ref.label)+' · '+esc(format(q,prior))+'</span>'+(prior.state==='value'?'<b>'+((value-prior.value)>0?'+':'')+esc(value-prior.value)+'</b>':''))
       }
       if(!editFrame)editFrame=requestAnimationFrame(()=>{
         editFrame=0
@@ -250,7 +250,7 @@ export function create(root,projection,demos=null) {
       ${button('prev','previous','Previous visit',visit===0?'disabled':'')}
       <div class="stops">${data.visits.slice(origin,origin+9).map((v,i)=>{
         i+=origin
-        return `<button data-stop="${i}" aria-label="${v.label}" aria-pressed="${visit===i}" title="${v.label} ${periods[i]||''}" class="${i===baseIndex()?'prev':''} ${i<visit?'past':''}"><i></i><span>${periods[i]||pad(i+1)}</span></button>`
+        return `<button data-stop="${i}" aria-label="${esc(v.label)}" aria-pressed="${visit===i}" title="${esc(v.label)} ${esc(periods[i]||'')}" class="${i===baseIndex()?'prev':''} ${i<visit?'past':''}"><i></i><span>${esc(periods[i]||pad(i+1))}</span></button>`
       }).join('')}</div>
       ${button('next','arrow','Next visit',visit===n-1?'disabled':'')}
     </div>
@@ -259,8 +259,8 @@ export function create(root,projection,demos=null) {
   }
   function textView(){
     const ref=data.visits[baseIndex()]
-    paint(flat,'<div class="textview"><h2>Selected reports</h2><table><thead><tr><th>Question</th><th>'+current().label+'</th>'+(ref?'<th>'+ref.label+'</th>':'')+'</tr></thead><tbody>'+
-      data.questions.map((q,i)=>'<tr><th><button data-q="'+i+'">'+q.text+'</button></th><td>'+format(q,current().answers[q.id])+'</td>'+(ref?'<td>'+format(q,ref.answers[q.id])+'</td>':'')+'</tr>').join('')+'</tbody></table></div>')
+    paint(flat,'<div class="textview"><h2>Selected reports</h2><table><thead><tr><th>Question</th><th>'+esc(current().label)+'</th>'+(ref?'<th>'+esc(ref.label)+'</th>':'')+'</tr></thead><tbody>'+
+      data.questions.map((q,i)=>'<tr><th><button data-q="'+i+'">'+esc(q.text)+'</button></th><td>'+esc(format(q,current().answers[q.id]))+'</td>'+(ref?'<td>'+esc(format(q,ref.answers[q.id]))+'</td>':'')+'</tr>').join('')+'</tbody></table></div>')
   }
   function drawStage(){
     const colors=palette(theme),q=query(), active=sections.findIndex(s=>s.name===q.section)
