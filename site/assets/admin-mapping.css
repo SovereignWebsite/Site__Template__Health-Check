@@ -1,0 +1,57 @@
+/* /admin/digital-me/: the Digital Me mapping admin. Builds on policy.css (colours and type). The tables scroll inside
+   their own region, so the page itself never scrolls sideways (checked at 390 px). */
+.mapping-page main{max-width:78rem;padding-top:4rem}
+.mapping-page section{margin:2.5rem 0}
+.mapping-page h2{font-size:1.4rem;margin:0 0 .5rem}
+.mapping-page h3{font-size:1.1rem;margin:1.2rem 0 .4rem}
+.mapping-page .mark a{color:inherit}
+.mapping-page .hint{font-size:.9rem}
+#map-status{min-height:1.6em;font-size:.95rem;color:var(--fg);border-left:3px solid var(--accent);padding-left:.6rem}
+.scroll{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:6px;max-height:75vh}
+.scroll:focus-visible,.diff:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.matrix,.plain-table{border-collapse:collapse;font-size:.8rem;line-height:1.3}
+.matrix caption,.plain-table caption{caption-side:top;text-align:left;padding:.5rem;color:var(--muted)}
+.matrix th,.matrix td,.plain-table th,.plain-table td{border:1px solid var(--line);padding:.15rem .3rem;text-align:left;vertical-align:middle}
+.plain-table th,.plain-table td{padding:.35rem .6rem;font-size:.9rem}
+.matrix thead th{position:sticky;top:0;background:var(--bg);z-index:1}
+.matrix thead tr:nth-child(2) th{top:1.75rem}
+.matrix th.group{text-align:center;text-transform:uppercase;letter-spacing:.06em;font-size:.7rem;color:var(--accent)}
+.matrix thead tr:nth-child(2) th:not(.qcol){writing-mode:vertical-rl;transform:rotate(180deg);height:7.5rem;white-space:nowrap;font-weight:600}
+.matrix .qcol{position:sticky;left:0;background:var(--bg);min-width:11rem;max-width:16rem;z-index:2}
+.matrix thead .qcol{z-index:3}
+.matrix tbody th{font-weight:400}
+.matrix .qtext{display:block}
+.matrix code{font-size:.7rem;color:var(--muted)}
+.matrix td{padding:0;text-align:center}
+.cell{display:block;width:100%;min-width:2.75rem;min-height:2.75rem;border:0;background:transparent;color:var(--fg);font:inherit;font-variant-numeric:tabular-nums;cursor:pointer;padding:0 .2rem}
+.cell.empty{color:var(--muted)}
+.cell:hover{background:var(--line)}
+.cell:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.cell.sel{outline:3px solid var(--fg);outline-offset:-3px}
+td.ov{background:#fff3c4}
+td.ov .cell{color:#1d1d1b;font-weight:700}
+td.ov .cell::after{content:" *"}
+.by-area li.ov,.plain-table tr.ov{background:#fff3c4;color:#1d1d1b}
+.by-area li.ov::after{content:" (overridden)";font-weight:600}
+@media (prefers-color-scheme:dark){td.ov,.by-area li.ov,.plain-table tr.ov{background:#4a3f10;color:#fff}td.ov .cell{color:#fff}}
+.by-area{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:0 1.5rem}
+.area-group{grid-column:1/-1;display:contents}
+.area-group h3{grid-column:1/-1;text-transform:capitalize;border-bottom:1px solid var(--line)}
+.area h4{margin:.6rem 0 .2rem;font-size:1rem}
+.area ul{margin:0;padding-left:1.1rem;font-size:.85rem}
+.area .w{color:var(--muted);white-space:nowrap}
+.area .hint{margin:0}
+.swatch{display:inline-block;width:.9rem;height:.9rem;border-radius:2px;vertical-align:-.1rem;border:1px solid var(--line)}
+.add,.editor .row,.mapping-page .row{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center;margin:.75rem 0}
+.add{margin-top:1rem}
+.add select{max-width:100%}
+.editor{border:2px solid var(--accent);border-radius:6px;padding:.5rem 1rem;margin:1rem 0}
+.editor h3{margin-top:.4rem}
+.mapping-page button,.mapping-page select,.mapping-page input,.mapping-page .file{font:inherit;font-size:.95rem;min-height:2.75rem;padding:.3rem .8rem;border:1px solid var(--muted);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
+.mapping-page button{cursor:pointer}
+.mapping-page button:disabled{opacity:.55;cursor:not-allowed}
+.mapping-page input[type=number]{width:6rem}
+.mapping-page .file{display:inline-flex;align-items:center;cursor:pointer}
+#import{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#import:focus-visible+*,.file:focus-within{outline:3px solid var(--accent)}
+.diff{background:var(--line);color:var(--fg);padding:.75rem;border-radius:6px;overflow:auto;max-height:22rem;font-size:.8rem;white-space:pre}

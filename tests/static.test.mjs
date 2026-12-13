@@ -26,9 +26,13 @@ const CHECK_CSP = "default-src 'none'; script-src 'self' https://accounts.google
 const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'self' ${GIS_STYLE}; img-src 'self' data: https://lh3.googleusercontent.com; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'`;
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const ADMIN_AGENTS = 'admin/agents/index.html';
+// /admin/digital-me/: Google sign-in from a click, Drive app data only (www.googleapis.com), revoke at oauth2.
+const ADMIN_MAPPING = 'admin/digital-me/index.html';
+const ADMIN_MAPPING_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'";
 const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
+ROUTE_POLICIES.set(ADMIN_MAPPING, ADMIN_MAPPING_CSP);
 ROUTE_POLICIES.set(FEEDBACK, LAB_CSP);
 ROUTE_POLICIES.set(DESIGNS, LAB_CSP);
 ROUTE_POLICIES.set(CHANGES, REHEARSAL_CSP);
@@ -41,13 +45,13 @@ test('only the meter, trusted device and layout preference modules use browser s
     /import\s*\(\s*['"`]https?:/, /from\s+['"]https?:/, /\.src\s*=\s*['"`]https?:/, /<script[^>]+src=["']?https?:/i];
   const files = walk(join(site, 'js'));
   const loader = join(site, 'js/gis.mjs');
-  const canUseGis = new Set([loader, join(site, 'js/check-page.mjs'), join(site, 'js/visit-page.mjs')]);
+  const canUseGis = new Set([loader, join(site, 'js/check-page.mjs'), join(site, 'js/visit-page.mjs'), join(site, 'js/admin-mapping.mjs')]);
   assert.ok(files.length >= 6);
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
     const rules = f === join(site, 'js/meter.mjs') ? banned.slice(2) :
       f === join(site, 'js/device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) :
-      f === join(site, 'js/visit-layout.mjs') ? banned.slice(1) : banned;
+      f === join(site, 'js/visit-layout.mjs') || f === join(site, 'js/admin-mapping.mjs') ? banned.slice(1) : banned;
     for (const re of rules) assert.ok(!re.test(s), `${f}: ${re}`);
     const scripts = s.match(/createElement\s*\(\s*['"`]script['"`]\s*\)/gi) ?? [];
     assert.equal(scripts.length, f === loader ? 1 : 0, f);
@@ -58,6 +62,10 @@ test('only the meter, trusted device and layout preference modules use browser s
   assert.match(prefs, /export const LAYOUT_KEY = 'health\.layout\.v1';/);
   assert.deepEqual(prefs.match(/\.(?:get|set|remove)Item\([^,)]*/g), ['.getItem(LAYOUT_KEY', '.setItem(LAYOUT_KEY']);
   assert.match(prefs, /JSON\.stringify\(\{ collapsed: prefs\.collapsed, width: prefs\.width \}\)/);
+  // The Digital Me mapping admin keeps the mapping override only (never answers) under one key.
+  const mapping = readFileSync(join(site, 'js/admin-mapping.mjs'), 'utf8');
+  assert.match(mapping, /export const MAPPING_KEY = 'health\.mapping\.v1';/);
+  assert.deepEqual(mapping.match(/\.(?:get|set|remove)Item\([^,)]*/g), ['.getItem(MAPPING_KEY', '.setItem(MAPPING_KEY']);
   const gis = readFileSync(loader, 'utf8');
   assert.deepEqual([...new Set(gis.match(/https?:\/\/[^'"`\s]+/g))], [GIS]);
   assert.deepEqual(gis.match(/\b\w+\.src\s*=[^;]*;/g), ['s.src = GIS_URL;']);
@@ -98,7 +106,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB, FEEDBACK, DESIGNS, CHANGES];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, LAB, FEEDBACK, DESIGNS, CHANGES];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');

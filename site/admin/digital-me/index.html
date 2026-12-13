@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Digital Me mapping: Health check template</title>
+<meta name="description" content="View and override how each health check question maps to body areas, try the effect on sample answers, and keep your override in your own Google Drive.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://health-check.template.sovereignweb.site/admin/digital-me/">
+<meta property="og:title" content="Digital Me mapping: Health check template">
+<meta property="og:description" content="View and override how each health check question maps to body areas, try the effect on sample answers, and keep your override in your own Google Drive.">
+<meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Digital Me mapping: Health check template">
+<meta name="twitter:description" content="View and override how each health check question maps to body areas, try the effect on sample answers, and keep your override in your own Google Drive.">
+<meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://health-check.template.sovereignweb.site/admin/digital-me/">
+<link rel="stylesheet" href="../../policy/policy.css">
+<link rel="stylesheet" href="../../assets/meter.css">
+<link rel="stylesheet" href="../../assets/admin-mapping.css">
+<script type="module" src="../../js/meter.mjs"></script>
+<script type="module" src="../../js/admin-mapping.mjs"></script>
+</head>
+<body class="mapping-page">
+<a class="skip" href="#main">Skip to content</a>
+<details class="family-credit">
+  <summary>Sovereign Website</summary>
+  <ul>
+    <li><a href="../../start/">Start here</a></li>
+    <li><a href="../../agents/">Use with your AI</a></li>
+    <li class="family-gap"><a href="../">How this site was made</a></li>
+    <li><a href="https://sovereignwebsite.ai/">Sovereign Website</a></li>
+    <li><a href="https://sovereignwebsite.org/">Principles</a></li>
+    <li><a href="https://sovereignwebsite.site/">Hosted</a></li>
+    <li><a href="https://hub.sovereignweb.site/">Hub</a></li>
+    <li><a href="https://agents.sovereignweb.site/">Agents</a></li>
+    <li><a href="https://vault.sovereignwebsite.site/">Vault</a></li>
+    <li><a href="https://agenticcells.ai/">AgentiCCells</a></li>
+    <li><a href="https://riskmandate.ai/">RiskMandate</a></li>
+    <li><a href="https://newsroom.sgit.ai/">Newsroom</a></li>
+  </ul>
+</details>
+<header class="top">
+  <a class="name" href="../../">Health check template</a>
+  <nav class="own" aria-label="This site">
+    <a href="../../start/">Start here</a>
+    <a href="../../agents/">Use with your AI</a>
+  </nav>
+  <div id="hc-credit" data-page="admin-digital-me"></div>
+</header>
+<main id="main">
+<p><strong>A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</strong></p>
+<div class="mark"><a href="../">How this site was made</a> / Digital Me</div>
+<h1>Digital Me mapping</h1>
+<p>Each answer in the health check feeds one or more body areas of the Digital Me, with a weight from 0 to 1 and a direction (is a higher answer better, or a lower one). This page shows that default map, lets you override any part of it, shows the effect on sample answers, and keeps your override in your own Google Drive. The default map is an example for testing the interface, not a clinical model.</p>
+<div id="mapping">
+<p id="map-status" role="status" aria-live="polite"></p>
+
+<section aria-labelledby="h-matrix">
+<h2 id="h-matrix">Questions and body areas</h2>
+<p class="hint">Choose a cell to change its weight or direction, remove it, or add a question to an area. The table scrolls sideways inside its own box.</p>
+<div class="scroll" role="region" aria-labelledby="h-matrix" tabindex="0"><table id="matrix" class="matrix"></table></div>
+<form id="add-form" class="add">
+<label for="add-q">Question</label><select id="add-q"></select>
+<label for="add-area">Body area</label><select id="add-area"></select>
+<button type="submit">Edit or add this mapping</button>
+</form>
+<form id="editor" class="editor" hidden aria-labelledby="ed-title">
+<h3 id="ed-title">Cell</h3>
+<p id="ed-default"></p>
+<p id="ed-state"></p>
+<div class="row">
+<label for="ed-weight">Weight (0 to 1)</label><input id="ed-weight" type="number" min="0" max="1" step="0.05" required>
+<label for="ed-better">Better when the answer is</label><select id="ed-better"><option value="high">Higher</option><option value="low">Lower</option></select>
+</div>
+<div class="row">
+<button type="submit">Apply</button>
+<button type="button" id="ed-remove">Remove from this area</button>
+<button type="button" id="ed-reset">Reset to default</button>
+<button type="button" id="ed-close">Close</button>
+</div>
+</form>
+</section>
+
+<section aria-labelledby="h-areas">
+<h2 id="h-areas">By body area</h2>
+<p class="hint">Which questions feed each area, with your override applied. Overridden lines are marked.</p>
+<div id="by-area" class="by-area"></div>
+</section>
+
+<section aria-labelledby="h-levels">
+<h2 id="h-levels">Levels and colours</h2>
+<div class="scroll" role="region" aria-labelledby="h-levels" tabindex="0"><table id="levels" class="plain-table"></table></div>
+</section>
+
+<section aria-labelledby="h-try">
+<h2 id="h-try">Try it</h2>
+<p><label for="try-profile">Sample answers</label> <select id="try-profile"></select></p>
+<div class="scroll" role="region" aria-labelledby="h-try" tabindex="0"><table id="try" class="plain-table"></table></div>
+</section>
+
+<section aria-labelledby="h-override">
+<h2 id="h-override">Your override</h2>
+<p id="diff-count"></p>
+<p><button type="button" id="reset-all">Reset all to default</button></p>
+<pre id="diff" class="diff" tabindex="0" aria-label="Your override as JSON"></pre>
+<h3>Keep it</h3>
+<p id="drive-where"></p>
+<div class="row">
+<button type="button" id="drive-save">Save mapping to your Google Drive</button>
+<button type="button" id="drive-load">Load from Drive</button>
+<button type="button" id="drive-out" disabled>Sign out of Google</button>
+</div>
+<div class="row">
+<button type="button" id="download">Download JSON</button>
+<label class="file" for="import">Import JSON</label><input id="import" type="file" accept="application/json,.json">
+</div>
+</section>
+</div>
+
+<footer>
+<nav class="site-links" aria-label="About this site">
+  <a href="../../start/">Start here</a>
+  <a href="../../agents/">Use with your AI</a>
+  <a href="../">How this site was made</a>
+  <a href="../../policy/">How this site is governed</a>
+</nav>
+A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+</footer>
+</main>
+</body>
+</html>
