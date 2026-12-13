@@ -78,15 +78,17 @@ export function validatePayload(data, questions, map) {
   };
 }
 
-// buildPayload(questions, rows, current, selected, painsById): the selected check and up to four earlier ones,
-// oldest first, each with only the selected question ids; pains for the selected check only.
-export function buildPayload(questions, rows, current, selected, painsById = {}) {
+// buildPayload(questions, rows, current, selected, painsById, { earlier, pains }): the selected check and up to four
+// earlier ones, oldest first, each with only the selected question ids; pains for the selected check only.
+// The patient can leave out the earlier checks (earlier: false) or where it hurts (pains: false) on the review screen.
+export function buildPayload(questions, rows, current, selected, painsById = {}, include = {}) {
+  const withEarlier = include.earlier !== false, withPains = include.pains !== false;
   const ids = questions.filter(q => selected.has(q.id)).map(q => q.id);
   const at = rows.findIndex(r => r === current || (r.id && r.id === current.id));
-  const earlier = at > 0 ? rows.slice(Math.max(0, at - (MAX_CHECKS - 1)), at) : [];
+  const earlier = withEarlier && at > 0 ? rows.slice(Math.max(0, at - (MAX_CHECKS - 1)), at) : [];
   const pick = r => Object.fromEntries(ids.filter(id => r.answers?.[id] !== undefined && r.answers[id] !== null && r.answers[id] !== '')
     .map(id => [id, r.answers[id]]));
-  const pains = (painsById[current.id] ?? []).filter(e => KINDS.includes(e?.kind))
+  const pains = (withPains ? painsById[current.id] ?? [] : []).filter(e => KINDS.includes(e?.kind))
     .map(e => [e.area, Math.round(Number(e.level) || 0), e.kind]).slice(0, MAX_PAINS);
   const c = earlier.map(r => ({ t: day(r.savedAt), a: pick(r) })).filter(x => x.t && Object.keys(x.a).length);
   c.push({ t: day(current.savedAt) ?? new Date().toISOString().slice(0, 10), a: pick(current), ...(pains.length ? { p: pains } : {}) });
@@ -117,4 +119,31 @@ export function doctorLink(data, base = DOCTOR_URL) {
 export function fromHash(hash) {
   const m = /^#d=([A-Za-z0-9_.-]+)$/.exec(hash || '');
   return m ? m[1] : null;
+}
+
+// The body areas' labels, as in site/data/body-map.json (a test keeps them equal), so the visit can describe and
+// check the link without a network request.
+export const AREA_LABELS = {
+  head: 'Head', brain: 'Brain', neck: 'Neck', shoulders: 'Shoulders', chest: 'Chest', heart: 'Heart', lungs: 'Lungs',
+  stomach: 'Stomach', liver: 'Liver', kidneys: 'Kidneys', upper_back: 'Upper back', lower_back: 'Lower back', arms: 'Arms',
+  elbows: 'Elbows', wrists_hands: 'Wrists and hands', hips: 'Hips', knees: 'Knees', ankles_feet: 'Ankles and feet',
+};
+export const AREA_MAP = { areas: Object.keys(AREA_LABELS).map(id => ({ id, label: AREA_LABELS[id] })) };
+const KIND_WORDS = { pain: 'pain', stiff: 'stiffness', weak: 'weakness' };
+const longDate = t => new Date(t + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
+const listWords = parts => parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1);
+
+// What the "Open in Digital Me" link carries, in plain words, from the payload itself (the review screen and the
+// rehearsal's reader copy show it, since the link's data is encoded). labels: area id to its label (body-map.json).
+export function describePayload(data, labels = AREA_LABELS) {
+  const cur = data.c.at(-1), earlier = data.c.slice(0, -1);
+  const label = id => labels[id] ?? (id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' '));
+  const parts = ['your ' + plural(Object.keys(cur.a).length, 'ticked answer') + ' from this check (' + longDate(cur.t) + ')'];
+  parts.push(earlier.length ? 'the same questions from your ' + plural(earlier.length, 'earlier check') + ' (dates: ' +
+    earlier.map(c => longDate(c.t)).join(', ') + ')' : 'no earlier checks');
+  const pains = cur.p ?? [];
+  parts.push(pains.length ? 'where it hurts: ' + pains.map(([area, level, kind]) => label(area) + ' ' + KIND_WORDS[kind] + ' ' + level).join(', ')
+    : 'nothing about where it hurts');
+  return 'The "Open in Digital Me" link carries ' + listWords(parts) + '. Nothing else.';
 }

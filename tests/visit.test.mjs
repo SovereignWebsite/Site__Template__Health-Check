@@ -210,8 +210,16 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
   await ui.click('Sharing');
   assert.ok(!ui.find('Revoke access'));
   await ui.click('Preview report');
-  ui.tick(ui.checks()[0]);
+  // The review screen's ticks: include earlier checks, include where it hurts (both on), then the confirmation last.
+  assert.deepEqual(ui.checks().map(e => e.checked), [true, true, false]);
+  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check/);
+  for (const i of [0, 1]) { const box = ui.checks()[i]; box.checked = false; await box.emit('change'); }
+  assert.deepEqual(ui.checks().map(e => e.checked), [false, false, false]);
+  assert.match(ui.screen.textContent, /no earlier checks and nothing about where it hurts\. Nothing else\./);
+  assert.ok(ui.screen.textContent.includes('#d='));
+  ui.tick(ui.checks().at(-1));
   await ui.click('Grant read access');
+  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check .*no earlier checks/);
   assert.ok(ui.screen.textContent.includes(questions[0].text));
   assert.ok(questions.slice(1).every(q => !ui.screen.textContent.includes(q.text)));
   await ui.click('Revoke access');
@@ -386,7 +394,7 @@ test('Configured client: save without a passphrase, reopen in a clean tab straig
   second.tick(second.checks()[0]);
   await second.click('Preview report');
   assert.ok(!second.screen.textContent.includes(questions[1].text));
-  second.tick(second.checks()[0]);
+  second.tick(second.checks().at(-1));
   await second.click('Grant read access');
   const link = second.screen.controls().find(e => e.tagName === 'INPUT' && e.attributes.has('readonly')).value;
   const id = new URL(link).pathname.split('/')[3];

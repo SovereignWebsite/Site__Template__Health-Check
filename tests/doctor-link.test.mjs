@@ -71,3 +71,30 @@ test('doctor view: per-area change between two checks', () => {
   assert.ok(areaChanges(prev, cur, questions, map).includes('Knees: no answer to problem'));
   assert.deepEqual(areaChanges(prev, prev, questions, map), []);
 });
+
+test('doctor link: the two review ticks leave out earlier checks or where it hurts, and the words match the payload', async () => {
+  const { describePayload } = await import('../site/js/doctor-link.mjs');
+  const labels = Object.fromEntries(map.areas.map(a => [a.id, a.label]));
+  const full = buildPayload(questions, rows, rows[2], selected, pains);
+  assert.equal(describePayload(full, labels), 'The "Open in Digital Me" link carries your 3 ticked answers from this check (3 Dec 2026), ' +
+    'the same questions from your 2 earlier checks (dates: 1 Oct 2026, 2 Nov 2026) and where it hurts: Knees pain 7, Lower back stiffness 3. Nothing else.');
+  const noEarlier = buildPayload(questions, rows, rows[2], selected, pains, { earlier: false });
+  assert.equal(noEarlier.c.length, 1);
+  assert.deepEqual(noEarlier.c[0].p, full.c.at(-1).p);
+  assert.match(describePayload(noEarlier, labels), /no earlier checks and where it hurts: Knees pain 7/);
+  const noPains = buildPayload(questions, rows, rows[2], selected, pains, { pains: false });
+  assert.equal(noPains.c.length, 3);
+  assert.ok(noPains.c.every(c => c.p === undefined));
+  assert.match(describePayload(noPains, labels), /2 earlier checks .* and nothing about where it hurts\. Nothing else\.$/);
+  // The words describe what the decoded link holds, nothing more.
+  const link = doctorLink(noPains);
+  const back = decodePayload(fromHash(link.slice(link.indexOf('#'))), questions, map);
+  assert.equal(describePayload(back, labels), describePayload(noPains, labels));
+  const none = buildPayload(questions, rows, rows[2], selected, pains, { earlier: false, pains: false });
+  assert.deepEqual(Object.keys(none.c[0]).sort(), ['a', 't']);
+});
+
+test('doctor link: its area labels match body-map.json', async () => {
+  const { AREA_LABELS } = await import('../site/js/doctor-link.mjs');
+  assert.deepEqual(AREA_LABELS, Object.fromEntries(map.areas.map(a => [a.id, a.label])));
+});

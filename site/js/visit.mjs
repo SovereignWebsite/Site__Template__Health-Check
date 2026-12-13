@@ -8,7 +8,7 @@ import { syntheticUsers } from './synthetic.mjs';
 import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
-import { buildPayload, doctorLink, DOCTOR_URL } from './doctor-link.mjs';
+import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL } from './doctor-link.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
@@ -698,15 +698,23 @@ export function mountVisit(doc, questions, live = false) {
         q.text + '  ' + formatValue(q, current.answers[q.id]))))),
       actions(btn('Preview report', preview), alt('Clear selection', () => { selected.clear(); selectReport(); })));
   }
-  function preview() {
-    let text, target;
+  // The review screen. The two ticks (both on by default) rebuild the link and the text at once, so what is shown is
+  // what is shared: the report, and in plain words what its encoded link carries (review M1, informed consent).
+  function preview(include = { earlier: true, pains: true }) {
+    let text, target, payload;
     try {
       target = recipientEmail(recipient);
-      text = reportText(questions, current, selected, doctorLink(buildPayload(questions, rows, current, selected, savedPains)));
+      payload = buildPayload(questions, rows, current, selected, savedPains, include);
+      text = reportText(questions, current, selected, doctorLink(payload));
     } catch (err) { return alertUser(err.message); }
+    const words = describePayload(payload);
     const confirm = input('checkbox');
+    const option = (key, label) => tick(input('checkbox', { checked: include[key],
+      onchange: e => preview({ ...include, [key]: e.target.checked }) }), label);
     show(3, 'Report  /  2 of 2', 'Review the exact report',
       p('Reader · ' + target, 'note'), pre(text),
+      p(words, 'note'),
+      option('earlier', 'Include earlier checks'), option('pains', 'Include where it hurts'),
       p('This creates a readable Drive file. The reader can copy it. No email will be sent.', 'warning'),
       tick(confirm, 'I control this test address and these answers are fictional.'),
       actions(btn('Grant read access', async () => {
@@ -719,12 +727,19 @@ export function mountVisit(doc, questions, live = false) {
         manageShares();
       }), alt('Edit selection', selectReport)));
   }
+  // The rehearsal's reader copy: what the report's link carries, decoded from the copy itself.
+  function linkWords(copy) {
+    const raw = fromHash(copy.slice(copy.indexOf('#d=')).split('\n')[0]);
+    if (!raw) return null;
+    try { return describePayload(decodePayload(raw, questions, AREA_MAP)); } catch { return null; }
+  }
   function manageShares() {
     show(3, 'Reports  /  This session', 'Reader access',
       p('Removing access cannot recall copies. ' + (live ? 'After leaving this tab, manage access in Drive.' : 'You can inspect the simulated reader’s view below.'), 'lede'),
       shares.map((share, i) => box('panel', title('Report ' + (shares.length - i) + ' · ' + share.recipient),
         p(share.revoked ? 'Access removed' : 'Can read · separate report'),
         live ? driveLink(share.webViewLink) : pre(sim.readerCopy(share.fileId) ?? 'The reader can no longer open the report.'),
+        !live && !share.revoked && sim.readerCopy(share.fileId)?.includes(DOCTOR_URL) && p(linkWords(sim.readerCopy(share.fileId)) ?? '', 'note'),
         // The rehearsal opens the doctor view on this site, with the same #d= payload as the report's link.
         !live && !share.revoked && share.text.includes(DOCTOR_URL) && actions(alt('Open the doctor view', () =>
           doc.defaultView.open(new URL('../doctor/' + share.text.slice(share.text.indexOf('#d=')).split('\n')[0], doc.location.href).href, '_blank', 'noopener'))),
