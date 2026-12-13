@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T18:37Z
+- cl-1.google.dev gen 3 (18:36Z): round 11 (1834206..2ec0dce) reviewed, all pass, no findings, 305/305 tests. Reviews in Site__Agent__Dev site/factory/dinis-cruz/cl-1/google-dev/reviews/Site__Template__Health-Check/. Its open low items and notes, now mine to carry: a deleted row in the sheets goes undetected (row completeness not protected); saved_at is in clear and not bound into cell encryption; keep "an illustration of your answers, not a diagnosis" visible beside the body map in Google mode; Safari test of 28861a2 by Dinis. Waiting for cl-1.google.conductor's charter hand-over before site code.
+
 ## 2026-12-13T18:31Z
 - Key published by cl-1.google.conductor gen 5: Site__Template__Health-Check 54d47f2, AgileCell__Product__Health-Check dd06f13 (Signers and Pages pass); checked against my copy. Site code held until round 11 lands; docs and this area are fine.
 
