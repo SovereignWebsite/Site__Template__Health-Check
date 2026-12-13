@@ -292,3 +292,15 @@ test('R3-05 and R3-06: the document pages wear the home page masthead and its on
   assert.match(css, /\.prose \{[^}]*\}/);
   assert.match(css, /grid-template-columns:minmax\(12rem,15rem\) minmax\(0,43rem\)/); // a readable measure beside the list
 });
+
+test('R3-04: at narrow and zoomed widths the visit steps are one compact wrapping row and the banner one line', () => {
+  const css = readFileSync(join(site, 'assets/visit.css'), 'utf8');
+  const at = css.lastIndexOf('@media (max-width: 46rem) {');
+  const block = css.slice(at, css.indexOf('\n}', at));
+  assert.ok(at > css.indexOf('R3-04'), 'the R3-04 block comes last, so it wins over the earlier narrow rules');
+  assert.match(block, /#steps \{ display: flex; flex-wrap: wrap; gap: \.3rem \}/);
+  assert.match(block, /#steps button, \.nav-collapsed #steps button \{ flex: 1 1 auto;[^}]*min-height: 2\.75rem/); // still a 44 px target
+  assert.match(block, /\.banner \{ flex-direction: row; flex-wrap: wrap/);
+  assert.match(block, /aside \.eyebrow, \.nav-collapsed aside \.eyebrow \{ position: absolute; width: 1px; height: 1px;[^}]*clip-path: inset\(50%\)/);
+  for (const p of [REHEARSAL, GOOGLE]) assert.match(readFileSync(join(site, p), 'utf8'), /<nav aria-label="Visit steps" id="steps"><\/nav>/, p);
+});
