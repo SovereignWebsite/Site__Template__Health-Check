@@ -302,8 +302,9 @@ export function mountVisit(doc, questions, live = false) {
   // A refresh or a later visit in this browser (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember
   // me"; then, after cl-1.google.dev's review found that browsers block a sign-in pop-up opened without a click:
   // "Both: button now, silent later"). While device.mjs holds the sign-in flag (a time only, removed at End session,
-  // an account change or seven idle days), the entry offers one "Continue as before" button. Nothing is asked of
-  // Google at page load: the click signs in as usual, and for one consented account Google's pop-up closes by itself.
+  // an account change or seven idle days), the entry offers one "Continue as before" button: the click signs in as
+  // usual, and for one consented account Google's pop-up closes by itself. No token is asked for at page load; with
+  // the flag only, resume() below first asks Google without a pop-up who is signed in.
   function login() {
     layout?.classList.add('welcome');
     steps.replaceChildren();
@@ -324,6 +325,29 @@ export function mountVisit(doc, questions, live = false) {
         ['02', 'Compare visits', 'Look back at your results in a chart, a table or a single check.'],
         ['03', 'Choose what to share', 'Preview a report and give one test reader access.'],
       ].map(([n,t,d]) => box('benefit',h('span',{},n),box('copy',title(t),p(d))))));
+  }
+  // The silent part ("Both: button now, silent later"; G17 v0.6.0 identity). At page load, and only while the sign-in
+  // flag is present (a first-time visitor's page asks Google for nothing), ask Google without a pop-up window who is
+  // signed in. Google may show its own One Tap card or "Continue as" prompt on the page. On success the person is
+  // shown signed in, with no Drive access: Drive still comes from a click, and its account must be the same person.
+  // On a refusal or a timeout nothing changes: the Continue as before button stays.
+  let resumed = false;
+  function resume() {
+    login();
+    if (resumed || !live || doc.location.origin !== liveOrigin || !signInRemembered()) return;
+    resumed = true;
+    return run(async () => {
+      drive = createDriveStore({ questions, clientId });
+      try {
+        owner = await drive.autoSignIn();
+      } catch {
+        clearVisit();
+        return;
+      }
+      rememberSignIn();
+      record('Google confirmed who is signed in, without a pop-up. No Drive data requested.');
+      start();
+    });
   }
   // Identity only. Drive access is asked for at the first Drive action (Save, History or Advanced), from that click.
   async function signIn() {
@@ -543,7 +567,7 @@ export function mountVisit(doc, questions, live = false) {
       actions(alt('New report', selectReport), alt('Open history', history)));
   }
 
-  if (live) login();
+  if (live) return resume();
   else if (example) {
     return run(() => connectDrive(async () => {
       for (const [i, point] of samples.slice(-3).entries()) {

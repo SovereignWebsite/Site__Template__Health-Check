@@ -43,6 +43,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     catch (err) {
       if (err instanceof DriveStoreError) throw err;
       if (err.code === 'account_mismatch') {
+        store.forgetIdentity();
         clear();
         await forgetDevice();
         fail('account_changed', 'Account changed. Sign in with the same account at both prompts.');
@@ -119,6 +120,24 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
         await store.signOut().catch(() => {});
         clear();
         fail('sign_in', 'Sign-in was cancelled or could not be verified. Check the connection and allowed origin.');
+      }
+    }),
+    // A return visit while the sign-in flag is present: who is signed in, from Google's ID token, with no pop-up and
+    // no access token (store.autoSignIn). Any refusal or timeout leaves nobody signed in; the page offers its button.
+    autoSignIn: () => exclusive(async () => {
+      clear();
+      if (!/^374618197906-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
+        fail('configuration', 'Configure the Health Check client in sovereign-web-platform.');
+      }
+      await forgetEarlierVersions();
+      try {
+        const me = await store.autoSignIn();
+        if (!me.email) throw Error();
+        user = { ...me, sub: store.keyOwner };
+        return { ...user };
+      } catch {
+        clear();
+        fail('auto_sign_in', 'Google did not sign you in automatically. Continue to sign in.');
       }
     }),
     grantDrive: () => exclusive(async () => {
@@ -199,9 +218,10 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       await store.revokeShare(receipt);
       shares.delete(receipt.fileId);
     }),
-    // Ending a session forgets the device unconditionally, including any key an earlier version stored there.
+    // Ending a session forgets the device unconditionally, including any key an earlier version stored there, and
+    // turns Google's automatic sign-in off for this site.
     signOut: () => exclusive(async () => {
-      try { await forgetDevice(); } finally { clear(); }
+      try { await forgetDevice(); } finally { store.forgetIdentity(); clear(); }
     }),
   };
 }

@@ -1,4 +1,4 @@
-// GoogleStore (on the vendored G17 v0.2.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
+// GoogleStore (on the vendored G17 v0.7.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
 // Drive and Sheets APIs. No network: the real fetch is replaced by one that throws.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -168,14 +168,24 @@ test('the token goes only to the two API hosts, over https, and is held in memor
   assert.ok(!/token-\d/.test(seen), seen);
   for (const v of Object.values(g)) assert.ok(!/token-\d/.test(String(v)));
   // And the site's modules use no browser storage for it (static.test.mjs checks site/js; G17 keeps it in a closure).
-  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.2.0/', import.meta.url));
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.mjs'))) assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(readFileSync(join(dir, f), 'utf8')), f);
+  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.7.0/', import.meta.url));
+  // Since v0.7.0 token.mjs can keep { email, scopes, expires } in local storage, but only with the opt-in remember
+  // option, which the health check does not pass (not asked for): that one line is the only storage use in G17.
+  const storage = /localStorage|sessionStorage|indexedDB|document\.cookie/;
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.mjs'))) {
+    const lines = readFileSync(join(dir, f), 'utf8').split('\n').filter((line) => storage.test(line));
+    assert.deepEqual(lines, f === 'token.mjs' ? ['  const store = () => (remember ? env.storage ?? globalThis.localStorage : null);'] : [], f);
+  }
+  const site = readFileSync(fileURLToPath(new URL('../site/js/store.mjs', import.meta.url)), 'utf8');
+  const calls = site.split('\n').filter((line) => line.includes('createSession('));
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(calls[0], /remember/, 'the health check never turns on remember');
 });
 
 test('the site refuses a port or user info on an API host, and so does G17 itself since v0.2.0', async () => {
   const fake = fakeGoogle();
   // G17 v0.2.0 refuses a port or user info itself, before any request is made.
-  const { createSession } = await import('../site/vendor/g17/v0.2.0/index.mjs');
+  const { createSession } = await import('../site/vendor/g17/v0.7.0/index.mjs');
   const s = createSession({ clientId: config.clientId, env: fake.env });
   await s.signIn();
   for (const bad of ['https://www.googleapis.com:8443/oauth2/v3/userinfo', 'https://user@sheets.googleapis.com/x', 'https://user:pw@www.googleapis.com/x']) {

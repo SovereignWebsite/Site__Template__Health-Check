@@ -153,11 +153,39 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
 // Exercise the actual setup and account prompts, intercepting all Google calls locally.
 // `silent` records the prompt option of each token request (always none set: no silent sign-in). popupBlocked answers
 // the next token request through error_callback, as GIS does when the browser blocks its pop-up.
-function mockGoogle(t, { picture = null } = {}) {
-  const sim = createRehearsal(), prompts = [], writes = [], urls = [], silent = [], state = { popupBlocked: false };
+// `id` adds a stand-in for google.accounts.id (G17 identity): 'success' answers with an ID token signed by a key made
+// here (its certs served at Google's certs address), 'reject' with a skipped moment; `ids` records the calls. `sub`
+// replaces the subject in the userinfo answer, as Google gives the same numeric sub to both.
+const ID_SUB = '1100000000000000001';
+const PHOTO = 'https://lh3.googleusercontent.com/a/synthetic-photo=s96-c';
+function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
+  const sim = createRehearsal(), prompts = [], writes = [], urls = [], silent = [], revoked = [], state = { popupBlocked: false };
+  const ids = { initialize: [], prompt: 0, disableAutoSelect: 0 };
   const prior = globalThis.google;
   t.after(() => { if (prior) globalThis.google = prior; else delete globalThis.google; });
-  globalThis.google = { accounts: { oauth2: {
+  const keyPair = id && crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048,
+    publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const enc = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  async function idToken(nonce) {
+    const now = Math.floor(Date.now() / 1000);
+    const head = enc({ alg: 'RS256', typ: 'JWT', kid: 'k1' });
+    const body = enc({ iss: 'https://accounts.google.com', aud: driveClientId, azp: driveClientId, sub: ID_SUB,
+      email: 'patient@example.org', email_verified: true, name: 'Test Person', picture: PHOTO, iat: now - 5, exp: now + 3600, nonce });
+    const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', (await keyPair).privateKey, Buffer.from(head + '.' + body));
+    return head + '.' + body + '.' + Buffer.from(sig).toString('base64url');
+  }
+  const accountsId = {
+    initialize(config) { ids.initialize.push(config); this.config = config; },
+    async prompt(listener) {
+      ids.prompt++;
+      if (id === 'success') return this.config.callback({ credential: await idToken(this.config.nonce), select_by: 'auto' });
+      return listener({ isSkippedMoment: () => true, isDismissedMoment: () => false });
+    },
+    cancel() {},
+    disableAutoSelect() { ids.disableAutoSelect++; },
+  };
+  globalThis.google = { accounts: { ...(id ? { id: accountsId } : {}), oauth2: {
+    revoke(token, done) { revoked.push(token); sim.driveEnv.gis.revoke(token, done); },
     initTokenClient(options) {
       prompts.push(options.scope);
       silent.push(options.prompt ?? null);
@@ -169,17 +197,23 @@ function mockGoogle(t, { picture = null } = {}) {
       return sim.driveEnv.gis.initTokenClient({ ...options, client_id: sim.driveClientId });
     },
   } } };
-  t.mock.method(globalThis, 'fetch', (url, init) => {
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
     const host = new URL(url).hostname;
     assert.ok(['sheets.googleapis.com', 'www.googleapis.com'].includes(host));
     if (init.method === 'POST') writes.push(host);
     urls.push(url);
-    if (picture && url.endsWith('/oauth2/v3/userinfo')) {
-      return sim.driveEnv.fetch(url, init).then(async res => Response.json({ ...(await res.json()), picture }));
+    if (id && url === 'https://www.googleapis.com/oauth2/v3/certs') {
+      assert.equal(init.credentials, 'omit');
+      const jwk = await crypto.subtle.exportKey('jwk', (await keyPair).publicKey);
+      return Response.json({ keys: [{ kty: 'RSA', alg: 'RS256', use: 'sig', kid: 'k1', n: jwk.n, e: jwk.e }] });
+    }
+    if ((picture || sub) && url.endsWith('/oauth2/v3/userinfo')) {
+      return sim.driveEnv.fetch(url, init).then(async res => res.ok ? Response.json({ ...(await res.json()),
+        ...(picture ? { picture } : {}), ...(sub ? { sub } : {}) }) : res);
     }
     return sim.driveEnv.fetch(url, init);
   });
-  return { sim, prompts, writes, urls, silent, state };
+  return { sim, prompts, writes, urls, silent, state, ids, revoked };
 }
 
 test('Google: sign-in asks for identity only, from a click, and History asks for Drive from its own click', async t => {
@@ -356,6 +390,96 @@ test('Refresh: no Continue button after seven idle days, away from the live orig
   await rehearsal.click('Save encrypted check');
   assert.ok(device.items.has(SIGNED_IN_FLAG), 'a rehearsal sign-in leaves the Google sign-in flag');
   assert.equal(prompts.length, 0);
+});
+
+// The silent part ("Both: button now, silent later"): G17 v0.6.0 identity at page load, only while the flag is present.
+test('Return visit: no flag, no automatic sign-in; Google is asked for nothing at load', async t => {
+  installDeviceStorage(t);
+  const { ids, prompts, urls } = mockGoogle(t, { id: 'success' });
+  const ui = await visit(t, true);
+  assert.equal(ids.initialize.length, 0, 'google.accounts.id is not used');
+  assert.equal(ids.prompt, 0);
+  assert.deepEqual(prompts, []);
+  assert.deepEqual(urls, []);
+  assert.ok(ui.find('Sign in with Google'));
+  assert.equal(ui.session.textContent, '');
+});
+
+test('Return visit: with the flag, Google confirms who is signed in, shown from memory with no Drive token', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
+  const { ids, prompts, urls, writes } = mockGoogle(t, { id: 'success', sub: ID_SUB });
+  const ui = await visit(t, true);
+  assert.equal(ids.prompt, 1);
+  const cfg = ids.initialize[0];
+  assert.equal(cfg.client_id, driveClientId);
+  assert.equal(cfg.auto_select, true);
+  assert.deepEqual(prompts, [], 'no token client, so no pop-up and no access token');
+  assert.deepEqual(urls, ['https://www.googleapis.com/oauth2/v3/certs'], 'only Google\'s keys, to check the ID token');
+  assert.match(ui.session.textContent, /Signed in/);
+  assert.match(ui.session.textContent, /Test Person/);
+  assert.match(ui.session.textContent, /patient@example\.org/);
+  assert.equal(ui.session.controls().find(e => e.tagName === 'IMG').attributes.get('src'), PHOTO);
+  assert.ok(ui.find('Open history'), 'Drive is offered from a click');
+  assert.ok(!ui.find('Continue as before'));
+  assert.deepEqual([...device.items.keys()], [SIGNED_IN_FLAG]);
+  assert.ok(![...device.items.values()].some(v => /Test Person|patient|googleusercontent|eyJ/.test(v)), 'nothing identifying is stored');
+  await ui.click('Open history');
+  assert.equal(prompts.length, 1, 'Drive is asked for from the click');
+  assert.match(prompts[0], /^openid email profile .*drive\.appdata .*drive\.file/);
+  assert.match(ui.screen.textContent, /No checks saved/);
+  assert.deepEqual(writes, []);
+});
+
+test('Return visit: when Google cannot sign in without asking, the Continue as before button is offered', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
+  const { ids, prompts, urls } = mockGoogle(t, { id: 'reject' });
+  const ui = await visit(t, true);
+  assert.equal(ids.prompt, 1);
+  assert.deepEqual(prompts, []);
+  assert.deepEqual(urls, []);
+  assert.ok(ui.find('Continue as before'));
+  assert.equal(ui.session.textContent, '', 'nobody shown as signed in');
+  assert.equal(ui.status.textContent, '', 'no error for a quiet refusal');
+  assert.ok(device.items.has(SIGNED_IN_FLAG));
+  await ui.click('Continue as before');
+  assert.deepEqual(prompts, ['openid email profile']);
+  assert.ok(ui.find('Fill with sample answers'));
+});
+
+test('Return visit: Drive granted by another account than the identity is revoked and the session ends', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
+  const { ids, revoked, writes } = mockGoogle(t, { id: 'success', sub: '1100000000000000002' });
+  const ui = await visit(t, true);
+  assert.match(ui.session.textContent, /patient@example\.org/);
+  await ui.click('Open history');
+  assert.equal(revoked.length, 1, 'the other account\'s token is revoked');
+  assert.match(ui.status.textContent, /Account changed/);
+  assert.equal(ui.session.textContent, '', 'signed out');
+  assert.ok(ui.find('Sign in with Google'));
+  assert.ok(!device.items.has(SIGNED_IN_FLAG), 'the flag is cleared');
+  assert.equal(ids.disableAutoSelect, 1, 'automatic sign-in turned off');
+  assert.deepEqual(writes, []);
+});
+
+test('Return visit: End session turns automatic sign-in off and clears the flag', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
+  const { ids } = mockGoogle(t, { id: 'success', sub: ID_SUB });
+  const ui = await visit(t, true);
+  assert.match(ui.session.textContent, /Signed in/);
+  await ui.click('End session');
+  await ui.click('End and clear');
+  assert.equal(ids.disableAutoSelect, 1);
+  assert.deepEqual(device.leftovers(), []);
+  assert.ok(!device.items.has(SIGNED_IN_FLAG));
+  assert.ok(ui.find('Sign in with Google'));
+  assert.equal(ui.session.textContent, '');
+  const next = await visit(t, true);
+  assert.equal(ids.prompt, 1, 'no automatic sign-in on the next visit');
+  assert.ok(next.find('Sign in with Google'));
 });
 
 test('Signed in: the session panel shows the name, photo with alt text and email, from memory only', async t => {

@@ -33,16 +33,31 @@ const parseScopes = (s) => String(s || '').split(/\s+/).filter(Boolean).map(norm
  * hosts   host names the token may be sent to (default: TOKEN_HOSTS)
  * domain  optional, e.g. 'example.org': only accounts of that Google Workspace domain are let in. The account is
  *         checked (userinfo, with the new token) before the token is held; a token from any other account is revoked.
+ * account optional, 'verified' (v0.5.0, for External clients): any Google account with a verified email address,
+ *         checked the same way, without a domain. With domain or account set, a later grant from another account than
+ *         the one held is refused and its token revoked (the held session stays); sign out first to switch.
+ * remember optional, { days: 1 to 7 } (v0.7.0; needs domain or account): remembers on this browser (local storage)
+ *         the checked account's email and the permissions it granted, never the token, for that many days after the
+ *         last sign-in or grant. The next signIn() sends that email as login_hint and asks for those permissions
+ *         together, so Google's pop-up can close by itself with no chooser or consent. Every check still runs. Another
+ *         account, a refusal, signOut() or forget() clears it. The pop-up itself still opens, from a click.
  * env.gis: google.accounts.oauth2 (default: the one the GIS script puts on the page)
  * env.fetch: fetch (default: globalThis.fetch); env.now: () => milliseconds (default: Date.now)
+ * env.storage: a Storage for remember (default: the browser's local storage)
  */
-export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, domain = null, env = {} } = {}) {
+export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, domain = null, account = null, remember = null, env = {} } = {}) {
   const named = scopes ? { openid: 'openid', email: 'email', profile: 'profile', ...scopes } : { ...SCOPES };
   for (const [k, v] of Object.entries(named)) {
     if (!IDENTITY.includes(v) && !/^https:\/\/www\.googleapis\.com\/auth\/[a-z0-9._-]+$/.test(String(v))) throw new GoogleApiError(0, `not a Google scope: ${k}`);
   }
   for (const h of hosts) if (!HOST.test(String(h))) throw new GoogleApiError(0, `not a host name: ${h}`);
   if (domain !== null && !HOST.test(String(domain))) throw new GoogleApiError(0, `not a domain name: ${domain}`);
+  if (account !== null && account !== 'verified') throw new GoogleApiError(0, 'account must be "verified" or left out');
+  const CHECK = Boolean(domain) || account === 'verified';
+  if (remember !== null) {
+    if (!remember || !Number.isInteger(remember.days) || remember.days < 1 || remember.days > 7) throw new GoogleApiError(0, 'remember.days must be a whole number from 1 to 7');
+    if (!CHECK) throw new GoogleApiError(0, 'remember needs domain or account: \'verified\', so the remembered account is checked');
+  }
   const ALLOWED = new Set(Object.values(named));
   const NOT_THIS_DOMAIN = domain ? `This tool works only with ${domain} accounts. Your account was not let in; nothing was shared.` : '';
   const gisOf = () => env.gis ?? globalThis.google?.accounts?.oauth2;
@@ -50,6 +65,35 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
   const now = env.now ?? (() => Date.now());
   let token = null; // { value, expires, scopes:Set, email }
   let wanted = new Set();
+
+  // remember (v0.7.0): { email, scopes, expires } on this browser; never the token. Every storage call is guarded.
+  const KEEP_MS = remember ? remember.days * 24 * 60 * 60 * 1000 : 0;
+  const KEY = `g17.remember.v1.${clientId}`;
+  const store = () => (remember ? env.storage ?? globalThis.localStorage : null);
+  function forget() { try { store()?.removeItem(KEY); } catch { /* storage unavailable: nothing kept */ } }
+  function recall() {
+    if (!remember) return null;
+    let raw;
+    try { raw = store()?.getItem(KEY); } catch { return null; }
+    if (raw == null) return null;
+    try {
+      const v = JSON.parse(raw);
+      const keys = v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().join() : '';
+      const t = now();
+      if (keys === 'email,expires,scopes' && typeof v.email === 'string' && v.email.length <= 320 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)
+        && Array.isArray(v.scopes) && v.scopes.length <= 20 && v.scopes.every((x) => typeof x === 'string' && ALLOWED.has(x))
+        && Number.isFinite(v.expires) && v.expires > t && v.expires <= t + KEEP_MS) {
+        return { email: v.email, scopes: [...new Set(v.scopes)], expires: v.expires };
+      }
+    } catch { /* not JSON: removed below */ }
+    forget();
+    return null;
+  }
+  function keep(email, granted) {
+    if (!remember) return;
+    const scopes = [...new Set(granted)], expires = now() + KEEP_MS;
+    try { store()?.setItem(KEY, JSON.stringify({ email, scopes, expires })); } catch { /* storage unavailable: not remembered */ }
+  }
 
   const revoke = (value) => { const g = gisOf(); return value && g?.revoke ? new Promise((ok) => g.revoke(value, () => ok())) : Promise.resolve(); };
   async function sendWith(t, url, init = {}, extraHost = null) {
@@ -69,11 +113,15 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
     if (!res.ok) throw new GoogleApiError(res.status, 'could not check which account signed in');
     const me = await res.json();
     const email = String(me.email || '').toLowerCase();
-    if (!email.endsWith(`@${domain}`) || me.email_verified !== true || (me.hd !== undefined && me.hd !== domain)) throw new GoogleApiError(403, NOT_THIS_DOMAIN);
+    if (domain) {
+      if (!email.endsWith(`@${domain}`) || me.email_verified !== true || (me.hd !== undefined && me.hd !== domain)) throw new GoogleApiError(403, NOT_THIS_DOMAIN);
+    } else if (me.email_verified !== true || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      throw new GoogleApiError(403, 'Your Google account could not be verified (it needs a verified email address). Your account was not let in; nothing was shared.');
+    }
     return email;
   }
 
-  function request(asking) {
+  function request(asking, hint = null) {
     if (!clientId) return Promise.reject(new GoogleApiError(0, 'no client ID configured: set it from clients.json (cl-1.gcp)'));
     const gis = gisOf();
     if (!gis) return Promise.reject(new GoogleApiError(0, 'Google Identity Services is not loaded'));
@@ -85,8 +133,10 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
         scope: asked.join(' '),
         include_granted_scopes: false,
         ...(domain ? { hd: domain } : {}),
+        ...(hint ? { login_hint: hint } : {}),
         callback: async (r) => {
           if (!r || r.error) {
+            forget();
             const code = `${r?.error || ''} ${r?.error_description || ''}`;
             return reject(new GoogleApiError(401, domain && OUTSIDE.test(code) ? NOT_THIS_DOMAIN : r?.error === 'access_denied' ? 'Sign-in was cancelled, or Google refused it.' : `sign-in refused: ${r?.error || 'no response'}`));
           }
@@ -96,16 +146,28 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
           if (extra.length || missing.length) {
             // Revoking removes the app's grant for that account, so a session held for the same account ends with it.
             await revoke(r.access_token);
-            token = null; wanted = new Set();
+            token = null; wanted = new Set(); forget();
             return reject(new GoogleApiError(403, extra.length ? `token has more access than was asked: ${extra.join(' ')}` : `access not granted: ${missing.join(' ')}`));
           }
           const held = { value: r.access_token, expires: now() + (Number(r.expires_in) || 0) * 1000, scopes: new Set(granted), email: '' };
-          if (domain) {
-            try { held.email = await checkAccount(held); } catch (e) { await revoke(held.value); return reject(e instanceof GoogleApiError ? e : new GoogleApiError(0, 'could not check which account signed in')); }
+          if (CHECK) {
+            try { held.email = await checkAccount(held); } catch (e) { await revoke(held.value); forget(); return reject(e instanceof GoogleApiError ? e : new GoogleApiError(0, 'could not check which account signed in')); }
+          }
+          // A later grant must come from the account already held (v0.5.0); sign out first to switch.
+          if (CHECK && token && token.expires > now() && token.email && held.email !== token.email) {
+            await revoke(held.value);
+            return reject(new GoogleApiError(403, `This page is signed in as ${token.email}. Sign out first to use another account.`));
+          }
+          // A remembered sign-in must come back as the remembered account; another person is never signed in with
+          // permissions granted by someone else on this browser. The memory is cleared; signing in again asks identity only.
+          if (hint && held.email !== hint) {
+            await revoke(held.value); forget();
+            return reject(new GoogleApiError(403, 'Another Google account than the remembered one signed in. Nothing was shared; the remembered account was forgotten. Sign in again.'));
           }
           token = held;
           wanted = new Set(asked);
-          resolve({ scopes: granted, ...(domain ? { email: held.email } : {}) });
+          keep(held.email, asked);
+          resolve({ scopes: granted, ...(CHECK ? { email: held.email } : {}) });
         },
         error_callback: (e) => reject(new GoogleApiError(401, `sign-in did not finish: ${e?.type || 'unknown'}`)),
       });
@@ -115,12 +177,19 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
 
   return {
     /** Sign in with openid, email and profile only. Call from a user action. */
-    signIn: () => request(SIGN_IN_SCOPES),
+    signIn() {
+      const r = recall();
+      return r ? request([...SIGN_IN_SCOPES, ...r.scopes], r.email) : request(SIGN_IN_SCOPES);
+    },
     /** Add access by name (e.g. 'appdata', 'file'). Call from a user action. Asks for the union with what is held. */
     grant(names) {
       const add = names.map((n) => named[n] ?? n);
-      return request([...SIGN_IN_SCOPES, ...wanted, ...add]);
+      return request([...SIGN_IN_SCOPES, ...wanted, ...add], remember && token?.email ? token.email : null);
     },
+    /** v0.7.0: what remember keeps on this browser ({ email, scopes, expires }), or null. */
+    remembered: () => recall(),
+    /** v0.7.0: forget the remembered account on this browser; the page's current session stays. */
+    forget,
     isSignedIn: () => !!token && token.expires > now(),
     has: (name) => !!token && token.expires > now() && token.scopes.has(named[name] ?? name),
     scopes: () => (token ? [...token.scopes] : []),
@@ -129,6 +198,6 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
     /** fetch with the token, only over https to the configured hosts. */
     fetch: (url, init = {}) => sendWith(token, url, init),
     /** Revoke the token at Google and forget it. */
-    async signOut() { const t = token?.value; token = null; wanted = new Set(); await revoke(t); },
+    async signOut() { const t = token?.value; token = null; wanted = new Set(); forget(); await revoke(t); },
   };
 }

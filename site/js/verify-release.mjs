@@ -1,7 +1,7 @@
 // Pin the whole G17 release. Do not import the visit (and therefore G17)
-// until the approved manifest and each of its nine files have passed.
-const root = new URL('../vendor/g17/v0.2.0/', import.meta.url);
-const pin = '087b20faaa9a7cdd651e14e8dfd270c05a7e8799e9114bb6404b0672c740a5b5';
+// until the approved manifest and each of its eleven files have passed.
+const root = new URL('../vendor/g17/v0.7.0/', import.meta.url);
+const pin = '73068da2355a8d8003c0af7fe52f6eb15d0000b595734f079cf64588dc2dfc22';
 const failure = () => { throw Error('Could not verify the Google library.'); };
 
 export async function verifyRelease(read = globalThis.fetch) {
@@ -26,7 +26,7 @@ export async function verifyRelease(read = globalThis.fetch) {
 // Preload dependencies first so the parent cannot fetch an unpinned child.
 export async function preloadRelease(doc, files) {
   if (!doc.createElement('link').relList?.supports?.('modulepreload')) return;
-  for (const name of ['errors', 'keystore', 'appdata', 'token', 'sheets', 'index']) {
+  for (const name of ['errors', 'keystore', 'appdata', 'token', 'sheets', 'gmail', 'identity', 'index']) {
     const { path, integrity } = files.find(file => file.path === name + '.mjs');
     await new Promise((resolve, reject) => {
       const link = doc.createElement('link');

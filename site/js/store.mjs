@@ -27,7 +27,7 @@ import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, decryptField, isEncrypted, importDataKey } from './crypto.mjs';
 import { shareSnapshot, revokeShare } from './report-file.mjs';
-import { createSession, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.2.0/index.mjs';
+import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.7.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
@@ -210,8 +210,8 @@ export class DemoStore {
   }
 }
 
-// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.2.0,
-// vendored byte for byte in ../vendor/g17/v0.2.0/ (its manifest.json is checked by tests/vendor.test.mjs).
+// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.7.0,
+// vendored byte for byte in ../vendor/g17/v0.7.0/ (its manifest.json is checked by tests/vendor.test.mjs).
 //
 // What G17 does here:
 // - token.mjs createSession: the GIS token model, the token in memory only (inside G17's closure, never on this
@@ -236,8 +236,12 @@ export class DemoStore {
 //   itself since v0.2.0, kept here as a second check.
 // - A token holding any scope beyond the five is revoked at Google as well as refused (G17 also revokes it since
 //   v0.2.0, so it may be revoked twice, which is harmless).
-// - After the Drive grant, the account is checked again: if it is not the one that signed in, the save stops before
-//   any file is touched.
+// - After the Drive grant, the account is checked again: if it is not the one that signed in, the token is revoked and
+//   the session ends before any file is touched.
+// - identity.mjs createIdentity (v0.6.0), on a return visit only: who is signed in, from Google's ID token without a
+//   pop-up window (google.accounts.id, auto_select, FedCM; signature, issuer, audience, expiry and nonce checked by
+//   G17). Identity only: no access token. Drive still comes from a click through grantDrive(), and the account that
+//   grants it must have the same sub. The opt-in remember option of v0.7.0 is not used.
 
 export { G17_VERSION };
 export const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
@@ -376,8 +380,10 @@ export class GoogleStore {
   #siteError = null; // a refusal from the site's own scope check, raised in place of G17's generic one
   #spreadsheetId = null;
   #wrappedKey = null;
+  #identity = null; // G17 createIdentity, made once per store so signOut() can still turn automatic sign-in off
+  #fromIdentity = false; // signed in by autoSignIn(): a person, and no token yet
 
-  // env (for tests): { gis: a stand-in for google.accounts.oauth2, fetch }. In the page both default to the real ones,
+  // env (for tests): { gis: a stand-in for google.accounts.oauth2, id: one for google.accounts.id, fetch }. In the page both default to the real ones,
   // looked up at the moment they are used (the GIS script is added only when Google mode is chosen).
   constructor(config = {}, { questions, env = {} } = {}) {
     this.mode = 'google';
@@ -432,6 +438,10 @@ export class GoogleStore {
       },
       revoke: (t, done) => { const o = this.env.gis ?? globalThis.google?.accounts?.oauth2; if (o?.revoke) o.revoke(t, done); else done?.(); },
     };
+  }
+  #id() {
+    this.#identity ??= createIdentity({ clientId: this.config.clientId, env: { id: this.env.id, fetch: this.env.fetch, now: this.env.now } });
+    return this.#identity;
   }
   #start() {
     if (this.#session) return;
@@ -492,15 +502,35 @@ export class GoogleStore {
     return { email: this.user.email, name: this.user.name, picture: this.user.picture };
   }
 
+  // A return visit, while the sign-in flag is present (Dinis, 13 Dec 2026 ~01:00Z: "Both: button now, silent later";
+  // this is the silent part): who is signed in, without a pop-up window. Google may show its own One Tap card or the
+  // browser's "Continue as" prompt on the page. Rejects when Google cannot sign the person in this way. No access token
+  // is asked for or held: Drive still needs grantDrive() from a click.
+  async autoSignIn() {
+    this.#ready();
+    this.endSession();
+    let me;
+    try { me = await this.#id().autoSignIn(); } catch (err) { throw fromG17(err); }
+    this.user = { sub: me.sub, email: me.email, name: me.name || me.email, picture: profilePhoto(me.picture) };
+    this.#fromIdentity = true;
+    return { email: this.user.email, name: this.user.name, picture: this.user.picture };
+  }
+  // Turn Google's automatic sign-in off for this site (G17 identity signOut, disableAutoSelect): at End session and
+  // at an account change. Never throws.
+  forgetIdentity() {
+    try { this.#id().signOut(); } catch { /* GIS not loaded: nothing to turn off */ }
+  }
+
   // Ask for Drive access (identity, drive.appdata and drive.file in one request, nothing revoked). Call it from a user
-  // action (the Save button), never at page load. G17's grant asks for the union with what is held.
+  // action (the Save button), never at page load. G17's grant asks for the union with what is held. After an automatic
+  // sign-in there is no token yet: this click is the first token request, and its account must be the same person.
   async grantDrive({ create = true } = {}) {
-    this.#needUser();
+    if (this.#fromIdentity && this.user && !this.#session) { this.#ready(); this.#start(); } else this.#needUser();
     if (!this.driveGranted) {
       await this.#g17(() => this.#session.grant(['appdata', 'file']));
       const me = await this.#whoAmI();
       if (me.sub !== this.user.sub) {
-        this.endSession();
+        await this.signOut().catch(() => {});
         throw new StoreError('Drive access was given by another Google account than the one signed in. Nothing was saved; please sign in again with one account.', { code: 'account_mismatch' });
       }
       this.driveGranted = true;
@@ -521,6 +551,7 @@ export class GoogleStore {
   endSession() {
     this.#session = null; this.#guarded = null; this.#appData = null; this.#sheets = null;
     this.user = null; this.key = null; this.#spreadsheetId = null; this.#wrappedKey = null; this.driveGranted = false;
+    this.#fromIdentity = false;
   }
 
   useKey(key) { this.key = key; }

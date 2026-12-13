@@ -6,7 +6,7 @@ import { createDriveStore } from '../site/js/drive-store.mjs';
 import { isEncrypted } from '../site/js/crypto.mjs';
 import { CONFIG_FILE, DATA_KEY_FILE, KEY_FILE } from '../site/js/store.mjs';
 import { createUserKey } from '../site/js/crypto.mjs';
-import { SCOPES, SIGN_IN_SCOPES, generateRecoveryPhrase } from '../site/vendor/g17/v0.2.0/index.mjs';
+import { SCOPES, SIGN_IN_SCOPES, generateRecoveryPhrase } from '../site/vendor/g17/v0.7.0/index.mjs';
 
 const [{ response }, { response: another }] = syntheticUsers(questions, 2, 2026);
 const recipient = 'reader@example.test';
