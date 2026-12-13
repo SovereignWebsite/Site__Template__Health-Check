@@ -29,7 +29,7 @@ function openPack(i,focus=false){
  if(typeof history!=='undefined'&&location.protocol.startsWith('http')){try{history.replaceState(null,'','?pack='+(i+1))}catch{}}
  const old=$('#sitefooter')
  if(old?.prepend)old.querySelector('#labcredits')?.remove()
- root.innerHTML=`<header><div class="wrap head"><div class="brand">${glyph}<span>Design packs</span></div><div class="row"><span class="small hidetab">Admin &nbsp; / &nbsp; ${product}</span>${B('pack-back',ic('back')+' Demo','line')}</div></div></header>
+ root.innerHTML=`<header><div class="wrap head"><div class="brand">${glyph}<span>Design packs</span></div><div class="row"><span class="small hidetab">Admin &nbsp; / &nbsp; ${product}</span>${feedback(i,d.theme,true)}${B('pack-back',ic('back')+' Demo','line')}</div></div></header>
  <main class="wrap pk" id="main" tabindex="-1">
  <nav class="pkSide" aria-label="Design packs">${concepts.map(([n],j)=>B('pack-'+j,'<span>0'+(j+1)+'</span><b>'+txt(n)+'</b>','','aria-label="Pack '+(j+1)+' · '+txt(n)+'"'+(j===i?' aria-current="page"':''))).join('')}</nav>
  <article class="pkBody" data-style="${packKind[i]}">

@@ -1,0 +1,66 @@
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--fg);font:100%/1.5 system-ui,sans-serif}
+body{margin:0 auto;width:min(90%,67rem);padding:1.1rem 0;overflow-wrap:anywhere}
+header,footer,.line,.status,.buttons,.identity p,.check{display:flex;align-items:center;justify-content:space-between;gap:.7rem}
+header{padding-bottom:1rem;border-bottom:1px solid var(--line)}
+a,summary{color:var(--accent);text-underline-offset:4px;display:inline-flex;align-items:center;min-height:44px;font-weight:650}
+summary{display:list-item;cursor:pointer;padding:.5rem 0}
+main{margin:clamp(1.4rem,5vw,5rem) auto;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);background:var(--surface);border:1px solid var(--line);border-radius:1.2rem;overflow:hidden}
+aside{display:flex;flex-direction:column;background:var(--wash);color:var(--fg)}
+img{width:100%;height:auto;aspect-ratio:1.5;object-fit:cover;flex:auto;min-height:0;max-height:23rem}
+.identity,section{padding:clamp(1.35rem,3.5vw,3rem);min-width:0}
+.identity{margin:auto 0}
+.identity p{justify-content:flex-start;margin:.4rem 0}
+i{background:var(--accent);border-radius:50%;width:1rem;height:1rem}
+#context,#version,.status{font:600 .82rem/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.075em}
+#version{margin-top:1.6rem;font-weight:400;letter-spacing:0}
+h1,h2{font:400 clamp(2rem,3.55vw,3.25rem)/1.06 Georgia,serif;letter-spacing:-.045em;margin:1.1rem 0 .65rem;text-wrap:balance}
+h2{margin:.45rem 0}
+p,footer,.line,.status{color:var(--muted);margin:0}
+.identity p{color:inherit}
+.status span:first-child{color:var(--accent);display:flex;align-items:center;gap:.55rem}
+.status span:first-child:before{content:"";width:.55rem;height:.55rem;background:currentColor;border-radius:50%}
+fieldset{display:flex;border:0;padding:0;margin:1.35rem 0;gap:.5rem;min-width:0;flex-wrap:wrap}
+label,legend{font-weight:650}
+legend{padding:0;margin-bottom:.4rem}
+fieldset label{position:relative;flex:auto}
+fieldset input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0}
+fieldset span,button{display:flex;align-items:center;justify-content:center;min-height:46px;border:1px solid var(--field-border);border-radius:.65rem;padding:.45rem .8rem;background:transparent;color:inherit;cursor:pointer;font:600 1rem/1.35 system-ui}
+input:checked+span,button:hover{background:var(--accent-soft);color:var(--accent);border-color:currentColor}
+input:checked+span:before{content:'✓';margin-right:.35rem}
+:focus-visible,input:focus-visible+span{outline:3px solid var(--accent);outline-offset:3px}
+textarea{display:block;width:100%;resize:vertical;min-height:8rem;padding:1rem;margin:.45rem 0;border-radius:.6rem;border:1px solid var(--field-border);background:var(--bg);color:var(--fg);font:inherit}
+textarea::placeholder{color:var(--muted)}
+.line{align-items:start}
+small,.privacy,#identityInfo,footer{font-size:.9rem}
+#count{white-space:nowrap}
+.buttons,#review{margin:1.5rem 0 0;width:100%}
+.primary{min-height:52px;background:var(--accent);color:var(--on-accent);flex:1}
+.primary:hover{background:var(--fg);color:var(--bg)}
+.privacy{margin-top:1.4rem;padding-top:1.1rem;border-top:1px solid var(--line)}
+#alert{color:var(--danger);font-weight:600}
+#alert:not(:empty){margin-top:1rem}
+.check{justify-content:start;min-height:44px;margin-bottom:.5rem;cursor:pointer}
+.check input{width:1.45rem;height:1.45rem;flex:none;accent-color:var(--accent)}
+blockquote,pre{background:var(--bg);padding:1rem;margin:1rem 0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;border-left:3px solid var(--accent)}
+pre{font-size:.9rem;word-break:break-all}
+details{margin:1rem 0}
+@media(max-width:720px){
+ body{width:94%;padding-top:.55rem}
+ header{font-size:.91rem;padding-bottom:.5rem}
+ main{display:block;margin:1rem 0}
+ aside{display:grid;grid-template-columns:30% 1fr;align-items:center}
+ img{height:100%;object-fit:cover}
+ .identity{padding:.85rem 1rem;margin:0}
+ h2{font-size:1.55rem;margin:.1rem 0}
+ #version,.identity p{font-size:.8rem;margin:0}
+ #context{font-size:.72rem}
+ section{padding:1.15rem}
+ footer{display:block}footer span{display:block}
+ fieldset{gap:.3rem}fieldset span{padding:.45rem;font-size:.94rem}
+}
+@media(prefers-reduced-motion:no-preference){
+ #preview,#result{animation:reveal .2s ease-out}
+ @keyframes reveal{from{opacity:0;transform:translateY(5px)}}
+}
+@media(forced-colors:active){input:checked+span{outline:2px solid Highlight}}

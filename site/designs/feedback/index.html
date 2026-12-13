@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Design feedback · Health check · Sovereign Website</title>
+<link rel="stylesheet" href="../lab/themes.css">
+<link rel="stylesheet" href="feedback.css">
+<meta name="description" content="Write a design note and test encryption locally. No account required. Nothing is sent.">
+<link rel="canonical" href="https://health-check.template.sovereignweb.site/designs/feedback/">
+<meta property="og:title" content="Health check design feedback">
+<meta property="og:description" content="Write a design note and test encryption locally. No account required. Nothing is sent.">
+<meta property="og:url" content="https://health-check.template.sovereignweb.site/designs/feedback/">
+<meta property="og:site_name" content="Sovereign Website">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_GB">
+<meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Health check design feedback">
+<meta name="twitter:description" content="Write a design note and test encryption locally. No account required. Nothing is sent.">
+<meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+</head>
+<body>
+<header><a id="back" href="../lab/">← <span>Health check</span></a><strong>Design feedback</strong></header>
+<main>
+<aside aria-label="Design details">
+ <img id="art" src="../lab/health1.svg" alt="" width="640" height="400">
+ <div class="identity"><span id="context"></span><h2 id="design">Selected design</h2>
+ <p><i></i><span id="theme"></span></p><p id="version"></p></div>
+</aside>
+<section>
+ <div class="status"><span>Local preview</span> <span id="step">01 / 03</span></div>
+ <h1 tabindex="-1" id="title">What did you notice?</h1>
+ <div id="compose">
+  <p>Point to a detail we should keep or change.</p>
+  <fieldset><legend>About</legend>
+   <label><input type="radio" name="topic" value="Idea" checked><span>Idea</span></label>
+   <label><input type="radio" name="topic" value="Issue"><span>Issue</span></label>
+   <label><input type="radio" name="topic" value="Highlight"><span>Highlight</span></label>
+  </fieldset>
+  <label for="note">Your note</label>
+  <textarea id="note" maxlength="1200" autocomplete="off" spellcheck="false" aria-describedby="hint count" placeholder="I tapped… I expected…"></textarea>
+  <div class="line"><small id="hint">Leave out personal, health and account details.</small><small id="count">0 / 1200</small></div>
+  <button id="review" class="primary">Review note →</button>
+ </div>
+ <div id="preview" hidden>
+  <p id="metadata"></p><blockquote id="quote"></blockquote>
+  <label class="check"><input id="identity" type="checkbox"> Include a fictional reply address (sam@example.invalid)</label>
+  <p id="identityInfo">No email included. Live delivery will require Google sign-in and explicit permission to share your address with Design.</p>
+  <div class="buttons"><button id="edit">Edit</button><button class="primary" id="seal">Test encryption →</button></div>
+ </div>
+ <div id="result" hidden>
+  <p>The test key opened your encrypted note and the contents matched. The temporary keys are discarded.</p>
+  <details><summary>Inspect the sealed envelope</summary><pre id="sample"></pre></details>
+  <div class="buttons"><button id="again">Back to note</button><button class="primary" id="save">Save text draft ↓</button></div>
+ </div>
+ <p id="alert" role="alert"></p>
+ <p class="privacy" id="privacy">Nothing is sent. Close this tab to return to the design. Saved drafts are plain text and exclude the example address.</p>
+</section>
+</main>
+<footer><span>Sovereign Website · Design</span><span>Fictional demo only. No medical advice. Nothing is sent to Google.</span></footer>
+<noscript>Enable JavaScript to preview a note.</noscript>
+<script type="module" src="feedback.mjs"></script>
+</body></html>

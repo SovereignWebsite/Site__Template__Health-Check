@@ -12,6 +12,7 @@ const TEST_NOTICE = 'A template, not medical advice. Please enter test data only
 const CHECK = 'check/index.html';
 const GOOGLE = 'google/index.html';
 const REHEARSAL = 'visit/index.html';
+const FEEDBACK = 'designs/feedback/index.html';
 const LAB = 'designs/lab/index.html';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
@@ -26,6 +27,7 @@ const ADMIN_AGENTS = 'admin/agents/index.html';
 const ADMIN_AGENTS_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 const ROUTE_POLICIES = new Map([['index.html', GOOGLE_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
+ROUTE_POLICIES.set(FEEDBACK, LAB_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
@@ -80,13 +82,13 @@ test('no HTML page embeds a script from another host', () => {
 
 test('every HTML page carries the exact notice for its route', () => {
   for (const f of htmlFiles()) {
-    const notice = f === join(site, LAB) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
+    const notice = [join(site, LAB), join(site, FEEDBACK)].includes(f) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
     assert.ok(readFileSync(f, 'utf8').includes(notice), f);
   }
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB, FEEDBACK];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
@@ -174,13 +176,13 @@ test('no root-absolute links: every href and src is relative or an external http
   }
 });
 
-test('the root opens sign-in and links to a separate example. Policy and Design lab stay unmetered', () => {
+test('the root opens sign-in and links to a separate example. Policy, Design lab and design feedback stay unmetered', () => {
   const home = readFileSync(join(site, 'index.html'), 'utf8');
   assert.match(home, /<body data-mode="google">/);
   assert.ok(home.includes('href="visit/?example=1"'));
   for (const f of htmlFiles()) {
     const html = readFileSync(f,'utf8');
-    const unmetered = [join(site, LAB), join(site, 'policy/index.html')].includes(f);
+    const unmetered = [join(site, LAB), join(site, FEEDBACK), join(site, 'policy/index.html')].includes(f);
     assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
     assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
   }

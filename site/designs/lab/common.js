@@ -1,6 +1,10 @@
 
 const $=sel=>document.querySelector(sel), root=$('#root'),modal=$('#modal'),live=$('#live')
-const icons={arrow:'M4 12h15m-6-6 6 6-6 6',close:'M6 6l12 12M18 6 6 18',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',down:'M6 9l6 6 6-6',code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',tick:'M4 12l5 5L20 6',book:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',export:'M4 16v5h16v-5M12 3v13m-5-5 5 5 5-5',ext:'M6 18 18 6M7 6h11v11',lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3',reset:'M3 11a9 9 0 1 1 2 7M3 4v7h7',back:'M20 12H5l6-6M5 12l6 6',doc:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4',history:'M3 12a9 9 0 1 0 3-6l-3 3M3 4v5h5m4-2v6l3 2',options:'M3 7h7m4 0h7M3 17h11m4 0h3M10 5h4v4h-4zM14 15h4v4h-4z'}
+function feedback(i,t,pack=false){
+ const url='../feedback/?design='+(Number(i)+1)+'&theme='+encodeURIComponent(t)+(pack?'&view=pack':'')
+ return `<a class="btn feedback" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Feedback (opens in a new tab)" title="Feedback (opens in a new tab)">${ic('comment')}<span>Feedback</span></a>`
+}
+const icons={comment:'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2zM8 9h8M8 13h5',arrow:'M4 12h15m-6-6 6 6-6 6',close:'M6 6l12 12M18 6 6 18',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',down:'M6 9l6 6 6-6',code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',tick:'M4 12l5 5L20 6',book:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',export:'M4 16v5h16v-5M12 3v13m-5-5 5 5 5-5',ext:'M6 18 18 6M7 6h11v11',lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3',reset:'M3 11a9 9 0 1 1 2 7M3 4v7h7',back:'M20 12H5l6-6M5 12l6 6',doc:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4',history:'M3 12a9 9 0 1 0 3-6l-3 3M3 4v5h5m4-2v6l3 2',options:'M3 7h7m4 0h7M3 17h11m4 0h3M10 5h4v4h-4zM14 15h4v4h-4z'}
 const ic=s=>`<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[s]}"/></svg>`
 const B=(act,label,cls='',extra='')=>`<button type="button" data-act="${act}" class="${cls}" ${extra}>${label}</button>`
 const link=(url,name,cls='')=>`<a href="${url}" rel="noopener noreferrer" target="_blank" class="${cls}">${name}</a>`
@@ -35,7 +39,7 @@ function draw(focus='',msg=''){
  ${B('designs',ic('grid')+'<span class="fullword">Choose a design</span><span class="mini">Designs</span>','','aria-label="Choose a design"')}
  ${B('themes','<span class="themeDot" aria-hidden="true"></span><span class="hidetab paletteName">'+themeName(theme)+'</span>'+ic('down'),'','aria-label="Choose a theme"')}
  ${B('fork',ic('code')+'<span class="hidetab">API &amp; fork</span>','fork','aria-label="API and fork"')}
- ${B('packs',ic('book')+'<span class="wideonly">Design pack</span>','','aria-label="Admin design pack"')}</nav></div></header>
+ ${B('packs',ic('book')+'<span class="wideonly">Design pack</span>','','aria-label="Admin design pack"')}${feedback(design,theme)}</nav></div></header>
  <main id="main" tabindex="-1" class="wrap bodyframe" data-design="${design}">${view(design)}</main>
  <div class="wrap between" id="labcredits"><div>Built by ${link(sw,'Sovereign Website')}<br><span class="hint">${disclaimer}</span></div>
  <div class="row">${B('packs','Admin · Design packs')}${B('compare','Compare designs')}${B('fork','API &amp; fork')}${B('custom','Get a custom version '+ic('ext'),'flat')}</div></div>`
