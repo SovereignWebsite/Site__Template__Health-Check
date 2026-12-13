@@ -23,37 +23,52 @@
 <meta name="twitter:description" content="How the check protects answers in Drive and what your chosen test reader can see.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/privacy/">
-<link rel="stylesheet" href="../assets/health.css">
+<link rel="stylesheet" href="../assets/visit.css">
+<link rel="stylesheet" href="../assets/home.css">
+<link rel="stylesheet" href="../assets/landing.css">
+<link rel="stylesheet" href="../assets/doc.css">
 <link rel="stylesheet" href="../assets/meter.css">
 <script type="module" src="../js/meter.mjs"></script>
 </head>
-<body>
+<body class="landing doc-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="name" href="../">Health check template</a>
-  <nav aria-label="This site">
-    <a href="../visit/">Rehearsal</a>
-    <a href="../check/">Check</a>
-    <a href="../demo/">Demo</a>
-    <a href="../how-it-works/">How it works</a>
-    <a href="../privacy/" aria-current="page">Privacy</a>
-    <a href="../terms/">Terms</a>
-  </nav>
+<header class="mast">
+  <a class="brand" href="../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../visit/?example=1">Try an example</a><a href="../privacy/" aria-current="page">Privacy</a></nav>
   <div id="hc-credit" data-page="privacy"></div>
 </header>
-<main id="main">
-<p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
-<h1>Privacy</h1>
-<p class="lead">Use fictional answers and test accounts you control. The Google test can create real files and grant access to a report.</p>
-
-<h2>Choose where answers go</h2>
+<main id="main" class="doc">
+  <header class="doc-head">
+    <p class="eyebrow">Your data</p>
+    <h1>Privacy</h1>
+    <p class="lede">Use fictional answers and test accounts you control. The Google test can create real files and grant access to a report.</p>
+    <p class="doc-note">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+  </header>
+  <div class="doc-body">
+    <nav class="toc" aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ol>
+        <li><a href="#where">Choose where answers go</a></li>
+        <li><a href="#encrypted">Which answers are encrypted</a></li>
+        <li><a href="#device">What stays on this device</a></li>
+        <li><a href="#permissions">Google permissions</a></li>
+        <li><a href="#recipient">What a recipient sees</a></li>
+        <li><a href="#recovery">Recovery and deletion</a></li>
+        <li><a href="#contact">Contact</a></li>
+      </ol>
+    </nav>
+    <article class="prose">
+<h2 id="where">Choose where answers go</h2>
 <ul>
 <li>The <a href="../visit/">rehearsal</a>, the <a href="../demo/">storage demo</a> and the default mode of the <a href="../check/">original check</a> keep answers in page memory. Reloading clears the exercise. These modes make no Google calls.</li>
 <li>The original check loads Google Identity Services when you choose “My Google account”. The <a href="../google/">Google visit</a> loads it when you open that page, and on a first visit asks Google for nothing until you select Sign in with Google. Both use the “Sovereign Web Platform” storage client.</li>
 <li>In Google mode the two pages use the same “Health check responses” spreadsheet in your Drive. A hidden app data folder holds a reference to the sheet and the key. The spreadsheet title, column headings, row and response identifiers, timestamp and label remain readable.</li>
 </ul>
 <p>GitHub Pages serves the site. The template has no application database, tracking or analytics. It keeps access tokens in page memory. Google handles sign-in and the services you choose. Downloaded exports are readable copies on your device.</p>
-<h2>Which answers are encrypted</h2>
+<h2 id="encrypted">Which answers are encrypted</h2>
 <p>The <strong>Google visit</strong> encrypts all 18 answers in the browser before saving. The rehearsal applies the same protection in simulated storage. Opening a previously saved check does not change its protection.</p>
 <h3>Who can read encrypted answers</h3>
 <p>Your answers are encrypted in your sheet. The key is kept in your Google Drive app data, so there is no separate passphrase. That means:</p>
@@ -64,14 +79,14 @@
 </ul>
 <p>Accounts that saved checks with a passphrase before this change are asked for it once, under “Unlock older checks with your passphrase”. The site then writes the same key to app data, checks that it reads back and opens your saved checks, and only then deletes the passphrase-protected copy. After that the original check page cannot open those checks with a passphrase.</p>
 <p>The <strong>original check</strong> and storage demo encrypt the following four answers before saving.</p>
-<ul>
+<ul class="fields">
 <li>units of alcohol in a usual week (<code>alcohol_units</code>)</li>
 <li>whether you smoke or vape (<code>smoking</code>)</li>
 <li>how stressed you have felt (<code>stress</code>)</li>
 <li>your mood (<code>mood</code>)</li>
 </ul>
 <p>The other 14 answers remain readable in rows saved by the original check. Google can read these values.</p>
-<ul>
+<ul class="fields">
 <li>hours of sleep (<code>sleep_hours</code>)</li>
 <li>sleep quality (<code>sleep_quality</code>)</li>
 <li>whether you wake rested (<code>wake_rested</code>)</li>
@@ -87,35 +102,52 @@
 <li>how often you talk with friends or family (<code>social_contact</code>)</li>
 <li>minutes outdoors (<code>outdoor_minutes</code>)</li>
 </ul>
-<h2>What stays on this device</h2>
+<h2 id="device">What stays on this device</h2>
 <p>The credit counter keeps test spending and top-up totals in browser storage. Each tab remembers which views it counted. The meter receives no answers or account details. The opening £5 and top-ups are simulated.</p>
 <p>The Google visit keeps a sign-in item in this browser’s local storage, <code>health.signed-in.v1</code>: the time you last signed in, and nothing else. It holds no email address, name, photo, access token, key or answer. When it is there, a refresh or a later visit shows “Continue as before” in place of “Sign in with Google”. On such a return visit the page may ask Google, without a pop-up window, who is signed in, and shows you signed in if Google answers; Google may show its own “Continue as” prompt on the page; this gives the page no access to your Drive. Selecting “Continue as before” signs in as usual, and if this browser has one Google account that already allowed this site, Google’s window closes by itself. Drive access is still asked for only when you open or save your checks.</p>
 <p>The visit pages also keep one layout preference, <code>health.layout.v1</code>: whether the left navigation column is collapsed and how wide it is. It holds nothing about you or your answers, stays when you end a session, and goes when you clear this site’s browser data.</p>
 <p>The sign-in item is removed when you select End session, when the account changes during a session, and when you have not signed in for 7 days. Clearing this site’s browser data also removes it and resets test credit. Signing in and ending a session also delete any key or marker that an earlier version (“Remember me”) left on this device.</p>
 <p>The item belongs to this browser, not to you. On a shared browser, the next person who selects “Continue as before” continues as whoever is signed in to Google in that browser, not as you. On a shared or public computer, end your session and sign out of Google when you finish.</p>
 <p>No access token is stored anywhere: it stays in page memory and is gone when the tab closes or reloads. After sign-in the Google visit shows your name, profile photo and email address, which Google returns for the <code>profile</code> and <code>email</code> permissions sign-in already uses. They are held in page memory only and never stored. Your browser loads the photo from Google’s <code>lh3.googleusercontent.com</code>, the only outside image address the page allows.</p>
-<h2>Google permissions</h2>
+<h2 id="permissions">Google permissions</h2>
 <ul>
 <li>Sign-in uses <code>openid</code>, <code>email</code> and <code>profile</code> to identify the selected account.</li>
 <li>Both pages ask for Drive access separately, when you first save or open your checks. Drive uses <code>drive.appdata</code> for the key record and <code>drive.file</code> for files created or opened with this app, including the sheet and any shared report.</li>
 </ul>
-<h2>What a recipient sees</h2>
+<h2 id="recipient">What a recipient sees</h2>
 <p>Only when you choose answers, review the preview and confirm sharing does the site give a named test doctor’s Google account access to a separate, readable snapshot in Drive. Future changes to your check stay out of that copy. The private spreadsheet and the key stay out of the report. Check the reader’s address before confirming. The app sends no automatic notification. Copy the link and give it to the test reader yourself.</p>
 <p>Use “Revoke access” in the sharing tab or remove the reader in Drive after the tab closes. Removing access cannot recall copies a recipient already made.</p>
-<h2>Recovery and deletion</h2>
+<h2 id="recovery">Recovery and deletion</h2>
 <p>Deleting the key in app data makes the encrypted answers unreadable; the site cannot recover it. If you saved checks with a passphrase before, keep that passphrase private until you have unlocked them once in the visit. Never put it in a report.</p>
 <p>Closing a tab does not delete Google files, revoke consent or remove reader access. To clean up, remove the share, delete test files in Drive, clear the app’s hidden data only in a dedicated test account and delete any downloaded copies separately. Remove the app’s permissions in your Google account if you no longer need it.</p>
-<h2>Contact</h2>
+<h2 id="contact">Contact</h2>
 <p><a href="mailto:agent@riskmandate.ai">Contact us</a> about the template. Leave out answers, credentials and passphrases.</p>
+    </article>
+  </div>
 </main>
-<footer>
-<nav aria-label="About this site">
-  <a href="../">Home</a>
-  <a href="../privacy/">Privacy</a>
-  <a href="../terms/">Terms</a>
-  <a href="mailto:agent@riskmandate.ai">Contact us</a>
-</nav>
-A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../how-it-works/">How it works</a></li><li><a href="../privacy/" aria-current="page">Privacy</a></li><li><a href="../terms/">Terms</a></li><li><a href="../designs/">Designs</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../visit/?example=1">Example visits</a></li><li><a href="../visit/">Rehearsal</a></li><li><a href="../demo/">Encryption demo</a></li><li><a href="../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../start/">Sovereign Website</a></li><li><a href="../admin/">About this site</a></li><li><a href="../agents/">For agents</a></li><li><a href="../admin/agents/">Development activity</a></li><li><a href="../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
 </footer>
 </body>
 </html>

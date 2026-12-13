@@ -256,3 +256,39 @@ test('the Design lab footer escapes every value it writes into its HTML, the dis
   assert.match(foot, /<p class="hint">\$\{esc\(disclaimer\)\}<\/p>/);
   assert.doesNotMatch(foot, /\$\{(?:disclaimer|product)\}/);
 });
+
+test('R3-05 and R3-06: the document pages wear the home page masthead and its one footer', () => {
+  const read = p => readFileSync(join(site, p), 'utf8');
+  const part = (s, re) => s.match(re)?.[0];
+  // Relative links are written from each page's folder; aria-current marks the page itself. Neither changes the footer.
+  const norm = s => s.replace(/ aria-current="page"/g, '').replace(/href="(?:\.\.\/|\.\/)/g, 'href="');
+  const mast = /<header class="mast">[\s\S]*?<\/header>/, foot = /<footer class="site-foot">[\s\S]*?<\/footer>/;
+  const home = read('index.html');
+  const docs = { 'privacy/index.html': 'privacy', 'how-it-works/index.html': 'how-it-works', 'terms/index.html': 'terms', 'demo/index.html': 'demo' };
+  for (const [p, name] of Object.entries(docs)) {
+    const s = read(p);
+    assert.equal(norm(part(s, mast)).replace(/data-page="[\w-]+"/, ''), norm(part(home, mast)).replace(/data-page="[\w-]+"/, ''), `${p}: masthead`);
+    assert.match(part(s, mast), new RegExp(`<div id="hc-credit" data-page="${name}"></div>`), `${p}: credit chip`);
+    assert.equal(norm(part(s, foot)), norm(part(home, foot)), `${p}: footer`);
+    assert.equal(s.match(/<footer\b/g).length, 1, `${p}: one footer`);
+    assert.match(part(s, foot), new RegExp(`<a href="\\.\\./${name}/" aria-current="page">`), `${p}: current page in the footer`);
+    for (const css of ['visit', 'home', 'landing', 'doc', 'meter']) assert.ok(s.includes(`<link rel="stylesheet" href="../assets/${css}.css">`), `${p}: ${css}.css`);
+    assert.doesNotMatch(s, /assets\/health\.css|<header class="top">/, `${p}: old style`);
+    assert.match(s, /<body class="landing doc-page">\s*<a class="skip" href="#main">/, `${p}: body`);
+    assert.equal(s.match(/<h1\b/g).length, 1, `${p}: one h1`);
+    for (const tag of ['og:title', 'og:description', 'og:image', 'og:url']) assert.match(s, new RegExp(`<meta property="${tag}" content="[^"]+">`), `${p}: ${tag}`);
+    for (const tag of ['twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) assert.match(s, new RegExp(`<meta name="${tag}" content="[^"]+">`), `${p}: ${tag}`);
+  }
+  // A long page lists its sections, and every entry points at a heading on the page.
+  for (const p of ['privacy/index.html', 'how-it-works/index.html']) {
+    const s = read(p);
+    const toc = part(s, /<nav class="toc"[\s\S]*?<\/nav>/);
+    const ids = [...toc.matchAll(/href="#([\w-]+)"/g)].map(m => m[1]);
+    assert.ok(ids.length >= 5, p);
+    for (const id of ids) assert.match(s, new RegExp(`<h2 id="${id}">`), `${p}: #${id}`);
+  }
+  assert.ok(read('privacy/index.html').includes('<a href="../privacy/" aria-current="page">Privacy</a></nav>'));
+  const css = readFileSync(join(site, 'assets/doc.css'), 'utf8');
+  assert.match(css, /\.prose \{[^}]*\}/);
+  assert.match(css, /grid-template-columns:minmax\(12rem,15rem\) minmax\(0,43rem\)/); // a readable measure beside the list
+});

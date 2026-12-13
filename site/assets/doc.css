@@ -1,0 +1,91 @@
+/* Document pages (privacy, how it works, terms, the encryption demo): the home page's masthead and footer
+   (visit.css, home.css, landing.css) around a readable document. R3-05 and R3-06. */
+.doc { padding-bottom:clamp(2.5rem,6vw,4.5rem) }
+.mast nav a[aria-current=page] { color:var(--deep); text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:.45em }
+
+.doc-head { max-width:46rem; padding:clamp(.75rem,3vw,2.5rem) 0 clamp(1.5rem,3vw,2.25rem) }
+.doc-head .eyebrow { margin:0 }
+.doc-head h1 { margin:.8rem 0 1rem; font:500 clamp(2.4rem,4.6vw,3.75rem)/1.05 Georgia,"Times New Roman",serif; letter-spacing:-.045em; color:var(--deep); text-wrap:balance }
+.doc-head .lede { margin:0 0 1.25rem; font-size:clamp(1.05rem,1.6vw,1.18rem); line-height:1.6; max-width:60ch }
+.doc-note { display:inline-block; margin:0; padding:.6rem .95rem; font-size:.88rem; font-weight:600; line-height:1.5; color:#753611; background:#fff5e7; border:1px solid #f1d1af; border-left:.28rem solid var(--amber); border-radius:.6rem }
+
+.doc-body { display:grid; grid-template-columns:minmax(12rem,15rem) minmax(0,43rem); gap:clamp(2rem,5vw,4.5rem); align-items:start; padding-top:clamp(1.5rem,3vw,2.5rem); border-top:1px solid var(--line) }
+.doc-body.single { grid-template-columns:minmax(0,43rem) }
+.doc-body.wide { grid-template-columns:minmax(0,1fr) }
+
+.toc { position:sticky; top:1.5rem; padding:1.1rem 1.2rem 1rem; background:white; border:1px solid var(--line); border-radius:1rem; font-size:.9rem }
+.toc-title { margin:0 0 .4rem; font:700 .75rem/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--deep) }
+.toc ol { list-style:none; margin:0; padding:0; counter-reset:toc }
+.toc li { counter-increment:toc }
+.toc a { display:flex; gap:.6rem; align-items:baseline; min-height:2.25rem; padding:.3rem 0; color:var(--ink); font-weight:550; text-decoration:none; line-height:1.4 }
+.toc a::before { content:counter(toc,decimal-leading-zero); flex:none; font-size:.75rem; font-weight:650; font-variant-numeric:tabular-nums; color:var(--sea) }
+.toc a:hover { color:var(--sea); text-decoration:underline }
+
+.prose { min-width:0; font-size:1.0625rem; line-height:1.72; color:var(--ink) }
+.prose > :first-child { margin-top:0 }
+.prose h2 { margin:2.75rem 0 .8rem; padding-top:2.25rem; border-top:1px solid var(--line); font:500 clamp(1.55rem,2.4vw,1.95rem)/1.2 Georgia,"Times New Roman",serif; letter-spacing:-.025em; color:var(--deep); scroll-margin-top:1.5rem }
+.prose > h2:first-child, .prose > section:first-of-type > h2 { padding-top:0; border-top:0 }
+.prose h3 { margin:2rem 0 .5rem; font-size:1.15rem; letter-spacing:-.01em; color:var(--deep) }
+.prose p { margin:0 0 1.1rem }
+.prose ul, .prose ol { margin:0 0 1.3rem; padding-left:1.35rem }
+.prose li { margin:.5rem 0 }
+.prose li::marker { color:var(--sea) }
+.prose strong { color:var(--deep) }
+.prose code { padding:.08em .38em; font-size:.84em; background:#eaf2ef; border-radius:.3rem; white-space:normal }
+.prose pre { margin:0 0 1.3rem; padding:1rem 1.2rem; background:#0f2f33; color:#e6f3ef; border:0; border-radius:.8rem; overflow-x:auto }
+.prose pre code { padding:0; background:none; color:inherit; font-size:.85rem; white-space:pre-wrap }
+.prose a { overflow-wrap:anywhere }
+
+/* A long list of fields in two columns where there is room. */
+.prose ul.fields { columns:2 17rem; column-gap:2rem; font-size:.97rem }
+.prose ul.fields li { break-inside:avoid; margin:0 0 .45rem }
+
+/* Numbered steps, as on the home page. */
+.prose ol.steps { list-style:none; padding:0; counter-reset:step }
+.prose ol.steps > li { position:relative; counter-increment:step; margin:0; padding:1.1rem 0 1.1rem 3.25rem; border-bottom:1px solid var(--line) }
+.prose ol.steps > li:first-child { padding-top:.25rem }
+.prose ol.steps > li:first-child::before { top:.2rem }
+.prose ol.steps > li::before { content:counter(step,decimal-leading-zero); position:absolute; left:0; top:1.05rem; display:grid; place-items:center; width:2.2rem; height:2.2rem; border-radius:50%; background:#ddf1ea; color:#126251; font-size:.8rem; font-weight:650; font-variant-numeric:tabular-nums }
+.prose ol.steps strong { display:block; margin-bottom:.15rem }
+.prose ol.steps > li:last-child { border-bottom:0 }
+.site-foot li a[aria-current=page] { color:var(--deep); font-weight:650 }
+
+/* The terms: one condition per row, its lead words as the row's heading. */
+.prose ul.terms { list-style:none; padding:0; margin:0 0 1rem }
+.prose ul.terms > li:first-child { padding-top:0 }
+.prose ul.terms > li { margin:0; padding:1.15rem 0; border-bottom:1px solid var(--line) }
+.prose ul.terms strong { display:block; margin-bottom:.2rem; font-size:1.06rem }
+.prose ul.terms + h2 { border-top:0; padding-top:0 }
+
+/* The encryption demo: tables and the key record take the page's width. */
+.demo { max-width:none }
+.demo > p, .demo section > p, .demo #people { max-width:43rem }
+.demo .status { min-height:1.6em; font-weight:650; color:var(--deep) }
+.demo .scroll { overflow-x:auto; max-width:100%; background:white; border:1px solid var(--line); border-radius:.8rem }
+.demo table { border-collapse:collapse; width:100%; font-size:.85rem; line-height:1.45 }
+.demo caption { padding:.75rem 1rem; text-align:left; font-weight:650; color:var(--deep) }
+.demo th, .demo td { padding:.5rem 1rem; border-top:1px solid var(--line); text-align:left; vertical-align:top; white-space:nowrap }
+.demo th { background:#f2f8f6; color:var(--deep); font-weight:650 }
+.demo td.cipher { font-family:ui-monospace,Consolas,monospace; color:var(--muted) }
+.demo pre { background:#f2f8f6; color:var(--ink); border:1px solid var(--line) }
+.demo .actions { margin:1.25rem 0 .75rem }
+.demo .scroll + p { margin-top:1rem }
+
+@media (max-width:60rem) {
+  .doc-body { grid-template-columns:minmax(0,1fr) }
+  .toc { position:static; max-width:43rem }
+}
+@media (max-width:42rem) {
+  .doc-head { padding-top:.5rem }
+  .prose { font-size:1rem; line-height:1.68 }
+  .prose h2 { margin-top:2.25rem; padding-top:1.75rem }
+  .prose ol.steps > li { padding-left:2.9rem }
+  .doc-note { display:block }
+}
+@media print {
+  .mast nav, #hc-credit, .toc, .site-foot nav { display:none }
+  .doc-body { display:block; border:0 }
+}
+@media (forced-colors: active) {
+  .doc-note, .toc { border-color:CanvasText }
+}

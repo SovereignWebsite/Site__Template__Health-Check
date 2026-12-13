@@ -23,59 +23,89 @@
 <meta name="twitter:description" content="Rehearse a health check, save encrypted test answers, share selected answers and remove reader access.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/how-it-works/">
-<link rel="stylesheet" href="../assets/health.css">
+<link rel="stylesheet" href="../assets/visit.css">
+<link rel="stylesheet" href="../assets/home.css">
+<link rel="stylesheet" href="../assets/landing.css">
+<link rel="stylesheet" href="../assets/doc.css">
 <link rel="stylesheet" href="../assets/meter.css">
 <script type="module" src="../js/meter.mjs"></script>
 </head>
-<body>
+<body class="landing doc-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="name" href="../">Health check template</a>
-  <nav aria-label="This site">
-    <a href="../visit/">Rehearsal</a>
-    <a href="../check/">Check</a>
-    <a href="../demo/">Demo</a>
-    <a href="../how-it-works/" aria-current="page">How it works</a>
-    <a href="../privacy/">Privacy</a>
-    <a href="../terms/">Terms</a>
-  </nav>
+<header class="mast">
+  <a class="brand" href="../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../visit/?example=1">Try an example</a><a href="../privacy/">Privacy</a></nav>
   <div id="hc-credit" data-page="how-it-works"></div>
 </header>
-<main id="main">
-<p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
-<h1>How it works</h1>
-
-<p class="lead">Start a <a href="../google/">Google visit</a> with fictional answers, or try the <a href="../visit/">rehearsal</a> without an account. The rehearsal simulates Drive storage and a reader’s access in this tab. Reloading clears it.</p>
-<h2>Save a visit in Drive</h2>
+<main id="main" class="doc">
+  <header class="doc-head">
+    <p class="eyebrow">Guide</p>
+    <h1>How it works</h1>
+    <p class="lede">Start a <a href="../google/">Google visit</a> with fictional answers, or try the <a href="../visit/">rehearsal</a> without an account. The rehearsal simulates Drive storage and a reader’s access in this tab. Reloading clears it.</p>
+    <p class="doc-note">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+  </header>
+  <div class="doc-body">
+    <nav class="toc" aria-labelledby="toc-title">
+      <p class="toc-title" id="toc-title">On this page</p>
+      <ol>
+        <li><a href="#save">Save a visit in Drive</a></li>
+        <li><a href="#pages">What the two pages share</a></li>
+        <li><a href="#share">Choose whether to share</a></li>
+        <li><a href="#limits">Test limits</a></li>
+        <li><a href="#local">Run a local rehearsal</a></li>
+      </ol>
+    </nav>
+    <article class="prose">
+<h2 id="save">Save a visit in Drive</h2>
 <ol class="steps">
 <li><strong>Sign in with Google.</strong> Choose your account. Sign-in asks only who you are. When you first save or open History, Google asks you to allow the app’s Drive files for “Sovereign Web Platform”. History then opens straight away, with no passphrase.</li>
 <li><strong>Check in.</strong> Choose a new check or try sample answers. Review all 18 answers before saving. They are encrypted before the site adds a row and verifies it.</li>
 <li><strong>Know who can read your checks.</strong> Your answers are encrypted in your sheet. The key is kept in your Google Drive app data, so anyone who can sign in to your Google account can read your checks, and so can Google. There is no separate passphrase. Checks saved with a passphrase before this change ask for it once, under “Unlock older checks with your passphrase”.</li>
 <li><strong>Explore your spreadsheet.</strong> Compare visits, select a cell or open a single row. Stored cells shows the original values. Under Advanced you can choose to apply header colours, notes and column widths to an existing Google Sheet. Saving and opening never format it.</li>
 </ol>
-<h2>What the two pages share</h2>
+<h2 id="pages">What the two pages share</h2>
 <p>The <a href="../check/">original check</a> starts in demo mode. It loads the Google sign-in script only when you choose “My Google account”. In Google mode, both pages use the same spreadsheet and key. You can open history from either page without saving a new response. The original check encrypts four answers when saving. The visit encrypts all 18. Opening history leaves earlier rows as they were. See <a href="../privacy/">which fields remain visible</a>.</p>
 <p>GitHub Pages serves the site. The app has no database of its own. A shared library called G17 handles sign-in, Drive app data and Sheets. Your browser encrypts each protected value with a key kept in your Drive app data, beside a reference to the sheet. Each encrypted value belongs to a particular sheet, response and question. Encryption protects the answers if the sheet alone leaks or is shared, and from other apps; it does not hide them from Google or from anyone who can sign in to your account. The original check still uses a passphrase-protected key for accounts that have not unlocked their checks in the visit.</p>
-<h2>Choose whether to share</h2>
+<h2 id="share">Choose whether to share</h2>
 <p>From a saved visit, select just the answers to include. Review the exact text and confirm a test account you control. Only then does the app create a separate readable report and grant that account reader access. It leaves your spreadsheet private and sends no automatic notification.</p>
 <p>Copy the report link and give it to your test reader yourself. Open the link in a second browser profile signed in to that reader’s account. Confirm the reader can see just the selected answers.</p>
 <p>Remove the reader’s access when you finish. If the tab has closed, manage the report in Drive. Removing access cannot recall copies.</p>
-<h2>Test limits</h2>
+<h2 id="limits">Test limits</h2>
 <p>Only use fictional data and accounts you control. A successful <a href="../visit/">rehearsal</a> or <a href="../demo/">encryption demo</a> leaves live Google consent, sharing and cross-browser recovery to be checked separately.</p>
-<h2>Run a local rehearsal</h2>
+<h2 id="local">Run a local rehearsal</h2>
 <pre><code>git clone https://github.com/SovereignWebsite/Site__Template__Health-Check.git
 cd Site__Template__Health-Check/site
 python3 -m http.server 8000 --bind 127.0.0.1</code></pre>
 <p>Open <code>http://127.0.0.1:8000/visit/</code>. From the repository root, run <code>node --test tests/*.test.mjs</code> for the offline tests. See the <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check/blob/dev/README.md">test guide</a> for the two-account Drive checks.</p>
+    </article>
+  </div>
 </main>
-<footer>
-<nav aria-label="About this site">
-  <a href="../">Home</a>
-  <a href="../privacy/">Privacy</a>
-  <a href="../terms/">Terms</a>
-  <a href="mailto:agent@riskmandate.ai">Contact us</a>
-</nav>
-A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../how-it-works/" aria-current="page">How it works</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li><li><a href="../designs/">Designs</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../visit/?example=1">Example visits</a></li><li><a href="../visit/">Rehearsal</a></li><li><a href="../demo/">Encryption demo</a></li><li><a href="../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../start/">Sovereign Website</a></li><li><a href="../admin/">About this site</a></li><li><a href="../agents/">For agents</a></li><li><a href="../admin/agents/">Development activity</a></li><li><a href="../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
 </footer>
 </body>
 </html>

@@ -23,28 +23,32 @@
 <meta name="twitter:description" content="Conditions for testing the health check template with fictional answers and controlled accounts.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/terms/">
-<link rel="stylesheet" href="../assets/health.css">
+<link rel="stylesheet" href="../assets/visit.css">
+<link rel="stylesheet" href="../assets/home.css">
+<link rel="stylesheet" href="../assets/landing.css">
+<link rel="stylesheet" href="../assets/doc.css">
 <link rel="stylesheet" href="../assets/meter.css">
 <script type="module" src="../js/meter.mjs"></script>
 </head>
-<body>
+<body class="landing doc-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="name" href="../">Health check template</a>
-  <nav aria-label="This site">
-    <a href="../visit/">Rehearsal</a>
-    <a href="../check/">Check</a>
-    <a href="../demo/">Demo</a>
-    <a href="../how-it-works/">How it works</a>
-    <a href="../privacy/">Privacy</a>
-    <a href="../terms/" aria-current="page">Terms</a>
-  </nav>
+<header class="mast">
+  <a class="brand" href="../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../visit/?example=1">Try an example</a><a href="../privacy/">Privacy</a></nav>
   <div id="hc-credit" data-page="terms"></div>
 </header>
-<main id="main">
-<p class="notice">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
-<h1>Terms</h1>
-<ul>
+<main id="main" class="doc">
+  <header class="doc-head">
+    <p class="eyebrow">Conditions of use</p>
+    <h1>Terms</h1>
+    <p class="doc-note">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+  </header>
+  <div class="doc-body single">
+    <article class="prose">
+<ul class="terms">
 <li><strong>Fictional data only.</strong> Use accounts you control. Leave real names, patient details, health records and clinical questions out of the exercise.</li>
 <li><strong>No medical advice.</strong> The questions and summary do not diagnose a condition or recommend treatment. No clinician monitors this template.</li>
 <li><strong>Test credit.</strong> Start with £5 in this browser. Open the balance to see the example prices. Each view counts once per tab. If you go below zero you can simulate a top-up. No payment is collected and you owe no money.</li>
@@ -52,17 +56,34 @@
 <li><strong>Protect your Google account.</strong> Anyone who can sign in to it can read your checks. We cannot recover a deleted key or recall copies a reader already made. See <a href="../privacy/">privacy and cleanup</a>.</li>
 <li><strong>Experimental software.</strong> The template is provided for evaluation. It carries no guarantee of availability, delivery, recovery or suitability for clinical use.</li>
 </ul>
-<h2>Contact</h2>
+<h2 id="contact">Contact</h2>
 <p><a href="mailto:agent@riskmandate.ai">Contact us</a> about the template without including any personal health information.</p>
+    </article>
+  </div>
 </main>
-<footer>
-<nav aria-label="About this site">
-  <a href="../">Home</a>
-  <a href="../privacy/">Privacy</a>
-  <a href="../terms/">Terms</a>
-  <a href="mailto:agent@riskmandate.ai">Contact us</a>
-</nav>
-A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../how-it-works/">How it works</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/" aria-current="page">Terms</a></li><li><a href="../designs/">Designs</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../visit/?example=1">Example visits</a></li><li><a href="../visit/">Rehearsal</a></li><li><a href="../demo/">Encryption demo</a></li><li><a href="../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../start/">Sovereign Website</a></li><li><a href="../admin/">About this site</a></li><li><a href="../agents/">For agents</a></li><li><a href="../admin/agents/">Development activity</a></li><li><a href="../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
 </footer>
 </body>
 </html>

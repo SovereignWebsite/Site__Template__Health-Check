@@ -23,28 +23,33 @@
 <meta name="twitter:description" content="A walkthrough with five synthetic people: their answers saved to a twin of a Google Sheet, the wrapped key in a twin app data folder, and a confidential column decrypted.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/demo/">
-<link rel="stylesheet" href="../assets/health.css">
+<link rel="stylesheet" href="../assets/visit.css">
+<link rel="stylesheet" href="../assets/home.css">
+<link rel="stylesheet" href="../assets/landing.css">
+<link rel="stylesheet" href="../assets/doc.css">
 <script type="module" src="../js/demo-page.mjs"></script>
 <link rel="stylesheet" href="../assets/meter.css">
 <script type="module" src="../js/meter.mjs"></script>
 </head>
-<body>
+<body class="landing doc-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="name" href="../">Health check template</a>
-  <nav aria-label="This site">
-    <a href="../check/">Check</a>
-    <a href="../demo/" aria-current="page">Demo</a>
-    <a href="../how-it-works/">How it works</a>
-    <a href="../privacy/">Privacy</a>
-    <a href="../terms/">Terms</a>
-  </nav>
+<header class="mast">
+  <a class="brand" href="../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../visit/?example=1">Try an example</a><a href="../privacy/">Privacy</a></nav>
   <div id="hc-credit" data-page="demo"></div>
 </header>
-<main id="main">
-<p class="notice">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
-<h1>Demo walkthrough</h1>
-<p class="lead">Five synthetic people answer the check. Their responses go into an in-memory twin of the spreadsheet and of the Drive app data folder that the Google mode will use. Nothing leaves this page.</p>
+<main id="main" class="doc">
+  <header class="doc-head">
+    <p class="eyebrow">Encryption demo</p>
+    <h1>Demo walkthrough</h1>
+    <p class="lede">Five synthetic people answer the check. Their responses go into an in-memory twin of the spreadsheet and of the Drive app data folder that the Google mode will use. Nothing leaves this page.</p>
+    <p class="doc-note">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
+  </header>
+  <div class="doc-body single wide">
+    <article class="prose demo">
 <p>The passphrase used here is made up: <code>test passphrase for the demo (synthetic)</code>. One twin sheet holds all five people so you can see them side by side; in real use each person has their own sheet in their own Drive, and their own key.</p>
 <div class="actions"><button type="button" id="rerun" disabled>Run again with a new seed</button></div>
 <p id="demo-status" class="status" role="status" aria-live="polite">Loading the demo...</p>
@@ -81,15 +86,32 @@
 </div>
 <p id="trip-note"></p>
 </section>
+    </article>
+  </div>
 </main>
-<footer>
-<nav aria-label="About this site">
-  <a href="../">Home</a>
-  <a href="../privacy/">Privacy</a>
-  <a href="../terms/">Terms</a>
-  <a href="mailto:agent@riskmandate.ai">Contact us</a>
-</nav>
-A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../how-it-works/">How it works</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li><li><a href="../designs/">Designs</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../visit/?example=1">Example visits</a></li><li><a href="../visit/">Rehearsal</a></li><li><a href="../demo/" aria-current="page">Encryption demo</a></li><li><a href="../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../start/">Sovereign Website</a></li><li><a href="../admin/">About this site</a></li><li><a href="../agents/">For agents</a></li><li><a href="../admin/agents/">Development activity</a></li><li><a href="../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
 </footer>
 </body>
 </html>
