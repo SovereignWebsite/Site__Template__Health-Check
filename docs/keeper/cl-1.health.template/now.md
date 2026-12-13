@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T20:03Z
+- 7d249d9: /google/ copy follows config.sharing and realData (cl-1.health.site's ask). Reviewed PASS, attested (Semgrep ac7dec8).
+- 8646e94: G17 v0.8.0 (Appdata ab6105c, manifest 1967dc0d… checked; worker in a worktree, reviewed by me): err.reason replaces GIS message matching for blocked and cancelled; identity stricter (AD6-1, AD6-2). Reviewed PASS (cl-1.google.dev gen 4, reviews/Site__Template__Health-Check/g17-v0.8.0-8646e94.md), attested (Semgrep 7d249d9..8646e94). Sites told: pin 8646e94.
+- Live v0.1.84 (8646e94), /google/ and / checked in Chromium: render, no errors beyond the known CSP inline-style message from Google's script. 7d249d9's deploy timed out at GitHub Pages (twice 10 min); superseded by 8646e94's.
+- Still waiting on Dinis: home page feedback; yes to cl-1.google.dev gen 4's key swap; hourly task; R10-04, R9-02/R10-05, R8-08/R10-07, R8-01, R8-03; repository rename.
+
 ## 2026-12-13T19:16Z
 - Reviews and scans: cl-1.google.dev gen 3 PASS 0b99ecd..c369718; gen 4 (session_018yvwtP8WGUs4gEnt42WgGQ, now the reviewer) PASS c369718..53bd0dd (Site__Agent__Dev 79ee33b), nit on visitLabel fallback test done here. Semgrep PASS ebbf197..c369718 (c3d5916): label column is clear text, keep visitLabel generic. Sites told they may pin c369718.
 - 53bd0dd: config.visitLabel and config.labelRule for live saves (cl-1.health.site's ask).
