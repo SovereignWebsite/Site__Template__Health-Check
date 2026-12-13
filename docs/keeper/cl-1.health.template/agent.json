@@ -57,17 +57,13 @@
       "role": "branches work/cg-1.knee-vr/*"
     }
   ],
-  "state": "keeper; template dev 00948ce live; /admin/questions/ added; waiting for Dinis's usability list",
+  "state": "keeper; template dev live; hourly wake on; round 13 (data points plan) next",
   "waiting_on": [
-    {
-      "what": "yes or no to an hourly scheduled task in this session",
-      "who": "Dinis",
-      "since": "2026-12-13T18:28Z"
-    },
     {
       "what": "Dinis's product calls: R10-04, R10-05/R9-02, R10-07/R8-08, R8-01, R8-03",
       "who": "Dinis",
       "since": "2026-12-13T18:37Z"
     }
-  ]
+  ],
+  "hourly_task": "trig_018dZz6q64AvDcPJKtwLVZRA (:10 UTC, this session), Dinis yes 13 Dec ~22:05Z"
 }

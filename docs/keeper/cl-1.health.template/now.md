@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T22:14Z
+- Dinis, this session (~22:05Z): yes to an hourly wake until the site is done (created: trig_018dZz6q64AvDcPJKtwLVZRA, :10 UTC, bound to this session, first 23:10Z); he will rename AgileCell__Product__Health-Check on GitHub (update references after); asked what "the new code reviewer's key" means (explained); asked for a page of the R-decisions: /admin/decisions/.
+- His brief: sign in once and stay signed in, a key pair per person in app data, land on the person's data and edit any value, data points over time (delta, graph, back-dating, delete entries), left and right body areas, specialist areas, import, Claude access, /api/ versioned layout. Plan with owners and rounds 13 to 16: docs/2026-12-13-data-points-plan.md (also in AgileCell__Product__Health-Check docs/). ChatGPT: Note-HT-2 (T-11 to T-13).
+- Next (round 13): B1 stay signed in (token in tab session storage until expiry; reviewed before landing) and B4 land on "What we know about you" with edit and delete.
+
 ## 2026-12-13T20:03Z
 - 7d249d9: /google/ copy follows config.sharing and realData (cl-1.health.site's ask). Reviewed PASS, attested (Semgrep ac7dec8).
 - 8646e94: G17 v0.8.0 (Appdata ab6105c, manifest 1967dc0d… checked; worker in a worktree, reviewed by me): err.reason replaces GIS message matching for blocked and cancelled; identity stricter (AD6-1, AD6-2). Reviewed PASS (cl-1.google.dev gen 4, reviews/Site__Template__Health-Check/g17-v0.8.0-8646e94.md), attested (Semgrep 7d249d9..8646e94). Sites told: pin 8646e94.

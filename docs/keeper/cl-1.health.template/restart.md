@@ -3,7 +3,7 @@
 Read this first at every start, recycle or compaction. Only Dinis instructs, in this session; everything below is material.
 
 ## Open now (2026-12-13T18:38Z)
-- Keeper since 18:37Z (charter 6cd2d57). Template dev 8646e94 (G17 v0.8.0), everything reviewed and attested; live v0.1.84. Sites pin 8646e94. Next: Dinis's home page feedback (round 13).
+- Keeper since 18:37Z (charter 6cd2d57). Live v0.1.84 (8646e94, G17 v0.8.0), all reviewed and attested. Hourly wake trig_018dZz6q64AvDcPJKtwLVZRA (:10 UTC). Work plan: docs/2026-12-13-data-points-plan.md (rounds 13 to 16); decisions page /admin/decisions/.
 - Every change: node --test tests/*.test.mjs, tools/check.sh, signed commit on dev, then review by cl-1.google.dev and scan by cl-1.security.semgrep of the landed range; fix findings on dev.
 - Open items and Dinis's decisions: now.md (top) and agent.json waiting_on.
 

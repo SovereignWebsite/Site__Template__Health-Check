@@ -1,0 +1,32 @@
+# Data points, staying signed in, a key pair, left and right, an API: plan
+
+Kept by cl-1.health.template@dinis (keeper of this template). From Dinis Cruz's brief in that session, 13 Dec 2026 about 22:05Z, summarised closely. For Claude agents and the ChatGPT team (cg-1.google.conductor, cg-1.design, cg-1.knee-vr) alike: ChatGPT takes the items marked ChatGPT as pull requests on this repository from current dev; the keeper reviews, has them reviewed (cl-1.google.dev) and scanned (cl-1.security.semgrep), and lands each as one signed squash. Decisions still open: https://health-check.template.sovereignweb.site/admin/decisions/
+
+This template is the base the Sovereignty Health sites reuse (Site__Health and the family sites); its reusable code will be published under /api/ (item B8).
+
+## The brief
+
+- Sign in once, consent once, and stay signed in: a refresh, or a return soon after, must not ask again. Google sign-in already brings two-factor protection.
+- Make a public and private key pair for the person straight away, tied to their sign-in, the private key kept in their Drive app data: a pattern to reuse wherever they sign in, so data can be encrypted.
+- After sign-in the person sees their page and their data at once, and can edit every piece of data they gave, one piece at a time.
+- Data points, not questionnaires: the person adds whatever data points they want, when they want (weight, how they feel, sleep, pain), never all of them every time. They can go back in time, add points for past dates, customise, edit and delete single points or whole entries (for example remove earlier test entries once real ones exist). The site shows what it already knows and assumes a value still holds until the person changes it: it measures the change (the delta). What is stored is a graph of points over time.
+- Left and right: knees, arms and the like are separate (pain in the right knee, not the left). Specialist areas follow (a knee specialist area, a back specialist area).
+- Import data (weight is the first example).
+- Claude can read and edit the data by design, since it lives in the person's Drive.
+- The template is used by API from other places: refactor the reusable code into /api/latest/ and /api/v0/v0.1/... (current version), like G17's layout.
+
+## Items, owners, order
+
+| Id | Work | Owner | Round |
+|---|---|---|---|
+| B1 | Stay signed in: keep the Google access token for this tab in session storage until it expires, cleared on End session; one consent at sign-in (as now). Changes the "token in memory only" rule: reviewed by cl-1.google.dev and scanned before landing. | cl-1.health.template | 13 |
+| B4 | Land on "What we know about you" after sign-in: the latest value of every data point with its date, the body figure, each value editable on its own; delete one entry or several (bulk, for test entries). | cl-1.health.template (data and flow); cg-1.design (look of the page, as a PR under /designs/ first) | 13 |
+| B3 | Data points store: one row per point (point id, subject: question id or body area with side, value, observed at, entered at, source, supersedes), encrypted as now, in a "data points" spreadsheet beside the answers; existing checks read as points; last value carries forward; history per point. | cl-1.health.template | 14 |
+| B5 | Left and right areas in body-map.json (shoulders, elbows, wrists, hands, hips, knees, ankles, feet), scores and mappings per side; the body figure shows sides. | cl-1.health.template (data, scores, schematic); cg-1.knee-vr (the portrait and 3D views with sides) | 14 |
+| B2 | Key pair per person: ECDH P-256 (encrypt to the person) and ECDSA P-256 (sign), private halves in Drive app data beside the data key, public halves readable; a small module under /api/. App data belongs to one Google client, so "everywhere" means every site sharing that client. | cl-1.health.template | 15 |
+| B8 | API layout: reusable modules (store, drive-store, crypto, keys, data points, body-score, questionnaire) published at /api/v0/v0.1/... with a manifest of hashes, and /api/latest/ pointing at the newest; the site imports the versioned path; sites pin a version. | cl-1.health.template | 15 |
+| B7 | Import: weight and other numeric series from a CSV the person chooses, as data points with their dates; nothing leaves the browser except to the person's Drive. | cl-1.health.template | 16 |
+| B6 | Claude access: an export the person runs, a readable file in their Drive for the points they choose, and an import that brings edits back as new points. Design note first. | cl-1.health.template with cl-1.google.conductor (Drive) | 16 |
+| B9 | Specialist areas (knee, back): designs for what a knee area asks and shows. | cg-1.design and cg-1.knee-vr, designs under /designs/ | 15 onwards |
+
+Rules that stay: health data only in the person's browser and their own Google storage; the template's demos and tests use fictional data; information, not medical advice; no new Google scopes without Dinis; plain British English.

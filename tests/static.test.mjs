@@ -20,7 +20,7 @@ const CHANGES = 'changes/index.html';
 const DOCTOR_NOTICE = 'A template, not medical advice. Test data only: the answers in this link should be fictional.';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES, 'admin/digital-me/index.html', 'admin/questions/index.html', 'articles/index.html', 'articles/sovereign-health-check/index.html', 'articles/patient-journey/index.html', 'articles/doctor-and-data/index.html'].map(p => join(site, p)));
+const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES, 'admin/digital-me/index.html', 'admin/questions/index.html', 'admin/decisions/index.html', 'articles/index.html', 'articles/sovereign-health-check/index.html', 'articles/patient-journey/index.html', 'articles/doctor-and-data/index.html'].map(p => join(site, p)));
 const GIS = 'https://accounts.google.com/gsi/client';
 const GIS_STYLE = 'https://accounts.google.com/gsi/style';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'";
@@ -41,6 +41,7 @@ ROUTE_POLICIES.set(DESIGNS, LAB_CSP);
 ROUTE_POLICIES.set(CHANGES, REHEARSAL_CSP);
 ROUTE_POLICIES.set(DOCTOR, REHEARSAL_CSP);
 ROUTE_POLICIES.set('admin/questions/index.html', REHEARSAL_CSP);
+ROUTE_POLICIES.set('admin/decisions/index.html', REHEARSAL_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 // The slide decks (site/presentations/): plain pages with the meter and no Google calls.
@@ -119,7 +120,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', LAB, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', LAB, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
