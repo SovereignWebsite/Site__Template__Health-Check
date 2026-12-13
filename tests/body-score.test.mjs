@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions, readJSON } from './helpers.mjs';
-import { scores, badness, levelOf, mergeMap, quickSet } from '../site/js/body-score.mjs';
+import { scores, badness, levelOf, mergeMap, quickSet, kindsFor } from '../site/js/body-score.mjs';
 
 const map = readJSON('site/data/body-map.json');
 const q = id => questions.find(x => x.id === id);
@@ -14,7 +14,13 @@ test('Body map: the exact shape, every question linked to known areas, every are
     'hips', 'knees', 'ankles_feet', 'heart', 'lungs', 'stomach', 'liver', 'kidneys', 'brain']) assert.ok(ids.has(id), id);
   for (const id of ['heart', 'lungs', 'stomach', 'liver', 'kidneys', 'brain'])
     assert.equal(map.areas.find(a => a.id === id).group, 'organ');
-  for (const a of map.areas) assert.deepEqual(Object.keys(a).sort(), ['group', 'id', 'label']);
+  for (const a of map.areas) assert.deepEqual(Object.keys(a).sort(), ['group', 'id', 'kinds', 'label']);
+  // R8-08, R10-07 (Dinis, 13 Dec 2026): organs take pain only; stiffness on joints and the back; weakness on limbs and joints.
+  for (const a of map.areas.filter(a => a.group === 'organ')) assert.deepEqual(a.kinds, ['pain'], a.id);
+  for (const id of ['knees', 'hips', 'elbows', 'shoulders', 'wrists_hands', 'ankles_feet']) assert.deepEqual(kindsFor(map, id), ['pain', 'stiff', 'weak'], id);
+  assert.deepEqual(kindsFor(map, 'lower_back'), ['pain', 'stiff']);
+  assert.deepEqual(kindsFor(map, 'arms'), ['pain', 'weak']);
+  assert.deepEqual(kindsFor({ areas: [{ id: 'x' }] }, 'x'), ['pain', 'stiff', 'weak'], 'an area without kinds allows all three');
   const reached = new Set();
   for (const question of questions) {
     const links = map.questions[question.id];

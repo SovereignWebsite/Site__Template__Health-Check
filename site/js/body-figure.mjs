@@ -2,7 +2,7 @@
 // changes something"). A plain inline SVG body, front and back, coloured from body-score.mjs, with a text list of the
 // same areas, and a place to say where it hurts. It reads only the answers it is given and stores nothing.
 // An illustration of the answers, not a diagnosis.
-import { scores, levelOf } from './body-score.mjs';
+import { scores, levelOf, kindsFor } from './body-score.mjs';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAIN_KINDS = [['pain', 'Pain'], ['stiff', 'Stiffness'], ['weak', 'Weakness']];
@@ -152,11 +152,19 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     level.value = String(n ?? 0);
     showLevel(n);
   }
+  // Only the kinds that make sense for the chosen area (R8-08, R10-07).
+  function offerKinds() {
+    const allowed = kindsFor(map, area.value);
+    for (const o of kind.options ?? []) { o.hidden = !allowed.includes(o.value); o.disabled = !allowed.includes(o.value); }
+    if (!allowed.includes(kind.value)) kind.value = allowed[0];
+  }
   function selectReading() {
+    offerKinds();
     onChoose?.(area.value);
     syncLevel();
     draw();
   }
+  offerKinds();
   syncLevel();
   level.addEventListener('input', () => { editing = true; showLevel(level.value); draw(); });
   area.addEventListener('change', selectReading);

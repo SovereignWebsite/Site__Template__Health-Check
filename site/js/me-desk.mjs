@@ -1,3 +1,4 @@
+import { kindsFor } from './body-score.mjs';
 import { portrait, intensity } from './me-portrait.mjs';
 
 const kinds = { pain: 'Pain', stiff: 'Stiffness', weak: 'Weakness' };
@@ -90,6 +91,9 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
   }
   function select(id) {
     state.area=id;
+    // Only the kinds that make sense for this area are offered (R8-08, R10-07); keep the kind if it still applies.
+    const allowed=kindsFor(body.map,id);
+    if (!allowed.includes(state.kind)) state.kind=allowed[0];
     state.view=map.viewFor(id,state.view);
     past=null;
     offset=0;
@@ -119,7 +123,8 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     const logged=entry && state.log.some(row=>row.pains[0]===entry);
     field.value=area;
     views.forEach((b,i)=>press(b,['Front','Back','Inside'][i]===view));
-    symptoms.forEach((b,i)=>press(b,Object.keys(kinds)[i]===kind));
+    const allowed=kindsFor(body.map,area);
+    symptoms.forEach((b,i)=>{const k=Object.keys(kinds)[i]; b.hidden=!allowed.includes(k); press(b,k===kind);});
     scale.forEach((b,i)=>{press(b,i===active);b.disabled=!!past;});
     scaleBox.setAttribute('aria-label',title(area)+', '+kinds[kind].toLowerCase()+', 0 to 10');
     const values = new Map(body.pains.filter(p=>p.kind===kind).map(p=>[p.area,p.level]));

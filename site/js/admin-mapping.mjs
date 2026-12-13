@@ -46,7 +46,8 @@ function checkAreas(list) {
     if (!a || typeof a !== 'object' || !ID.test(a.id) || seen.has(a.id)) throw new Error('areas: each area needs a new id of lower-case letters, digits and _.');
     seen.add(a.id);
     for (const k of ['label', 'group']) if (typeof a[k] !== 'string' || !a[k].trim() || a[k].length > 60) throw new Error(`areas: ${a.id} needs a ${k} of up to 60 characters.`);
-    if (Object.keys(a).some((k) => !['id', 'label', 'group'].includes(k))) throw new Error(`areas: ${a.id} has an unknown field.`);
+    if (Object.keys(a).some((k) => !['id', 'label', 'group', 'kinds'].includes(k))) throw new Error(`areas: ${a.id} has an unknown field.`);
+    if (a.kinds !== undefined && (!Array.isArray(a.kinds) || !a.kinds.length || a.kinds.some((k) => !['pain', 'stiff', 'weak'].includes(k)) || new Set(a.kinds).size !== a.kinds.length)) throw new Error(`areas: ${a.id} has kinds other than pain, stiff and weak.`);
     return { id: a.id, label: a.label, group: a.group };
   });
 }

@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T23:42Z
+- B12 (R8-08, R10-07) landed: body-map.json areas carry "kinds" (organs pain only, kept since Dinis asked for organs in where it hurts on 13 Dec morning; stiffness on joints and the back; weakness on limbs and joints); body-score kindsFor; the portrait hides kinds an area does not take and switches to one it does; the schematic's select does the same; admin mapping validates the field. Checked in Chromium. Stored entries of any kind still read.
+
 ## 2026-12-13T23:40Z
 - Dinis answered the decisions (this session): R10-04 one body (portrait) with left/right and body shapes; R9-02/R10-05 earlier pains travel; R8-08/R10-07 only where they make sense; R8-01/R1-05 single entries, graph of data points, customisable questions; R8-03 zoom and folded body on phones; B1/B2 token encrypted with a browser device key pair, person key pair in app data. Recorded on /admin/decisions/ and in the plan (new B10 customisable questions, B11 body shapes, B12 limits by area). ChatGPT Note-HT-3 (T-14 body shapes and sides). Told cl-1.google.dev (G17 v0.9.0 persist matches B1).
 

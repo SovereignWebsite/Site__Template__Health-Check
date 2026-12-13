@@ -122,3 +122,12 @@ export function adaptQuick(base, questions, map, pains = [], answers = {}, previ
   for (const q of questions) if (reached.has(q.id) && !kept.has(q.id)) out.push({ q, area: reached.get(q.id) });
   return out;
 }
+
+// The kinds of entry that make sense for an area (Dinis, 13 Dec 2026, R8-08 and R10-07): body-map.json gives each area
+// its "kinds" (organs: pain only; stiffness on joints and the back; weakness on limbs and joints). An area without the
+// field allows all three, so an older or overridden map still works.
+export const ALL_KINDS = Object.freeze(['pain', 'stiff', 'weak']);
+export function kindsFor(map, areaId) {
+  const k = map?.areas?.find(a => a.id === areaId)?.kinds;
+  return Array.isArray(k) && k.length ? ALL_KINDS.filter(x => k.includes(x)) : [...ALL_KINDS];
+}
