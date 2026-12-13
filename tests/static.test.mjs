@@ -196,3 +196,20 @@ test('the root mounts the same private rehearsal as the visit, with explicit Goo
     for (const id of ['steps', 'screen', 'session', 'status']) assert.equal(html.split('id="' + id + '"').length, 2);
   }
 });
+
+test('the home page links to every Design lab design, theme and pack, Digital Me and the example visits, with static links only', () => {
+  const home = readFileSync(join(site, 'index.html'), 'utf8');
+  const section = home.slice(home.indexOf('<section class="designs"'), home.indexOf('</section>', home.indexOf('<section class="designs"')));
+  for (let n = 1; n <= 5; n++) {
+    assert.ok(section.includes(`href="designs/lab/?design=${n}"`), 'design ' + n);
+    assert.ok(section.includes(`href="designs/lab/?pack=${n}"`), 'pack ' + n);
+  }
+  const lab = readFileSync(join(site, 'designs/lab/tokens.js'), 'utf8');
+  for (const theme of ['clay', 'lagoon', 'lilac', 'carbon', 'ink']) {
+    assert.match(lab, new RegExp('\\b' + theme + ':'));
+    assert.ok(section.includes(`theme=${theme}"`), theme);
+  }
+  for (const href of ['designs/lab/?gallery=1', 'visit/', 'visit/?example=1']) assert.ok(section.includes(`href="${href}"`), href);
+  assert.ok(home.includes('href="#designs"'));
+  assert.doesNotMatch(section, /<script|<button|\son\w+=/i);
+});
