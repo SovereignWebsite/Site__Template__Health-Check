@@ -46,7 +46,7 @@ test('inspection before unlock shows the real stored values for both layouts wit
   assert.ok(!panel.textContent.includes(wrapped.wrappedKey));
   assert.equal(panel.all('a').length, 0);
   assert.equal(panel.all('td').length,38);
-  panel.all('button').find(b => b.textContent === 'Stored cells').click();
+  panel.all('button').find(b => b.textContent === 'As saved').click();
   assert.equal(panel.all('td').length,44);
   panel.all('td')[0].all('button')[0].click();
   assert.ok(panel.all('output')[0].textContent.includes(snapshot.rows[0][0]));

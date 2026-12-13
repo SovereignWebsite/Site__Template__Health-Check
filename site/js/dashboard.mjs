@@ -6,7 +6,7 @@ export const samples = [
 
 const metrics = [
   ['sleep_hours','Sleep','h','Hours per night'],
-  ['exercise_days','Activity','days','Exercise days per week'],
+  ['exercise_days','Activity','days','Exercise days per week','days a week'], // the tile says per week, as the question does (R3-10)
   ['energy','Energy','/ 5','Energy rating out of five'],
 ];
 // A locked (still encrypted) or missing answer is not a number: it is left out of the line and shown as locked.
@@ -21,10 +21,10 @@ export function dashboard(doc, h, rows, example = false, options = {}) {
   const plot = h('div', { class:'plot' });
   const choices = h('div', { class:'metrics' });
   const latest = items.at(-1);
-  const controls = metrics.map(([id, label, unit], i) => {
+  const controls = metrics.map(([id, label, unit, , tile = unit], i) => {
     const n = num(latest.answers?.[id]);
     return h('button', { type:'button', onclick: () => draw(i) },
-      label, h('strong', {}, n === null ? 'Locked' : String(n), n !== null && h('small', {}, ' ' + unit)),
+      label, h('strong', {}, n === null ? 'Locked' : String(n), n !== null && h('small', {}, ' ' + tile)),
       options.deltas && change(id, unit));
   });
   function change(id, unit) {

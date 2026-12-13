@@ -304,3 +304,18 @@ test('R3-04: at narrow and zoomed widths the visit steps are one compact wrappin
   assert.match(block, /aside \.eyebrow, \.nav-collapsed aside \.eyebrow \{ position: absolute; width: 1px; height: 1px;[^}]*clip-path: inset\(50%\)/);
   for (const p of [REHEARSAL, GOOGLE]) assert.match(readFileSync(join(site, p), 'utf8'), /<nav aria-label="Visit steps" id="steps"><\/nav>/, p);
 });
+
+test('R3-09: plain words on screen in place of jargon; question wording unchanged', () => {
+  const read = p => readFileSync(join(site, p), 'utf8');
+  const how = read('how-it-works/index.html');
+  for (const jargon of ['G17', 'Stored cells', 'What the two pages share', 'allow the app’s Drive files']) assert.ok(!how.includes(jargon), jargon);
+  assert.ok(!read('index.html').includes('stored cells'));
+  assert.doesNotMatch(read('js/visit.mjs'), /'[^']*adaptive route[^']*'|'Inspect stored cells'/);
+  assert.match(read('js/visit.mjs'), /show\(0, 'New check {2}\/ {2}short check-in', 'Check in'/);
+  const adaptive = read('js/adaptive.mjs');
+  assert.match(adaptive, /tag\('Example rules \(not reviewed\), version '\+g\.version\)/);
+  assert.doesNotMatch(adaptive, /'Sample rules|adaptive check-in|v===undefined\?'Open'/);
+  assert.match(read('js/inspector.mjs'), /\['Spreadsheet','Compare','As saved','Row details'\]/);
+  // The questions themselves, and so what is written to Drive, are not touched.
+  assert.ok(read('data/questions.json').includes('"text": "How many units of alcohol do you drink in a usual week?"'));
+});

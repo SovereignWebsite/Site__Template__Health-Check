@@ -96,3 +96,11 @@ test('R3-03: in forced colours a pressed toggle and the Sign in with Google link
   assert.match(block(visit, 'body :is(.metrics, .adaptive) button[aria-pressed=true]'), /button\[aria-pressed=true\],\s*body :is\(\.metrics, \.adaptive\) button\[aria-pressed=true\] \{ border: 3px solid Highlight; text-decoration: underline \}/);
   assert.match(block(home, '.google-login { border:2px solid ButtonText }'), /@media \(forced-colors: active\) \{ \.google-login \{ border:2px solid ButtonText \}/);
 });
+
+test('R3-10: the Activity tile says days a week, as its question does; the chart and the change keep "days"', () => {
+  const panel = dashboard(doc, h, samples, true, { deltas: true });
+  const tiles = panel.all().filter(n => n.tag === 'button').map(b => b.textContent);
+  assert.ok(tiles[1].startsWith('Activity4 days a week'), tiles[1]);
+  assert.ok(tiles[0].startsWith('Sleep8 h') && tiles[2].startsWith('Energy4 / 5'), tiles.join(' | '));
+  assert.match(tiles[1], /\+2 days since/);
+});

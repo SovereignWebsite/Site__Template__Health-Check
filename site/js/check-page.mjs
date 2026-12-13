@@ -253,7 +253,7 @@ export async function main() {
         renderHistory($('history-box'), questions, rows);
         await inspect(events, rows, false);
         status('Saved one row. Open the inspector to see what changed.');
-        dataStatus('Saved one check. Expand the inspector to review the stored cells.');
+        dataStatus('Saved one check. Expand the inspector to see the cells as saved.');
       } catch (err) {
         if (err.status === 401 || err.code === 'not_signed_in') {
           await setMode('google');

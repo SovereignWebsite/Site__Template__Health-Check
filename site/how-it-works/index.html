@@ -52,7 +52,7 @@
       <p class="toc-title" id="toc-title">On this page</p>
       <ol>
         <li><a href="#save">Save a visit in Drive</a></li>
-        <li><a href="#pages">What the two pages share</a></li>
+        <li><a href="#pages">The original check and the Google visit</a></li>
         <li><a href="#share">Choose whether to share</a></li>
         <li><a href="#limits">Test limits</a></li>
         <li><a href="#local">Run a local rehearsal</a></li>
@@ -61,14 +61,14 @@
     <article class="prose">
 <h2 id="save">Save a visit in Drive</h2>
 <ol class="steps">
-<li><strong>Sign in with Google.</strong> Choose your account. Sign-in asks only who you are. When you first save or open History, Google asks you to allow the app’s Drive files for “Sovereign Web Platform”. History then opens straight away, with no passphrase.</li>
+<li><strong>Sign in with Google.</strong> Choose your account. Sign-in asks only who you are. When you first save or open History, Google asks you to let “Sovereign Web Platform” use the files this app creates or opens in your Drive. History then opens straight away, with no passphrase.</li>
 <li><strong>Check in.</strong> Choose a new check or try sample answers. Review all 18 answers before saving. They are encrypted before the site adds a row and verifies it.</li>
 <li><strong>Know who can read your checks.</strong> Your answers are encrypted in your sheet. The key is kept in your Google Drive app data, so anyone who can sign in to your Google account can read your checks, and so can Google. There is no separate passphrase. Checks saved with a passphrase before this change ask for it once, under “Unlock older checks with your passphrase”.</li>
-<li><strong>Explore your spreadsheet.</strong> Compare visits, select a cell or open a single row. Stored cells shows the original values. Under Advanced you can choose to apply header colours, notes and column widths to an existing Google Sheet. Saving and opening never format it.</li>
+<li><strong>Explore your spreadsheet.</strong> Compare visits, select a cell or open a single row. “As saved” shows every column as it is stored; select a cell to see its exact value. Under Advanced you can choose to apply header colours, notes and column widths to an existing Google Sheet. Saving and opening never format it.</li>
 </ol>
-<h2 id="pages">What the two pages share</h2>
+<h2 id="pages">The original check and the Google visit</h2>
 <p>The <a href="../check/">original check</a> starts in demo mode. It loads the Google sign-in script only when you choose “My Google account”. In Google mode, both pages use the same spreadsheet and key. You can open history from either page without saving a new response. The original check encrypts four answers when saving. The visit encrypts all 18. Opening history leaves earlier rows as they were. See <a href="../privacy/">which fields remain visible</a>.</p>
-<p>GitHub Pages serves the site. The app has no database of its own. A shared library called G17 handles sign-in, Drive app data and Sheets. Your browser encrypts each protected value with a key kept in your Drive app data, beside a reference to the sheet. Each encrypted value belongs to a particular sheet, response and question. Encryption protects the answers if the sheet alone leaks or is shared, and from other apps; it does not hide them from Google or from anyone who can sign in to your account. The original check still uses a passphrase-protected key for accounts that have not unlocked their checks in the visit.</p>
+<p>GitHub Pages serves the site. The app has no database of its own. A shared library included with the site handles sign-in, Drive app data and Sheets. Your browser encrypts each protected value with a key kept in your Drive app data, beside a reference to the sheet. Each encrypted value belongs to a particular sheet, response and question. Encryption protects the answers if the sheet alone leaks or is shared, and from other apps; it does not hide them from Google or from anyone who can sign in to your account. The original check still uses a passphrase-protected key for accounts that have not unlocked their checks in the visit.</p>
 <h2 id="share">Choose whether to share</h2>
 <p>From a saved visit, select just the answers to include. Review the exact text and confirm a test account you control. Only then does the app create a separate readable report and grant that account reader access. It leaves your spreadsheet private and sends no automatic notification.</p>
 <p>Copy the report link and give it to your test reader yourself. Open the link in a second browser profile signed in to that reader’s account. Confirm the reader can see just the selected answers.</p>

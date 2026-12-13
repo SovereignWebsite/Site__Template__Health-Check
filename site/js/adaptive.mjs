@@ -21,7 +21,7 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
  const state=()=>({...answers,...custom})
  const qFor=k=>g.nodes.find(q=>q.id===k)
  const val=q=>state()[q.id]
- const fmt=(q,v)=>v===null?'Skipped':v===undefined?'Open':q.type==='scale'?v+' / '+q.max:formatValue(q,v)
+ const fmt=(q,v)=>v===null?'Skipped':v===undefined?'Not answered yet':q.type==='scale'?v+' / '+q.max:formatValue(q,v)
  const explain=r=>r.when.map(c=>qFor(c.id).label+' '+(c.op==='changed'?'changed':c.op+' '+fmt(qFor(c.id),c.value))).join(' and ')
  const tabs=()=>['Check-in','Overview','Graph studio','Decisions'].map(t=>button(t,()=>{screen=t;draw()},'secondary',screen===t))
  const record=(action,details={})=>log.push({action,...details,...decide(g,state(),previous)})
@@ -231,7 +231,7 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
   stop()
   note.textContent=''
   bar.replaceChildren(...tabs())
-  body.replaceChildren(tag('Sample rules, not reviewed · '+g.version),
+  body.replaceChildren(tag('Example rules (not reviewed), version '+g.version),
    screen==='Graph studio'?edit():screen==='Overview'?overview():screen==='Decisions'?decisions():check())
   if(last){
    const retained=[...root.querySelectorAll('button')].find(b=>b.textContent===last)
@@ -241,7 +241,7 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
   }
  }
  record('start')
- root.append(box('ag-intro',hint('A short adaptive check-in: each answer picks the next question with sample rules. Every question stays available, and the full form has all 18 in order.'),
+ root.append(box('ag-intro',hint('A short check-in: each answer picks the next question, using example rules. Every question stays available, and the full form has all 18 in order.'),
   row(button('Full 18-question form',fixed,'primary'),button('Fill with sample answers',sample,'quiet'))),
   bar,note,body,tools,
   hint('This draft is temporary. To save a fictional visit, complete all 18 original questions in the full form.'))

@@ -14,7 +14,7 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
   const panel = el('section', undefined, { class: 'inspector', 'aria-label': 'Storage inspector' });
   panel.append(el('p', live ? 'Google Drive · Read only' : 'Rehearsal · In memory', { class: 'eyebrow' }),
     el('h2', 'Your spreadsheet'),
-    el('p', live ? 'These are the stored cells at the time you opened this view. Inspecting them leaves your files unchanged.'
+    el('p', live ? 'These are the cells as saved in your sheet when you opened this view. Inspecting them leaves your files unchanged.'
       : 'This page simulates the files in memory. Reloading clears them. Nothing here goes to Google.'));
 
   const files = el('dl', undefined, { class: 'inspect-files' });
@@ -177,7 +177,7 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
       detail.replaceChildren(grid(rows[n],n),exportsFor(rows[n]));
     };
     select.addEventListener('change',update);
-    const tabs = ['Spreadsheet','Compare','Stored cells','Row details'].map((name,i) => {
+    const tabs = ['Spreadsheet','Compare','As saved','Row details'].map((name,i) => {
       const button = el('button',name,{type:'button'});
       button.addEventListener('click',()=>show(i));
       return button;

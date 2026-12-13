@@ -184,7 +184,7 @@ export function mountVisit(doc, questions, live = false) {
         fixed: () => run(() => question(0)), sample: () => run(sample), tools: sampleTools() });
       activeDraft = { ...model, answers };
     } else activeDraft.refresh();
-    show(0, 'New check  /  adaptive route', 'Check in', activeDraft.root);
+    show(0, 'New check  /  short check-in', 'Check in', activeDraft.root);
     closePortrait = activeDraft.dispose;
   }
   // The first screen is a dashboard (Dinis, 13 Dec 2026: "the post login home page should be kinda a dashboard and show
@@ -197,7 +197,7 @@ export function mountVisit(doc, questions, live = false) {
     pending = current = null;
     selected.clear();
     index = 0;
-    // In the rehearsal a new check starts with the adaptive route; the full form is one click away.
+    // In the rehearsal a new check starts with the short check-in; the full form is one click away.
     if (rehearsal && adaptiveFactory) return adaptiveStart();
     question(0);
   }
@@ -488,7 +488,7 @@ export function mountVisit(doc, questions, live = false) {
         exists = true;
         record('Unlocked older checks and moved the key to Drive app data.');
         return next === save ? review() : displayHistory();
-      }), alt('Inspect stored cells', inspect)));
+      }), alt('See how it is saved', inspect)));
   }
   function lockRows() {
     rows = [];
@@ -531,7 +531,7 @@ export function mountVisit(doc, questions, live = false) {
       p('Read back all 18 answers from ' + (live ? 'Drive.' : 'the simulated Drive.') + ' Sharing a report leaves the source spreadsheet unchanged.', 'lede'),
       digitalAction(2, [item], () => savedCheck(item)),
       p('Saved · ' + checkDate(item.savedAt)),
-      actions(btn('Choose answers to share', selectReport), alt('Inspect stored cells', inspect), quiet('All checks', history)),
+      actions(btn('Choose answers to share', selectReport), alt('See how it is saved', inspect), quiet('All checks', history)),
       details(item, false), p('A download contains readable answers. Keep the file private.', 'warning'),
       actions(alt('Download JSON', () => download(doc, 'test-check.json', toJSON(questions, [item]), 'application/json'))));
   }

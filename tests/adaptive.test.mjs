@@ -189,7 +189,7 @@ test('the check-in shows the Digital Me frame beside the question, labels the ru
  t.after(()=>dispose())
  root.querySelector=()=>new E('h3')
  const frames=()=>root.all.filter(e=>e.tagName==='iframe')
- assert.match(root.text,/Sample rules, not reviewed · sample\/2/)
+ assert.match(root.text,/Example rules \(not reviewed\), version sample\/2/)
  assert.ok(!root.all.some(e=>e.tagName==='img'),'no 2D figure')
  // Before any answer: the fictional sample in the real frame.
  assert.equal(frames().length,1)

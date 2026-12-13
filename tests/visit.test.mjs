@@ -327,7 +327,7 @@ test('Advanced compares a saved row with its local previews and clears on exit; 
   await first.click('Save encrypted check');
   const count = writes.length;
   assert.ok(!urls.some(url => url.includes(':batchUpdate')), 'the first save does not format the sheet');
-  await first.click('Inspect stored cells');
+  await first.click('See how it is saved');
   assert.match(first.screen.textContent, /Verified all 18/);
   assert.ok(first.find('Format Google Sheet'));
   await first.click('Row details');
