@@ -130,7 +130,13 @@ export function mountVisit(doc, questions, live = false) {
     const photo = live && who.picture ? h('img', { class: 'avatar', src: who.picture, alt: 'Your Google profile photo',
       width: 40, height: 40, referrerpolicy: 'no-referrer', onerror: e => e.target.remove() }) : null;
     const named = who.name && who.name !== who.email;
-    return box('profile', photo, box('who', named && p(who.name, 'name'), p(who.email, 'email')));
+    // Never broken mid-word (Dinis, 13 Dec 2026): the name wraps at spaces only; the email may break only before
+    // the @, and each part ends in an ellipsis when it cannot fit. The full value stays in the text and its title.
+    const at = String(who.email).lastIndexOf('@');
+    const parts = at > 0 ? [who.email.slice(0, at), who.email.slice(at)] : [who.email];
+    return box('profile', photo, box('who',
+      named && h('p', { class: 'name', title: who.name }, who.name),
+      h('p', { class: 'email', title: who.email }, parts.map(part => h('span', {}, part)))));
   }
   function clearVisit() {
     current = pending = owner = null;

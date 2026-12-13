@@ -136,9 +136,25 @@ aside .eyebrow { color: var(--mint); margin: 0 0 1rem .8rem }
 #session p { margin: 0 0 .5rem }
 #session .profile { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; min-width: 0 }
 #session .avatar { width: 2.5rem; height: 2.5rem; border-radius: 50%; flex: none; object-fit: cover }
-#session .who { min-width: 0 }
-#session .who p { margin: 0; overflow-wrap: anywhere }
-#session .who .name { font-weight: 700; color: white }
+#session .who { flex: 1 1 auto; min-width: 0 }
+#session .who p { margin: 0; overflow-wrap: normal; word-break: normal; hyphens: none; line-height: 1.4 }
+#session .who .name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 700;
+  color: white;
+}
+#session .who .email { color: #cfe6e2 }
+#session .who .email span {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
 #session .quiet { padding-inline: .35rem; color: var(--mint); font-size: inherit }
 .paper {
   min-width: 0;

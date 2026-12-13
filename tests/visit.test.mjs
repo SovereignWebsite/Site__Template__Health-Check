@@ -504,6 +504,18 @@ test('Signed in: the session panel shows the name, photo with alt text and email
   assert.ok(!ui.session.controls().some(e => e.tagName === 'IMG'));
 });
 
+test('Signed in: the name and email carry their full value in a title, and the email splits only before the @', async t => {
+  installDeviceStorage(t);
+  mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  const email = ui.session.controls().find(e => e.attributes.get('class') === 'email');
+  assert.equal(email.attributes.get('title'), 'patient@example.org');
+  assert.deepEqual(email.children.map(c => c.textContent), ['patient', '@example.org']);
+  const name = ui.session.controls().find(e => e.attributes.get('class') === 'name');
+  assert.equal(name.attributes.get('title'), 'Test Person');
+});
+
 test('Signed in: no photo in the rehearsal, and none from a host the CSP does not allow', async t => {
   mockGoogle(t, { picture: 'https://evil.example/photo.png' });
   const ui = await visit(t, true);
