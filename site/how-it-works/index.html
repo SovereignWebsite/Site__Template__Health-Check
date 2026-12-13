@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="../assets/doc.css">
 <link rel="stylesheet" href="../assets/meter.css">
 <script type="module" src="../js/meter.mjs"></script>
+<script type="module" src="../js/toc.mjs"></script>
 </head>
 <body class="landing doc-page">
 <a class="skip" href="#main">Skip to content</a>
@@ -49,7 +50,8 @@
   </header>
   <div class="doc-body">
     <nav class="toc" aria-labelledby="toc-title">
-      <p class="toc-title" id="toc-title">On this page</p>
+      <details class="toc-fold">
+      <summary class="toc-title" id="toc-title">On this page</summary>
       <ol>
         <li><a href="#save">Save a visit in Drive</a></li>
         <li><a href="#pages">The original check and the Google visit</a></li>
@@ -57,6 +59,7 @@
         <li><a href="#limits">Test limits</a></li>
         <li><a href="#local">Run a local rehearsal</a></li>
       </ol>
+      </details>
     </nav>
     <article class="prose">
 <h2 id="save">Save a visit in Drive</h2>

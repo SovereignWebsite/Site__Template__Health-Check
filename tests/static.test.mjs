@@ -319,3 +319,30 @@ test('R3-09: plain words on screen in place of jargon; question wording unchange
   // The questions themselves, and so what is written to Drive, are not touched.
   assert.ok(read('data/questions.json').includes('"text": "How many units of alcohol do you drink in a usual week?"'));
 });
+
+test('R4-01: the "On this page" list folds: a native details element, closed in the HTML, opened beside the text', async () => {
+  const read = p => readFileSync(join(site, p), 'utf8');
+  for (const p of ['privacy/index.html', 'how-it-works/index.html']) {
+    const s = read(p);
+    const toc = s.match(/<nav class="toc"[\s\S]*?<\/nav>/)[0];
+    // Closed in the HTML, so a phone's first screen shows the text; the summary names the list and the nav.
+    assert.match(toc, /^<nav class="toc" aria-labelledby="toc-title">\s*<details class="toc-fold">\s*<summary class="toc-title" id="toc-title">On this page<\/summary>\s*<ol>/, p);
+    assert.doesNotMatch(toc, /<details[^>]*\bopen\b/, `${p}: closed in the HTML`);
+    assert.ok(s.includes('<script type="module" src="../js/toc.mjs"></script>'), `${p}: toc.mjs`);
+  }
+  const css = read('assets/doc.css');
+  assert.match(css, /\.toc summary \{[^}]*min-height:2\.75rem/, 'a 44 px target');
+  assert.match(css, /\.toc summary:focus-visible \{ outline:/, 'a visible focus outline');
+  const { foldToc, wide } = await import('../site/js/toc.mjs');
+  assert.equal(wide, '(min-width: 60.0625rem)', 'opens exactly where doc.css puts the list beside the text (above 60rem)');
+  const fold = { open: false }, doc = { querySelector: q => (q === '.toc details' ? fold : null) };
+  let listener;
+  const media = { matches: true, addEventListener: (_, f) => { listener = f; }, removeEventListener: () => { listener = null; } };
+  const stop = foldToc(doc, media);
+  assert.equal(fold.open, true, 'wide: open');
+  media.matches = false; listener();
+  assert.equal(fold.open, false, 'turned to narrow: closed');
+  stop();
+  assert.equal(listener, null);
+  assert.doesNotThrow(() => foldToc({ querySelector: () => null }, media)(), 'a page without the list');
+});
