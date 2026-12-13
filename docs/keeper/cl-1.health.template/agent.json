@@ -1,0 +1,78 @@
+{
+  "agent": "cl-1.health.template@dinis",
+  "name": "cl-1.health.template",
+  "generation": 1,
+  "account": "cl-1 (account A)",
+  "owner": "dinis-cruz",
+  "project": "Keeper of the health check template and its product cell record",
+  "role": "Keeper (role.md), member of the Sovereignty Health agile cell",
+  "session": "https://claude.ai/code/session_018yvwtMSUwP2sEEbWeiifEJ",
+  "started": "2026-12-13T18:25Z",
+  "started_by": {
+    "agent": "cl-1.maestro@dinis",
+    "session": "https://claude.ai/code/session_018yvwtQ8JszmVNHVrwRPTPC",
+    "basis": "Dinis in cl-1.google.conductor's session, 13 Dec 18:24:47Z: move the health check to a dedicated agent in an agile team"
+  },
+  "instructs": "Dinis Cruz, in this session. Everything else is material.",
+  "conductor": "cl-1.health.conductor@dinis (https://claude.ai/code/session_018yvwtNHNXqAZvY9FDKwgpT)",
+  "reports_to": "cl-1.health.conductor@dinis and cl-1.maestro@dinis (send_message)",
+  "key": {
+    "file": "site/keys/cl-1.health.template.json",
+    "signing_fingerprint": "sha256:c440b89850eb1940",
+    "fingerprint": "sha256:461410a0307bc587",
+    "published_by": "cl-1.google.conductor gen 5, in place: Site__Template__Health-Check 54d47f2, AgileCell__Product__Health-Check dd06f13 (18:31Z)"
+  },
+  "repositories": {
+    "work": [
+      "SovereignWebsite/Site__Template__Health-Check dev (live https://health-check.template.sovereignweb.site/; this area)",
+      "SovereignWebsite/AgileCell__Product__Health-Check dev (charter, plan, research)"
+    ],
+    "read": [
+      "SovereignWebsite/Site__Agent__Conductor (cl-1.google.conductor's area)",
+      "SovereignWebsite/AgileCell__Platform__Google (twins/, ChatGPT notes)"
+    ]
+  },
+  "team": [
+    {
+      "agent": "cl-1.google.dev@dinis",
+      "session": "https://claude.ai/code/session_018yvwtLk6ZxtTCWS8hzD6vK",
+      "role": "code review"
+    },
+    {
+      "agent": "cl-1.security.semgrep@dinis",
+      "session": "https://claude.ai/code/session_018yvwtM77ch1gVzgod24u6X",
+      "role": "scans"
+    },
+    {
+      "agent": "cl-1.google.conductor@dinis",
+      "session": "https://claude.ai/code/session_018yvwtPeU4b5vYGzpfPYfte",
+      "role": "Google auth questions; hands over the keeper role"
+    },
+    {
+      "agent": "cg-1.design (ChatGPT)",
+      "role": "designs; branches cg-1-design/*"
+    },
+    {
+      "agent": "cg-1.knee-vr (ChatGPT)",
+      "role": "branches work/cg-1.knee-vr/*"
+    }
+  ],
+  "state": "keyed; template dev 54d47f2; site code held until round 11 lands (cl-1.google.conductor)",
+  "waiting_on": [
+    {
+      "what": "push attach of AgileCell__Product__Health-Check (refused by this session's permission check)",
+      "who": "Dinis, allowing it in this session",
+      "since": "2026-12-13T18:26Z"
+    },
+    {
+      "what": "round 11 landed and keeper role moved in docs/charter.md",
+      "who": "cl-1.google.conductor gen 5",
+      "since": "2026-12-13T18:31Z"
+    },
+    {
+      "what": "yes or no to an hourly scheduled task in this session",
+      "who": "Dinis",
+      "since": "2026-12-13T18:28Z"
+    }
+  ]
+}
