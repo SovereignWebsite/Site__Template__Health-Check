@@ -8,6 +8,7 @@ import { syntheticUsers } from './synthetic.mjs';
 import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
+import { buildPayload, doctorLink, DOCTOR_URL } from './doctor-link.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
@@ -675,7 +676,7 @@ export function mountVisit(doc, questions, live = false) {
     let text, target;
     try {
       target = recipientEmail(recipient);
-      text = reportText(questions, current, selected);
+      text = reportText(questions, current, selected, doctorLink(buildPayload(questions, rows, current, selected, savedPains)));
     } catch (err) { return alertUser(err.message); }
     const confirm = input('checkbox');
     show(3, 'Report  /  2 of 2', 'Review the exact report',
@@ -698,6 +699,9 @@ export function mountVisit(doc, questions, live = false) {
       shares.map((share, i) => box('panel', title('Report ' + (shares.length - i) + ' · ' + share.recipient),
         p(share.revoked ? 'Access removed' : 'Can read · separate report'),
         live ? driveLink(share.webViewLink) : pre(sim.readerCopy(share.fileId) ?? 'The reader can no longer open the report.'),
+        // The rehearsal opens the doctor view on this site, with the same #d= payload as the report's link.
+        !live && !share.revoked && share.text.includes(DOCTOR_URL) && actions(alt('Open the doctor view', () =>
+          doc.defaultView.open(new URL('../doctor/' + share.text.slice(share.text.indexOf('#d=')).split('\n')[0], doc.location.href).href, '_blank', 'noopener'))),
         live && !share.revoked && field('Restricted link for this reader', input('text', { readonly: true, value: share.webViewLink })),
         !share.revoked && actions(live && btn('Copy report link', async () => {
           try {

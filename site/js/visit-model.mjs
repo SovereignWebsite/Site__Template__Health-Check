@@ -17,12 +17,14 @@ const answered = v => v !== undefined && v !== null && v !== '';
 const reportValue = (q, v) => q.type === 'scale' && answered(v) ? `${v} ${q.unit}` : formatValue(q, v);
 
 // Explicit selection only. Internal IDs, keys, the patient label and other answers stay out.
-export function reportText(questions, response, selected) {
+// link: the doctor view's link for the same selection (doctor-link.mjs), added as the report's last line.
+export function reportText(questions, response, selected, link) {
   if (!response || !validateAnswers(questions, response.answers).ok) throw Error('No complete response.');
   const items = questions.filter(q => selected.has(q.id));
   if (!items.length || items.length !== selected.size) throw Error('Choose one or more answers.');
   return ['Health check | Synthetic test report', 'Fictional answers for testing only.',
-    '', ...items.map(q => q.text + '  ' + reportValue(q, response.answers[q.id]))].join('\n');
+    '', ...items.map(q => q.text + '  ' + reportValue(q, response.answers[q.id])),
+    ...(link ? ['', 'Open in Digital Me: ' + link] : [])].join('\n');
 }
 
 // History and Digital Me list visits by the visit's date, oldest first, not by the order they were saved: back-dated

@@ -1,0 +1,120 @@
+// The doctor view's link (Dinis's demo, step 6: "The doctor opens the same Digital Me and explores the history").
+// The shared report's last line is https://health-check.template.sovereignweb.site/doctor/#d=<payload>. The payload is
+// the answers the patient ticked, from that check and up to four earlier saved checks (the same questions only), and
+// the selected check's pains. It sits after #, which a browser never sends to any server. Pure functions, no DOM.
+//
+// Payload (compact JSON, short keys): { v: 1, c: [ { t: 'YYYY-MM-DD', a: { questionId: value }, p: [[area, level, kind]] } ] }
+// oldest check first. Encoded as base64url in chunks of 16 joined by '.', so no run of 32 letters and digits reaches
+// the report (shareSnapshot refuses anything that looks like a recovery phrase or key).
+
+export const DOCTOR_URL = 'https://health-check.template.sovereignweb.site/doctor/';
+export const KINDS = ['pain', 'stiff', 'weak'];
+export const MAX_CHECKS = 5, MAX_PAINS = 40, MAX_CHARS = 6000;
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+function toB64url(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : '') + (i + 2 < bytes.length ? B64[n & 63] : '');
+  }
+  return out;
+}
+function fromB64url(s) {
+  if (!/^[A-Za-z0-9_-]*$/.test(s) || s.length % 4 === 1) throw Error('bad encoding');
+  const bytes = [];
+  for (let i = 0; i < s.length; i += 4) {
+    const c = [0, 1, 2, 3].map(k => (i + k < s.length ? B64.indexOf(s[i + k]) : -1));
+    const n = (c[0] << 18) | (c[1] << 12) | (Math.max(c[2], 0) << 6) | Math.max(c[3], 0);
+    bytes.push((n >> 16) & 255);
+    if (c[2] >= 0) bytes.push((n >> 8) & 255);
+    if (c[3] >= 0) bytes.push(n & 255);
+  }
+  return new Uint8Array(bytes);
+}
+
+const plain = o => o !== null && typeof o === 'object' && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;
+const day = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
+
+function validValue(q, v) {
+  if (q.type === 'boolean') return typeof v === 'boolean';
+  if (q.type === 'choice') return typeof v === 'string' && q.options.some(o => o.value === v);
+  return typeof v === 'number' && Number.isFinite(v) && v >= q.min && v <= q.max;
+}
+
+// The payload, strictly: version 1, 1 to 5 checks with a real date, known question ids with in-range values,
+// pains on known areas, level 0 to 10, kind pain, stiff or weak. Throws on anything else; returns a fresh copy.
+export function validatePayload(data, questions, map) {
+  const bad = why => { throw Error('Not a valid doctor link: ' + why + '.'); };
+  if (!plain(data) || Object.keys(data).some(k => k !== 'v' && k !== 'c')) bad('shape');
+  if (data.v !== 1) bad('version');
+  if (!Array.isArray(data.c) || data.c.length < 1 || data.c.length > MAX_CHECKS) bad('number of checks');
+  const byId = new Map(questions.map(q => [q.id, q]));
+  const areas = new Set(map.areas.map(a => a.id));
+  return {
+    v: 1,
+    c: data.c.map(c => {
+      if (!plain(c) || Object.keys(c).some(k => !['t', 'a', 'p'].includes(k))) bad('check shape');
+      if (typeof c.t !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(c.t) || day(c.t + 'T00:00:00Z') !== c.t) bad('date');
+      if (!plain(c.a) || Object.keys(c.a).length > questions.length) bad('answers');
+      const a = {};
+      for (const [id, v] of Object.entries(c.a)) {
+        const q = byId.get(id);
+        if (!q) bad('unknown question');
+        if (!validValue(q, v)) bad('value out of range');
+        a[id] = v;
+      }
+      const p = c.p ?? [];
+      if (!Array.isArray(p) || p.length > MAX_PAINS) bad('pains');
+      return {
+        t: c.t, a,
+        p: p.map(e => {
+          if (!Array.isArray(e) || e.length !== 3 || !areas.has(e[0]) || !Number.isInteger(e[1]) || e[1] < 0 || e[1] > 10 ||
+            !KINDS.includes(e[2])) bad('pain entry');
+          return [e[0], e[1], e[2]];
+        }),
+      };
+    }),
+  };
+}
+
+// buildPayload(questions, rows, current, selected, painsById): the selected check and up to four earlier ones,
+// oldest first, each with only the selected question ids; pains for the selected check only.
+export function buildPayload(questions, rows, current, selected, painsById = {}) {
+  const ids = questions.filter(q => selected.has(q.id)).map(q => q.id);
+  const at = rows.findIndex(r => r === current || (r.id && r.id === current.id));
+  const earlier = at > 0 ? rows.slice(Math.max(0, at - (MAX_CHECKS - 1)), at) : [];
+  const pick = r => Object.fromEntries(ids.filter(id => r.answers?.[id] !== undefined && r.answers[id] !== null && r.answers[id] !== '')
+    .map(id => [id, r.answers[id]]));
+  const pains = (painsById[current.id] ?? []).filter(e => KINDS.includes(e?.kind))
+    .map(e => [e.area, Math.round(Number(e.level) || 0), e.kind]).slice(0, MAX_PAINS);
+  const c = earlier.map(r => ({ t: day(r.savedAt), a: pick(r) })).filter(x => x.t && Object.keys(x.a).length);
+  c.push({ t: day(current.savedAt) ?? new Date().toISOString().slice(0, 10), a: pick(current), ...(pains.length ? { p: pains } : {}) });
+  return { v: 1, c };
+}
+
+export function encodePayload(data) {
+  const raw = toB64url(new TextEncoder().encode(JSON.stringify(data)));
+  return raw.match(/.{1,16}/g).join('.');
+}
+
+export function decodePayload(text, questions, map) {
+  if (typeof text !== 'string' || text.length > MAX_CHARS) throw Error('Not a valid doctor link: too long.');
+  let data;
+  try { data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromB64url(text.replace(/\./g, '')))); }
+  catch { throw Error('Not a valid doctor link: unreadable.'); }
+  return validatePayload(data, questions, map);
+}
+
+// The link for the report: the doctor page with the payload after #d=.
+export function doctorLink(data, base = DOCTOR_URL) {
+  const enc = encodePayload(data);
+  if (enc.length > MAX_CHARS) throw Error('Too much to share in one link. Choose fewer answers.');
+  return base + '#d=' + enc;
+}
+
+// The payload from a location hash ('#d=...'), or null when there is none.
+export function fromHash(hash) {
+  const m = /^#d=([A-Za-z0-9_.-]+)$/.exec(hash || '');
+  return m ? m[1] : null;
+}

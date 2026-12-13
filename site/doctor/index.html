@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Doctor view: Health check template</title>
+<meta name="description" content="Open a patient's shared answers as a Digital Me body map, with the history of the checks they chose to share. Fictional test data only.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://health-check.template.sovereignweb.site/doctor/">
+<meta property="og:title" content="Doctor view: Health check template">
+<meta property="og:description" content="Open a patient's shared answers as a Digital Me body map, with the history of the checks they chose to share. Fictional test data only.">
+<meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Doctor view: Health check template">
+<meta name="twitter:description" content="Open a patient's shared answers as a Digital Me body map, with the history of the checks they chose to share. Fictional test data only.">
+<meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://health-check.template.sovereignweb.site/doctor/">
+<link rel="stylesheet" href="../policy/policy.css">
+<link rel="stylesheet" href="../assets/meter.css">
+<link rel="stylesheet" href="../assets/doctor.css">
+<script type="module" src="../js/meter.mjs"></script>
+<script type="module" src="../js/doctor-page.mjs"></script>
+</head>
+<body class="doctor-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="name" href="../">Health check template</a>
+  <nav class="own" aria-label="This site">
+    <a href="../start/">Start here</a>
+    <a href="../privacy/">Privacy</a>
+  </nav>
+  <div id="hc-credit" data-page="doctor"></div>
+</header>
+<main id="main">
+<p><strong>A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</strong></p>
+<p class="banner" role="note">Doctor view. Illustration of the patient's answers, not a diagnosis.</p>
+<h1>Digital Me: doctor view</h1>
+<p id="who" class="who">Shared by the patient</p>
+<p id="doctor-status" role="status" aria-live="polite">Reading the shared answers in this link.</p>
+<div id="doctor" hidden>
+<section aria-labelledby="h-history" id="history-box">
+<h2 id="h-history">History</h2>
+<p class="hint">Choose a check to see its body map and what changed since the check before it.</p>
+<div id="timeline" class="timeline" role="group" aria-label="Shared checks by date"></div>
+</section>
+<section aria-labelledby="h-body">
+<h2 id="h-body">Body map</h2>
+<div id="figure"></div>
+</section>
+<section aria-labelledby="h-change" id="change-box">
+<h2 id="h-change">Change since the previous check</h2>
+<ul id="changes" class="changes"></ul>
+</section>
+<section aria-labelledby="h-answers">
+<h2 id="h-answers">Shared answers</h2>
+<dl id="answers" class="answers"></dl>
+</section>
+</div>
+<p><a href="../admin/digital-me/">Adjust the questionnaire and mappings</a></p>
+<p class="hint">The shared data is in this link after the # sign. Your browser does not send that part to any server, and this page stores nothing.</p>
+<footer>
+<nav class="site-links" aria-label="About this site">
+  <a href="../start/">Start here</a>
+  <a href="../privacy/">Privacy</a>
+  <a href="../policy/">How this site is governed</a>
+</nav>
+A sovereign website, made with the <a href="https://sovereignwebsite.org/">open pattern</a>. Source: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">github.com/SovereignWebsite/Site__Template__Health-Check</a>.
+</footer>
+</main>
+</body>
+</html>

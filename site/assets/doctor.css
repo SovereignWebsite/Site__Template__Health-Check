@@ -1,0 +1,27 @@
+/* The doctor view (/doctor/): the Digital Me body map from a shared link, its history and the shared answers. */
+.banner{border:2px solid #9a6b00;background:#fff6df;color:#3d2a00;border-radius:.6rem;padding:.6rem .9rem;font-weight:600}
+.who{font-weight:600;color:var(--fg)}
+.hint{font-size:.9rem}
+.timeline{display:flex;flex-wrap:wrap;gap:.5rem}
+.timeline button{min-height:2.75rem;padding:.4rem .8rem;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--fg);font:inherit;font-size:.9rem;cursor:pointer}
+.timeline button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:650}
+.changes{padding-left:1.2rem}
+.answers{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem 1rem;font-size:.95rem}
+.answers dt{color:var(--fg)}.answers dd{margin:0;font-weight:650;text-align:right}
+/* The body figure keeps light colours in either scheme, so its level colours read the same. */
+.body-panel{border:1px solid #c2ddd4;border-radius:1rem;background:#f6fbf9;color:#1d1d1b;margin:0 0 1rem;min-width:0}
+.body-panel>summary{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem;min-height:2.75rem;padding:.45rem .85rem;cursor:pointer;font-weight:650;color:#103f43}
+.body-title{font-size:1rem}
+.body-sum{font-weight:450;font-size:.85rem;color:#48606b}
+.body-dots{display:inline-flex;flex-wrap:wrap;gap:3px;max-width:12rem}
+.body-dots .swatch{width:.6rem;height:.6rem}
+.body-inner{padding:0 .85rem .85rem}
+.body-inner p,.body-source{margin:0 0 .4rem;font-size:.85rem;color:#48606b}
+.body-svg{display:block;width:100%;max-width:17rem;height:auto;margin:0 auto}
+.body-svg .region>:not(title){stroke:#3e5a52;stroke-width:1}
+.body-caption{font-size:11px;fill:#48606b}
+.body-legend{display:flex;flex-wrap:wrap;gap:.25rem .9rem;list-style:none;padding:0;margin:.5rem 0;font-size:.85rem}
+.body-legend li,.body-list li{display:flex;align-items:center;gap:.4rem}
+.swatch{display:inline-block;flex:none;width:.85rem;height:.85rem;border-radius:50%;border:1px solid #3e5a52;background:#f4f7f5}
+.body-list{list-style:none;padding:0;margin:.4rem 0;display:grid;gap:.2rem;font-size:.85rem}
+.body-list-box>summary{cursor:pointer;min-height:2.75rem;display:flex;align-items:center;font-size:.9rem;font-weight:600;color:#076459}

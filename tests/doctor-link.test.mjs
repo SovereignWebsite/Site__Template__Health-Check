@@ -1,0 +1,73 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildPayload, encodePayload, decodePayload, doctorLink, fromHash, validatePayload, DOCTOR_URL } from '../site/js/doctor-link.mjs';
+import { areaChanges } from '../site/js/doctor-page.mjs';
+import { reportText } from '../site/js/visit-model.mjs';
+import { shareSnapshot } from '../site/js/report-file.mjs';
+import { syntheticUsers } from '../site/js/synthetic.mjs';
+import { questions } from './helpers.mjs';
+
+const map = JSON.parse(readFileSync(new URL('../site/data/body-map.json', import.meta.url), 'utf8'));
+const users = syntheticUsers(questions, 3, 7);
+const rows = users.map((u, i) => ({ ...u.response, id: 'c' + i, savedAt: `2026-1${i}-0${i + 1}T10:00:00Z` }));
+const selected = new Set(['sleep_hours', 'sleep_quality', 'wake_rested']);
+const pains = { c2: [{ area: 'knees', level: 7, kind: 'pain' }, { area: 'lower_back', level: 3, kind: 'stiff' }] };
+
+test('doctor link: payload round trip, oldest first, only the selected questions, pains of the shared check only', () => {
+  const data = buildPayload(questions, rows, rows[2], selected, pains);
+  assert.equal(data.c.length, 3);
+  assert.deepEqual(data.c.map(c => c.t), ['2026-10-01', '2026-11-02', '2026-12-03']);
+  for (const c of data.c) assert.ok(Object.keys(c.a).every(id => selected.has(id)));
+  assert.equal(data.c[0].p, undefined);
+  assert.deepEqual(data.c[2].p, [['knees', 7, 'pain'], ['lower_back', 3, 'stiff']]);
+  const link = doctorLink(data);
+  assert.ok(link.startsWith(DOCTOR_URL + '#d='));
+  const back = decodePayload(fromHash(link.slice(link.indexOf('#'))), questions, map);
+  assert.deepEqual(back, { v: 1, c: data.c.map(c => ({ ...c, p: c.p ?? [] })) });
+  // An earlier check only: no later checks are included.
+  assert.equal(buildPayload(questions, rows, rows[0], selected).c.length, 1);
+});
+
+test('doctor link: validation rejects bad payloads', () => {
+  const good = buildPayload(questions, rows, rows[2], selected, pains);
+  const bad = [
+    { ...good, v: 2 }, { v: 1, c: [] }, { v: 1, c: Array(6).fill(good.c[0]) }, { ...good, extra: 1 },
+    { v: 1, c: [{ ...good.c[0], a: { not_a_question: 1 } }] },
+    { v: 1, c: [{ ...good.c[0], a: { sleep_hours: 99 } }] },
+    { v: 1, c: [{ ...good.c[0], a: { sleep_quality: '3' } }] },
+    { v: 1, c: [{ ...good.c[0], t: '2026-02-30' }] },
+    { v: 1, c: [{ ...good.c[0], p: [['spleen', 3, 'pain']] }] },
+    { v: 1, c: [{ ...good.c[0], p: [['knees', 11, 'pain']] }] },
+    { v: 1, c: [{ ...good.c[0], p: [['knees', 3, 'burn']] }] },
+    { v: 1, c: [{ ...good.c[0], name: 'Someone' }] },
+  ];
+  for (const b of bad) assert.throws(() => validatePayload(b, questions, map), /Not a valid doctor link/, JSON.stringify(b).slice(0, 80));
+  assert.throws(() => decodePayload('!!!', questions, map), /unreadable/);
+  assert.throws(() => decodePayload('e30', questions, map), /Not a valid/);
+  assert.throws(() => decodePayload('a'.repeat(7000), questions, map), /too long/);
+  assert.equal(fromHash('#x=1'), null);
+});
+
+test('doctor link: the report ends with the link and still passes shareSnapshot checks', async () => {
+  const all = new Set(questions.map(q => q.id));
+  const link = doctorLink(buildPayload(questions, rows, rows[2], all, pains));
+  const text = reportText(questions, rows[2], all, link);
+  assert.equal(text.split('\n').at(-1), 'Open in Digital Me: ' + link);
+  assert.ok(text.startsWith(reportText(questions, rows[2], all)));
+  assert.doesNotMatch(encodePayload(buildPayload(questions, rows, rows[2], all, pains)), /[A-Z0-9]{32}/i);
+  let sent = '';
+  const session = { fetch: async (url, init) => {
+    if (url.includes('/upload/')) { sent = init.body; return { ok: true, json: async () => ({ id: 'f1', webViewLink: 'https://drive.google.com/file/d/f1/view' }) }; }
+    return { ok: true, json: async () => ({ id: 'p1', type: 'user', role: 'reader' }) };
+  } };
+  const out = await shareSnapshot(session, { recipient: 'doctor@example.com', text });
+  assert.equal(out.permissionId, 'p1');
+  assert.ok(sent.includes('Open in Digital Me: ' + link));
+});
+
+test('doctor view: per-area change between two checks', () => {
+  const prev = { a: { sleep_hours: 8 }, p: [] }, cur = { a: { sleep_hours: 8 }, p: [['knees', 8, 'pain']] };
+  assert.ok(areaChanges(prev, cur, questions, map).includes('Knees: no answer to problem'));
+  assert.deepEqual(areaChanges(prev, prev, questions, map), []);
+});
