@@ -52,6 +52,15 @@ export function compare(snapshot,id,a,b){
  }
  return {title,before,after,details,prompt,related}
 }
+// The five pin positions correspond to the navigational marks in me-cover.svg.
+// Keep the same targets and displayed interval when switching topics.
+export function topicMap(h,topics,active,onPick){
+ const names={'Sleep':'Sleep','Activity':'Activity','Food and drink':'Food','Habits':'Habits','Wellbeing':'Wellbeing'}
+ return h('div',{class:'topic-figure',role:'group','aria-label':'Explore reported topics. Locations are illustrative.'},
+  h('img',{src:'../assets/me-cover.svg',alt:'',width:200,height:270}),
+  Object.keys(names).filter(t=>topics.includes(t)).map(t=>h('button',{type:'button',class:'topic-pin',
+   'aria-label':t,'data-region':t,'aria-pressed':String(t===active),onclick:()=>onPick(t)},names[t])))
+}
 export function reflection(h,snapshot,expanded=false,bodyMap=false){
  const {questions,visits}=snapshot
  let a=Math.max(0,visits.length-2),b=visits.length-1
@@ -89,8 +98,12 @@ export function reflection(h,snapshot,expanded=false,bodyMap=false){
    h('p',{},h('strong',{},'Something to explore · '),info.prompt),
    h('small',{},'These are self-reports. A change cannot establish its cause or a physical effect. The 3D viewer below has its own controls.'))
   const map=bodyMap&&h('div',{class:'body-signal','data-topic':q.section},
-   h('img',{src:'../assets/me-cover.svg',alt:'',width:170,height:230}),
-   h('span',{},q.section+' · '+(a===b?'':info.before+' → ')+info.after),h('small',{},'Topic location only'))
+   topicMap(h,questions.map(o=>o.section),q.section,topic=>{
+    if(topic!==q.section)id=questions.find(o=>o.section===topic).id
+    draw()
+    extra.querySelector('.topic-pin[aria-pressed="true"]')?.focus({preventScroll:true})
+   }),
+   h('span',{},(labels[id]??q.text)+' · '+(a===b?'':info.before+' → ')+info.after),h('small',{},'Choose a topic · illustrative only'))
   extra.replaceChildren(h('div',{class:'compare-grid'},map,evidence))
   if(key)for(const child of controls.children)if(child.firstChild.textContent===key)child.querySelector('select')?.focus({preventScroll:true})
  }

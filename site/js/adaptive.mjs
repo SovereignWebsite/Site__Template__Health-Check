@@ -1,6 +1,6 @@
 import {samples} from './dashboard.mjs'
 import {syntheticUsers} from './synthetic.mjs'
-import {reflection} from './reflection.mjs'
+import {reflection,topicMap} from './reflection.mjs'
 import {initial,revise,template,restore,graphOf,decide,stateLabel,valid,regions} from './graph-model.mjs'
 import {canvas} from './graph-canvas.mjs'
 import {selection,project,portrait} from './digital-me.mjs'
@@ -77,11 +77,13 @@ export function adaptive({doc,h,questions,answers,previous={},change,fixed,sampl
    stop()
    const qs=g.nodes.filter(n=>n.section===q.section)
    const ready=questions.filter(n=>answers[n.id]!=null&&valid(n,answers[n.id]))
-   stage.replaceChildren(box('ag-cover',h('img',{src:'../assets/me-cover.svg',width:172,height:255,alt:''}),
-    box('ag-links',Object.keys(regions).map(t=>button(t+' · '+g.nodes.filter(n=>n.section===t&&val(n)!=null).length,()=>{
-     const f=g.nodes.filter(n=>n.section===t)
-     pick((f.find(n=>!n.confidential&&val(n)===undefined)??f[0]).id)
-    },'secondary',q.section===t)))),
+   const topics=Object.keys(regions).filter(t=>g.nodes.some(n=>n.section===t))
+   const chooseTopic=t=>{
+    const f=g.nodes.filter(n=>n.section===t)
+    pick((f.find(n=>!n.confidential&&val(n)===undefined)??f[0]).id)
+   }
+   stage.replaceChildren(box('ag-cover',topicMap(h,topics,q.section,chooseTopic),
+    box('ag-links',topics.map(t=>button(t+' · '+g.nodes.filter(n=>n.section===t&&val(n)!=null).length,()=>chooseTopic(t),'secondary',q.section===t)))),
     hint(regions[q.section]+' → '+q.section+' · Navigation only. No anatomical inference.'),
     row(qs.map(n=>button(n.label,()=>pick(n.id),'secondary',n.id===id))),
     row(button('Try 3D sample',demo,'primary'),ready.length?button('Choose draft answers',()=>{

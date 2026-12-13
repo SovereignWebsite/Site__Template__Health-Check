@@ -168,7 +168,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   function adaptiveStart() {
     if (activeDraft?.answers !== answers) {
-      const model = adaptiveFactory({doc, h, questions, answers, previous: rows.at(-1)?.answers,
+      const model = adaptiveFactory({doc, h, questions, answers, previous: byVisitDate(rows).at(-1)?.answers,
         change: (q, v) => { answers[q.id] = v; pending = current = null; selected.clear(); },
         fixed: () => run(() => question(0)), sample: () => run(sample), tools: sampleTools() });
       activeDraft = { ...model, answers };
@@ -575,6 +575,10 @@ export function mountVisit(doc, questions, live = false) {
   if (rehearsal) return import('./adaptive.mjs').then(({ adaptive }) => {
     adaptiveFactory = adaptive;
     start();
+  }).catch(() => {
+    adaptiveFactory = null;
+    start();
+    status.textContent = 'The adaptive preview could not open. Use the full questionnaire below.';
   });
   if (live) login();
   else if (example) {

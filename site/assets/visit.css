@@ -412,7 +412,7 @@ body[data-mode] .layout:not(.welcome) .paper{padding:clamp(1rem,1.9vw,2rem)}
 .ag-next .eyebrow{margin-top:0}
 .ag-view>.ag-row{justify-content:space-between;margin:0 0 .8rem}
 .ag-view>.ag-row>*{margin:0}
-.ag-cover{display:grid;grid-template-columns:minmax(0,1fr) minmax(8rem,1fr);align-items:center;padding:.75rem;gap:.5rem}
+.ag-cover{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:center;padding:.75rem;gap:.5rem}
 .ag-cover img{height:15.5rem}
 .ag-links{display:grid;gap:.3rem}
 .ag-links .secondary{background:#183f55;color:white;border-color:#6994a4;font-weight:550}
@@ -481,18 +481,26 @@ body[data-mode] .layout:not(.welcome) .paper{padding:clamp(1rem,1.9vw,2rem)}
 .trajectory .latest{background:#caf2e2;border-color:#159276}
 .trajectory .baseline{border-color:#42657a}
 .trajectory meter{width:100%;height:1rem}
-.body-signal{background:#0b263c;color:white;display:grid;justify-items:center;align-content:center;position:relative;min-width:11.5rem;flex:1 1 11.5rem;max-width:15rem;border-radius:.9rem;padding:.8rem}
+.body-signal{background:#0b263c;color:white;display:grid;justify-items:center;align-content:center;position:relative;min-width:min(100%,14rem);flex:1 1 14rem;max-width:16rem;text-align:center;border-radius:.9rem;padding:.8rem}
 .body-signal span{font-weight:650;text-align:center}
 .body-signal small{color:#c4deef}
 .body-signal img{display:block;filter:drop-shadow(0 0 7px #61c5ff66)}
-.body-signal:before{content:'';position:absolute;top:calc(50% - 113px);left:calc(50% - 12px);width:23px;height:23px;border-radius:50%;background:#ffc77055;border:2px solid #ffcc83;box-shadow:0 0 14px #ffbe68}
-.body-signal[data-topic="Activity"]:before{top:calc(50% + 1px);left:calc(50% - 2px)}
-.body-signal[data-topic="Wellbeing"]:before{top:calc(50% - 85px)}
-.body-signal[data-topic="Food and drink"]:before{top:calc(50% - 57px)}
-.body-signal[data-topic="Habits"]:before{top:calc(50% - 39px);left:calc(50% - 49px)}
 @container(max-width:32rem){.body-signal{max-width:none}.compare-grid{display:grid;grid-template-columns:minmax(0,1fr)}}
 
 .layout .comparison button.companion{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;background:transparent;font-size:.95rem;text-align:left;border:0;border-top:1px solid #c2ddd4;border-radius:0;padding:.4rem .2rem;color:#154f4c}
 .layout .comparison button.companion:hover{background:white}
 .ag-body .ag-full{grid-template-columns:minmax(0,1fr)}
 .compare-grid label,.compare-grid select{min-width:0;max-width:100%}
+
+.topic-figure{position:relative;width:min(200px,100%);height:270px;justify-self:center;align-self:center}
+.ag-body .topic-figure img{width:100%;height:270px;object-fit:contain}
+.layout:not(.welcome) .topic-figure button.topic-pin{position:absolute;display:flex;align-items:center;gap:5px;min-height:44px;padding:0 4px;background:transparent;border:0;color:#ecfcff;font-size:.81rem;text-shadow:0 1px 4px #001220,0 0 3px #001220;font-weight:650}
+.topic-pin::before{content:"";height:11px;width:11px;border:2px solid currentColor;border-radius:50%;background:#1d4158;box-shadow:0 0 0 4px #071e3899}
+.layout:not(.welcome) .topic-figure .topic-pin:is([aria-pressed=true],:hover){color:#ffd18a}
+.topic-pin[aria-pressed=true]::before{background:#ffd18a;box-shadow:0 0 0 4px #0e3b50,0 0 0 6px #ffd18a,0 0 18px #ffcf80}
+.topic-pin:focus-visible{outline-color:#ffcf80}
+.topic-pin[data-region="Sleep"]{top:21px;left:45%}
+.topic-pin[data-region="Wellbeing"]{top:65px;left:49%}
+.topic-pin[data-region="Food and drink"]{top:109px;left:46%}
+.topic-pin[data-region="Habits"]{top:119px;right:64%;flex-direction:row-reverse}
+.topic-pin[data-region="Activity"]{top:157px;left:54%}

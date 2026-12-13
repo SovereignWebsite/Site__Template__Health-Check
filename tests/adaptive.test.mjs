@@ -120,3 +120,22 @@ test('the three example visits distinguish sleep quality from waking rested with
  series[1].ids=series[1].ids.filter(id=>id!=='wake_rested')
  assert.doesNotMatch(compare(project(questions,series),'sleep_hours',1,2).title,/woke rested/)
 })
+test('body navigation exposes only available topics and keeps comparison endpoints on selection',async()=>{
+ const {reflection}=await import('../site/js/reflection.mjs')
+ const h=(tag,attrs,...xs)=>({tag,...attrs,children:xs.flat(Infinity).filter(Boolean),
+  append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},
+  setAttribute(key,value){this[key]=value},querySelector(){return null},
+  get all(){return [this,...this.children.flatMap(x=>x.all||[])]},
+  get text(){return this.children.map(x=>x.text??x).join(' ')}
+ })
+ const ids=['sleep_hours','energy']
+ const data=project(questions,[6,7,8].map((n,i)=>({ids,answers:{sleep_hours:n,energy:i+2}})))
+ const view=reflection(h,data,true,true)
+ const pins=()=>view.all.filter(x=>x.class==='topic-pin')
+ assert.deepEqual(pins().map(x=>x['aria-label']),['Sleep','Wellbeing'])
+ view.all.filter(x=>x.tag==='select')[1].onchange({target:{value:'0'}})
+ pins()[1].onclick()
+ assert.match(view.text,/Visit 1 → Visit 3/)
+ assert.match(view.text,/Energy changed from 2\/5 to 4\/5/)
+ assert.equal(pins()[1]['aria-pressed'],'true')
+})
