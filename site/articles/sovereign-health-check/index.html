@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>The sovereign health check: Health check template</title>
+<meta name="description" content="A wellbeing check kept in your own Google Drive: the Digital Me body map, pain on the body, sharing with a doctor, open mappings and privacy.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://health-check.template.sovereignweb.site/articles/sovereign-health-check/">
+<meta property="og:title" content="The sovereign health check: Health check template">
+<meta property="og:description" content="A wellbeing check kept in your own Google Drive: the Digital Me body map, pain on the body, sharing with a doctor, open mappings and privacy.">
+<meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The sovereign health check: Health check template">
+<meta name="twitter:description" content="A wellbeing check kept in your own Google Drive: the Digital Me body map, pain on the body, sharing with a doctor, open mappings and privacy.">
+<meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://health-check.template.sovereignweb.site/articles/sovereign-health-check/">
+<link rel="stylesheet" href="../../assets/visit.css">
+<link rel="stylesheet" href="../../assets/home.css">
+<link rel="stylesheet" href="../../assets/landing.css">
+<link rel="stylesheet" href="../../assets/doc.css">
+<link rel="stylesheet" href="../../assets/meter.css">
+<script type="module" src="../../js/meter.mjs"></script>
+<script type="module" src="../../js/toc.mjs"></script>
+</head>
+<body class="landing doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast">
+  <a class="brand" href="../../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../../visit/?example=1">Try an example</a><a href="../../designs/">Designs</a><a href="../../admin/digital-me/">Admin</a><a href="../../privacy/">Privacy</a></nav>
+  <div id="hc-credit" data-page="articles-sovereign-health-check"></div>
+</header>
+<main id="main" class="doc">
+  <header class="doc-head">
+    <p class="eyebrow"><a href="../">Articles</a> · 13 December 2026</p>
+    <h1>The sovereign health check</h1>
+    <p class="lede">A wellbeing check that lives in your own Google account. You answer, a Digital Me body map responds, and you decide exactly what a doctor gets to see.</p>
+    <p class="doc-note">Rehearsal with fictional data: every screenshot shows fictional sample answers. A template, not medical advice.</p>
+    <p class="deck-cta"><a class="deck-link" href="../../presentations/sovereign-health-check/">See it as a presentation</a></p>
+  </header>
+  <div class="doc-body">
+    <nav class="toc" aria-labelledby="toc-title">
+      <details class="toc-fold">
+      <summary class="toc-title" id="toc-title">On this page</summary>
+      <ol>
+        <li><a href="#what">What it is</a></li>
+        <li><a href="#drive">Your Google Drive is the database</a></li>
+        <li><a href="#digital-me">Every answer changes the body map</a></li>
+        <li><a href="#pain">Mark pain on the body</a></li>
+        <li><a href="#adapts">The questionnaire follows the body</a></li>
+        <li><a href="#graph">Graph studio: see the rules</a></li>
+        <li><a href="#sharing">Share selected answers, in plain words</a></li>
+        <li><a href="#doctor">The doctor opens the same Digital Me</a></li>
+        <li><a href="#mappings">Mappings you can see and override</a></li>
+        <li><a href="#privacy">Private by default, honest about limits</a></li>
+        <li><a href="#signed-off">What the doctor signed off</a></li>
+        <li><a href="#about">About this article</a></li>
+      </ol>
+      </details>
+    </nav>
+    <article class="prose">
+<h2 id="what">What it is</h2>
+<p>The health check asks eighteen questions across five sections: sleep, activity, food and drink, habits and wellbeing. Once you have saved a few checks, the dashboard shows your sleep, activity and energy at a glance, with a chart of how they change over time.</p>
+<figure><img src="../../presentations/img/dashboard-stats-focus.webp" alt="The visit dashboard, &quot;Your check-ups at a glance&quot;, with sleep, activity and energy tiles and a chart of past checks." width="1600" height="1104" loading="lazy"><figcaption>The dashboard: your stats and a chart over time, from your saved checks.</figcaption></figure>
+<p>It is a template for testing. Please use fictional answers only.</p>
+<h2 id="drive">Your Google Drive is the database</h2>
+<p>There is no server of ours in the middle. Your browser encrypts the answers and saves them to a spreadsheet in your own Google Drive, and the key sits in your Drive app data folder. Any device signed in to the same account sees the same checks. The site itself is static files: no database, no tracking and no analytics.</p>
+<figure><img src="../../presentations/img/history-focus.webp" alt="&quot;Your checks&quot;: seven saved checks with sleep, activity and energy, and a chart of hours per night." width="1600" height="1104" loading="lazy"><figcaption>Your saved checks. In the rehearsal, Drive is simulated in the tab.</figcaption></figure>
+<h2 id="digital-me">Every answer changes the body map</h2>
+<p>This is the feedback loop at the heart of the check. Each question is linked to one or more areas of the body, so every answer changes at least one area of the Digital Me. Each area shows one of three levels: fine (green), watch (amber) or problem (red).</p>
+<figure><img src="../../presentations/img/quick-answered-focus.webp" alt="The quick check with answers entered; beside it the Digital Me body map is coloured green and amber." width="1600" height="1104" loading="lazy"><figcaption>The quick check, answered, with the body map coloured beside it.</figcaption></figure>
+<p>The body map is an illustration of your answers, never a diagnosis.</p>
+<h2 id="pain">Mark pain on the body</h2>
+<p>You can also point at what hurts. Choose an area on the figure or from the list, say how much from 0 to 10, and whether it is pain, stiffness or weakness. In the example below, head pain at 8 turns the head red.</p>
+<figure class="slim"><img src="../../presentations/img/pain-head-panel.webp" alt="The body map panel: the head is red; below, &quot;Head: Pain 8 of 10&quot; and &quot;Added 5 questions about Head&quot;." width="544" height="1738" loading="lazy"><figcaption>Head pain at 8 of 10 turns the head red.</figcaption></figure>
+<h2 id="adapts">The questionnaire follows the body</h2>
+<p>The questionnaire adapts to what you mark. The quick check starts with eight questions that between them reach every area of the body. Marking the head added five more questions about the head, and each one says why it is being asked: "Asked because you marked Head".</p>
+<figure><img src="../../presentations/img/asked-because-focus.webp" alt="Section 4 of 4, &quot;Where it hurts&quot;, with each question labelled &quot;Asked because you marked Head&quot;." width="1600" height="1104" loading="lazy"><figcaption>The new section, with the reason given for each question.</figcaption></figure>
+<h2 id="graph">Graph studio: see the rules</h2>
+<p>The rehearsal also has a short check-in where each answer picks the next question. Graph studio draws those rules as a graph you can inspect. They are example rules for the template, not reviewed ones.</p>
+<figure><img src="../../presentations/img/graph-focus.webp" alt="The Graph studio in the rehearsal: question nodes such as Rested, Duration, Sleep quality and Caffeine joined by rule lines." width="1600" height="1400" loading="lazy"><figcaption>Graph studio in the rehearsal. Example rules, not reviewed.</figcaption></figure>
+<h2 id="sharing">Share selected answers, in plain words</h2>
+<p>Sharing starts with a choice. You tick only the answers the doctor should see, then read the exact report, with a line in plain words saying what the doctor link carries. You choose whether to include earlier checks and where it hurts, or untick them.</p>
+<figure><img src="../../presentations/img/share-ticks-focus.webp" alt="The review screen: a plain-words line on what the &quot;Open in Digital Me&quot; link carries, ticks for &quot;Include earlier checks&quot; and &quot;Include where it hurts&quot;, and a confirmation tick." width="1600" height="1104" loading="lazy"><figcaption>The review screen, before anything is shared.</figcaption></figure>
+<h2 id="doctor">The doctor opens the same Digital Me</h2>
+<p>The shared report ends with a link to the doctor view. The doctor sees the same body map, can step through each shared check with its own history button, and sees what changed since the check before.</p>
+<figure class="narrow"><img src="../../presentations/img/doctor-map.webp" alt="The doctor view: &quot;Digital Me: doctor view&quot;, history buttons for five checks and the body map with the head in red." width="1200" height="1434" loading="lazy"><figcaption>The doctor view, with history buttons for five checks.</figcaption></figure>
+<h2 id="mappings">Mappings you can see and override</h2>
+<p>The mapping is not hidden. The admin page shows every question against every body area, with a weight and a direction. You can change a cell, and Try it shows the effect on sample answers. Overrides are kept in your own Drive app data, or in this browser.</p>
+<figure><img src="../../presentations/img/admin-matrix-focus.webp" alt="The Digital Me mapping page: a grid of questions against body areas with weights such as 0.5 and arrows for direction." width="1600" height="1036" loading="lazy"><figcaption>The mapping page: questions against body areas.</figcaption></figure>
+<p>An override applies on the admin page only. In this template, the visit itself still uses the default map.</p>
+<h2 id="privacy">Private by default, honest about limits</h2>
+<p>Privacy is built in, and stated plainly. The spreadsheet and the key are never shared. The doctor link keeps its data after the #, which a browser never sends to a server. The privacy page also says what encryption does not hide: Google, and anyone signed in to your account, can read your checks.</p>
+<figure><img src="../../presentations/img/privacy.webp" alt="The privacy page: &quot;Choose where answers go&quot;, with a list of sections on the left." width="1920" height="1200" loading="lazy"><figcaption>The privacy page.</figcaption></figure>
+<h2 id="signed-off">What the doctor signed off</h2>
+<p>On 13 December 2026 the health check was shown to a doctor. In Dinis Cruz's account of the meeting, it "went really, really well", and the doctor signed off three things:</p>
+<ul><li>using Google for this;</li><li>the Google data;</li><li>using Google's data store to capture all this.</li></ul>
+<h2 id="about">About this article</h2>
+<p>This article is the <a href="../../presentations/sovereign-health-check/">The sovereign health check</a> presentation written out as prose, with the same screenshots. The screenshots are from the live site's rehearsal with fictional sample answers, taken on 13 December 2026. No real person's data appears in them. A template, not medical advice.</p>
+<p>Step 7 exists only in part. A doctor can open the mapping page from the doctor view and try a change on sample answers, but an override applies on the admin page only: in this template, the visit itself still uses the default map.</p>
+<p><a class="deck-link" href="../../presentations/sovereign-health-check/">See it as a presentation</a></p>
+    </article>
+  </div>
+</main>
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../../how-it-works/">How it works</a></li><li><a href="../../privacy/">Privacy</a></li><li><a href="../../terms/">Terms</a></li><li><a href="mailto:agent@riskmandate.ai">Contact us</a></li><li><a href="../../designs/">Designs</a></li><li><a href="../../presentations/">Presentations</a></li><li><a href="../../articles/">Articles</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../../visit/?example=1">Example visits</a></li><li><a href="../../visit/">Rehearsal</a></li><li><a href="../../demo/">Encryption demo</a></li><li><a href="../../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../../start/">Sovereign Website</a></li><li><a href="../../admin/">About this site</a></li><li><a href="../../admin/digital-me/">Digital Me mapping (admin)</a></li><li><a href="../../agents/">For agents</a></li><li><a href="../../admin/agents/">Development activity</a></li><li><a href="../../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

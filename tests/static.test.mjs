@@ -20,7 +20,7 @@ const CHANGES = 'changes/index.html';
 const DOCTOR_NOTICE = 'A template, not medical advice. Test data only: the answers in this link should be fictional.';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES, 'admin/digital-me/index.html'].map(p => join(site, p)));
+const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES, 'admin/digital-me/index.html', 'articles/index.html', 'articles/sovereign-health-check/index.html', 'articles/patient-journey/index.html', 'articles/doctor-and-data/index.html'].map(p => join(site, p)));
 const GIS = 'https://accounts.google.com/gsi/client';
 const GIS_STYLE = 'https://accounts.google.com/gsi/style';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'";
@@ -45,6 +45,9 @@ const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html
 // The slide decks (site/presentations/): plain pages with the meter and no Google calls.
 const PRESENTATIONS = ['presentations/index.html', 'presentations/sovereign-health-check/index.html', 'presentations/patient-journey/index.html', 'presentations/doctor-and-data/index.html'];
 for (const p of PRESENTATIONS) ROUTE_POLICIES.set(p, REHEARSAL_CSP);
+// The articles (site/articles/): the decks written out as prose, document pages with no Google calls.
+const ARTICLES = ['articles/index.html', 'articles/sovereign-health-check/index.html', 'articles/patient-journey/index.html', 'articles/doctor-and-data/index.html'];
+for (const p of ARTICLES) ROUTE_POLICIES.set(p, REHEARSAL_CSP);
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
 
 test('only the meter, trusted device and layout preference modules use browser storage, no cookies or eval and only gis.mjs can create a script', () => {
@@ -113,7 +116,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, LAB, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, LAB, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
@@ -283,7 +286,7 @@ test('R3-05 and R3-06: the document pages wear the home page masthead and its on
   const norm = s => s.replace(/ aria-current="page"/g, '').replace(/href="(?:\.\.\/|\.\/)/g, 'href="');
   const mast = /<header class="mast">[\s\S]*?<\/header>/, foot = /<footer class="site-foot">[\s\S]*?<\/footer>/;
   const home = read('index.html');
-  const docs = { 'privacy/index.html': 'privacy', 'how-it-works/index.html': 'how-it-works', 'terms/index.html': 'terms', 'demo/index.html': 'demo' };
+  const docs = { 'privacy/index.html': 'privacy', 'how-it-works/index.html': 'how-it-works', 'terms/index.html': 'terms', 'demo/index.html': 'demo', 'articles/index.html': 'articles' };
   for (const [p, name] of Object.entries(docs)) {
     const s = read(p);
     assert.equal(norm(part(s, mast)).replace(/data-page="[\w-]+"/, ''), norm(part(home, mast)).replace(/data-page="[\w-]+"/, ''), `${p}: masthead`);
