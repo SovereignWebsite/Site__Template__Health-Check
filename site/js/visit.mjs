@@ -1,5 +1,5 @@
 import { dashboard, samples } from './dashboard.mjs';
-import { returning, fingerprint } from './device.mjs';
+import { returning, fingerprint, forgetDevice } from './device.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
 import { sections, validateAnswers } from './questionnaire.mjs';
 import { formatValue, download, toJSON } from './results.mjs';
@@ -138,7 +138,7 @@ export function mountVisit(doc, questions, live = false) {
       'This forgets automatic sign-in and your saved key on this device. Keep your recovery phrase first. Files and shared reports stay in Drive.' :
       'This clears the fictional history and reports in this tab.', 'lede'),
     actions(btn('End and clear', async () => {
-      if (live) returning(null);
+      if (live) await forgetDevice();
       let failed = false;
       try { await drive?.signOut(); } catch { failed = true; }
       clearVisit();
