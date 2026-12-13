@@ -543,3 +543,18 @@ test('the client ID is checked against the site\'s Google Cloud project (config.
   assert.ok((await site.signIn()).email);
   assert.throws(() => createDriveStore({ clientId: other, questions, config: { ...config, clientProject: '12-3' } }), (e) => e.code === 'configuration');
 });
+
+test('a site without sharing (config.sharing false) refuses to share; the template shares as before', async () => {
+  const fake = fakeGoogle();
+  const site = createDriveStore({ clientId: config.clientId, questions, env: fake.env, config: { ...config, sharing: false, storePrefix: 'health' } });
+  await site.signIn(); await site.grantDrive();
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  await site.save(response);
+  await assert.rejects(site.shareSnapshot({ recipient: 'synthetic-reader@example.invalid', text: 'Fictional report' }), (e) => e.code === 'disabled');
+  await assert.rejects(site.revokeShare({ fileId: 'f', permissionId: 'p' }), (e) => e.code === 'disabled');
+  const g = new GoogleStore({ clientId: config.clientId, sharing: false }, { questions, env: fake.env });
+  await g.signIn(); await g.grantDrive({ create: false });
+  await assert.rejects(g.shareSnapshot({ recipient: 'x@example.invalid', text: 't' }), (e) => e.code === 'disabled');
+  // The module graph: store.mjs and drive-store.mjs no longer import report-file.mjs statically.
+  for (const f of ['store.mjs', 'drive-store.mjs']) assert.doesNotMatch(readFileSync(new URL(`../site/js/${f}`, import.meta.url), 'utf8'), /^import[^;]*report-file/m, f);
+});

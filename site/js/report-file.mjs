@@ -4,14 +4,8 @@ const HOST = 'https://www.googleapis.com';
 const FILES = HOST + '/drive/v3/files';
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(value);
 
-export class DriveStoreError extends Error {
-  constructor(code, message, status = 0) {
-    super(message);
-    this.name = 'DriveStoreError';
-    this.code = code;
-    this.status = status;
-  }
-}
+import { DriveStoreError } from './drive-error.mjs';
+export { DriveStoreError };
 const fail = (code, message) => { throw new DriveStoreError(code, message); };
 const invalidRecord = () => fail('invalid_record', 'The saved Health Check data is incomplete or has changed. Check Drive before trying again.');
 const asJSON = async res => {

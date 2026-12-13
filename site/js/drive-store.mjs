@@ -7,7 +7,7 @@
 import { forgetDevice, forgetEarlierVersions } from './device.mjs';
 import { GoogleStore } from './store.mjs';
 import { createDataKey } from './crypto.mjs';
-import { DriveStoreError } from './report-file.mjs';
+import { DriveStoreError } from './drive-error.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { config as siteConfig } from './config.js';
 import { savePains, listPains } from './pain-store.mjs';
@@ -39,7 +39,8 @@ function checkResponse(item, questions, labelRule) {
 //                  live site where people keep their own real data (Dinis, 13 Dec 2026 ~18:46Z, recorded in
 //                  cl-1.health.conductor's decisions.md); set config.responseLabel to null with it.
 //   config         the site's config (default ./config.js): storePrefix, spreadsheetTitle, painTitle, responseLabel,
-//                  clientProject (the Google Cloud project number its client ID must start with).
+//                  clientProject (the Google Cloud project number its client ID must start with), sharing (false: no
+//                  report sharing; phase one of the live health sites has none, Dinis 13 Dec 2026 ~18:46Z).
 //   painStore      { savePains, listPains } (default ./pain-store.mjs).
 export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = siteConfig, painStore = { savePains, listPains } }) {
   const count = questionCount ?? questions.length;
@@ -255,6 +256,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       return { created: !old };
     }),
     shareSnapshot: preview => exclusive(async () => {
+      if (config.sharing === false) fail('disabled', 'Sharing is not offered on this site.');
       requireAccess();
       if (!opened) fail('locked', 'Open or save a response before sharing.');
       const receipt = await store.shareSnapshot(preview);
@@ -262,6 +264,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       return receipt;
     }),
     revokeShare: receipt => exclusive(async () => {
+      if (config.sharing === false) fail('disabled', 'Sharing is not offered on this site.');
       requireAccess();
       if (!validId(receipt.permissionId) || shares.get(receipt.fileId) !== receipt.permissionId) {
         fail('unknown_share', 'Manage earlier reports in Google Drive.');

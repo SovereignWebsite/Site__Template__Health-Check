@@ -28,7 +28,6 @@
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, decryptField, isEncrypted, importDataKey } from './crypto.mjs';
-import { shareSnapshot, revokeShare } from './report-file.mjs';
 import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.7.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
@@ -846,12 +845,17 @@ export class GoogleStore {
     this.#needDrive();
     return this.#g17(() => this.#painSheets().read(id));
   }
+  // Report sharing (report-file.mjs) loads only when used; config.sharing false refuses it (a site without sharing).
   async shareSnapshot({ recipient, text }) {
     this.#needDrive();
+    if (this.config.sharing === false) throw new StoreError('sharing is not offered on this site', { code: 'disabled' });
+    const { shareSnapshot } = await import('./report-file.mjs');
     return shareSnapshot(this.#guarded, { recipient, text });
   }
   async revokeShare(share) {
     this.#needDrive();
+    if (this.config.sharing === false) throw new StoreError('sharing is not offered on this site', { code: 'disabled' });
+    const { revokeShare } = await import('./report-file.mjs');
     return revokeShare(this.#guarded, share);
   }
 }

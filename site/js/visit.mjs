@@ -9,7 +9,7 @@ import { createDriveStore, DriveStoreError } from './drive-store.mjs';
 import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
 import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL, KINDS } from './doctor-link.mjs';
-import { driveClientId, liveOrigin } from './visit-config.mjs';
+import { driveClientId, liveOrigin, shareOn } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
@@ -184,12 +184,13 @@ export function mountVisit(doc, questions, live = false) {
     if (tab >= 0) meter((live ? 'g-' : example ? 'sample-' : 'r-') + route, example ? 'example' : kind);
     status.textContent = '';
     const home = useDesk && doc.querySelector?.('.paper') ? ['Digital Me', start] : ['Questionnaire', questionnaire];
+    // Without sharing (config.sharing false) the Sharing tab is left out; tabs keep their index for aria-current.
     const nav = [home, ['Review', review], ['History', history],
-      ['Sharing', sharing], ['Advanced', inspect]];
+      ['Sharing', sharing], ['Advanced', inspect]].map(([label, fn], i) => [label, fn, i]).filter(([label]) => shareOn || label !== 'Sharing');
     closePortrait?.();
     closePortrait = null;
-    steps.replaceChildren(...nav.map(([label, fn], i) => h('button', {
-      type: 'button', 'aria-current': tab === i ? 'step' : null, onclick: () => run(fn),
+    steps.replaceChildren(...nav.map(([label, fn, tabIndex], i) => h('button', {
+      type: 'button', 'aria-current': tab === tabIndex ? 'step' : null, onclick: () => run(fn),
     }, h('span', { 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')), label)));
     session.replaceChildren(p(live ? 'Signed in' : example ? 'Example visit' : 'Offline rehearsal'),
       ...(owner ? [profile(owner)] : []),
@@ -320,7 +321,7 @@ export function mountVisit(doc, questions, live = false) {
             h('dt', {}, 'First check'), h('dd', {}, longDate(first.savedAt)),
             h('dt', {}, 'Kept in'), h('dd', {}, live ? 'Your Google Drive' : 'This tab (simulated)')),
           box('dash-actions', btn('Start a new check', newCheck), alt('Open history', history),
-            alt('Share latest check', () => { current = rows.at(-1); selected.clear(); selectReport(); }))));
+            shareOn && alt('Share latest check', () => { current = rows.at(-1); selected.clear(); selectReport(); }))));
     }
     const ghost = ['Sleep', 'Activity', 'Energy'].map(label => h('li', {}, label, h('span', {}, 'No data yet')));
     const locked = live && !granted;
@@ -362,10 +363,10 @@ export function mountVisit(doc, questions, live = false) {
       box('dash-tools', alt('Fill with sample answers', sample), sampleTools()),
       !rows.length && h('ol', { class: 'journey' },
         journey('Check in', 'Review your answers and save an encrypted copy.'),
-        journey('Share a report', 'Choose exactly what the test doctor can read.'),
-        journey('Check access', 'Review what the reader sees and remove access.')),
+        shareOn && journey('Share a report', 'Choose exactly what the test doctor can read.'),
+        shareOn && journey('Check access', 'Review what the reader sees and remove access.')),
       live ? p('Only a confirmed save writes your answers to Drive.', 'note') :
-        p('Everything happens in this tab. You can inspect the test doctor’s view after sharing.', 'note'));
+        p('Everything happens in this tab.' + (shareOn ? ' You can inspect the test doctor’s view after sharing.' : ''), 'note'));
     deskSlot = slot;
     mountDesk();
   }
@@ -719,11 +720,11 @@ export function mountVisit(doc, questions, live = false) {
     current = item;
     selected.clear();
     show(2, 'Encrypted history', 'Your saved check',
-      p('Read back all 18 answers from ' + (live ? 'Drive.' : 'the simulated Drive.') + ' Sharing a report leaves the source spreadsheet unchanged.', 'lede'),
+      p('Read back all ' + questions.length + ' answers from ' + (live ? 'Drive.' : 'the simulated Drive.') + (shareOn ? ' Sharing a report leaves the source spreadsheet unchanged.' : ''), 'lede'),
       useDesk && body.map && alt('Open body timeline', start),
       digitalAction(2, [item], () => savedCheck(item)),
       p('Saved · ' + checkDate(item.savedAt)),
-      actions(btn('Choose answers to share', selectReport), alt('See how it is saved', inspect), quiet('All checks', history)),
+      actions(shareOn ? btn('Choose answers to share', selectReport) : btn('See how it is saved', inspect), shareOn && alt('See how it is saved', inspect), quiet('All checks', history)),
       details(item, false), p('A download contains readable answers. Keep the file private.', 'warning'),
       actions(alt('Download JSON', () => download(doc, 'test-check.json', toJSON(questions, [item]), 'application/json'))));
     bodyFrom(item, 'From this saved check, ' + checkDate(item.savedAt) + '.');
@@ -743,7 +744,7 @@ export function mountVisit(doc, questions, live = false) {
     show(2, 'Private history', 'Your checks',
       useDesk && body.map && alt('Open body timeline', start),
       digitalAction(2, rows, displayHistory),
-      p(rows.length ? 'Open a check to view it or share selected answers.' : olderRows.length ? 'No new checks saved yet.' : 'No checks saved yet.', 'lede'),
+      p(rows.length ? (shareOn ? 'Open a check to view it or share selected answers.' : 'Open a check to view it.') : olderRows.length ? 'No new checks saved yet.' : 'No checks saved yet.', 'lede'),
       rows.length > 0 && dashboard(doc,h,rows),
       actions(alt('View spreadsheet', inspect)),
       rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
@@ -756,6 +757,7 @@ export function mountVisit(doc, questions, live = false) {
   }
 
   function sharing() {
+    if (!shareOn) return displayHistory();
     if (shares.length) return manageShares();
     return selectReport();
   }
