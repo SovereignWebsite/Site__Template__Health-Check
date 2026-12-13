@@ -28,7 +28,7 @@
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, decryptField, isEncrypted, importDataKey } from './crypto.mjs';
-import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.7.0/index.mjs';
+import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.8.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
@@ -233,8 +233,8 @@ export class DemoStore {
   }
 }
 
-// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.7.0,
-// vendored byte for byte in ../vendor/g17/v0.7.0/ (its manifest.json is checked by tests/vendor.test.mjs).
+// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.8.0,
+// vendored byte for byte in ../vendor/g17/v0.8.0/ (its manifest.json is checked by tests/vendor.test.mjs).
 //
 // What G17 does here:
 // - token.mjs createSession: the GIS token model, the token in memory only (inside G17's closure, never on this
@@ -264,7 +264,7 @@ export class DemoStore {
 // - identity.mjs createIdentity (v0.6.0), on a return visit only: who is signed in, from Google's ID token without a
 //   pop-up window (google.accounts.id, auto_select, FedCM; signature, issuer, audience, expiry and nonce checked by
 //   G17). Identity only: no access token. Drive still comes from a click through grantDrive(), and the account that
-//   grants it must have the same sub. The opt-in remember option of v0.7.0 is not used.
+//   grants it must have the same sub. The opt-in remember option (since v0.7.0) is not used.
 
 export { G17_VERSION };
 export const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
@@ -294,11 +294,11 @@ export function fromG17(err) {
     : /access not granted/.test(m) ? 'scope_missing'
       : /never sent to/.test(m) ? 'host_refused'
         : /not signed in/.test(m) ? 'not_signed_in'
-          // GIS error_callback popup_failed_to_open: the browser blocked Google's window (Safari allows it only from
-          // the tap itself). Not a cancellation: the page offers a fresh tap.
-          : /sign-in did not finish: popup_failed_to_open/i.test(m) ? 'popup_blocked'
-            // The person closed Google's window or chose Cancel (access_denied).
-            : /sign-in (was cancelled|did not finish: popup_closed)/i.test(m) ? 'sign_in_cancelled'
+          // G17 err.reason popup_blocked (GIS popup_failed_to_open): the browser blocked Google's window (Safari allows
+          // it only from the tap itself). Not a cancellation: the page offers a fresh tap.
+          : err.reason === 'popup_blocked' ? 'popup_blocked'
+            // The person closed Google's window (popup_closed) or chose Cancel (access_denied: cancelled).
+            : err.reason === 'popup_closed' || err.reason === 'cancelled' ? 'sign_in_cancelled'
                 : /sign-in (refused|did not finish)/i.test(m) ? 'sign_in_refused'
                   : /Identity Services is not loaded/.test(m) ? 'gis_missing'
                     : /no client ID/.test(m) ? 'not_configured'

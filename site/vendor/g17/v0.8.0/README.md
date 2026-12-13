@@ -2,14 +2,14 @@
 
 Sign in with Google, keep the user's own key in their Drive app data folder, and use Google Sheets as a database, from a static page with no server. Browser ES modules, no build step, no dependencies. Built by cl-1.google.dev@dinis for the Google platform cell (charter steps 1 to 3).
 
-Served at `/api/v0/v0.7/v0.7.0/` (never changed) and `/api/latest/` (moves). Pin the exact version with the `integrity` values in its `manifest.json`.
+Served at `/api/v0/v0.8/v0.8.0/` (never changed) and `/api/latest/` (moves). Pin the exact version with the `integrity` values in its `manifest.json`.
 
 ## Use it
 
 ```html
-<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="https://accounts.google.com/gsi/client" async></script>   <!-- at page load, never in a click (Safari) -->
 <script type="module">
-  import { createSession, newUserKey, openUserKey, columnKey, createAppData, createSheets, generateRecoveryPhrase } from '/api/v0/v0.7/v0.7.0/index.mjs';
+  import { createSession, newUserKey, openUserKey, columnKey, createAppData, createSheets, generateRecoveryPhrase } from '/api/v0/v0.8/v0.8.0/index.mjs';
   const s = createSession({ clientId: CLIENT_ID });            // CLIENT_ID from cl-1.gcp's clients.json
   signInButton.onclick = () => s.signIn();                      // openid email profile
   driveButton.onclick = () => s.grant(['appdata', 'file']);     // asked for only when the user acts
@@ -43,7 +43,7 @@ await s.grant(['metadata']);         // one feature at a time, from a user actio
 Gmail (v0.3.0, reading v0.4.0, changes v0.5.0):
 
 ```js
-import { createSession, createGmail, GMAIL_SCOPES, GMAIL_HOSTS } from '/api/v0/v0.7/v0.7.0/index.mjs';
+import { createSession, createGmail, GMAIL_SCOPES, GMAIL_HOSTS } from '/api/v0/v0.8/v0.8.0/index.mjs';
 const s = createSession({ clientId: CLIENT_ID, scopes: GMAIL_SCOPES, hosts: GMAIL_HOSTS, domain: 'riskmandate.ai' });
 const gmail = createGmail(s);
 await s.signIn(); await s.grant(['metadata']);
@@ -55,7 +55,7 @@ await s.grant(['send']); await gmail.reply(first, 'Thanks');
 Reading (v0.4.0), after the page has warned that read access covers the whole mailbox and the person pressed a button:
 
 ```js
-import { messageText } from '/api/v0/v0.7/v0.7.0/index.mjs';
+import { messageText } from '/api/v0/v0.8/v0.8.0/index.mjs';
 await s.grant(['readonly']);
 const { text, attachments } = messageText(await gmail.get(id, { full: true }));
 bodyElement.textContent = text;                          // never innerHTML
@@ -73,7 +73,7 @@ await gmail.sendDraft(draft.id);
 
 ## Remember the account on this browser (v0.7.0)
 
-Opt-in, with a checked account. Keeps `{ email, scopes, expires }` in local storage, never the token; the next Sign in click sends `login_hint` and asks for the remembered permissions together, so Google's pop-up closes by itself with no chooser or consent.
+Opt-in, with a checked account. Keeps `{ email, scopes, expires }` in local storage, never the token. The expiry rolls forward: it is `days` after the last sign-in or grant, not a fixed date from the first; the next Sign in click sends `login_hint` and asks for the remembered permissions together, so Google's pop-up closes by itself with no chooser or consent.
 
 ```js
 const s = createSession({ clientId: CLIENT_ID, scopes: GMAIL_SCOPES, hosts: GMAIL_HOSTS, account: 'verified', remember: { days: 7 } });
@@ -82,12 +82,31 @@ signInButton.onclick = () => s.signIn();         // still from a click: the pop-
 forgetButton.onclick = () => s.forget();         // or s.signOut(), which also forgets
 ```
 
+## Safari, iPhone and iPad (v0.8.0)
+
+Safari opens Google's window only when the token request runs in the tap itself. `signIn()` and `grant()` ask Google before they return, with nothing awaited, so:
+
+- Load Google Identity Services at page load: the script tag above, or `loadGis()` (one tag, one promise, retried after a failure). Never load it inside a click.
+- In the click handler, call `signIn()` or `grant()` first. Await nothing before it (no IndexedDB, no fetch, no `loadGis()`); start other work after the call, in the same tap.
+- Branch on `err.reason`, not the message: `popup_blocked` (show "Continue with Google"; its tap asks again), `popup_closed` and `cancelled` (the person stopped), `gis_missing` (not loaded: check the connection), `not_this_domain`, `refused`, `unknown`.
+
+```js
+import { createSession, loadGis } from '/api/v0/v0.8/v0.8.0/index.mjs';
+loadGis().catch(() => {});                                        // at page load
+const s = createSession({ clientId: CLIENT_ID });
+button.onclick = () => s.signIn().then(start, (err) => {           // first thing in the tap
+  if (err.reason === 'popup_blocked') showContinueWithGoogle();     // a fresh tap calls s.signIn() again
+  else if (err.reason === 'gis_missing') { say('Google sign-in did not load.'); loadGis().catch(() => {}); }
+  else say(err.message);
+});
+```
+
 ## Automatic sign-in at page load (v0.6.0)
 
 Who is signed in, without a click or a pop-up window, where Google allows it (one Google session that has approved this client). Otherwise Google shows its own UI on the page at load, before any click: the One Tap card or the browser's FedCM account chooser. A page that wants no UI at all at load must not call `autoSignIn()` then. Identity only: no access token.
 
 ```js
-import { createIdentity } from '/api/v0/v0.7/v0.7.0/index.mjs';
+import { createIdentity } from '/api/v0/v0.8/v0.8.0/index.mjs';
 const identity = createIdentity({ clientId: CLIENT_ID });     // same client ID as createSession
 try {
   const me = await identity.autoSignIn();                     // { sub, email, name, picture, hd }
@@ -102,13 +121,13 @@ The first time, Google or the browser shows "Continue as ..." (on the page, not 
 
 | File | Does | Scope |
 |---|---|---|
-| token.mjs | `createSession`: `signIn()`, `grant(['appdata','file'])`, `has()`, `fetch()` (adds the token, Google API hosts only), `signOut()` (revokes) | openid, email, profile, drive.appdata, drive.file |
+| token.mjs | `loadGis()` (v0.8.0); `createSession`: `signIn()`, `grant(['appdata','file'])`, `has()`, `fetch()` (adds the token, Google API hosts only), `signOut()` (revokes) | openid, email, profile, drive.appdata, drive.file |
 | keystore.mjs | `newUserKey`, `openUserKey`, `columnKey`, `encryptCell`, `decryptCell`, `generateRecoveryPhrase` | none |
 | appdata.mjs | `createAppData(session)`: `read`, `write`, `remove`, `saveKeyBlob`, `loadKeyBlob` | drive.appdata |
 | sheets.mjs | `createSheets(session, { columnKey })`: `create`, `append`, `read`, `columns`; column A is `_row`, a random id per row | drive.file |
 | gmail.mjs | `createGmail(session)`: `labels`, `list`, `get` and `thread` (headers; `{ full: true }` with readonly), `send`, `reply` (with Cc), `replyAll`; with modify: `modifyLabels`, `modifyThread`, `trash`, `untrash`, `createLabel`, `createDraft`, `updateDraft`, `listDrafts`, `getDraft`, `sendDraft`; `messageText(message)` (plain text, attachment list, no request) | gmail.metadata, gmail.readonly, gmail.send, gmail.modify |
 | identity.mjs | `createIdentity({ clientId, domain })`: `autoSignIn()` (ID token, auto_select, FedCM, checked: signature, issuer, audience, expiry, nonce), `current()`, `signOut()` (turns automatic sign-in off) | none (identity only, no access token) |
-| errors.mjs | `GoogleApiError` with `status` (HTTP, or 0 for a local refusal) | |
+| errors.mjs | `GoogleApiError` with `status` (HTTP, or 0 for a local refusal) and, on sign-in errors, `reason` (v0.8.0) | |
 
 Security notes: notes/security.md. Changes: notes/release.md.
 

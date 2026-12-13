@@ -5,7 +5,7 @@
 // the ability to override some of the mappings, and store it on the user gdrive)".
 // The pure part (merge, validate, edit, score) comes first and is tested with node --test; the page part runs only in
 // a browser that has the page's #mapping element.
-import { createSession, createAppData } from '../vendor/g17/v0.7.0/index.mjs';
+import { createSession, createAppData } from '../vendor/g17/v0.8.0/index.mjs';
 import { assertApiUrl } from './store.mjs';
 import { loadGis } from './gis.mjs';
 import { liveOrigin, driveClientId } from './visit-config.mjs';
@@ -275,8 +275,8 @@ export function driveAction(drive, fn, say) {
   say('Waiting for Google...');
   return asked.then(() => fn(drive)).then(() => true, (err) => {
     const m = String(err?.message || '');
-    say(/popup_failed_to_open/.test(m) ? 'Google\'s window was blocked. Tap the same button again to open it. Your override is still kept in this browser.'
-      : /was cancelled|popup_closed/.test(m) ? 'Google sign-in was cancelled. Your override is still kept in this browser.'
+    say(err?.reason === 'popup_blocked' ? 'Google\'s window was blocked. Tap the same button again to open it. Your override is still kept in this browser.'
+      : err?.reason === 'popup_closed' || err?.reason === 'cancelled' ? 'Google sign-in was cancelled. Your override is still kept in this browser.'
         : /Identity Services is not loaded/.test(m) ? 'Google sign-in has not loaded. Check the connection, then tap again. Your override is still kept in this browser.'
           : `Google Drive: ${m ? m.slice(0, 200) : 'the request did not complete'}. Your override is still kept in this browser.`);
     return false;

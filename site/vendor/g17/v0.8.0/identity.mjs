@@ -23,6 +23,10 @@ function fromB64u(s) {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 const jsonOf = (s) => { const v = JSON.parse(new TextDecoder().decode(fromB64u(s))); if (!v || typeof v !== 'object' || Array.isArray(v)) throw Error(); return v; };
+// The nonce claim of a credential, unverified, or null when it cannot be read (verify() then refuses it as malformed).
+function nonceOf(token) {
+  try { const c = jsonOf(String(token).split('.')[1]); return typeof c.nonce === 'string' ? c.nonce : null; } catch { return null; }
+}
 function nonce() {
   const b = new Uint8Array(32); crypto.getRandomValues(b);
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -69,7 +73,9 @@ export function createIdentity({ clientId = '', domain = null, timeoutMs = 10000
     let header, claims;
     try { header = jsonOf(parts[0]); claims = jsonOf(parts[1]); } catch { throw refuse('malformed'); }
     if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) throw refuse('not an RS256 token from Google');
-    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', await keyFor(header.kid), fromB64u(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+    let sig;
+    try { sig = fromB64u(parts[2]); } catch { throw refuse('malformed'); } // AD6-2: a bad-length signature is malformed
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', await keyFor(header.kid), sig, new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
     if (!ok) throw refuse('bad signature');
     const t = now() / 1000;
     if (!ID_ISSUERS.includes(claims.iss)) throw refuse('wrong issuer');
@@ -108,7 +114,10 @@ export function createIdentity({ clientId = '', domain = null, timeoutMs = 10000
           id.initialize({
             client_id: clientId, nonce: expected, auto_select: true, itp_support: true,
             cancel_on_tap_outside: true, context: 'signin', ...(domain ? { hd: domain } : {}),
-            callback: (r) => give(resolve, r?.credential),
+            // AD6-1 (v0.8.0): a credential carrying another attempt's nonce (one that arrived after its own attempt timed
+            // out) is ignored here, so it cannot end this attempt; this attempt waits for its own. The nonce read here
+            // is only a filter: verify() still checks the signature and the nonce before anything is believed.
+            callback: (r) => { if (nonceOf(r?.credential) !== null && nonceOf(r.credential) !== expected) return; give(resolve, r?.credential); },
           });
           id.prompt((m) => {
             if (m?.isSkippedMoment?.() || (m?.isDismissedMoment?.() && m.getDismissedReason?.() !== 'credential_returned')) fail();

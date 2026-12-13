@@ -23,6 +23,30 @@ const ALIASES = { 'https://www.googleapis.com/auth/userinfo.email': SCOPES.email
 const OUTSIDE = /org_internal|admin_policy_enforced/i;
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const IDENTITY = ['openid', 'email', 'profile'];
+const POPUP = { popup_failed_to_open: 'popup_blocked', popup_closed: 'popup_closed' };
+export const GIS_URL = 'https://accounts.google.com/gsi/client';
+
+/**
+ * loadGis({ document, timeoutMs }) -> Promise of google.accounts (v0.8.0, AD8-2). Call it at page load, never in a
+ * click: Safari opens Google's window only when signIn()/grant() run in the tap itself, with nothing awaited first.
+ * One script tag per document; a failed load can be tried again.
+ */
+let gisLoading = null;
+export function loadGis({ document = globalThis.document, timeoutMs = 15000 } = {}) {
+  if (globalThis.google?.accounts?.oauth2) return Promise.resolve(globalThis.google.accounts);
+  if (gisLoading) return gisLoading;
+  if (!document) return Promise.reject(new GoogleApiError(0, 'Google Identity Services is not loaded', undefined, 'gis_missing'));
+  gisLoading = new Promise((resolve, reject) => {
+    const fail = () => { gisLoading = null; s.remove(); reject(new GoogleApiError(0, 'Google Identity Services could not be loaded', undefined, 'gis_missing')); };
+    const s = document.createElement('script');
+    const timer = setTimeout(fail, timeoutMs);
+    s.src = GIS_URL; s.async = true;
+    s.onload = () => { clearTimeout(timer); if (globalThis.google?.accounts?.oauth2) { gisLoading = null; resolve(globalThis.google.accounts); } else fail(); };
+    s.onerror = () => { clearTimeout(timer); fail(); };
+    document.head.append(s);
+  });
+  return gisLoading;
+}
 
 const norm = (s) => ALIASES[s] || s;
 const parseScopes = (s) => String(s || '').split(/\s+/).filter(Boolean).map(norm);
@@ -124,7 +148,7 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
   function request(asking, hint = null) {
     if (!clientId) return Promise.reject(new GoogleApiError(0, 'no client ID configured: set it from clients.json (cl-1.gcp)'));
     const gis = gisOf();
-    if (!gis) return Promise.reject(new GoogleApiError(0, 'Google Identity Services is not loaded'));
+    if (!gis) return Promise.reject(new GoogleApiError(0, 'Google Identity Services is not loaded', undefined, 'gis_missing'));
     for (const s of asking) if (!ALLOWED.has(s)) return Promise.reject(new GoogleApiError(0, `scope not allowed: ${s}`));
     const asked = [...new Set(asking)];
     return new Promise((resolve, reject) => {
@@ -138,7 +162,8 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
           if (!r || r.error) {
             forget();
             const code = `${r?.error || ''} ${r?.error_description || ''}`;
-            return reject(new GoogleApiError(401, domain && OUTSIDE.test(code) ? NOT_THIS_DOMAIN : r?.error === 'access_denied' ? 'Sign-in was cancelled, or Google refused it.' : `sign-in refused: ${r?.error || 'no response'}`));
+            return reject(new GoogleApiError(401, domain && OUTSIDE.test(code) ? NOT_THIS_DOMAIN : r?.error === 'access_denied' ? 'Sign-in was cancelled, or Google refused it.' : `sign-in refused: ${r?.error || 'no response'}`,
+              undefined, domain && OUTSIDE.test(code) ? 'not_this_domain' : r?.error === 'access_denied' ? 'cancelled' : 'refused'));
           }
           const granted = parseScopes(r.scope);
           const extra = granted.filter((s) => !asked.includes(s));
@@ -169,7 +194,8 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
           keep(held.email, asked);
           resolve({ scopes: granted, ...(CHECK ? { email: held.email } : {}) });
         },
-        error_callback: (e) => reject(new GoogleApiError(401, `sign-in did not finish: ${e?.type || 'unknown'}`)),
+        // AD8-1: Safari blocks Google's window unless requestAccessToken runs in the tap itself (popup_failed_to_open).
+        error_callback: (e) => reject(new GoogleApiError(401, `sign-in did not finish: ${e?.type || 'unknown'}`, undefined, POPUP[e?.type] ?? 'unknown')),
       });
       client.requestAccessToken();
     });

@@ -1,4 +1,4 @@
-# v0.7.0: security notes
+# v0.8.0: security notes
 
 ## What it protects
 - **The access token** stays in the module's memory: never in localStorage, sessionStorage, IndexedDB, a cookie, a URL or a log (a test greps for them). It is sent only over https to the configured hosts (by default www.googleapis.com and sheets.googleapis.com), with no port or user info in the address, with no referrer and no credentials. A page reload signs the user out.
@@ -14,6 +14,8 @@
 - **Gmail search** (`list({ q })`, cl-1.google.conductor 12 Dec 2026 22:19Z after Semgrep HCPR-1): kept, because once gmail.readonly is held the token can already read the whole mailbox, so search adds no privilege. Conditions for any page using it: readonly is granted only on an explicit user action, never at load; the module never asks for scopes itself; before the grant, the page says that readonly lets it read the whole mailbox.
 - **Remember** (token.mjs, opt-in, v0.7.0): only `{ email, scopes, expires }` is kept in the browser's local storage, never a token; at most 7 days, renewed by a sign-in or grant; only with a checked account (domain or verified). A remembered sign-in must come back as the same account, or its token is revoked and the memory cleared. A doctored entry is removed unread, and can name only permissions on the session's list. Remembered permissions are asked for at the Sign in click, which the person opted into by choosing to be remembered.
 - **Automatic sign-in** (identity.mjs, v0.6.0): an ID token is believed only after its RS256 signature checks against Google's published keys and its issuer, audience (and azp), expiry, issue time, nonce (fresh per attempt, so a token captured earlier cannot be replayed into a new attempt), subject and verified email check; any other alg is refused before a key is used. It carries identity only, never an access token or a scope, so it cannot reach any API. The raw token is not kept or returned. Nothing goes to storage. `signOut()` turns Google's automatic sign-in off for the site.
+- **Sign-in from the tap** (v0.8.0): `signIn()` and `grant()` call GIS requestAccessToken before returning, with nothing awaited (a test holds them to it), so Safari opens Google's window. `loadGis()` adds one script tag for https://accounts.google.com/gsi/client only. `err.reason` is a fixed word, never text from Google.
+- **A late ID token** (v0.8.0, AD6-1): a credential whose nonce is not the current attempt's is ignored before settling, so a token left over from a timed-out attempt can neither be believed nor end the next attempt.
 - **Drive queries** take only file names matching `[A-Za-z0-9._-]{1,100}`, so a name cannot change the query.
 
 ## What it does not protect
@@ -23,4 +25,4 @@
 - With remember on, anything that can read this site's storage (a script injected into the page, an extension, someone with the device) learns the remembered email address and which Gmail or Drive permissions it granted, until it expires or the person signs out. It does not get a token: using the permissions still needs that Google account signed in on the browser. Pages should say so next to the option and offer Sign out.
 - Automatic sign-in shows a page who the browser's Google account is. On a shared computer, whoever is signed in to Google in that browser, and has used the site before, is signed in to the page as themselves (their own data, never another person's). Pages should offer End session, which calls `signOut()`.
 - The ID token's name and picture are Google's profile values: show them as text and check the picture's address before using it (https, Google's photo host).
-- v0.1.0 to v0.5.0 attested by cl-1.security.semgrep (v0.5.0: Site__Platform__Semgrep 9ed85f9); v0.6.0 and v0.7.0 not yet. identity.mjs is tested against a stand-in for google.accounts.id and keys made in the test, not yet against Google.
+- v0.1.0 to v0.7.0 attested by cl-1.security.semgrep (v0.5.0: Site__Platform__Semgrep 9ed85f9; v0.6.0 and v0.7.0: da5d762); v0.8.0 not yet. identity.mjs is tested against a stand-in for google.accounts.id and keys made in the test, not yet against Google.

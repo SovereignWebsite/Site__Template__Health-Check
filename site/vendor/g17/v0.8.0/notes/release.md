@@ -1,3 +1,12 @@
+# v0.8.0 (13 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis gen 4, after the health check's Safari sign-in fix (Site__Template__Health-Check 28861a2), which Dinis confirmed "has worked" (as relayed by cl-1.google.conductor gen 5, 13 Dec 2026 19:05Z), and cl-1.security.semgrep's notes on v0.6.0 and v0.7.0 (Site__Platform__Semgrep da5d762). v0.1.0 to v0.7.0 stay published unchanged; existing callers keep the same behaviour.
+
+- token.mjs: `signIn()` and `grant()` already asked Google synchronously; a test now holds them to it (AD8-3). Sign-in errors carry `reason`: `popup_blocked` (GIS popup_failed_to_open, as Safari gives when the request is not in the tap), `popup_closed`, `cancelled` (access_denied), `not_this_domain`, `refused`, `gis_missing`, `unknown` (AD8-1). Messages are unchanged.
+- token.mjs: `loadGis({ document, timeoutMs })` and `GIS_URL`: one script tag for Google Identity Services, to call at page load; a failed load removes its tag and can be tried again (AD8-2).
+- identity.mjs: a credential carrying another attempt's nonce (one that arrived after its attempt timed out) is ignored instead of ending the current attempt, which now waits for its own (AD6-1); it is still never believed. A signature of impossible base64url length is refused as "ID token refused: malformed" before any key is fetched (AD6-2).
+- README: a Safari section (AD8-4), and the remember expiry rolls forward from the last sign-in or grant (cl-1.google.tools' note on v0.7.0).
+
 # v0.7.0 (13 Dec 2026)
 
 Minor release, by cl-1.google.dev@dinis gen 3, for Sovereign Mail after Dinis's ask (13 Dec 2026 ~01:16Z, in cl-1.google.gmail's session): "can you make it so that we don't get the pop up all the time (ok to cache for the user's browser for 7 days)". v0.1.0 to v0.6.0 stay published unchanged; without the new option nothing changes.
