@@ -850,13 +850,14 @@ async function deskVisit(t) {
   class MapNode extends Element {
     querySelectorAll() { return []; }
     querySelector() { return null; }
+    remove() {}
   }
   const boxes=Object.fromEntries(['screen','status','steps','session'].map(k=>[k,new MapNode('div')]));
   const paper={prepend(node){ boxes.panel=node; },classList:{add(){}}};
   const doc={ location:{origin:liveOrigin,protocol:'https:',hash:'',search:''},
     body:{dataset:{mode:'rehearsal'}},getElementById:id=>boxes[id],createElement:tag=>new MapNode(tag),
     createElementNS:(_,tag)=>new MapNode(tag),querySelector:s=>s==='.paper'?paper:null,
-    defaultView:{fetch:async()=>({ok:true,json:()=>map})} };
+    defaultView:{fetch:async()=>({ok:true,json:()=>map}),addEventListener(){},removeEventListener(){}} };
   await mountVisit(doc,questions,false);
   await new Promise(resolve=>setImmediate(resolve));
   const all=()=>['screen','steps'].flatMap(k=>boxes[k].controls());
@@ -877,6 +878,27 @@ test('Where it hurts: a rating before the first question carries into that check
   assert.ok(!ui.asked());
   assert.match(ui.screen.textContent,/Quick check/);
   assert.match(ui.panel.textContent,/Knees: Pain 6 of 10/);
+});
+
+test('R10-06 and R10-08: once the check starts the map asks for an answer, and the adaptive check-in sits below the questions', async t => {
+  const ui=await deskVisit(t);
+  assert.match(ui.panel.textContent,/Start a check and watch it change as you answer\./);
+  await ui.tap('Start a new check');
+  assert.match(ui.screen.textContent,/Quick check/);
+  assert.match(ui.panel.textContent,/Answer a question to see it change\./);
+  assert.doesNotMatch(ui.panel.textContent,/Start a check/);
+  const names=ui.screen.controls().filter(el=>el.tagName==='BUTTON').map(el=>el.textContent);
+  assert.ok(!names.includes('Back to adaptive check-in'),'not "Back to" a check-in the patient never opened');
+  assert.equal(names.at(-1),'Try the adaptive check-in instead');
+  assert.ok(names.indexOf('Continue')<names.indexOf('Try the adaptive check-in instead'));
+  // From the adaptive check-in into the full form, "Back to" is true, and it still sits below the questions.
+  await ui.tap('Try the adaptive check-in instead');
+  assert.match(ui.screen.textContent,/Check in/);
+  await ui.tap('Full 18-question form');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(ui.screen.textContent,/Section 1 of/);
+  const back=ui.screen.controls().filter(el=>el.tagName==='BUTTON').map(el=>el.textContent);
+  assert.equal(back.at(-1),'Back to adaptive check-in');
 });
 
 test('Where it hurts: an abandoned draft asks at New check; Keep keeps and Start fresh clears', async t => {

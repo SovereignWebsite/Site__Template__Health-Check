@@ -74,8 +74,11 @@ export function mountVisit(doc, questions, live = false) {
       if (next >= 0 && list[next].name === 'Where it hurts') question(next);
     } else question(Math.min(index, list.length - 1));
   }
+  // R10-06: once a question is on screen the check has started, so the map no longer asks the patient to start one.
+  let asking = false;
+  const idleText = () => asking ? 'Answer a question to see it change.' : 'Start a check and watch it change as you answer.';
   const drawBody = () => bodyView ? body.show(bodyView.answers, bodyView.text, false, savedPains[bodyView.id]) :
-    body.show(answers, Object.keys(answers).length ? 'From your answers in this check, as you go.' : 'Start a check and watch it change as you answer.', true);
+    body.show(answers, Object.keys(answers).length ? 'From your answers in this check, as you go.' : idleText(), true);
   // One set of listeners per screen element, even when End and clear mounts the visit again.
   if (!bodyHooks.has(screen)) {
     screen.addEventListener?.('input', () => bodyHooks.get(screen)());
@@ -192,6 +195,7 @@ export function mountVisit(doc, questions, live = false) {
       ...(owner ? [profile(owner)] : []),
       quiet('End session', confirmEnd));
     onQuick = null;
+    asking = tab === 0 && (kicker.startsWith('Section') || kicker.startsWith('New check  /  short'));
     screen.replaceChildren(...(heading ? [p(kicker, 'eyebrow'), h('h2', {}, heading)] : []), ...content.flat().filter(Boolean));
     bodyView = null;
     drawBody();
@@ -436,7 +440,6 @@ export function mountVisit(doc, questions, live = false) {
       h('progress', { max: list.length, value: i + 1, 'aria-label': 'Questionnaire progress' }),
       body.quick && (list === groups ? quiet('Quick check (' + count + ' questions)', () => { quick = true; question(0); }) :
         quiet('All 18 questions', () => { quick = false; question(0); })),
-      rehearsal && adaptiveFactory && quiet('Back to adaptive check-in', adaptiveStart),
       group.questions.flatMap(q => [asked(q), control(q)]),
       actions(alt('Back', () => i ? question(i - 1) : start()), btn(i + 1 === list.length ? 'Review answers' : 'Continue', () => {
         const issue = validateAnswers(group.questions, answers).errors[0];
@@ -444,7 +447,11 @@ export function mountVisit(doc, questions, live = false) {
         if (i + 1 === list.length && list !== groups) quickDone();
         else if (i + 1 === list.length) review();
         else question(i + 1);
-      })));
+      })),
+      // R10-08: the short check-in is another way through the same check, not a way out of it. It sits below the
+      // questions and their Continue, and says "Back to" only when the patient came from it.
+      rehearsal && adaptiveFactory && quiet(activeDraft?.answers === answers ? 'Back to adaptive check-in' :
+        'Try the adaptive check-in instead', adaptiveStart));
     if (list !== groups) onQuick = 'question';
   }
   // The end of the quick check: the body map beside it shows the result; saving takes the other questions too.
