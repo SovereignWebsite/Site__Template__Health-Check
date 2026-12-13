@@ -43,3 +43,8 @@ footer .sws-version{opacity:1;color:var(--fg)}
 .notice{background:#fff4d6;color:#5a4300;border:1px solid currentColor;border-radius:8px;padding:.6rem .9rem;margin:0 0 1.2rem;font-weight:600}
 @media (prefers-color-scheme:dark){.notice{background:#2e2712;color:#f3dd9b}}
 .links{display:flex;flex-wrap:wrap;gap:.4rem 1.25rem;font-weight:600}
+/* The version bar the build adds above every page: its two links at least 24px high, so a finger can hit them (WCAG 2.2, 2.5.8 target size; R11-04). */
+.sws-top a{display:inline-block;min-height:24px;line-height:24px}
+/* With the version bar above the page, the Sovereign Website credit sits just below it rather than on top of its
+   "what changed" link (both were in the top right corner; R11-04). */
+.sws-top~.family-credit{--family-top:2.35rem}
