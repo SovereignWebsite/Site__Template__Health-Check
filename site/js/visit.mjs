@@ -10,6 +10,9 @@ import { createRehearsal } from './rehearsal.mjs';
 import { reportText, recipientEmail } from './visit-model.mjs';
 import { driveClientId, liveOrigin } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
+// Test data panel (sample profiles, past dates, series): see the block after sample() below.
+import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
+import { samplePanel } from './sample-panel.mjs';
 
 // Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay
 // in this tab, on the live site as well as locally. Never in Google mode until sharing and export are designed (H11).
@@ -158,6 +161,7 @@ export function mountVisit(doc, questions, live = false) {
         p('Open your saved checks without answering again. Google asks for Drive access when you open them.'),
         actions(btn('Open history', history), quiet('Inspect stored data', inspect))),
       actions(btn('Fill with sample answers', sample), alt('Start questionnaire', () => question(0))),
+      sampleTools(),
       h('ol', { class: 'journey' },
         journey('Check in', 'Review your answers and save an encrypted copy.'),
         journey('Share a report', 'Choose exactly what the test doctor can read.'),
@@ -172,6 +176,32 @@ export function mountVisit(doc, questions, live = false) {
     pending = null;
     review();
   }
+  // ---- Test data panel: sample profiles, past dates and series (logic in sample-profiles.mjs) ----
+  // Past dates and series stay in the rehearsal; in Google mode a profile only fills the form and a save is dated now.
+  function sampleTools() {
+    return samplePanel({ h, button: btn, rehearsal: Boolean(sim), fill: fillProfile, series: sampleSeries });
+  }
+  function fillProfile(level, ago, unit) {
+    current = null;
+    selected.clear();
+    answers = profileAnswers(questions, level);
+    const savedAt = sim && ago ? backdate(new Date(), ago, unit) : null;
+    pending = savedAt ? { id: crypto.randomUUID(), savedAt, label: 'Synthetic test visit', answers: { ...answers } } : null;
+    review();
+    status.textContent = PROFILES[level - 1].label + '. ' + (savedAt ? 'Saving dates this check ' +
+      new Date(savedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + '.' : 'Saving dates this check now.');
+  }
+  function sampleSeries(options) {
+    if (!sim) return;
+    return connectDrive(async () => {
+      const items = generateSeries(questions, { ...options, now: new Date().toISOString(), seed: 2026 + rows.length });
+      for (const item of items) await drive.save({ ...item, id: crypto.randomUUID() });
+      exists = true;
+      record('Added ' + items.length + ' fictional sample checks to the rehearsal history.');
+      await history();
+    });
+  }
+  // ---- End of test data panel ----
   function questionnaire() {
     if (Object.keys(answers).length) question(index);
     else start();
