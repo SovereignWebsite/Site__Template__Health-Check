@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createUserKey, unwrapUserKey, encryptField, decryptField, isEncrypted, checkPassphrase, keyWrapData, cellData,
+  createUserKey, unwrapUserKey, createDataKey, importDataKey, migrateUserKey, encryptField, decryptField, isEncrypted, checkPassphrase, keyWrapData, cellData,
   PBKDF2_ITERATIONS, PBKDF2_MIN_ITERATIONS, PBKDF2_MAX_ITERATIONS, MIN_PASSPHRASE_LENGTH, KEY_WRAP_CONTEXT,
 } from '../site/js/crypto.mjs';
 
@@ -92,4 +92,28 @@ test('H4: a cell moved to another column, row or sheet fails to decrypt, as does
   const other = await createUserKey('another test passphrase', OWNER);
   await assert.rejects(decryptField(other.key, at('r1', 'alcohol_units', 'sheet-1'), cell));
   await assert.rejects(encryptField(made.key, { sheet: 'demo', fieldId: 'mood' }, 1), (e) => e.code === 'cell_context_missing');
+});
+
+test('data key (Google visit, no passphrase): random, non-extractable once imported, strict record; migration keeps the same key', async () => {
+  const a = await createDataKey(), b = await createDataKey();
+  assert.notEqual(a.record.raw, b.record.raw);
+  assert.equal(a.key.extractable, false);
+  assert.deepEqual(Object.keys(a.record).sort(), ['created', 'key', 'kind', 'raw', 'version']);
+  const imported = await importDataKey(a.record);
+  assert.equal(imported.extractable, false);
+  const cell = await encryptField(a.key, at('r1', 'mood'), 3);
+  assert.equal(await decryptField(imported, at('r1', 'mood'), cell), 3);
+  await assert.rejects(decryptField(b.key, at('r1', 'mood'), cell), (e) => e.code === 'cell_open_failed');
+  for (const bad of [null, { ...a.record, version: 2 }, { ...a.record, kind: 'health-check-user-key' },
+    { ...a.record, raw: btoa('too short') }, { ...a.record, raw: '%%%' }, { ...a.record, key: { name: 'AES-GCM', length: 128 } }]) {
+    await assert.rejects(importDataKey(bad), (e) => e.code === 'key_format');
+  }
+  // Migration: the wrapped key opens once with its passphrase and becomes the same key as a data key record.
+  const moved = await migrateUserKey(made.wrapped, PASS, OWNER);
+  assert.equal(moved.key.extractable, false);
+  assert.ok(!('wrappedKey' in moved.record) && !('kdf' in moved.record));
+  const old = await encryptField(made.key, at('r2', 'stress'), 'high');
+  assert.equal(await decryptField(moved.key, at('r2', 'stress'), old), 'high');
+  assert.equal(await decryptField(await importDataKey(moved.record), at('r2', 'stress'), old), 'high');
+  await assert.rejects(migrateUserKey(made.wrapped, 'another test passphrase', OWNER), (e) => e.code === 'key_open_failed');
 });

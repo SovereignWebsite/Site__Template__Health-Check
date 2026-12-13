@@ -21,7 +21,7 @@ def local(route):
     route.fulfill(path=path, content_type='text/javascript' if path.suffix in ['.mjs','.js'] else None)
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'), args=['--enable-unsafe-swiftshader'])
     page = browser.new_page(viewport={'width':1366,'height':1050}, reduced_motion='reduce')
     page.set_default_timeout(5000)
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -45,9 +45,65 @@ with sync_playwright() as pw:
         click('Preview selection')
         assert page.locator('iframe').count() == 0
         click('View in 3D')
-        page.frame_locator('iframe').locator('canvas').wait_for()
+        page.frame_locator('iframe').locator('#world canvas').wait_for()
         assert page.locator('iframe').get_attribute('sandbox') == 'allow-scripts'
         return page.frames[1]
+    def mode(frame, name):
+        frame.locator('.toolbar [data-mode="' + name + '"]').click()
+        frame.locator('.shell[data-mode="' + name + '"]').wait_for()
+        assert not frame.locator('[data-action="edit"], [data-action="add"], [data-action="notes"], [data-sample]').count()
+    def reading(frame, value, unit=None):
+        assert frame.locator('.reading strong').text_content() == value
+        assert frame.locator('.reading span').all_text_contents() == ([unit] if unit else [])
+    def text_table(frame, projection):
+        mode(frame, 'text')
+        visits = projection['visits'][::-1]
+        assert frame.locator('.textview thead th').all_text_contents() == ['Question'] + [v['label'] for v in visits]
+        rows = frame.locator('.textview tbody tr')
+        assert rows.count() == len(projection['questions'])
+        def formatted(q, a):
+            if a['state'] != 'value':
+                return a['state'].capitalize()
+            value = a['value']
+            if q['type'] == 'boolean':
+                return 'Yes' if value else 'No'
+            if q['type'] == 'choice':
+                return next(o['label'] for o in q['options'] if o['value'] == value)
+            if q['type'] == 'scale':
+                return f"{value} / {q['max']}"
+            return f"{value:,} {q['unit']}".strip()
+        for index, question in enumerate(projection['questions']):
+            row = rows.nth(index)
+            assert row.locator('th').text_content() == question['text']
+            assert row.locator('td').all_text_contents() == [
+                formatted(question, v['answers'][question['id']]) for v in visits]
+    def gone(frame):
+        # A heavier renderer can take a moment to tear down after the host removes the frame.
+        for _ in range(50):
+            if frame.is_detached():
+                return True
+            page.wait_for_timeout(100)
+        return False
+    def targets(frame, width):
+        # Every visible control is at least 44 by 44 CSS pixels. Visit stops and history bars may be narrower in a
+        # long series (Previous, Next, Compare and the arrow keys are their 44px equivalents); figure labels get a
+        # 44px hit area from ::after.
+        small = frame.evaluate("""() => {
+          const root = document.querySelector('.dm-mount').shadowRoot, out = [];
+          for (const el of root.querySelectorAll('button,select,input')) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue;
+            if (el.classList.contains('annotation')) {
+              if (getComputedStyle(el, '::after').height !== '44px') out.push('annotation');
+              continue;
+            }
+            const narrowOk = el.closest('.stops,.sparks,.dh-track');
+            if (r.height < 43.5 || (!narrowOk && r.width < 43.5))
+              out.push((el.dataset.action || el.dataset.mode || el.id || el.className || el.localName) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+          }
+          return out;
+        }""")
+        assert not small, (width, small)
     def axe(context):
         if not os.getenv('AXE'):
             return
@@ -56,7 +112,7 @@ with sync_playwright() as pw:
           values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(x=>[x.id,x.nodes[0].target])""")
         assert not issues, issues
 
-    for path in ['/google/?digitalMe=1']:
+    for path in ['/visit/?digitalMe=0', '/google/?digitalMe=1']:
         page.goto(origin + path)
         page.locator('#screen button').first.wait_for()
         if button('Fill with sample answers').count():
@@ -86,9 +142,13 @@ with sync_playwright() as pw:
     assert data['visits'] == [{'label':'Visit 1','answers':{
         'sleep_hours':{'state':'value','value':0},'wake_rested':{'state':'value','value':False}}}]
     assert [q['id'] for q in data['questions']] == ['sleep_hours','wake_rested']
-    assert frame.locator('dd strong').all_text_contents() == ['0 hours','No']
+    reading(frame, '0', 'hours')
+    frame.locator('#question').select_option('1')
+    reading(frame, 'No')
+    text_table(frame, data)
+    axe(frame)
     click('Change selection')
-    assert frame.is_detached() and page.locator(':checked').count() == 3
+    assert gone(frame) and page.locator(':checked').count() == 3
     click('Cancel')
     button('Save encrypted check').first.click()
     click('Digital Me')
@@ -109,13 +169,29 @@ with sync_playwright() as pw:
         check(index)
     frame = view()
     count = len(requests)
-    assert frame.locator('dd strong').first.text_content() == '8.5 hours'
-    assert frame.locator('dd span').first.text_content() == 'Visit 1 · 0 hours'
-    frame.get_by_text('Visit 1', exact=True).click()
-    assert frame.locator('dd strong').first.text_content() == '0 hours'
-    frame.get_by_text('Visit 2', exact=True).click()
-    frame.get_by_role('button', name='Rotate right').press('Enter')
-    frame.get_by_role('button', name='Front view').click()
+    data = page.evaluate('window.lastProjection')
+    assert len(data['visits']) == 2 and len(data['questions']) == 7
+    reading(frame, '8.5', 'hours')
+    assert frame.locator('.versus span').text_content() == 'Visit 1 · 0 hours'
+    assert frame.locator('.versus b').text_content() == '+8.5'
+    frame.locator('[data-stop="0"]').click()
+    reading(frame, '0', 'hours')
+    assert not frame.locator('.versus').count()
+    frame.locator('[data-stop="0"]').press('ArrowRight')
+    reading(frame, '8.5', 'hours')
+    text_table(frame, data)
+    mode(frame, 'timeline')
+    frame.locator('.dm-history .dh-entry').first.click()
+    reading(frame, '0', 'hours')
+    frame.locator('.dm-history .dh-entry').last.click()
+    reading(frame, '8.5', 'hours')
+    for presentation in ['graph', 'observatory', 'hologram', 'human']:
+        mode(frame, presentation)
+        assert frame.locator('#world canvas').is_visible()
+        reading(frame, '8.5', 'hours')
+        assert frame.locator('.versus span').text_content() == 'Visit 1 · 0 hours'
+    frame.get_by_role('button', name='Turn to the opposite side').press('Enter')
+    frame.get_by_role('button', name='Reset camera').click()
     axe(frame)
     axe(page)
     for width in [320,390,820,1180,1366]:
@@ -126,11 +202,59 @@ with sync_playwright() as pw:
         assert frame.evaluate('document.body.scrollHeight <= innerHeight + 1'), width
         if os.getenv('CAPTURE') and width in [390,1366]:
             page.screenshot(path=os.environ['CAPTURE']+str(width)+'.png',full_page=True)
+    # The selected question, visit, mode and comparison survive every resize.
+    page.wait_for_timeout(200)
+    reading(frame, '8.5', 'hours')
+    assert frame.locator('.shell').get_attribute('data-mode') == 'human'
+    assert frame.locator('.versus span').text_content() == 'Visit 1 · 0 hours'
+    # The large view lists the topic's questions apart from their observations; a row selects its question.
+    rows = frame.locator('.topic-list [data-topicq]')
+    if rows.count():
+        assert frame.locator('.topic-list .tl-head span').all_text_contents() == ['Question', 'Observation']
+        assert frame.locator('.topic-list [aria-pressed=true]').count() == 1
+        last = rows.last
+        last.click()
+        assert frame.locator('#question').input_value() == last.get_attribute('data-topicq')
+        rows.first.click()
+    for width in [390, 1366]:
+        page.set_viewport_size({'width':width, 'height':1050})
+        page.wait_for_timeout(160)
+        targets(frame, width)
+    # Compact: 44px controls, no second scroll region, the same answer.
+    frame.locator('.actions [data-action=studio]').click()
+    frame.locator('.choice [data-size=Compact]').click()
+    for width in [390, 768, 820, 1366]:
+        page.set_viewport_size({'width':width, 'height':1050})
+        page.wait_for_timeout(160)
+        assert frame.locator('.shell').get_attribute('data-size') == 'Compact'
+        reading(frame, '8.5', 'hours')
+        targets(frame, width)
+        assert frame.evaluate("""() => [...document.querySelector('.dm-mount').shadowRoot.querySelectorAll('.details,.panel')]
+          .every(el => el.scrollHeight <= el.clientHeight + 1 || getComputedStyle(el).overflowY === 'visible')"""), width
+        assert not frame.locator('.topic-list').count()
+        assert frame.evaluate('document.body.scrollHeight <= innerHeight + 1'), width
+    axe(frame)
+    # Focus from Timeline: say why the figure appears, then bring Timeline back with the same visit and question.
+    frame.locator('.actions [data-action=studio]').click()
+    frame.locator('.choice [data-size=Full]').click()
+    mode(frame, 'timeline')
+    frame.locator('.dm-history .dh-entry').first.click()
+    question = frame.locator('#question').input_value()
+    frame.locator('.actions [data-action=studio]').click()
+    frame.locator('.choice [data-size=Focus]').click()
+    frame.locator('.shell[data-mode=human][data-size=Focus]').wait_for()
+    assert 'Timeline returns' in frame.locator('#status').text_content()
+    frame.locator('[data-action=wide]').click()
+    frame.locator('.shell[data-mode=timeline][data-size=Full]').wait_for()
+    reading(frame, '0', 'hours')
+    assert frame.locator('#question').input_value() == question
+    frame.locator('.dm-history .dh-entry').last.click()
+    mode(frame, 'human')
     assert count == len(requests)
     assert all(not urlsplit(url).query or urlsplit(url).query.startswith(('digitalMe=','v=')) for url in requests)
     click('History')
     button('Open check 1').wait_for()
-    assert frame.is_detached() and not page.locator('iframe').count()
+    assert gone(frame) and not page.locator('iframe').count()
     click('Open check 1')
     click('Choose answers to share')
     assert not page.locator(':checked').count()

@@ -1,11 +1,16 @@
 
 const $=sel=>document.querySelector(sel), root=$('#root'),modal=$('#modal'),live=$('#live')
-const icons={arrow:'M4 12h15m-6-6 6 6-6 6',close:'M6 6l12 12M18 6 6 18',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',down:'M6 9l6 6 6-6',code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',tick:'M4 12l5 5L20 6',book:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',export:'M4 16v5h16v-5M12 3v13m-5-5 5 5 5-5',ext:'M6 18 18 6M7 6h11v11',lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3',reset:'M3 11a9 9 0 1 1 2 7M3 4v7h7',back:'M20 12H5l6-6M5 12l6 6',doc:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4',history:'M3 12a9 9 0 1 0 3-6l-3 3M3 4v5h5m4-2v6l3 2',options:'M3 7h7m4 0h7M3 17h11m4 0h3M10 5h4v4h-4zM14 15h4v4h-4z'}
+function feedback(i,t,pack=false){
+ const url='../feedback/?design='+(Number(i)+1)+'&theme='+encodeURIComponent(t)+(pack?'&view=pack':'')
+ return `<a class="btn feedback" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Feedback (opens in a new tab)" title="Feedback (opens in a new tab)">${ic('comment')}<span>Feedback</span></a>`
+}
+const icons={comment:'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2zM8 9h8M8 13h5',arrow:'M4 12h15m-6-6 6 6-6 6',close:'M6 6l12 12M18 6 6 18',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',down:'M6 9l6 6 6-6',code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',tick:'M4 12l5 5L20 6',book:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',export:'M4 16v5h16v-5M12 3v13m-5-5 5 5 5-5',ext:'M6 18 18 6M7 6h11v11',lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3',reset:'M3 11a9 9 0 1 1 2 7M3 4v7h7',back:'M20 12H5l6-6M5 12l6 6',doc:'M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4',history:'M3 12a9 9 0 1 0 3-6l-3 3M3 4v5h5m4-2v6l3 2',options:'M3 7h7m4 0h7M3 17h11m4 0h3M10 5h4v4h-4zM14 15h4v4h-4z'}
 const ic=s=>`<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[s]}"/></svg>`
 const B=(act,label,cls='',extra='')=>`<button type="button" data-act="${act}" class="${cls}" ${extra}>${label}</button>`
 const link=(url,name,cls='')=>`<a href="${url}" rel="noopener noreferrer" target="_blank" class="${cls}">${name}</a>`
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const names=['Clay','Lagoon','Iris','Carbon','High contrast']
+const pulse=`<svg aria-hidden="true" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="var(--accent)"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="var(--on-accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`
 const glyph=`<svg aria-hidden="true" viewBox="0 0 36 36" fill="none"><path d="M2 22L17 30L33 22V27L17 35L2 27Z" fill="var(--fg)"/><path d="M2 14L17 22L33 14V19L17 27L2 19Z" fill="var(--fg)"/><path d="M2 10L17 2L33 10L17 18Z" fill="var(--accent)"/></svg>`
 const sw='https://sovereignwebsite.ai/',gh='https://github.com/SovereignWebsite/'
 const params=new URLSearchParams(location.search)
@@ -31,14 +36,17 @@ function draw(focus='',msg=''){
  if(typeof history!=='undefined'&&location.protocol.startsWith('http')){try{history.replaceState(null,'','?'+url.toString()+location.hash)}catch{}}
  document.documentElement.dataset.theme=theme
  document.documentElement.dataset.design=String(design+1)
- root.innerHTML=`<header><div class="wrap head"><a class="brand" href="#main">${glyph}${product}</a><nav class="nav" aria-label="Design and development">
+ root.innerHTML=`<header><div class="wrap head"><a class="brand" href="../../">${pulse}${product}</a>
+ <nav class="sitenav" aria-label="${product}"><a href="../../visit/?example=1">Try an example</a><a href="../../privacy/">Privacy</a></nav>
+ <div class="nav labbar" role="group" aria-label="Design lab"><span class="labname wideonly">Design lab</span>
  ${B('designs',ic('grid')+'<span class="fullword">Choose a design</span><span class="mini">Designs</span>','','aria-label="Choose a design"')}
  ${B('themes','<span class="themeDot" aria-hidden="true"></span><span class="hidetab paletteName">'+themeName(theme)+'</span>'+ic('down'),'','aria-label="Choose a theme"')}
- ${B('fork',ic('code')+'<span class="hidetab">API &amp; fork</span>','fork','aria-label="API and fork"')}
- ${B('packs',ic('book')+'<span class="wideonly">Design pack</span>','','aria-label="Admin design pack"')}</nav></div></header>
+ ${feedback(design,theme)}</div></div></header>
  <main id="main" tabindex="-1" class="wrap bodyframe" data-design="${design}">${view(design)}</main>
- <div class="wrap between" id="labcredits"><div>Built by ${link(sw,'Sovereign Website')}<br><span class="hint">${disclaimer}</span></div>
- <div class="row">${B('packs','Admin · Design packs')}${B('compare','Compare designs')}${B('fork','API &amp; fork')}${B('custom','Get a custom version '+ic('ext'),'flat')}</div></div>`
+ <div class="wrap labfoot" id="labcredits"><div class="foot-brand"><a class="brand" href="../../">${pulse}${product}</a><p class="hint">${disclaimer}</p><p class="hint">Built by ${link(sw,'Sovereign Website')}</p></div>
+ <nav aria-labelledby="foot-product"><h2 id="foot-product">Product</h2><ul><li><a href="../../">Home</a></li><li><a href="../../how-it-works/">How it works</a></li><li><a href="../../privacy/">Privacy</a></li><li><a href="../../terms/">Terms</a></li></ul></nav>
+ <nav aria-labelledby="foot-lab"><h2 id="foot-lab">Design lab</h2><ul><li><a href="../">All designs</a></li><li>${B('compare','Compare designs')}</li><li>${B('packs','Design packs')}</li></ul></nav>
+ <nav aria-labelledby="foot-build"><h2 id="foot-build">Build with it</h2><ul><li>${B('fork','API &amp; fork')}</li><li>${B('custom','Get a custom version')}</li><li>${link(gh+repository,'Source code')}</li></ul></nav></div>`
  const target=$('#sitefooter')
  if(target?.prepend){target.querySelector('#labcredits')?.remove();target.prepend($('#labcredits'))}
  if(focus){let el=root.querySelector(focus)||$('#main');if(el.disabled)el=el.closest('.counter')?.querySelector('button:not(:disabled)')||$('#main');el.focus({preventScroll:true});const r=el.getBoundingClientRect();if(r.top<0||r.bottom>window.innerHeight||(!focus.startsWith('[data-act="themes')&&r.top<76&&el.closest?.('main')))el.scrollIntoView({block:'nearest'})}

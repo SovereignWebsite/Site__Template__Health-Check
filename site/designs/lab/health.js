@@ -5,7 +5,7 @@ const parts=['Full wellbeing template','Illustrated questionnaire','Visit histor
 const concepts=[['Daybreak','Walk through a fictional visit, one chapter at a time.'],['Journal','Explore six earlier visits and a draft side by side.'],['Atlas','Enter through any of five illustrated topics.'],['Reader view','Decide which answers a second person can see.'],['Visit sheet','Scan, edit and print the whole questionnaire.']]
 const groups=[...new Set(healthQuestions.map(q=>q.group))]
 const qset=g=>healthQuestions.filter(q=>q.group===groups[g])
-const stamp=()=>'<div class="tagline"><span class="dot"></span><strong>Fictional demo</strong> / No account needed</div>'
+const stamp=(label='Personal health check')=>'<p class="tagline"><strong>'+label+'</strong><span class="sample">Sample answers</span></p>'
 const art=n=>gardenArt(n,theme,'art'+(++unique))
 const metrics=['sleep_hours','exercise_days','outdoor_minutes','energy','water_glasses']
 const labels=['Sleep','Exercise','Outdoors','Energy','Water']
@@ -26,10 +26,11 @@ function questionUI(q){
 }
 function guide(){
  if(chapter<0)return `<section class="sunrise card"><div class="welcome stack">${stamp()}<h1>A moment<br>to <em>check in.</em></h1><p>Follow Sam through 18 wellbeing questions. Choose what stays private and what a reader can see.</p><div class="row">${B('begin','Try a sample visit '+ic('arrow'),'main')}${B('review','See summary','flat')}</div><p class="hint">Use fictional answers only. This demo stays in this tab. It offers no medical advice.</p></div><div class="land">${art(0)}</div></section>
+ <ol class="steps">${[['Check in','Answer 18 questions across five areas of daily life.'],['Review','See every answer on one page before you save.'],['Choose what to share','Preview a separate copy and decide what a reader sees.']].map(([t,d],i)=>'<li><span>0'+(i+1)+'</span><div><h2>'+t+'</h2><p>'+d+'</p></div></li>').join('')}</ol>
  <div class="under between"><div class="row">${ic('lock')}<div><strong>You choose what leaves the visit.</strong><div class="small">Nothing goes to Google or a doctor in this demo.</div></div></div>${B('privacy','How storage works '+ic('arrow'),'line')}</div>`
  if(chapter===5)return summary()
  const g=chapter
- return `<div class="between checktop">${stamp()}${B('review','Review all 18 '+ic('arrow'))}</div><div class="guide"><div class="aside"><div class="land">${art(g+1)}</div><div class="stack pad"><div class="kicker">Chapter 0${g+1} / 05</div><h1>${esc(groups[g])}</h1><p class="small">Sam’s sample answers are filled in. Try changing one.</p><div class="dots">${groups.map((name,i)=>B('chapter-'+i,i+1,i===g?'selected':'line','aria-label="'+esc(name)+'" aria-pressed="'+(g===i)+'"')).join('')}</div></div></div>
+ return `<div class="between checktop">${stamp('Check in')}${B('review','Review all 18 '+ic('arrow'))}</div><div class="guide"><div class="aside"><div class="land">${art(g+1)}</div><div class="stack pad"><div class="kicker">Chapter 0${g+1} / 05</div><h1>${esc(groups[g])}</h1><p class="small">Sam’s sample answers are filled in. Try changing one.</p><div class="dots">${groups.map((name,i)=>B('chapter-'+i,i+1,i===g?'selected':'line','aria-label="'+esc(name)+'" aria-pressed="'+(g===i)+'"')).join('')}</div></div></div>
  <section class="card pad stack">${qset(g).map(questionUI).join('')}<div class="between rule">${B('prev',ic('back')+' Back') }${B('continue',(g===4?'Review visit':'Continue')+ic('arrow'),'main')}</div></section></div>`
 }
 function privacyText(){
@@ -40,7 +41,7 @@ function editGroup(g){
 }
 const answerList=(data,ids=healthQuestions.map(q=>q.id))=>ids.map(id=>{const q=question(id);return `<div class="answerpair"><span>${esc(q.label)}</span><strong>${esc(fmt(q,data[id]))}</strong></div>`}).join('')
 function summary(){
- return `<div class="intro"><div>${stamp()}<h1>Sam’s <em>visit</em></h1><p>${saved&&!edited?'Saved in this tab. Reloading clears this example.':'Review the sample answers before saving them in this tab.'}</p></div>${B(saved&&!edited?'report':'save',(saved&&!edited?'Choose what to share':'Save demo visit')+ic('arrow'),'main')}</div>
+ return `<div class="intro"><div>${stamp('Review')}<h1>Sam’s <em>visit</em></h1><p>${saved&&!edited?'Saved in this tab. Reloading clears this example.':'Review the sample answers before saving them in this tab.'}</p></div>${B(saved&&!edited?'report':'save',(saved&&!edited?'Choose what to share':'Save demo visit')+ic('arrow'),'main')}</div>
  <div class="summaryGrid">${groups.map((g,j)=>`<section class="card pad"><div class="between"><h2>${esc(g)}</h2>${B('edit-'+j,'Edit','flat','aria-label="Edit '+esc(g)+'"')}</div>${answerList(answers,qset(j).map(q=>q.id))}</section>`).join('')}<div class="card pad stack"><h2>Keep a copy</h2><p class="small">A download contains all 18 answers in readable form.</p>${B('export','Export sample JSON '+ic('export'),'line')}${B('history','View history','line')}${B('home','Back to start')}</div></div>`
 }
 function historyView(){return journal()}
@@ -65,7 +66,7 @@ function journal(){
   return B('metric-'+i,`<span>${labels[i]}</span><svg viewBox="0 0 66 30" aria-hidden="true">${bars}</svg>`,'jw-mode','aria-pressed="'+(idx===i)+'"')
  }).join('')
  return `<section class="jw">
- <div class="between jw-top"><div>${stamp()}<h1>Sam’s journal</h1></div>${B('resume','Open current visit '+ic('arrow'),'main')}</div>
+ <div class="between jw-top"><div>${stamp('Your history')}<h1>Sam’s journal</h1></div>${B('resume','Open current visit '+ic('arrow'),'main')}</div>
  <div class="jw-picker" role="group" aria-label="Compare by topic">${picker}</div>
  <div class="jw-board">
  <div class="jw-chart"><div class="between"><h2>${labels[idx]}</h2><span class="hint">${unit}</span></div>
@@ -111,7 +112,7 @@ function sheet(){
 
 function atlas(){
  const stars=[[12,20],[17,73],[68,10],[75,82],[90,67],[66,23],[85,14]].map(([x,y])=>`<path d="M${x} ${y-2}q0 2 2 2q-2 0 -2 2q0 -2 -2 -2q2 0 2 -2" fill="currentColor"/>`).join('')
- return `<div class="intro at-head"><div>${stamp()}<h1>Where shall we begin?</h1><p>Pick a world to edit Sam’s sample answers.</p></div>${B('review','Review visit '+ic('arrow'),'main')}</div>
+ return `<div class="intro at-head"><div>${stamp('Check in')}<h1>Where shall we begin?</h1><p>Pick a world to edit Sam’s sample answers.</p></div>${B('review','Review visit '+ic('arrow'),'main')}</div>
  <div class="worlds">${groups.map((g,i)=>B('edit-'+i,'<span class="tile" aria-hidden="true"></span>'+(i===4?'<span class="starry" aria-hidden="true"><svg viewBox="0 0 100 100">'+stars+'</svg></span>':'')+'<span class="caption"><strong>'+esc(g)+'</strong><small>'+qset(i).length+' questions</small>'+ic('arrow')+'</span>','world')).join('')}</div>`
 }
 function projected(){
@@ -119,7 +120,7 @@ function projected(){
 }
 function split(){
  const ready=shared!==null,selected=ready?shared:projected(),ids=Object.keys(selected)
- return `<div class="intro"><div>${stamp()}<h1>${ready?'A reader’s copy':'What can a reader see?'}</h1><p>${ready?'This snapshot stays fixed, even if you edit the original.':'Choose answers to include in a separate fictional report.'}</p></div>${B('privacy',ic('lock')+' Data handling','line')}</div>
+ return `<div class="intro"><div>${stamp('Sharing')}<h1>${ready?'A reader’s copy':'What can a reader see?'}</h1><p>${ready?'This snapshot stays fixed, even if you edit the original.':'Choose answers to include in a separate fictional report.'}</p></div>${B('privacy',ic('lock')+' Data handling','line')}</div>
  <div class="split"><section class="card pad stack"><div class="between"><h2>Sam’s visit</h2><small>18 answers</small></div><div class="checklist"${ready?' role="region" aria-label="Sam’s answers" tabindex="0"':''}>${groups.map((g,i)=>`<fieldset><legend>${esc(g)}</legend>${qset(i).map(q=>B('mark-'+esc(q.id),'<span class="check">'+(ids.includes(q.id)?'✓':'')+'</span><span>'+esc(q.label)+'<small>'+esc(fmt(q,answers[q.id]))+'</small></span>','checkrow','aria-pressed="'+ids.includes(q.id)+'"'+(ready?' disabled':''))).join('')}</fieldset>`).join('')}</div></section>
  <section class="paperCopy pad stack"><div class="between"><div class="kicker">${ready?'Reader access on':'Reader preview'}</div><strong class="total">${ids.length} / 18</strong></div><div class="privacyGrid" aria-hidden="true">${healthQuestions.map(q=>ids.includes(q.id)?'<i class="kept">✓</i>':'<i></i>').join('')}</div><h2>${ready?'Simulated report':ids.length?'Selected answers':'Nothing selected'}</h2>
  ${ids.length?answerList(selected,ids):'<p>The reader starts with no access. Tick an answer to preview the copy.</p>'}

@@ -6,10 +6,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { questions } from './helpers.mjs';
-import { GoogleStore, StoreError, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE } from '../site/js/store.mjs';
-import { createUserKey, unwrapUserKey, isEncrypted } from '../site/js/crypto.mjs';
+import { GoogleStore, StoreError, profilePhoto, PHOTO_HOST, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE, DATA_KEY_FILE } from '../site/js/store.mjs';
+import { createUserKey, unwrapUserKey, createDataKey, isEncrypted } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { config } from '../site/js/config.js';
+import { createDriveStore } from '../site/js/drive-store.mjs';
 
 const PASS = 'test passphrase (synthetic)';
 const APPDATA = DRIVE_SCOPES[0], FILE = DRIVE_SCOPES[1];
@@ -61,6 +62,7 @@ function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0
       files.set(id, { name: meta.name, parents: meta.parents, content: parts[1] });
       return json({ id, name: meta.name });
     }
+    if (path.startsWith('/drive/v3/files/') && method === 'DELETE') { files.delete(path.split('/').pop()); return new Response(null, { status: 204 }); }
     if (path.startsWith('/upload/drive/v3/files/') && method === 'PATCH') { files.get(path.split('/').pop()).content = init.body; return json({ id: path.split('/').pop() }); }
     if (path === '/v4/spreadsheets' && method === 'POST') {
       const id = `synthetic-sheet-${++ids}`;
@@ -354,4 +356,86 @@ test('refuse changed or ambiguous sheet references, and check the header again b
   fake.files.delete(id);
   await assert.rejects(g.ensureSpreadsheet(), { code: 'invalid_record' });
   assert.equal(fake.sheets.size, 1);
+});
+
+test('the visit data key: written once to app data, imported non-extractable, never replaced, and a wrapped key is deleted only once it exists', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  const invalid = (e) => e.code === 'invalid_record';
+  await g.signIn();
+  await g.grantDrive({ create: false });
+  assert.equal(await g.loadDataKey(), null);
+  const { key, record } = await createDataKey();
+  await assert.rejects(g.saveDataKey(record), invalid, 'no spreadsheet yet');
+  await g.ensureSpreadsheet();
+  await assert.rejects(g.retireWrappedKey(), invalid, 'nothing replaces the wrapped key yet');
+  await g.saveDataKey(record);
+  await assert.rejects(g.saveDataKey((await createDataKey()).record), invalid, 'never replaced');
+  const loaded = await g.loadDataKey();
+  assert.equal(loaded.extractable, false);
+  assert.deepEqual([...loaded.usages].sort(), ['decrypt', 'encrypt']);
+  // The original check cannot add a wrapped key beside it.
+  await assert.rejects(g.saveKey((await createUserKey(PASS, g.keyOwner)).wrapped), invalid);
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  g.useKey(key);
+  await g.saveResponse(response, { encryptAll: true });
+  g.useKey(loaded);
+  assert.deepEqual((await g.listResponses()).map((r) => r.answers), [response.answers]);
+  const app = [...fake.files.values()];
+  assert.deepEqual(app.map((f) => f.name).sort(), [CONFIG_FILE, DATA_KEY_FILE].sort());
+  for (const f of app) assert.deepEqual(f.parents, ['appDataFolder']);
+  // The key is in app data only: not in the sheet, and nothing was deleted.
+  assert.ok(!JSON.stringify([...fake.sheets.values()]).includes(record.raw));
+  assert.ok(!fake.log.fetches.some((f) => f.method === 'DELETE'));
+  assert.equal((await g.inspectStorage()).keyFile, DATA_KEY_FILE);
+});
+
+test('sign-in returns the name, email and a Google-hosted photo from userinfo, with no extra scope; other photo addresses are dropped', async () => {
+  const photo = 'https://lh3.googleusercontent.com/a/synthetic-photo=s96-c';
+  const fake = fakeGoogle();
+  const env = { gis: fake.env.gis, fetch: async (url, init) => {
+    const res = await fake.env.fetch(url, init);
+    if (!url.endsWith('/oauth2/v3/userinfo') || !res.ok) return res;
+    return Response.json({ ...(await res.json()), picture: photo });
+  } };
+  const g = new GoogleStore({ clientId: config.clientId }, { questions, env });
+  assert.deepEqual(await g.signIn(), { email: 'synthetic-sub-0001@example.invalid', name: 'Test Person 01', picture: photo });
+  assert.deepEqual(fake.log.tokenRequests.map(r => r.scope), [SIGN_IN_SCOPES.join(' ')]);
+  assert.equal(PHOTO_HOST, 'lh3.googleusercontent.com');
+  for (const bad of ['http://lh3.googleusercontent.com/a/x', 'https://evil.example/a.png', 'https://lh3.googleusercontent.com:8443/a',
+    'https://user@lh3.googleusercontent.com/a', 'javascript:alert(1)', 'data:image/png;base64,AAAA', 42, null, undefined]) {
+    assert.equal(profilePhoto(bad), '', String(bad));
+  }
+  // Nothing about the person is put in storage: static.test.mjs keeps browser storage to device.mjs and meter.mjs.
+});
+
+// cl-1.google.dev's review S2: once Google has granted a token, any failure in sign-in revokes it, not only forgets it.
+test('sign-in revokes the token when userinfo fails after Google granted it', async () => {
+  const fake = fakeGoogle();
+  const env = { gis: fake.env.gis, fetch: async (url, init) => url.endsWith('/oauth2/v3/userinfo')
+    ? new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } }) : fake.env.fetch(url, init) };
+  const g = new GoogleStore({ clientId: config.clientId }, { questions, env });
+  await assert.rejects(g.signIn(), (e) => e.status === 500);
+  assert.deepEqual(fake.log.revoked, ['token-1']);
+  assert.equal(g.user, null);
+  await assert.rejects(g.grantDrive(), (e) => e.code === 'not_signed_in');
+});
+
+test('the visit store revokes the token when the account cannot be confirmed after the token arrived', async () => {
+  const fake = fakeGoogle();
+  const env = { gis: fake.env.gis, fetch: async (url, init) => {
+    const res = await fake.env.fetch(url, init);
+    if (!url.endsWith('/oauth2/v3/userinfo') || !res.ok) return res;
+    const { email, ...rest } = await res.json();
+    return Response.json(rest);
+  } };
+  const visit = createDriveStore({ clientId: config.clientId, questions, env });
+  await assert.rejects(visit.signIn(), (e) => e.code === 'sign_in');
+  assert.deepEqual(fake.log.revoked, ['token-1']);
+  await assert.rejects(visit.grantDrive(), (e) => e.code === 'sign_in');
+  // A cancel at Google brings no token, so there is nothing to revoke.
+  const cancel = fakeGoogle();
+  cancel.env.gis.initTokenClient = (cfg) => ({ requestAccessToken: () => cfg.error_callback({ type: 'popup_failed_to_open' }) });
+  await assert.rejects(createDriveStore({ clientId: config.clientId, questions, env: cancel.env }).signIn(), (e) => e.code === 'sign_in');
+  assert.deepEqual(cancel.log.revoked, []);
 });

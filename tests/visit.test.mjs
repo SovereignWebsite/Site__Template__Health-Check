@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRehearsal } from '../site/js/rehearsal.mjs';
 import { driveClientId, liveOrigin } from '../site/js/visit-config.mjs';
-import { questions } from './helpers.mjs';
+import { questions, installDeviceStorage } from './helpers.mjs';
+import { SIGNED_IN_FLAG } from '../site/js/device.mjs';
 import { mountVisit } from '../site/js/visit.mjs';
 import { sections } from '../site/js/questionnaire.mjs';
 
@@ -150,14 +151,21 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
 });
 
 // Exercise the actual setup and account prompts, intercepting all Google calls locally.
-function mockGoogle(t) {
-  const sim = createRehearsal(), prompts = [], writes = [];
+// `silent` records the prompt option of each token request (always none set: no silent sign-in). popupBlocked answers
+// the next token request through error_callback, as GIS does when the browser blocks its pop-up.
+function mockGoogle(t, { picture = null } = {}) {
+  const sim = createRehearsal(), prompts = [], writes = [], urls = [], silent = [], state = { popupBlocked: false };
   const prior = globalThis.google;
   t.after(() => { if (prior) globalThis.google = prior; else delete globalThis.google; });
   globalThis.google = { accounts: { oauth2: {
     initTokenClient(options) {
       prompts.push(options.scope);
+      silent.push(options.prompt ?? null);
       assert.ok([driveClientId, sim.driveClientId].includes(options.client_id));
+      if (state.popupBlocked) {
+        state.popupBlocked = false;
+        return { requestAccessToken: () => options.error_callback({ type: 'popup_failed_to_open' }) };
+      }
       return sim.driveEnv.gis.initTokenClient({ ...options, client_id: sim.driveClientId });
     },
   } } };
@@ -165,72 +173,60 @@ function mockGoogle(t) {
     const host = new URL(url).hostname;
     assert.ok(['sheets.googleapis.com', 'www.googleapis.com'].includes(host));
     if (init.method === 'POST') writes.push(host);
+    urls.push(url);
+    if (picture && url.endsWith('/oauth2/v3/userinfo')) {
+      return sim.driveEnv.fetch(url, init).then(async res => Response.json({ ...(await res.json()), picture }));
+    }
     return sim.driveEnv.fetch(url, init);
   });
-  return { sim, prompts, writes };
+  return { sim, prompts, writes, urls, silent, state };
 }
 
-test('Google setup accepts only the correct origin, with separate sign-in and service grants', async t => {
-  const { sim, prompts, writes } = mockGoogle(t);
+test('Google: sign-in asks for identity only, from a click, and History asks for Drive from its own click', async t => {
+  const { prompts, writes } = mockGoogle(t);
   const wrong = await visit(t, true, 'https://example.org');
-  await wrong.click('History');
-  wrong.enter(sim.driveClientId);
-  await wrong.click('Sign in for Drive');
+  await wrong.click('Sign in with Google');
   assert.match(wrong.status.textContent, /available only/);
   assert.equal(prompts.length, 0);
   const ui = await visit(t, true);
-  await ui.click('History');
-  ui.enter(sim.driveClientId);
-  await ui.click('Sign in for Drive');
-  assert.equal(prompts[0], 'openid email profile');
-  await ui.click('Connect Drive');
-  assert.match(prompts[1], /drive\.appdata .*drive\.file$/);
+  assert.equal(prompts.length, 0, 'nothing is requested at page load');
+  assert.equal(ui.checks().length, 0, 'no Remember me');
+  assert.match(ui.screen.textContent, /shared or public computer/);
+  await ui.click('Sign in with Google');
+  assert.deepEqual(prompts, ['openid email profile']);
+  await ui.click('Open history');
   assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /drive\.appdata .*drive\.file/);
+  assert.match(ui.screen.textContent, /No checks saved/);
   assert.deepEqual(writes, []);
 });
 
-test('Configured client: save, recover in a clean tab without another write, grant one reader and revoke', async t => {
+test('Configured client: save without a passphrase, reopen in a clean tab straight to history, grant one reader and revoke', async t => {
   const { sim, writes } = mockGoogle(t);
   const first = await visit(t, true);
+  await first.click('Sign in with Google');
   await first.click('Fill with sample answers');
-  await first.click('Save encrypted check');
-  const preset = first.screen.controls().find(e => e.tagName === 'INPUT').value;
-  assert.match(preset, /^374618197906-[a-z0-9_-]+\.apps\.googleusercontent\.com$/i);
-  assert.equal(preset, driveClientId);
-  await first.click('Sign in for Drive');
-  await first.click('Connect Drive');
-  const phrase = first.screen.controls().find(e => e.tagName === 'PRE').textContent;
-  await first.click('Continue to save');
-  assert.match(first.status.textContent, /confirm/);
-  first.tick(first.checks()[0]);
-  await first.click('Continue to save');
   assert.equal(writes.length, 0);
   await first.click('Save encrypted check');
+  assert.doesNotMatch(first.screen.textContent, /recovery phrase|passphrase/i);
   assert.ok(first.find('Choose answers to share'));
   assert.ok(writes.length > 0);
   const count = writes.length;
   await first.click('End session');
+  assert.doesNotMatch(first.screen.textContent, /recovery phrase/i);
   await first.click('End and clear');
-  assert.ok(!first.screen.textContent.includes(phrase));
-  assert.ok(first.find('Fill with sample answers'));
+  assert.ok(first.find('Sign in with Google'));
   const second = await visit(t, true);
+  await second.click('Sign in with Google');
   await second.click('History');
-  await second.click('Sign in for Drive');
-  await second.click('Connect Drive');
-  second.enter('0000-'.repeat(7) + '0000', 'password');
-  await second.click('Unlock history');
-  assert.match(second.status.textContent, /Could not unlock/);
-  second.enter(phrase, 'password');
-  await second.click('Unlock history');
+  assert.ok(!second.find('Unlock saved checks'));
   await second.click('Open check 1');
   assert.ok(questions.every(q => second.screen.textContent.includes(q.text)));
-  assert.ok(!second.screen.textContent.includes(phrase));
   assert.equal(writes.length, count);
   await second.click('Choose answers to share');
   second.enter(sim.recipient, 'email');
   second.tick(second.checks()[0]);
   await second.click('Preview report');
-  assert.ok(!second.screen.textContent.includes(phrase));
   assert.ok(!second.screen.textContent.includes(questions[1].text));
   second.tick(second.checks()[0]);
   await second.click('Grant read access');
@@ -251,9 +247,8 @@ test('Configured client: save, recover in a clean tab without another write, gra
 test('Advanced opens straight after sign-in and can inspect again without saving or repeating consent', async t => {
   const { prompts, writes } = mockGoogle(t);
   const ui = await visit(t, true);
-  await ui.click('Sign in for Drive');
-  assert.deepEqual(prompts, ['openid email profile']);
-  await ui.click('Connect and inspect');
+  await ui.click('Sign in with Google');
+  await ui.click('Advanced');
   assert.match(ui.screen.textContent, /No spreadsheet found/);
   await ui.click('Refresh stored data');
   await ui.click('History');
@@ -264,36 +259,131 @@ test('Advanced opens straight after sign-in and can inspect again without saving
   assert.deepEqual(writes, []);
 });
 
-test('Advanced can compare a locked row with its local previews after unlock and clears on exit', async t => {
-  const { prompts, writes } = mockGoogle(t);
+test('Advanced compares a saved row with its local previews and clears on exit; no automatic formatting', async t => {
+  const { prompts, writes, urls } = mockGoogle(t);
   const first = await visit(t, true);
+  await first.click('Sign in with Google');
   await first.click('Fill with sample answers');
   await first.click('Save encrypted check');
-  await first.click('Sign in for Drive');
-  await first.click('Connect Drive');
-  const phrase = first.screen.controls().find(e => e.tagName === 'PRE').textContent;
-  first.tick(first.checks()[0]);
-  await first.click('Continue to save');
-  await first.click('Save encrypted check');
   const count = writes.length;
+  assert.ok(!urls.some(url => url.includes(':batchUpdate')), 'the first save does not format the sheet');
   await first.click('Inspect stored cells');
   assert.match(first.screen.textContent, /Verified all 18/);
+  assert.ok(first.find('Format Google Sheet'));
+  await first.click('Row details');
   assert.match(first.screen.textContent, /Preview CSV/);
   await first.click('End session');
   await first.click('End and clear');
   assert.doesNotMatch(first.screen.textContent, /enc2|Preview CSV|Verified all/);
   const next = await visit(t, true);
-  await next.click('Sign in for Drive');
-  await next.click('Connect and inspect');
+  await next.click('Sign in with Google');
+  await next.click('Advanced');
   assert.match(next.screen.textContent, /18 encrypted/);
   assert.match(next.screen.textContent, /Open in Google Sheets/);
-  assert.doesNotMatch(next.screen.textContent, /Preview CSV|Preview JSON/);
-  assert.ok(!next.screen.textContent.includes(phrase));
-  await next.click('Unlock saved checks');
-  next.enter(phrase, 'password');
-  await next.click('Unlock history');
+  await next.click('Open history');
   await next.click('Advanced');
+  await next.click('Row details');
   assert.match(next.screen.textContent, /Preview JSON/);
   assert.equal(prompts.length, 4);
   assert.equal(writes.length, count);
+});
+
+// A refresh remembers sign-in (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember me"), with a
+// button, not a sign-in at load ("Both: button now, silent later", after cl-1.google.dev's review S1).
+test('Refresh: after a sign-in, a reload offers Continue as before and asks Google for nothing until the click', async t => {
+  const device = installDeviceStorage(t);
+  const { prompts, silent, writes } = mockGoogle(t);
+  const first = await visit(t, true);
+  assert.equal(prompts.length, 0, 'no flag: nothing is requested at page load');
+  assert.ok(!first.find('Continue as before'));
+  await first.click('Sign in with Google');
+  assert.deepEqual([...device.items.keys()], [SIGNED_IN_FLAG]);
+  const flag = device.items.get(SIGNED_IN_FLAG);
+  assert.match(flag, /^\d+$/, 'a time only: no email, name or token');
+  assert.ok(!/@|example|token|simulation/i.test(flag));
+  const reload = await visit(t, true);
+  assert.equal(prompts.length, 1, 'no sign-in is attempted at load');
+  assert.ok(reload.find('Continue as before'));
+  assert.ok(!reload.find('Sign in with Google'), 'one primary button');
+  assert.match(reload.screen.textContent, /signed in on this browser before/);
+  await reload.click('Continue as before');
+  assert.deepEqual(prompts, ['openid email profile', 'openid email profile']);
+  assert.deepEqual(silent, [null, null], 'no prompt none anywhere');
+  assert.ok(reload.find('Fill with sample answers'));
+  assert.match(reload.session.textContent, /Signed in/);
+  assert.deepEqual(writes, [], 'no Drive call until a Drive action');
+  await reload.click('End session');
+  await reload.click('End and clear');
+  assert.deepEqual(device.leftovers(), []);
+  assert.ok(reload.find('Sign in with Google'));
+  const after = await visit(t, true);
+  assert.ok(after.find('Sign in with Google'));
+  assert.ok(!after.find('Continue as before'));
+  assert.equal(prompts.length, 2);
+});
+
+test('Refresh: a blocked pop-up (error_callback popup_failed_to_open) leaves a clean signed-out state', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
+  const { state, writes } = mockGoogle(t);
+  const ui = await visit(t, true);
+  state.popupBlocked = true;
+  await ui.click('Continue as before');
+  assert.match(ui.status.textContent, /Sign-in was cancelled or could not be verified/);
+  assert.equal(ui.session.textContent, '', 'nobody shown as signed in');
+  assert.ok(!ui.find('Fill with sample answers'));
+  assert.ok(!ui.find('Open history'));
+  assert.ok(ui.find('Continue as before'), 'the button is offered again');
+  assert.ok(device.items.has(SIGNED_IN_FLAG), 'a blocked pop-up removes nothing');
+  assert.deepEqual(writes, []);
+  await ui.click('Continue as before');
+  assert.ok(ui.find('Fill with sample answers'));
+});
+
+test('Refresh: no Continue button after seven idle days, away from the live origin, and the rehearsal leaves the flag', async t => {
+  const device = installDeviceStorage(t);
+  const { prompts } = mockGoogle(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 8 * 24 * 60 * 60 * 1000));
+  const idle = await visit(t, true);
+  assert.ok(idle.find('Sign in with Google'));
+  assert.ok(!idle.find('Continue as before'));
+  assert.ok(!device.items.has(SIGNED_IN_FLAG), 'an expired flag is removed');
+  device.items.set(SIGNED_IN_FLAG, String(Date.now()));
+  const away = await visit(t, true, 'https://example.org');
+  assert.ok(!away.find('Continue as before'));
+  const rehearsal = await visit(t);
+  await rehearsal.click('Fill with sample answers');
+  await rehearsal.click('Save encrypted check');
+  assert.ok(device.items.has(SIGNED_IN_FLAG), 'a rehearsal sign-in leaves the Google sign-in flag');
+  assert.equal(prompts.length, 0);
+});
+
+test('Signed in: the session panel shows the name, photo with alt text and email, from memory only', async t => {
+  const device = installDeviceStorage(t);
+  const photo = 'https://lh3.googleusercontent.com/a/synthetic-photo=s96-c';
+  const { prompts } = mockGoogle(t, { picture: photo });
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  assert.deepEqual(prompts, ['openid email profile'], 'no scope beyond identity');
+  const img = ui.session.controls().find(e => e.tagName === 'IMG');
+  assert.ok(img);
+  assert.equal(img.attributes.get('src'), photo);
+  assert.equal(img.attributes.get('alt'), 'Your Google profile photo');
+  assert.equal(img.attributes.get('referrerpolicy'), 'no-referrer');
+  assert.match(ui.session.textContent, /Test Person/);
+  assert.match(ui.session.textContent, /patient@example\.org/);
+  assert.deepEqual([...device.items.keys()], [SIGNED_IN_FLAG]);
+  assert.ok(![...device.items.values()].some(v => /Test Person|patient|googleusercontent/.test(v)), 'nothing identifying is stored');
+  await ui.click('End session');
+  await ui.click('End and clear');
+  assert.doesNotMatch(ui.session.textContent, /Test Person|patient@/);
+  assert.ok(!ui.session.controls().some(e => e.tagName === 'IMG'));
+});
+
+test('Signed in: no photo in the rehearsal, and none from a host the CSP does not allow', async t => {
+  mockGoogle(t, { picture: 'https://evil.example/photo.png' });
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  assert.ok(!ui.session.controls().some(e => e.tagName === 'IMG'));
+  assert.match(ui.session.textContent, /patient@example\.org/);
 });

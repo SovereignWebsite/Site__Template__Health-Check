@@ -1,8 +1,9 @@
 // Read-only view of inspectStorage(). No storage or key access here. Only the caller can unlock rows.
+import { groupIndex } from './sheet-format.mjs';
 import { isEncrypted } from './crypto.mjs';
 import { download, toCSV, toJSON } from './results.mjs';
 
-export function renderInspector(doc, snapshot, { questions, responses = [], live = false, events = [] }) {
+export function renderInspector(doc, snapshot, { questions, responses = [], live = false, events = [], selectedIndex = null }) {
   const { sheetId, tab, headers, rows, configFile, keyFile, hasKey } = snapshot;
   function el(tag, text, attrs = {}) {
     const node = doc.createElement(tag);
@@ -12,7 +13,7 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
   }
   const panel = el('section', undefined, { class: 'inspector', 'aria-label': 'Storage inspector' });
   panel.append(el('p', live ? 'Google Drive · Read only' : 'Rehearsal · In memory', { class: 'eyebrow' }),
-    el('h2', 'Storage inspector'),
+    el('h2', 'Your spreadsheet'),
     el('p', live ? 'These are the stored cells at the time you opened this view. Inspecting them leaves your files unchanged.'
       : 'This page simulates the files in memory. Reloading clears them. Nothing here goes to Google.'));
 
@@ -25,7 +26,7 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
   const sheet = el('div');
   const linkable = live && typeof sheetId === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(sheetId) && sheetId !== 'demo';
   if (sheetId) {
-    if (linkable) sheet.append(el('a', 'Open in Google Sheets', {
+    if (linkable) panel.append(el('a', 'Open in Google Sheets', {
       href: `https://docs.google.com/spreadsheets/d/${sheetId}/edit`, target: '_blank', rel: 'noopener noreferrer',
     }));
     sheet.append(el('p', `Tab “${tab}” · ${rows.length} saved ${rows.length === 1 ? 'row' : 'rows'}`), el('code', sheetId));
@@ -33,10 +34,11 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
   file(live ? 'Drive spreadsheet' : 'Simulated sheet', sheet);
   file('Sheet reference', el('code', configFile), el('p', sheetId === 'demo' ? 'The demo uses an in-memory table.'
     : sheetId ? 'Points to this spreadsheet.' : 'No spreadsheet linked.'));
-  file('Wrapped key', el('code', keyFile), el('p', hasKey ? 'File present. Its contents stay hidden.' : 'File absent.'));
-  panel.append(files, el('p', live
-    ? 'The sheet reference and wrapped key belong in the hidden Drive app data folder. They have no direct Drive links.'
-    : 'The file names show where the live app keeps its sheet reference and wrapped key in hidden Drive app data.', { class: 'hint' }));
+  file('Key file', el('code', keyFile), el('p', hasKey ? 'File present. Its contents stay hidden.' : 'File absent.'));
+  const fileInfo = el('details');
+  fileInfo.append(el('summary','File details'), files, el('p', live
+    ? 'The sheet reference and the key belong in the hidden Drive app data folder. They have no direct Drive links.'
+    : 'The file names show where the live app keeps its sheet reference and key in hidden Drive app data.', { class: 'hint' }));
 
   function exportsFor(row) {
     const box = el('div', undefined, { class: 'inspect-exports' });
@@ -88,27 +90,116 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
     return table;
   }
 
-  panel.append(el('h3', 'Stored cells'));
+  const book = el('div', undefined, { class: 'book' });
+  const modes = el('div', undefined, { class: 'modes', role: 'group', 'aria-label': 'Data view' });
+  const view = el('div');
+  function tabular(compare,raw) {
+    const area = el('div', undefined, { class: 'scroll-grid', tabindex: '0', role: 'region',
+      'aria-label': compare ? 'Compare checks by question' : 'Stored spreadsheet' });
+    const table = el('table', undefined, { class: 'data-grid' });
+    const head = el('thead'), body = el('tbody');
+    const cell = (tr, text, scope, cls = '') => tr.append(el(scope ? 'th' : 'td', text, scope ? {scope,class:cls} : {class:cls}));
+    const tr = el('tr');
+    const letter = i => String.fromCharCode(65+i);
+    const date = row => new Date(row[headers.indexOf('saved_at')]).toLocaleDateString('en-GB');
+    const group = id => 'group-' + groupIndex(questions.find(q => q.id === id));
+
+    const byId = new Map(responses.map(r => [r.id,r]));
+    const answers = rows.map(row => {
+      const r = byId.get(row[headers.indexOf('response_id')]);
+      if (r && r.savedAt === row[headers.indexOf('saved_at')] && r.label === row[headers.indexOf('label')] && !r.locked?.length) return r.answers;
+      return null;
+    });
+    if (compare) {
+      cell(tr, 'Question', 'col');
+      rows.forEach((row,i) => cell(tr, date(row) + ' · ' + (i+2), 'col'));
+      questions.forEach(q => {
+        const i = headers.indexOf(q.id);
+        if (i < 0) return;
+        const line = el('tr');
+        cell(line, q.text, 'row', group(q.id));
+        rows.forEach((r,j) => {
+          const v = answers[j]?.[q.id] ?? r[i];
+          cell(line, isEncrypted(v) ? 'Locked' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v));
+        });
+        body.append(line);
+      });
+    } else {
+      const letters = el('tr');
+      cell(letters, '#', 'col');
+      cell(tr, '1', 'row');
+      const visible = id => raw || !['_row','response_id','label'].includes(id);
+      headers.forEach((id,i) => {
+        if (!visible(id)) return;
+        cell(letters,letter(i),'col');
+        const title = id === 'saved_at' ? 'Saved' : id[0].toUpperCase() + id.slice(1).replaceAll('_',' ');
+        cell(tr,raw ? id : title,'col',group(id));
+      });
+      head.append(letters);
+      const input = el('output',raw ? 'Select a cell to see its exact stored value.' : 'Select a cell to see the question. Scroll across to see more columns.', { class:'formula' });
+      rows.forEach((row,j) => {
+        const line = el('tr');
+        cell(line, String(j+2), 'row');
+        row.forEach((v,i) => {
+          const name = headers[i];
+          if (!visible(name)) return;
+          const td = el('td'), addr = letter(i)+(j+2);
+          const value = raw ? v : name === 'saved_at' ? date(row) : answers[j]?.[name] ?? v;
+          const label = isEncrypted(value) ? (raw ? 'Encrypted' : 'Locked') :
+            typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
+          const button = el('button',label,{type:'button', 'aria-label':addr+' '+headers[i]+' '+label});
+          button.addEventListener('click', () => {
+            const q = questions.find(q => q.id === name);
+            input.textContent = addr + ' · ' + (raw ? name : q?.text ?? name) + '   ' + (raw ? v : label);
+          });
+          td.append(button);
+          line.append(td);
+        });
+        body.append(line);
+      });
+      book.append(input);
+    }
+    head.append(tr);
+    table.append(head,body);
+    area.append(table);
+    return area;
+  }
   if (rows.length) {
-    panel.append(el('p', 'Each column appears below with its original value. Clear cells are readable in the sheet. Expand an encrypted cell to see the exact enc2 text.'));
     const label = el('label', 'Select a saved row');
     const select = el('select');
-    rows.forEach((row, index) => {
-      const date = row[headers.indexOf('saved_at')];
-      select.append(el('option', `Row ${index + 2} · ${date} · ${row[headers.indexOf('label')]}`, { value: index }));
-    });
-    const detail = el('div');
-    function show(index) {
-      detail.replaceChildren(grid(rows[index], index), exportsFor(rows[index]));
-    }
-    select.addEventListener('change', () => show(Number(select.value)));
+    rows.forEach((row,index) => select.append(el('option',
+      'Row ' + (index+2) + ' · ' + row[headers.indexOf('saved_at')] + ' · ' + row[headers.indexOf('label')], {value:index})));
     label.append(select);
-    panel.append(label, detail);
-    // A new save appends one row to the sheet. Show that row first.
-    select.value = String(rows.length - 1);
-    show(rows.length - 1);
+    select.value = String(selectedIndex ?? rows.length-1);
+    const detail = el('div');
+    const update = () => {
+      const n = Number(select.value);
+      detail.replaceChildren(grid(rows[n],n),exportsFor(rows[n]));
+    };
+    select.addEventListener('change',update);
+    const tabs = ['Spreadsheet','Compare','Stored cells','Row details'].map((name,i) => {
+      const button = el('button',name,{type:'button'});
+      button.addEventListener('click',()=>show(i));
+      return button;
+    });
+    function show(i) {
+      tabs.forEach((b,j) => b.setAttribute('aria-pressed',String(i === j)));
+      book.replaceChildren(modes);
+      if (i === 3) {
+        update();
+        view.replaceChildren(label,detail);
+      } else {
+        const caption = i === 1 ? 'Checks side by side. Unlocked answers appear here only.' :
+          rows.length + ' saved · ' + headers.length + ' columns · ' + rows.at(-1).filter(isEncrypted).length + ' encrypted in the latest row';
+        view.replaceChildren(el('p', caption, {class:'hint'}),tabular(i === 1,i === 2));
+      }
+      book.append(view);
+    }
+    modes.append(...tabs);
+    panel.append(book);
+    show(selectedIndex === null ? 0 : 3);
   } else panel.append(el('p', 'No saved rows to inspect yet.'));
-
+  panel.append(fileInfo);
   if (events.length) {
     const log = el('details'), list = el('ol');
     for (const event of events) list.append(el('li', event));

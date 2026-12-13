@@ -1,8 +1,10 @@
-// Visit actions on the deployed GoogleStore. Both pages share one account,
-// one wrapped key, the same sheet and the same enc2 cell format.
+// Visit actions on the deployed GoogleStore. Both pages share one account, the same sheet and the same enc2 cell
+// format. The visit's key is a data key in the account's Drive app data, with no passphrase (Dinis, 13 Dec 2026):
+// Google, and any sign-in of this site with app data access, can read the answers. Encryption still keeps them from
+// anyone who only sees or is sent the sheet, and from other apps. An older passphrase-wrapped key is migrated once.
+import { forgetDevice, forgetEarlierVersions } from './device.mjs';
 import { GoogleStore } from './store.mjs';
-import { checkPassphrase, createUserKey, unwrapUserKey } from './crypto.mjs';
-import { generateRecoveryPhrase } from '../vendor/g17/v0.2.0/index.mjs';
+import { checkPassphrase, createDataKey, decryptField, encryptField, migrateUserKey } from './crypto.mjs';
 import { DriveStoreError } from './report-file.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { config } from './config.js';
@@ -25,12 +27,12 @@ function checkResponse(item, questions) {
 export function createDriveStore({ clientId = '', questions, env = {} }) {
   if (questions.length !== 18 || new Set(questions.map(q => q.id)).size !== 18) invalidRecord();
   const store = new GoogleStore({ ...config, clientId }, { questions, env });
-  let user, busy = false, opened = false, knownKey;
+  let user, busy = false, opened = false;
   const shares = new Map();
 
   function clear() {
     store.endSession();
-    user = knownKey = null;
+    user = null;
     opened = false;
     shares.clear();
   }
@@ -42,6 +44,7 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       if (err instanceof DriveStoreError) throw err;
       if (err.code === 'account_mismatch') {
         clear();
+        await forgetDevice();
         fail('account_changed', 'Account changed. Sign in with the same account at both prompts.');
       }
       if (['scope_missing', 'scope_refused', 'sign_in_cancelled'].includes(err.code)) {
@@ -57,35 +60,22 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
     if (!user) fail('sign_in', 'Sign in to Google first.');
     if (!store.driveGranted) fail('consent', 'Connect Drive first.');
   }
-  async function readKey() {
-    const blob = await store.loadKey();
-    if (!blob) {
-      if (knownKey || (store.hasSheet && (await store.listResponses()).length)) invalidRecord();
-      return null;
-    }
-    if (!store.hasSheet || !blob.wrappedKey || (knownKey && knownKey !== blob.wrappedKey)) invalidRecord();
-    knownKey = blob.wrappedKey;
-    return blob;
+  const migrateFirst = () => fail('migrate', 'Your older checks are protected with a passphrase. Unlock older checks with your passphrase once.');
+  // The data key from app data. With none: an older wrapped key asks for migration; otherwise a new key is made only
+  // for a first save, and never beside saved rows it could not read.
+  async function dataKey(create) {
+    const key = await store.loadDataKey();
+    if (key) return key;
+    if (await store.loadKey()) migrateFirst();
+    if (store.hasSheet && (await store.listResponses()).length) invalidRecord();
+    if (!create) return null;
+    const made = await createDataKey();
+    await store.ensureSpreadsheet();
+    if (await store.loadKey()) invalidRecord();
+    await store.saveDataKey(made.record);
+    return store.loadDataKey();
   }
-  async function open(phrase, create) {
-    requireAccess();
-    store.useKey(null);
-    await store.refreshSpreadsheet();
-    const blob = await readKey();
-    if (!blob && !create) return [];
-    try { checkPassphrase(phrase); }
-    catch { fail('phrase', 'Enter the recovery phrase or original check passphrase of at least 12 characters.'); }
-    if (blob) {
-      try { store.useKey(await unwrapUserKey(blob, phrase, store.keyOwner)); }
-      catch { fail('unlock', 'Could not unlock this Health Check. Check the account and recovery phrase.'); }
-    } else {
-      const made = await createUserKey(phrase, store.keyOwner);
-      await store.ensureSpreadsheet();
-      if (await readKey()) invalidRecord();
-      await store.saveKey(made.wrapped);
-      if ((await readKey())?.wrappedKey !== made.wrapped.wrappedKey) invalidRecord();
-      store.useKey(made.key);
-    }
+  async function rows() {
     const previous = await store.listResponses();
     if (new Set(previous.map(item => item.id)).size !== previous.length) invalidRecord();
     return previous.map(({ id, savedAt, label, answers, locked }) => {
@@ -95,20 +85,38 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       return item;
     });
   }
+  async function open(create) {
+    requireAccess();
+    store.useKey(null);
+    await store.refreshSpreadsheet();
+    const key = await dataKey(create);
+    if (!key) return [];
+    if (key.extractable !== false || key.algorithm?.name !== 'AES-GCM') invalidRecord();
+    store.useKey(key);
+    return rows();
+  }
+  // Same key: a probe encrypted with the unwrapped key opens with the key read back from app data.
+  async function sameKey(a, b) {
+    const ctx = { sheet: store.sheetId, responseId: 'key-check', fieldId: 'key-check' };
+    try { return await decryptField(b, ctx, await encryptField(a, ctx, 1)) === 1; } catch { return false; }
+  }
 
   return {
-    generatePhrase: generateRecoveryPhrase,
+    // Every sign-in first removes anything an earlier version left on this device, and leaves the sign-in flag
+    // (device.mjs). Any failure after Google answers revokes the token (S2), then forgets the session.
     signIn: () => exclusive(async () => {
       clear();
       if (!/^374618197906-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
         fail('configuration', 'Configure the Health Check client in sovereign-web-platform.');
       }
+      await forgetEarlierVersions();
       try {
         const me = await store.signIn();
         if (!me.email) throw Error();
         user = { ...me, sub: store.keyOwner };
         return { ...user };
       } catch {
+        await store.signOut().catch(() => {});
         clear();
         fail('sign_in', 'Sign-in was cancelled or could not be verified. Check the connection and allowed origin.');
       }
@@ -117,23 +125,56 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       if (!user) fail('sign_in', 'Sign in to Google first.');
       opened = false;
       await store.grantDrive({ create: false });
-      return { exists: Boolean(await readKey()) };
+      const legacy = !(await store.loadDataKey()) && Boolean(await store.loadKey());
+      return { exists: legacy || (store.hasSheet && (await store.listResponses()).length > 0), legacy };
+    }),
+    formatSheet: () => exclusive(async () => {
+      requireAccess();
+      await store.formatSheet();
     }),
     inspectStorage: () => exclusive(async () => {
       requireAccess();
       return store.inspectStorage();
     }),
-    history: phrase => exclusive(async () => {
+    history: () => exclusive(async () => {
       opened = false;
-      const previous = await open(phrase, false);
+      const previous = await open(false);
       opened = previous.length > 0;
       return previous;
     }),
-    save: (item, phrase) => exclusive(async () => {
+    // Once per older account: unwrap with the passphrase, check the key opens every saved row, write the data key,
+    // read it back and check it is the same key, and only then delete the wrapped key.
+    migrate: phrase => exclusive(async () => {
+      opened = false;
+      requireAccess();
+      store.useKey(null);
+      await store.refreshSpreadsheet();
+      if (!(await store.loadDataKey())) {
+        const wrapped = await store.loadKey();
+        if (!wrapped || !store.hasSheet) invalidRecord();
+        try { checkPassphrase(phrase); }
+        catch { fail('phrase', 'Enter the passphrase or recovery phrase of at least 12 characters.'); }
+        let made;
+        try { made = await migrateUserKey(wrapped, phrase, store.keyOwner); }
+        catch { fail('unlock', 'Could not unlock older checks. Check the account and passphrase.'); }
+        store.useKey(made.key);
+        const before = await rows();
+        await store.saveDataKey(made.record);
+        const stored = await store.loadDataKey();
+        if (!stored || !(await sameKey(made.key, stored))) invalidRecord();
+        store.useKey(stored);
+        if (JSON.stringify(await rows()) !== JSON.stringify(before)) invalidRecord();
+        await store.retireWrappedKey();
+      }
+      const previous = await open(false);
+      opened = previous.length > 0;
+      return previous;
+    }),
+    save: item => exclusive(async () => {
       opened = false;
       requireAccess();
       checkResponse(item, questions);
-      const previous = await open(phrase, true);
+      const previous = await open(true);
       const old = previous.find(row => row.id === item.id);
       if (old && (old.savedAt !== item.savedAt || old.label !== item.label ||
           questions.some(q => old.answers[q.id] !== item.answers[q.id]))) {
@@ -158,6 +199,9 @@ export function createDriveStore({ clientId = '', questions, env = {} }) {
       await store.revokeShare(receipt);
       shares.delete(receipt.fileId);
     }),
-    signOut: () => exclusive(clear),
+    // Ending a session forgets the device unconditionally, including any key an earlier version stored there.
+    signOut: () => exclusive(async () => {
+      try { await forgetDevice(); } finally { clear(); }
+    }),
   };
 }

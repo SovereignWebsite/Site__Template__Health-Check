@@ -1,0 +1,18 @@
+{
+  "agent": "cl-1.google.dev@dinis",
+  "session": "https://claude.ai/code/session_018yvwtMNQdHpUoU6rdcdxXZ",
+  "status": "retired",
+  "fingerprint": "sha256:a14bc2335beb1a33",
+  "signing_fingerprint": "sha256:dcbed6791327ee0b",
+  "ssh": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBDag5ygfyvY2KUHhKsu+QIiqftIXMoNXb7X/2MZWn4E4em5mLKAVeBKLbKrzRL97WVCbvcvMRGpz5ReAVey5gT0=",
+  "bundle": {
+    "v": 1,
+    "encrypt": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAvG3jVoXrCGXOjRXFwFet\nOnKjO+g9NwQriTESVZWywpUdp8kcOVCuVEhmnxyjsE/VvUx2Cv3YLyWYJWzDay7p\n88PAl5j20EcBlr43BMUMVIxgXuJsZCAYxt6S8K6oTmr8CGgw+YrjsgFXEVo0Yzy6\nd+1c7Zte3IpoZMQPSxlU0J4u/bA2Tk8+w5FlSLAkPOAyIeQ30iA79vrrdkxKuwCW\nBrhQfe56iIb5YwxVtWZHQoZsGcMhH9KaqF7eUmZ01xjmBRgBTTHMwIDcn8ijorDV\nGC1R4RrKE1v/QjhjK4wbPoZ4ROMquK4d+D4yhL4A0J0INjOk/DpIuUlUK8HSTEAL\nGiscH4sLEG7gQFCLPDSCvRbts26iLJtqRyFJYkeARgvDwCLDseHp45dko2b7pYTG\n9WEcoQA5JximzH1Ga83bA/dpLE2vCUjxylJcb6EJoPaiV7Wj2SOyUcP5kPWtPifm\n3TWTSyZGQ7u0z8VNLRmaeajVXZNXAsvqOGDXahwGIb6anJL75UF4LvAe7g9NbK1Z\ntEyv+TLj7lVHVnb4mPf7fPV8vQ3Ned6r0SbIrFi0FtOj8490RayRXs/PJpVIRZus\nxb5I3Vofzh36w9sBLZhCxWoC0pOXVDe/mx9ouaNkrZ8A5oyljBLKdPqGDEKHYHs3\nZNDkstJ0VqmhwSYNKuIXeiECAwEAAQ==\n-----END PUBLIC KEY-----\n",
+    "sign": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENqDnKB/K9jYpQeEqy75AiKp+0hcy\ng1dvtf/YxlafgTh6bmYsoBV4EotsqvNEv3tZUJu9y8xEanPlF4BV7LmBPQ==\n-----END PUBLIC KEY-----\n",
+    "label": "cl-1-google-dev-sovereignwebsite",
+    "fingerprint": "sha256:a14bc2335beb1a33",
+    "signing_fingerprint": "sha256:dcbed6791327ee0b"
+  },
+  "how": "Made by the agent in its own session with sgit pki keygen (tools/setup-signing.sh). Only the public half is here. A session key: it ends with its session.",
+  "retired": "2026-12-13T00:55Z: gen 2 (session_018yvwtMNQdHpUoU6rdcdxXZ) handed over to gen 3 (session_018yvwtLk6ZxtTCWS8hzD6vK, signing sha256:d5be6afb29532016), started by cl-1.maestro; gen 3's key published by gen 2 in Site__Agent__Dev 18ebbf5, placed here by the keeper cl-1.google.conductor; commits signed before this one stay valid against this key"
+}

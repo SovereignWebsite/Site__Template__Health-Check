@@ -1,30 +1,117 @@
-/* The root keeps the site's credit menu but uses the same visit canvas as /google/ and /visit/. */
-:root { --family-top: 2.15rem }
-main { max-width: none; padding: 0; margin-block: 0 }
-.mast { padding-top: 2.25rem }
-.skip:focus { left: .75rem; z-index: 51 }
-main p, main ol, footer .sws-version { color: inherit }
-main li { margin: 0 }
-.use-drive {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .75rem;
-  margin-left: auto;
-  flex: none;
-  padding: .65rem 1rem;
-  min-height: 2.85rem;
-  border-radius: .65rem;
-  background: var(--deep);
-  color: white;
-  text-decoration: none;
-  font-weight: 700;
+:root { --deep:#103e42; --sea:#006956; --ink:#122f38; --muted:#49636a; --line:#d8e5e2 }
+body { background:#f5f8f7; font-family:system-ui,-apple-system,"Segoe UI",sans-serif }
+.mast, main, footer { width:min(75rem,100% - 2 * var(--gutter)); max-width:none; margin-inline:auto }
+main { padding:0; margin-block:0 }
+main p, main ol, footer .sws-version { color:inherit }
+main li { margin:0 }
+body .sws-top { border:0; font-size:11px; color:#52696b; padding:.25rem var(--gutter); background:#edf3f1 }
+.mast { padding:1.2rem 0; margin-bottom:1.7rem; border-bottom:1px solid var(--line); gap:1rem }
+.mast .brand { margin-right:auto; font-size:1.28rem }
+.mast nav { gap:1.5rem }
+.mast nav a { text-decoration:none; font-weight:550; color:#37575a; font-size:.91rem }
+.mast nav a:hover { text-decoration:underline }
+.layout.welcome { display:block; background:transparent; box-shadow:none }
+.welcome aside { display:none }
+.welcome .paper { background:none; border:none; padding:0 }
+.hero { display:grid; align-items:center; grid-template-columns:1fr 1fr; gap:5%; padding:clamp(1rem,4vw,3.75rem) 0 }
+.intro h1, .intro h2 { font:500 clamp(2.6rem,4.9vw,4.6rem)/1.035 Georgia,serif; letter-spacing:-.053em; margin:1rem 0 1.35rem; color:#103e42; text-wrap:balance }
+.intro .lede { font-size:clamp(1rem,1.5vw,1.16rem); max-width:44ch; line-height:1.6 }
+.intro .actions { margin:1.65rem 0 .55rem; gap:.7rem 1.45rem }
+.intro .actions a { font-weight:650; font-size:.96rem }
+.google-login { display:inline-flex; align-items:center; gap:.65rem; padding:.85rem 1.3rem; border-radius:.7rem; box-shadow:0 4px 8px #12373610; background:var(--sea) }
+.google-login::before { content:'G'; font:bold 1.1rem/1.5rem Arial,sans-serif; display:inline-block; background:white; width:1.5rem; border-radius:50%; color:#075f51 }
+.intro .tick { align-items:center; color:#324f55; gap:.5rem; font-size:.875rem; min-height:2.25rem; padding:.4rem 0 }
+.intro .tick input { width:1rem; height:1rem; margin:0 }
+.fine { font-size:.825rem; line-height:1.55; max-width:55ch; margin:.35rem 0 0; color:var(--muted) }
+.trends { min-width:0; background:white; border:1px solid #d8e5e2; padding:clamp(1rem,2.3vw,2.15rem); border-radius:1.45rem; box-shadow:0 2px 4px #15493f03,0 22px 55px -28px #104f4540 }
+.hero .trends { position:relative }
+.hero .trends::before { position:absolute; content:''; z-index:-1; inset:-5% -3%; background:#ddf1ea; border-radius:2.4rem; transform:rotate(-3deg) }
+.chart-title,.chart-dates { display:flex; justify-content:space-between; align-items:center; gap:.4rem; font-size:.85rem; color:var(--muted) }
+.chart-title strong { font-size:1rem; font-weight:650; color:var(--deep) }
+.chart-title > span { border-radius:1rem; padding:.22rem .7rem; color:#076658; background:#def6ec; font-size:.8rem }
+.metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem; margin:1.1rem 0 1.4rem }
+.metrics button { border:1px solid var(--line); border-radius:.85rem; padding:.8rem; font-size:.88rem; font-weight:500; color:var(--muted); background:white; text-align:left }
+.metrics button:enabled:hover { color:var(--deep); background:#edfbf6; border-color:var(--sea) }
+.metrics button[aria-pressed=true] { background:var(--deep); border-color:var(--deep); color:#fff }
+.metrics strong { display:block; font-size:1.75rem; letter-spacing:-.045em; font-weight:600; line-height:1.45; color:inherit }
+.metrics small { font-size:.83rem; letter-spacing:0; font-weight:500 }
+.plot .chart-title strong { color:var(--sea); font-size:.85rem }
+.plot svg { display:block; width:100%; margin:.5rem 0 }
+.chart-dates { text-align:center; font-size:.68rem; font-variant-numeric:tabular-nums }
+.chart-dates b { display:block; font-size:.8rem; color:var(--deep) }
+.benefits { display:grid; grid-template-columns:repeat(3,1fr); border-block:1px solid var(--line); gap:2rem; padding:2rem 0; margin-top:1.8rem }
+.benefit { display:flex; gap:1rem }
+.benefit > span { align-self:flex-start; flex:none; color:#126251; font-size:.8rem; font-weight:650; border-radius:50%; background:#ddf1ea; padding:.6rem .74rem }
+.benefit h3 { margin:.15rem 0 .4rem; font-size:1.06rem; color:var(--deep) }
+.benefit p { margin:0; line-height:1.55; color:var(--muted); font-size:.92rem }
+footer { margin-top:1rem; border:0 }
+footer nav { display:flex; flex-wrap:wrap; justify-content:center; gap:0 1.2rem }
+footer a { font-size:.85rem }
+.layout:not(.welcome) .paper { padding:clamp(1.25rem,3vw,2.5rem) }
+@media(max-width:60rem) {
+ .hero { grid-template-columns:1fr; gap:3rem; max-width:38rem; margin:auto }
+ .benefits { gap:1rem }
+ .benefit { display:block }
+ .benefit h3 { margin-top:1.25rem }
 }
-.use-drive:hover { background: var(--sea) }
-footer { margin-top: 1rem; border: 0 }
-footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.2rem }
-footer a { font-size: .85rem }
+@media(max-width:42rem) {
+ .mast { margin-bottom:.8rem; padding:.6rem 0; gap:.25rem }
+ .mast .brand { font-size:1.1rem; gap:.4rem }
+ .mast .brand svg { width:28px }
+ .mast nav { order:3; width:100%; gap:1.35rem }
+ .mast nav a { min-height:2rem; font-size:.85rem }
+ .intro h1, .intro h2 { font-size:clamp(2.3rem,10vw,3.4rem) }
+ .intro .actions { justify-content:center; margin:1.25rem 0 .4rem }
+ .google-login { justify-content:center }
+ .benefits { grid-template-columns:1fr }
+ .benefit { display:flex }
+ .benefit h3 { margin:0 0 .2rem }
+ .metrics { gap:.3rem }
+ .metrics button { padding:.6rem .38rem; font-size:.8rem }
+ .metrics strong { font-size:1.25rem }
+ .metrics small { font-size:.7rem }
+ .chart-dates { font-size:.625rem; gap:.15rem; line-height:1.4 }
+ .hero .trends::before { inset:-3% -1% }
+}
+.drive-optin { display:flex; align-items:center; gap:1rem 2rem; margin:0 0 1.5rem; padding:clamp(1rem,2.5vw,1.6rem) clamp(1rem,3vw,2rem); background:white; border:2px solid var(--sea); border-radius:1.1rem }
+.drive-optin h2 { margin:.2rem 0 .4rem; font:500 clamp(1.35rem,2.4vw,1.8rem)/1.2 Georgia,serif; color:var(--deep) }
+.drive-optin p:not(.eyebrow) { margin:0; max-width:62ch; line-height:1.55 }
+.use-drive { display:inline-flex; align-items:center; justify-content:center; gap:.75rem; margin-left:auto; flex:none; padding:.75rem 1.2rem; min-height:2.85rem; border-radius:.7rem; background:var(--deep); color:white; text-decoration:none; font-weight:700 }
+.use-drive:hover { background:var(--sea) }
 @media (max-width: 46rem) {
-  .use-drive { margin: .55rem 0 0; width: 100% }
-  .mast { padding-top: 2rem }
+  .drive-optin { flex-direction:column; align-items:stretch }
+  .use-drive { margin:0; width:100% }
+}
+.designs { margin:clamp(1rem,3vw,2.5rem) 0 0 }
+.designs-head { max-width:46rem; margin-bottom:clamp(1.75rem,4vw,2.75rem) }
+.designs-head h1 { margin:.9rem 0 1rem; font:500 clamp(2.4rem,4.6vw,4rem)/1.05 Georgia,serif; letter-spacing:-.05em; color:var(--deep); text-wrap:balance }
+.designs-head .lede { margin:0; font-size:clamp(1rem,1.5vw,1.14rem); line-height:1.6 }
+.design-cards { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.25rem }
+.design-card { display:flex; flex-direction:column; height:100%; border:1px solid var(--line); border-radius:1.25rem; overflow:hidden; color:var(--ink); text-decoration:none; background:white; box-shadow:0 1px 2px #15493f05 }
+.design-card:hover, .design-card:focus-visible { border-color:var(--sea); box-shadow:0 2px 4px #15493f06,0 22px 45px -28px #104f4555 }
+.design-art { display:block; aspect-ratio:600/380; overflow:hidden; background:#e8f1ee }
+.design-art img { display:block; width:100%; height:100%; object-fit:cover }
+.design-copy { display:flex; flex-direction:column; gap:.3rem; flex:1; padding:1.15rem 1.3rem 1.3rem }
+.design-card strong { font-size:1.15rem; color:var(--deep); letter-spacing:-.01em }
+.design-copy > span:not(.design-no) { font-size:.92rem; line-height:1.5; color:var(--muted) }
+.design-card small { margin-top:auto; padding-top:.6rem; font-size:.8rem; font-weight:600; color:#076658 }
+.design-no { font-size:.75rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--sea) }
+.compare-card { background:var(--deep); border-color:var(--deep); justify-content:flex-end }
+.compare-card .design-copy { justify-content:flex-end; padding:1.6rem 1.4rem }
+.compare-card strong { color:#fff; font:500 1.9rem/1.1 Georgia,serif; letter-spacing:-.03em }
+.compare-card .design-copy > span:not(.design-no) { color:#cfe5df }
+.compare-card .design-no { color:#9fe0c8 }
+.compare-card small { color:#fff; margin-top:.6rem }
+.compare-card:hover, .compare-card:focus-visible { border-color:var(--sea); background:#0c3437 }
+.design-more { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem 2rem; margin-top:clamp(2rem,4vw,3rem); padding-top:1.75rem; border-top:1px solid var(--line) }
+.design-more h2 { margin:0 0 .6rem; font:700 .75rem/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--deep) }
+.chips { list-style:none; padding:0; margin:0; display:flex; flex-wrap:wrap; gap:.45rem }
+.chips a { display:inline-flex; align-items:center; min-height:2.75rem; padding:.3rem .95rem; border:1px solid var(--line); border-radius:2rem; font-size:.86rem; font-weight:600; color:var(--deep); text-decoration:none; background:white }
+.chips a:hover, .chips a:focus-visible { border-color:var(--sea); background:#edfbf6 }
+@media (max-width: 64rem) {
+  .design-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .design-more { grid-template-columns:1fr }
+}
+@media (max-width: 40rem) {
+  .design-cards { grid-template-columns:1fr }
 }

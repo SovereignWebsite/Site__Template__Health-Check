@@ -1,0 +1,17 @@
+#hc-credit { display:inline-flex; align-items:center; font: 600 14px/1.45 system-ui,sans-serif; letter-spacing:normal; text-align:left; color:#163849 }
+#hc-credit[hidden] { display:none }
+#hc-credit button { cursor:pointer; padding:10px 16px; min-height:42px; border:1px solid #b9dcd3; border-radius:24px; font:inherit; color:#07584d; background:#e4f6ee; white-space:nowrap; font-variant-numeric:tabular-nums }
+#hc-credit button:hover { background:#c9f1e3 }
+#hc-credit button.due { background:#fff0df; color:#903e0a; border-color:#de9558 }
+#hc-credit dialog { background:white; color:#163849; margin:auto; padding:26px; border:1px solid #d6e5e8; border-radius:20px; max-height:85dvh; width:min(92vw,410px); box-sizing:border-box; box-shadow:0 26px 90px #062c3840 }
+#hc-credit dialog::backdrop { background:#08293477 }
+#hc-credit h2 { margin:0 0 16px; font:600 22px/1.15 system-ui,sans-serif; color:#163849 }
+#hc-credit strong { color:#006553; font-size:20px }
+#hc-credit h3 { font-size:16px; margin:20px 0 4px; color:inherit }
+#hc-credit p,#hc-credit dl { font:400 14px/1.5 system-ui,sans-serif; color:#405969; margin:10px 0 14px }
+#hc-credit dl { display:grid; grid-template-columns:1fr auto; gap:4px }
+#hc-credit dd { text-align:right; margin:0 }
+#hc-credit dialog button:first-of-type { background:#086455; color:white }
+@media print { #hc-credit { display:none } }
+
+main pre { overflow-wrap:anywhere }

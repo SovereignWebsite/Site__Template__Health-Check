@@ -1,0 +1,69 @@
+/* The home page and the designs page: the Google visit's welcome (home.css) plus the sections of a product page. */
+.landing { --gutter:clamp(1rem,4vw,3rem) }
+a.google-login { color:#fff; font-weight:650; text-decoration:none; min-height:2.875rem }
+a.google-login:hover { background:var(--deep) }
+.landing main > .hero { padding-top:clamp(1rem,3vw,2.5rem) }
+.landing .benefits { margin-top:clamp(1.8rem,4vw,3rem) }
+
+.band { margin-block:clamp(3.5rem,8vw,6.5rem) }
+.band h2 { font:500 clamp(1.9rem,3.2vw,2.75rem)/1.12 Georgia,serif; letter-spacing:-.035em; color:var(--deep); margin:.6rem 0 1rem; text-wrap:balance }
+.band-head .lede { margin:0 0 1.2rem; font-size:1.05rem; line-height:1.6 }
+.band-head .eyebrow { margin:0 }
+.more { display:inline-flex; align-items:center; gap:.45rem; min-height:2.75rem; font-weight:650; text-decoration:none }
+.more:hover { text-decoration:underline }
+
+.keep { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:clamp(2rem,5vw,4.5rem); align-items:start }
+.facts, .features { list-style:none; padding:0; margin:0; display:grid; gap:1rem }
+.facts { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.facts li, .features li { background:#fff; border:1px solid var(--line); border-radius:1.15rem; padding:1.4rem 1.4rem 1.5rem; box-shadow:0 1px 2px #15493f05 }
+.facts svg { display:block; box-sizing:content-box; width:1.4rem; height:1.4rem; padding:.6rem; border-radius:.8rem; color:#126251; background:#ddf1ea }
+.facts h3, .features h3 { margin:1rem 0 .4rem; font-size:1.06rem; color:var(--deep); letter-spacing:-.01em }
+.facts p, .features p { margin:0; font-size:.93rem; line-height:1.6; color:var(--muted) }
+
+.get .band-head { max-width:40rem; margin-bottom:2rem }
+.features { grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.25rem }
+.features li { padding:.75rem .75rem 1.5rem }
+.features h3, .features p { margin-inline:.75rem }
+.features h3 { margin-top:1.25rem }
+.art { display:grid; place-items:center; padding:1.25rem 1rem; border-radius:.8rem; background:#f2f8f6 }
+.art svg { display:block; width:100%; max-width:15rem; height:auto }
+
+.cta { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1.25rem 2.5rem; margin-block:0 clamp(2.5rem,6vw,4.5rem); padding:clamp(1.75rem,4vw,3rem); border-radius:1.6rem; background:var(--deep); color:#e6f3ef }
+.cta > div:first-child { flex:1 1 26rem }
+.cta h2 { font:500 clamp(1.6rem,2.6vw,2.2rem)/1.15 Georgia,serif; letter-spacing:-.03em; color:#fff; margin:0 0 .5rem; max-width:26ch; text-wrap:balance }
+.cta p { margin:0; color:#cfe5df }
+.cta .actions { margin:0; gap:.75rem 1rem }
+.cta .google-login { background:#fff; color:var(--deep); box-shadow:none }
+.cta .google-login::before { background:var(--deep); color:#fff }
+.cta .google-login:hover { background:#ddf1ea }
+.ghost { display:inline-flex; align-items:center; min-height:2.875rem; padding:.7rem 1.2rem; border:1px solid #ffffff66; border-radius:.7rem; color:#fff; font-weight:650; text-decoration:none }
+.ghost:hover { background:#ffffff14; border-color:#fff }
+.cta :focus-visible { outline-color:#ffd28f }
+
+.site-foot { display:block; width:auto; max-width:none; margin:0; padding:clamp(2.5rem,5vw,3.5rem) 0 1rem; border-top:1px solid var(--line); background:#fff; color:var(--muted) }
+.foot-grid { display:grid; grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)); gap:2rem; width:min(75rem,100% - 2 * var(--gutter)); margin-inline:auto }
+.site-foot .brand { display:inline-flex; gap:.55rem; color:var(--ink); font-size:1.1rem; font-weight:750; letter-spacing:-.03em; text-decoration:none; min-height:2.75rem }
+.foot-brand p { margin:.4rem 0 0; max-width:34ch; font-size:.9rem; line-height:1.55 }
+.foot-brand .notice-line { margin-top:1rem; font-size:.8rem }
+.site-foot nav { display:block }
+.site-foot h2 { margin:.7rem 0 .55rem; font:700 .75rem/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--deep) }
+.site-foot ul { list-style:none; margin:0; padding:0 }
+.site-foot li a { display:inline-flex; align-items:center; min-height:2.25rem; font-size:.9rem; font-weight:500; color:var(--muted); text-decoration:none }
+.site-foot li a:hover { color:var(--sea); text-decoration:underline }
+.site-foot .sws-version { display:block; min-height:0; margin:2.5rem auto 1rem }
+
+@media (max-width:60rem) {
+  .keep { grid-template-columns:1fr }
+  .features { grid-template-columns:1fr; max-width:38rem }
+  .foot-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .foot-brand { grid-column:1 / -1 }
+}
+@media (max-width:42rem) {
+  .facts { grid-template-columns:1fr }
+  .art { padding:.9rem }
+  .art svg { max-width:12rem }
+  .intro .actions a.google-login, .cta .actions a { width:100%; justify-content:center }
+  .cta .actions { width:100% }
+  .foot-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem 1rem }
+}
+.designs-main { padding-bottom:clamp(2.5rem,6vw,4.5rem) }

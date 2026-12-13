@@ -101,3 +101,44 @@ button.selected:focus-visible{outline-offset:3px}.swatch{display:flex}.swatch i{
 
 
 @media(min-width:721px) and (max-width:845px){.hidetab{display:none}.nav .wideonly{display:none}}
+
+.head a.feedback{padding:.45rem .6rem;font-size:.91rem;color:var(--accent);background:var(--accent-soft);gap:.4rem}
+.head .feedback .ic{display:block}.head .nav button,.head a.feedback{flex-shrink:0}
+@media(max-width:1120px){.nav .wideonly{display:none}}
+@media(max-width:1020px){.head .feedback span{display:none}.head a.feedback{padding:.35rem}}
+@media(min-width:846px) and (max-width:900px){.nav .hidetab{display:none}}
+@media(max-width:620px){.nav .fork{display:none}}
+@media(max-width:410px){.head .brand svg{display:none}.head .nav button[data-act=designs] .ic{display:none}.head>.row{gap:.1rem}.head>.row button{padding:.35rem}}
+@media(max-width:350px){.head .brand{font-size:.9rem}.head .nav button[data-act=designs] .ic{display:block}.head .nav .mini{display:none}.head .nav .feedback .ic{display:block}}
+
+/* Product chrome (Dinis, 13 Dec 2026: "home page (and multiple designs) should look more like pic2"): a quiet header with
+   the site's own links, the lab controls grouped to one side, and a full footer. Each design keeps its own palette. */
+#root>header{background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:saturate(1.4) blur(10px)}
+.head{gap:1rem}
+.brand svg{border-radius:11px}
+.sitenav{display:flex;align-items:center;gap:1.4rem;margin-left:auto}
+.sitenav a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font-size:.92rem;font-weight:560;text-decoration:none}
+.sitenav a:hover{color:var(--fg);text-decoration:underline}
+.labbar{gap:.35rem;padding-left:1.1rem;border-left:1px solid var(--line)}
+.labname{font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-right:.25rem;white-space:nowrap}
+.head .labbar button{border:1px solid var(--line);border-radius:99px;padding:.45rem .85rem;font-size:.87rem;font-weight:600}
+.labbar .paletteName{width:auto}
+.head .labbar a.feedback{border-radius:99px;padding:.45rem .85rem;font-size:.87rem}
+.tagline{gap:.7rem;margin-bottom:.9rem}
+.tagline strong{font-size:.775rem;font-weight:750;letter-spacing:.135em;text-transform:uppercase;color:var(--accent)}
+.tagline .sample{font-size:.78rem;font-weight:550;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:.08rem .6rem;letter-spacing:0}
+.tools{margin-top:1.75rem;padding:.45rem .5rem .45rem 1.1rem;border:1px solid var(--line);border-radius:1rem;background:var(--surface)}
+.tools button{border-radius:.6rem}
+#sitefooter{margin-top:clamp(2rem,5vw,3.5rem);padding:clamp(2.25rem,5vw,3.25rem) 0 1rem;background:var(--surface);border-top:1px solid var(--line)}
+.labfoot{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:2rem}
+.labfoot .brand{font-size:1.1rem;gap:.55rem}.labfoot .brand svg{width:28px;height:28px}
+.foot-brand p{margin-top:.45rem;max-width:32ch}
+.labfoot h2{margin:.7rem 0 .55rem;font:700 .75rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--fg)}
+.labfoot ul{list-style:none;margin:0;padding:0}
+.labfoot li{display:block;margin:0}
+.labfoot li a,.labfoot li button{display:flex;align-items:center;min-height:2.4rem;line-height:1.3;width:max-content;max-width:100%;min-width:0;padding:0;border:0;border-radius:0;font-size:.92rem;font-weight:500;color:var(--muted);text-decoration:none;background:none;justify-content:flex-start}
+.labfoot .foot-brand a:not(.brand){color:var(--accent);font-weight:600}
+@media(hover:hover){.labfoot li a:hover,.labfoot li button:not(:disabled):hover{color:var(--accent);background:none;text-decoration:underline}}
+@media(max-width:1060px){.sitenav{display:none}.labbar{margin-left:auto}}
+@media(max-width:720px){.labbar{padding-left:0;border:0;gap:.25rem}.head .labbar button,.head .labbar a.feedback{padding:.4rem .6rem}.labfoot{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem 1rem}.foot-brand{grid-column:1/-1}.tools{padding:.5rem .75rem}}
+@media(max-width:410px){.head .labbar button,.head .labbar a.feedback{padding:.35rem .5rem}}

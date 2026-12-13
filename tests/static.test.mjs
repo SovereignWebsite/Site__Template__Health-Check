@@ -12,27 +12,31 @@ const TEST_NOTICE = 'A template, not medical advice. Please enter test data only
 const CHECK = 'check/index.html';
 const GOOGLE = 'google/index.html';
 const REHEARSAL = 'visit/index.html';
+const FEEDBACK = 'designs/feedback/index.html';
 const LAB = 'designs/lab/index.html';
+const DESIGNS = 'designs/index.html';
+const CHANGES = 'changes/index.html';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL].map(p => join(site, p)));
+const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES].map(p => join(site, p)));
 const GIS = 'https://accounts.google.com/gsi/client';
 const GIS_STYLE = 'https://accounts.google.com/gsi/style';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'";
 const CHECK_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'";
-const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'self' ${GIS_STYLE}; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'`;
+const GOOGLE_CSP = `default-src 'none'; script-src 'self' ${GIS}; style-src 'self' ${GIS_STYLE}; img-src 'self' data: https://lh3.googleusercontent.com; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'`;
 const REHEARSAL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const ADMIN_AGENTS = 'admin/agents/index.html';
 const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
-const ME = 'designs/me/index.html';
-ROUTE_POLICIES.set(ME, LAB_CSP);
+ROUTE_POLICIES.set(FEEDBACK, LAB_CSP);
+ROUTE_POLICIES.set(DESIGNS, LAB_CSP);
+ROUTE_POLICIES.set(CHANGES, REHEARSAL_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
 
-test('site/js uses no browser storage, cookies or eval and only gis.mjs can create a script', () => {
+test('only meter and trusted device modules use browser storage, no cookies or eval and only gis.mjs can create a script', () => {
   const banned = [/\blocalStorage\b/, /\bsessionStorage\b/, /\bindexedDB\b/i, /document\s*\.\s*cookie/, /\bcookieStore\b/, /\beval\s*\(/, /\bnew\s+Function\s*\(/,
     /import\s*\(\s*['"`]https?:/, /from\s+['"]https?:/, /\.src\s*=\s*['"`]https?:/, /<script[^>]+src=["']?https?:/i];
   const files = walk(join(site, 'js'));
@@ -41,7 +45,9 @@ test('site/js uses no browser storage, cookies or eval and only gis.mjs can crea
   assert.ok(files.length >= 6);
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
-    for (const re of banned) assert.ok(!re.test(s), `${f}: ${re}`);
+    const rules = f === join(site, 'js/meter.mjs') ? banned.slice(2) :
+      f === join(site, 'js/device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) : banned;
+    for (const re of rules) assert.ok(!re.test(s), `${f}: ${re}`);
     const scripts = s.match(/createElement\s*\(\s*['"`]script['"`]\s*\)/gi) ?? [];
     assert.equal(scripts.length, f === loader ? 1 : 0, f);
     if (!canUseGis.has(f)) assert.doesNotMatch(s, /loadGis|gis\.mjs/, f);
@@ -80,13 +86,13 @@ test('no HTML page embeds a script from another host', () => {
 
 test('every HTML page carries the exact notice for its route', () => {
   for (const f of htmlFiles()) {
-    const notice = f === join(site, ME) || f === join(site, LAB) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
+    const notice = [join(site, LAB), join(site, FEEDBACK), join(site, DESIGNS)].includes(f) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
     assert.ok(readFileSync(f, 'utf8').includes(notice), f);
   }
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [ME, ...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB, FEEDBACK, DESIGNS, CHANGES];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
@@ -104,7 +110,7 @@ test('the rehearsal loads local assets and explicitly selects the offline visit'
   const live = readFileSync(join(site, GOOGLE), 'utf8');
   assert.match(offline, /<body data-mode="rehearsal">/);
   assert.match(live, /<body data-mode="google">/);
-  assert.deepEqual(offline.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">']);
+  assert.deepEqual(offline.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
   assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">']);
   assert.doesNotMatch(offline, /accounts\.google\.com|googleapis\.com|<iframe\b/i);
   for (const [tag] of offline.matchAll(/<(?:link|img|source|video|audio|object|embed)\b[^>]*>/gi)) {
@@ -157,7 +163,7 @@ test('HC-3 / H7: no page allows unsafe-inline, has a style element or a style at
 test('the family credit styles live in a stylesheet every seeded page links', () => {
   const css = readFileSync(join(site, 'policy/policy.css'), 'utf8');
   for (const rule of ['.family-credit{', '.family-credit summary{', '.family-credit ul{', '[data-family-credit="off"] .family-credit{display:none}', '.notice{', '.links{']) assert.ok(css.includes(rule), rule);
-  for (const p of ['index.html', ...SEEDED_PAGES]) {
+  for (const p of SEEDED_PAGES) {
     const s = readFileSync(join(site, p), 'utf8');
     const up = '../'.repeat(p.split('/').length - 1);
     assert.ok(s.includes(`<link rel="stylesheet" href="${up}policy/policy.css">`), `${p}: links policy.css`);
@@ -174,16 +180,50 @@ test('no root-absolute links: every href and src is relative or an external http
   }
 });
 
-test('the root mounts the same private rehearsal as the visit, with explicit Google entry', () => {
+test('the home page is a static product page: Google sign-in and the rehearsal are links, never scripts. The meter stays with the rehearsal and demo', () => {
   const home = readFileSync(join(site, 'index.html'), 'utf8');
-  assert.match(home, /<body data-mode="rehearsal">/);
-  assert.match(home, /href="google\/">Use Google Drive/);
-  assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com/);
-  for (const [path, up] of [['index.html', ''], [REHEARSAL, '../'], [GOOGLE, '../']]) {
+  // Dinis, 13 Dec 2026: "make this home page as professional as possible (vs being a demo)". The rehearsal moved to
+  // /visit/ (it already served the same visit); the home page only links to it and to the Google visit.
+  assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com|data-mode=|id="(?:steps|screen|session|status)"/);
+  assert.deepEqual(home.match(/<script\b[^>]*>/gi), ['<script type="module" src="js/home.mjs">']);
+  assert.match(home, /<a class="google-login" href="google\/">Sign in with Google<\/a>/);
+  assert.ok(home.includes('<a href="visit/?example=1">Explore a sample</a>'));
+  assert.match(home, /<nav aria-label="Health check"><a href="visit\/\?example=1">Try an example<\/a><a href="privacy\/">Privacy<\/a><\/nav>/);
+  assert.ok(home.includes('href="visit/"'), 'the rehearsal without an account');
+  for (const href of ['how-it-works/', 'privacy/', 'terms/', 'designs/']) assert.ok(home.slice(home.indexOf('<footer')).includes(`href="${href}"`), href);
+  const module = readFileSync(join(site, 'js/home.mjs'), 'utf8');
+  assert.deepEqual([...module.matchAll(/^import .* from '([^']+)';$/gm)].map(m => m[1]), ['./dashboard.mjs']);
+  assert.doesNotMatch(module, /\b(?:fetch|localStorage|sessionStorage|indexedDB|loadGis)\b|gis\.mjs|googleapis|accounts\.google/);
+  for (const f of htmlFiles()) {
+    const html = readFileSync(f,'utf8');
+    // The simulated credit meter belongs to the rehearsal and demo, never to the home page, Google mode or the admin pages.
+    const unmetered = ['index.html', DESIGNS, LAB, FEEDBACK, 'policy/index.html', GOOGLE, 'admin/index.html', ADMIN_AGENTS, CHANGES].map(p => join(site, p)).includes(f);
+    assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
+    assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
+  }
+  for (const [path, up] of [[REHEARSAL, '../'], [GOOGLE, '../']]) {
     const html = readFileSync(join(site, path), 'utf8');
     for (const asset of ['assets/visit.css', 'assets/inspector.css', 'js/visit-page.mjs']) {
       assert.ok(html.includes('"' + up + asset + '"'));
     }
     for (const id of ['steps', 'screen', 'session', 'status']) assert.equal(html.split('id="' + id + '"').length, 2);
   }
+});
+
+test('the designs page links to every Design lab design, theme and pack, Digital Me and the example visits, with static links only', () => {
+  const page = readFileSync(join(site, DESIGNS), 'utf8');
+  const section = page.slice(page.indexOf('<section class="designs"'), page.indexOf('</section>', page.indexOf('<section class="designs"')));
+  for (let n = 1; n <= 5; n++) {
+    assert.ok(section.includes(`href="lab/?design=${n}"`), 'design ' + n);
+    assert.ok(section.includes(`href="lab/?pack=${n}"`), 'pack ' + n);
+  }
+  const lab = readFileSync(join(site, 'designs/lab/tokens.js'), 'utf8');
+  for (const theme of ['clay', 'lagoon', 'lilac', 'carbon', 'ink']) {
+    assert.match(lab, new RegExp('\\b' + theme + ':'));
+    assert.ok(section.includes(`theme=${theme}"`), theme);
+  }
+  for (const href of ['lab/?gallery=1', '../visit/', '../visit/?example=1']) assert.ok(section.includes(`href="${href}"`), href);
+  assert.doesNotMatch(page, /<script\b/i);
+  assert.ok(readFileSync(join(site, 'index.html'), 'utf8').includes('<a href="designs/">Designs</a>'));
+  assert.doesNotMatch(section, /<script|<button|\son\w+=/i);
 });

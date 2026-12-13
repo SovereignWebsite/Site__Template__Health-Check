@@ -17,3 +17,10 @@ export function reportText(questions, response, selected) {
   return ['Health check | Synthetic test report', 'Fictional answers for testing only.',
     '', ...items.map(q => q.text + '  ' + formatValue(q, response.answers[q.id]))].join('\n');
 }
+
+// History and Digital Me list visits by the visit's date, oldest first, not by the order they were saved: back-dated
+// sample checks saved later still fall into place. Equal dates keep their save order. Returns a new array.
+export function byVisitDate(rows) {
+  const time = row => { const t = Date.parse(row?.savedAt); return Number.isFinite(t) ? t : Infinity; };
+  return rows.map((row, i) => [time(row), i, row]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , row]) => row);
+}
