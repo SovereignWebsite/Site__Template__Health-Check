@@ -13,10 +13,13 @@ test('credit counts one charge per view per tab and allows debt', () => {
     assert.equal(charge(account,seen,'section-'+i,'section'),0);
   }
   assert.equal(balance(account),0);
-  assert.equal(charge(account,seen,'history','history'),5);
-  assert.equal(money(balance(account)),'−£0.05');
+  // Every page costs 10p, whatever its kind (Dinis, 13 Dec 2026), the home page included.
+  assert.equal(tariff.page, 10);
+  assert.equal(charge(account,seen,'home','page'),10);
+  assert.equal(charge(account,seen,'history','history'),10);
+  assert.equal(money(balance(account)),'−£0.20');
   account.added += tariff.topup;
-  assert.equal(balance(account),495);
+  assert.equal(balance(account),480);
   assert.throws(()=>readAccount({getItem:()=>'{"spent":-5,"added":0}'}));
 });
 

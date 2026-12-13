@@ -117,7 +117,7 @@ test('the rehearsal loads local assets and explicitly selects the offline visit'
   assert.match(offline, /<body data-mode="rehearsal">/);
   assert.match(live, /<body data-mode="google">/);
   assert.deepEqual(offline.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
-  assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">']);
+  assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
   assert.doesNotMatch(offline, /accounts\.google\.com|googleapis\.com|<iframe\b/i);
   for (const [tag] of offline.matchAll(/<(?:link|img|source|video|audio|object|embed)\b[^>]*>/gi)) {
     if (/\brel="canonical"/i.test(tag)) continue;
@@ -130,8 +130,11 @@ test('the design lab uses bundled assets and keeps fictional answers offline', (
   assert.doesNotMatch(html, /accounts\.google\.com|googleapis\.com|<(?:iframe|object|embed|base)\b/i);
   assert.match(html, /<script\b[^>]*\bsrc=/i);
   assert.match(html, /<link\b[^>]*\brel=["']stylesheet["']/i);
+  // The simulated credit meter is the one shared asset from outside the bundle (Dinis, 13 Dec 2026: every page costs 10p).
+  const shared = ['<link rel="stylesheet" href="../../assets/meter.css">', '<script type="module" src="../../js/meter.mjs">'];
+  for (const tag of shared) assert.equal(html.split(tag).length, 2, tag);
   for (const [tag] of html.matchAll(/<(?:script|link|img|source|video|audio)\b[^>]*>/gi)) {
-    if (/\brel=["']canonical["']/i.test(tag)) continue;
+    if (/\brel=["']canonical["']/i.test(tag) || shared.includes(tag)) continue;
     const path = tag.match(/\s(?:src|href)=["']([^"'?#]+)(?:[?#][^"']*)?["']/i)?.[1];
     assert.ok(path && /^(?:\.\/)?[\w.-]+(?:\/[\w.-]+)*$/.test(path) && !path.split('/').includes('..'), tag);
     assert.ok(readFileSync(join(site, 'designs/lab', path)).length, tag);
@@ -186,12 +189,12 @@ test('no root-absolute links: every href and src is relative or an external http
   }
 });
 
-test('the home page is a static product page: Google sign-in and the rehearsal are links, never scripts. The meter stays with the rehearsal and demo', () => {
+test('the home page is a static product page: Google sign-in and the rehearsal are links, never scripts. Every page but the script-free agents page carries the meter', () => {
   const home = readFileSync(join(site, 'index.html'), 'utf8');
   // Dinis, 13 Dec 2026: "make this home page as professional as possible (vs being a demo)". The rehearsal moved to
   // /visit/ (it already served the same visit); the home page only links to it and to the Google visit.
   assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com|data-mode=|id="(?:steps|screen|session|status)"/);
-  assert.deepEqual(home.match(/<script\b[^>]*>/gi), ['<script type="module" src="js/home.mjs">']);
+  assert.deepEqual(home.match(/<script\b[^>]*>/gi), ['<script type="module" src="js/home.mjs">', '<script type="module" src="js/meter.mjs">']);
   assert.match(home, /<a class="google-login" href="google\/">Sign in with Google<\/a>/);
   assert.ok(home.includes('<a href="visit/?example=1">Explore a sample</a>'));
   assert.match(home, /<nav aria-label="Health check"><a href="visit\/\?example=1">Try an example<\/a><a href="privacy\/">Privacy<\/a><\/nav>/);
@@ -202,8 +205,10 @@ test('the home page is a static product page: Google sign-in and the rehearsal a
   assert.doesNotMatch(module, /\b(?:fetch|localStorage|sessionStorage|indexedDB|loadGis)\b|gis\.mjs|googleapis|accounts\.google/);
   for (const f of htmlFiles()) {
     const html = readFileSync(f,'utf8');
-    // The simulated credit meter belongs to the rehearsal and demo, never to the home page, Google mode or the admin pages.
-    const unmetered = ['index.html', DESIGNS, LAB, FEEDBACK, 'policy/index.html', GOOGLE, 'admin/index.html', ADMIN_AGENTS, CHANGES].map(p => join(site, p)).includes(f);
+    // Dinis, 13 Dec 2026: "note that all pages, including the home page should cost 10p" (superseding the earlier
+    // demo-only meter). The one exception is /admin/agents/: a page with no script and no script-src, built from other
+    // repositories' public text, so nothing it shows can run; it stays script-free.
+    const unmetered = [ADMIN_AGENTS].map(p => join(site, p)).includes(f);
     assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
     assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
   }
@@ -229,7 +234,7 @@ test('the designs page links to every Design lab design, theme and pack, Digital
     assert.ok(section.includes(`theme=${theme}"`), theme);
   }
   for (const href of ['lab/?gallery=1', '../visit/', '../visit/?example=1']) assert.ok(section.includes(`href="${href}"`), href);
-  assert.doesNotMatch(page, /<script\b/i);
+  assert.deepEqual(page.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/meter.mjs">'], 'the simulated meter only');
   assert.ok(readFileSync(join(site, 'index.html'), 'utf8').includes('<a href="designs/">Designs</a>'));
   assert.doesNotMatch(section, /<script|<button|\son\w+=/i);
 });

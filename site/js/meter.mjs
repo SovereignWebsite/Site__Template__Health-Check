@@ -1,9 +1,8 @@
 // SG Meter's flat page mode for a static health template. No reading profile,
 // health fields, account identifiers or external requests. All prices in pence.
-export const tariff = Object.freeze({
-  start: 500, topup: 500,
-  prices: Object.freeze({ page: 1, history: 5, section: 10, review: 5, report: 10, sheet: 5, example: 1 }),
-});
+// Every page costs the same (Dinis, 13 Dec 2026: "note that all pages, including the home page should cost 10p"):
+// each route, and each screen of a visit, counts once per tab. Simulated: local to this browser, no payment, no network.
+export const tariff = Object.freeze({ start: 500, topup: 500, page: 10 });
 export const money = p => (p < 0 ? '−' : '') + '£' + (Math.abs(p) / 100).toFixed(2);
 const ledgerKey = 'health.balance.v1';
 const fresh = () => ({ spent: 0, added: 0 });
@@ -13,7 +12,7 @@ export function readAccount(storage) {
   return data;
 }
 export function charge(account, seen, id, kind) {
-  const cost = seen.has(id) ? 0 : tariff.prices[kind] ?? tariff.prices.page;
+  const cost = seen.has(id) ? 0 : tariff.page;
   seen.add(id);
   account.spent += cost;
   return cost;
@@ -29,21 +28,21 @@ export function mountMeter(doc) {
     return node;
   };
   const toggle = make('button', 'Credit £5.00');
+  const amount = make('span', ''), badge = make('span', 'Simulated');
+  badge.className = 'sim';
   toggle.type = 'button';
   toggle.setAttribute('aria-haspopup', 'dialog');
   const modal = doc.createElement('dialog');
-  modal.setAttribute('aria-label', 'Usage and credit');
-  const title = make('h2', 'Usage and credit'), total = make('strong', ''), cost = make('p', '');
+  modal.setAttribute('aria-label', 'Simulated usage and credit');
+  const title = make('h2', 'Simulated usage and credit'), total = make('strong', ''), cost = make('p', '');
   const status = make('p', ''), pay = make('button', ''), close = make('button', 'Close');
   pay.type = close.type = 'button';
   total.setAttribute('aria-live', 'polite');
   const list = doc.createElement('dl');
-  for (const [name, amount] of Object.entries(tariff.prices)) {
-    list.append(make('dt', name[0].toUpperCase() + name.slice(1)), make('dd', amount + 'p'));
-  }
-  modal.append(title, total, cost, status, pay, make('h3', 'Price per view'), list,
-    make('p', 'Each page or check section counts once per tab. Revisiting it is free. Credit belongs to this browser.'),
-    make('p', 'Test pricing. No money is collected. Clearing site data resets this balance.'), close);
+  list.append(make('dt', 'Every page, including the home page'), make('dd', tariff.page + 'p'));
+  modal.append(title, total, cost, status, pay, make('h3', 'Price per page'), list,
+    make('p', 'Each page, and each screen of a visit, counts once per tab. Revisiting it is free. Credit belongs to this browser.'),
+    make('p', 'Simulated test pricing. No money is collected and nothing is sent anywhere. Clearing site data resets this balance.'), close);
   host.append(toggle, modal);
   toggle.onclick = () => modal.showModal();
   close.onclick = () => modal.close();
@@ -51,7 +50,9 @@ export function mountMeter(doc) {
   const seen = new Set();
   function draw() {
     const credit = balance(account);
-    toggle.textContent = credit < 0 ? money(credit) + ' · Top up' : 'Credit ' + money(credit);
+    amount.textContent = credit < 0 ? money(credit) + ' · Top up' : 'Credit ' + money(credit);
+    toggle.replaceChildren(amount, badge);
+    toggle.title = 'Simulated credit: no real money. Open usage and credit.';
     toggle.className = credit < 0 ? 'due' : '';
     total.textContent = (credit < 0 ? 'Amount due ' : 'Available credit ') + money(Math.abs(credit));
     cost.textContent = 'Started with ' + money(tariff.start) + ' · Used ' + money(account.spent) +

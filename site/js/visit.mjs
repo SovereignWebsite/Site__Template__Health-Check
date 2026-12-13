@@ -615,7 +615,10 @@ export function mountVisit(doc, questions, live = false) {
       actions(alt('New report', selectReport), alt('Open history', history)));
   }
 
-  if (live) return resume();
+  if (live) {
+    meter('g-welcome', 'page');
+    return resume();
+  }
   else if (example) {
     return run(() => connectDrive(async () => {
       for (const [i, point] of samples.slice(-3).entries()) {
