@@ -3,6 +3,12 @@
 Newest first. Times UTC from date -u.
 
 ## 2026-12-13T18:58Z
+- cl-1.google.dev: PASS on 0b99ecd..9ffd155 (M1, N2 closed). Note: shareSnapshot refuses report text without "synthetic"/"fictional"; lift it in the same change that turns sharing on for a live site (after Dinis's security review).
+- Semgrep (Site__Platform__Semgrep 61938ad): PASS 28861a2..2ec0dce and 2ec0dce..ebbf197; product repo dd06f13 whole tree PASS. Every range to ebbf197 attested. Open: ebbf197..c369718.
+- Told cl-1.health.conductor: 2ec0dce fully reviewed and attested, sites may pin it; reuse options reviewed, scan pending.
+- Backlog (from reviews and scans): HC22-1 per-row key id and saved_at bound into cell encryption (also cl-1.google.dev's note: deleted rows undetected); HCPR-2 privacy page on Drive share: covered at site/privacy lines 119 to 127, asked Semgrep to close; H16 and HC9-2 with cl-1.infra.
+
+## 2026-12-13T18:58Z
 - R12-01 fixed: fcc6909 (Digital Me card says "No answers yet" before any answer); c369718 deck screenshot retaken with the worker's capture script (scratchpad r11-06/capture.mjs; only that image changed). Round 12 findings all landed. Review asked to c369718, scan to c369718.
 
 ## 2026-12-13T18:56Z
