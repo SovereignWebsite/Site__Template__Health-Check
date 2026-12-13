@@ -258,7 +258,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       catch (err) {
         if (err instanceof DriveStoreError) throw err;
         if (err?.status === 401 || err?.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
-        fail('delete_stopped', 'The delete stopped before it finished, so nothing else was changed. Open History and try Delete again.');
+        fail('delete_stopped', 'The delete stopped part way. Open History and try Delete again.');
       }
       const after = await open(false);
       const byId = new Map(after.map(item => [item.id, JSON.stringify(item)]));
