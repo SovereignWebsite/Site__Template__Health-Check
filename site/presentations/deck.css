@@ -90,7 +90,7 @@ body.deck { background: var(--paper); color: var(--ink); font-family: system-ui,
 /* Layouts (wide screens; on a phone everything stacks) */
 @media (min-width: 700px) {
   html:not(.js) .slide.split { display: grid; }
-  .slide.split { grid-template-columns: 5fr 7fr; gap: 3rem; align-items: center; }
+  .slide.split { grid-template-columns: 9fr 16fr; gap: 3rem; align-items: center; }
   .slide.split.wide-shot { grid-template-columns: 4fr 8fr; }
   .slide.split.tall { grid-template-columns: 7fr 5fr; }
   .slide.split.tall figure img { max-height: 760px; width: auto; max-width: 100%; margin: 0 auto; }
@@ -137,7 +137,7 @@ body.deck { background: var(--paper); color: var(--ink); font-family: system-ui,
   }
   .slide:last-of-type { break-after: auto; page-break-after: auto; }
   .slide, .js .slide { display: block !important; }
-  .slide.split, .js .slide.split { display: grid !important; grid-template-columns: 5fr 7fr; gap: 3rem; align-items: center; }
+  .slide.split, .js .slide.split { display: grid !important; grid-template-columns: 9fr 16fr; gap: 3rem; align-items: center; }
   .slide.title, .js .slide.title, .slide.statement, .js .slide.statement { display: flex !important; flex-direction: column; justify-content: center; }
   .slide.title.split, .js .slide.title.split { display: grid !important; }
   .slide.split.wide-shot { grid-template-columns: 4fr 8fr; }
