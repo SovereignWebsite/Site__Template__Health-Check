@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="../assets/visit.css">
 <link rel="stylesheet" href="../assets/inspector.css">
 <link rel="stylesheet" href="../assets/home.css">
+<script src="../js/load-guard.js"></script>
 <script type="module" src="../js/visit-page.mjs"></script>
 <link rel="stylesheet" href="../assets/meter.css">
 <script type="module" src="../js/meter.mjs"></script>
@@ -51,8 +52,7 @@
     </aside>
     <div class="paper">
       <p role="status" aria-live="polite" id="status"></p>
-      <div id="screen" tabindex="-1"><p>Preparing your check-up…</p></div>
-      <noscript>This visit needs JavaScript. No data has been saved.</noscript>
+      <div id="screen" tabindex="-1" data-opening="Preparing your check-up…"><noscript><p>This visit needs JavaScript. No data has been saved.</p></noscript></div>
     </div>
   </div>
   <p class="footnote">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>

@@ -116,8 +116,9 @@ test('the rehearsal loads local assets and explicitly selects the offline visit'
   const live = readFileSync(join(site, GOOGLE), 'utf8');
   assert.match(offline, /<body data-mode="rehearsal">/);
   assert.match(live, /<body data-mode="google">/);
-  assert.deepEqual(offline.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
-  assert.deepEqual(live.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">']);
+  const visitScripts = ['<script src="../js/load-guard.js">', '<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">'];
+  assert.deepEqual(offline.match(/<script\b[^>]*>/gi), visitScripts);
+  assert.deepEqual(live.match(/<script\b[^>]*>/gi), visitScripts);
   assert.doesNotMatch(offline, /accounts\.google\.com|googleapis\.com|<iframe\b/i);
   for (const [tag] of offline.matchAll(/<(?:link|img|source|video|audio|object|embed)\b[^>]*>/gi)) {
     if (/\brel="canonical"/i.test(tag)) continue;
