@@ -646,8 +646,10 @@ export function mountVisit(doc, questions, live = false) {
     return resume();
   }
   else if (example) {
+    // Every fictional sample the homepage's Example results card draws, so the example opens with the same eight
+    // checks the card shows, not the last three (round 1, R1-03).
     return run(() => connectDrive(async () => {
-      for (const [i, point] of samples.slice(-3).entries()) {
+      for (const [i, point] of samples.entries()) {
         const { response } = syntheticUsers(questions,1,2026+i)[0];
         await drive.save({ ...response, id: crypto.randomUUID(), savedAt: point.savedAt,
           answers: { ...response.answers, ...point.answers } });

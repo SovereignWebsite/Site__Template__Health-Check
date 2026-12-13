@@ -41,13 +41,13 @@ class Element {
   }
 }
 
-async function visit(t, live = false, origin = liveOrigin) {
+async function visit(t, live = false, origin = liveOrigin, search = '') {
   if (!live) {
     const network = t.mock.method(globalThis, 'fetch', () => { throw Error('Unexpected network call'); });
     t.after(() => assert.equal(network.mock.callCount(), 0));
   }
   const boxes = Object.fromEntries(['screen', 'steps', 'session', 'status'].map(id => [id, new Element('div')]));
-  const document = { location: { origin }, getElementById: id => boxes[id], createElement: tag => new Element(tag) };
+  const document = { location: { origin, search }, getElementById: id => boxes[id], createElement: tag => new Element(tag) };
   await mountVisit(document, questions, live);
   const controls = () => Object.values(boxes).flatMap(box => box.controls());
   const buttons = () => controls().filter(e => e.tagName === 'BUTTON');
@@ -119,6 +119,19 @@ test('Visit: manually complete all sections, including zero and No', async t => 
   assert.ok(ui.button('Save encrypted check'));
   assert.match(ui.screen.textContent, /0 hours/);
   assert.ok(ui.screen.textContent.includes(questions.find(q => q.type === 'boolean').text + 'No'));
+});
+
+// Round 1, R1-03: the homepage card says "8 checks" (24 Oct to 12 Dec) but the example opened with the last three.
+test('Example: opens with the same eight fictional checks the homepage card draws', async t => {
+  const { samples } = await import('../site/js/dashboard.mjs');
+  const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=1');
+  assert.equal(samples.length, 8);
+  for (let n = 1; n <= samples.length; n++) ui.button('Open check ' + n);
+  assert.ok(!ui.find('Open check ' + (samples.length + 1)));
+  assert.match(ui.screen.textContent, /8 checks/);
+  assert.match(ui.session.textContent, /Example visit/);
+  await ui.click('Open check 1');
+  assert.match(ui.screen.textContent, new RegExp(new Date(samples[0].savedAt).toLocaleString('en-GB').replace(/[/]/g, '\\/')));
 });
 
 test('Visit: save, select one answer, confirm access, inspect the file and revoke', async t => {
