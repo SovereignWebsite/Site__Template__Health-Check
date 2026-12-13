@@ -43,7 +43,9 @@ with sync_playwright() as pw:
     def frame_ready():
         page.frame_locator('iframe').locator('#world canvas').wait_for()
         assert page.locator('iframe').get_attribute('sandbox') == 'allow-scripts'
-        return page.frames[1]
+        # The frame of the iframe on the page now, not page.frames[1]: a frame removed a moment ago (the adaptive
+        # check-in's viewer) can still be listed.
+        return page.locator('iframe').element_handle().content_frame()
     def open_dm():
         # Digital Me opens straight into the viewer with every visit and question (Dinis, 13 Dec 2026).
         assert page.locator('iframe').count() == 0

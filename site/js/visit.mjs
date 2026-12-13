@@ -30,12 +30,13 @@ export function mountVisit(doc, questions, live = false) {
   const status = doc.getElementById('status');
   const groups = sections(questions);
   const digitalMe = digitalMeEnabled(doc, live);
-  let closePortrait;
+  let closePortrait, adaptiveFactory, activeDraft;
   const sim = live ? null : createRehearsal();
   const clientId = driveClientId;
   const layout = doc.querySelector?.('.layout');
   mountLayout(doc);
   const example = !live && new URLSearchParams(doc.location.search).get('example') === '1';
+  const rehearsal = digitalMe && !example;
   function meter(id, kind) {
     if (doc.dispatchEvent) doc.dispatchEvent(new CustomEvent('hc-view', { detail: { id, kind } }));
   }
@@ -141,6 +142,7 @@ export function mountVisit(doc, questions, live = false) {
       h('p', { class: 'email', title: who.email }, parts.map(part => h('span', {}, part)))));
   }
   function clearVisit() {
+    activeDraft = null;
     current = pending = owner = null;
     exists = granted = legacy = false;
     answers = {};
@@ -170,6 +172,16 @@ export function mountVisit(doc, questions, live = false) {
   function journey(name, detail) {
     return h('li', {}, h('strong', {}, name), h('span', {}, detail));
   }
+  function adaptiveStart() {
+    if (activeDraft?.answers !== answers) {
+      const model = adaptiveFactory({doc, h, questions, answers, previous: byVisitDate(rows).at(-1)?.answers,
+        change: (q, v) => { answers[q.id] = v; pending = current = null; selected.clear(); },
+        fixed: () => run(() => question(0)), sample: () => run(sample), tools: sampleTools() });
+      activeDraft = { ...model, answers };
+    } else activeDraft.refresh();
+    show(0, 'New check  /  adaptive route', 'Check in', activeDraft.root);
+    closePortrait = activeDraft.dispose;
+  }
   // The first screen is a dashboard (Dinis, 13 Dec 2026: "the post login home page should be kinda a dashboard and show
   // starts like the ones we have in the login page"). Its numbers come only from checks this tab has read: the history
   // from Drive once the person opens it (Drive is granted from that click, never at load), or the rehearsal's in-tab
@@ -180,6 +192,8 @@ export function mountVisit(doc, questions, live = false) {
     pending = current = null;
     selected.clear();
     index = 0;
+    // In the rehearsal a new check starts with the adaptive route; the full form is one click away.
+    if (rehearsal && adaptiveFactory) return adaptiveStart();
     question(0);
   }
   function overview() {
@@ -259,6 +273,7 @@ export function mountVisit(doc, questions, live = false) {
   // Once the answers in hand are saved, the first step is the dashboard again.
   function questionnaire() {
     const saved = pending && rows.some(row => row.id === pending.id);
+    if (rehearsal && adaptiveFactory && activeDraft?.answers === answers && !saved) return adaptiveStart();
     if (Object.keys(answers).length && !saved) question(index);
     else start();
   }
@@ -288,6 +303,7 @@ export function mountVisit(doc, questions, live = false) {
     };
     show(0, 'Section ' + (i + 1) + ' of ' + groups.length, group.name,
       h('progress', { max: groups.length, value: i + 1, 'aria-label': 'Questionnaire progress' }),
+      rehearsal && adaptiveFactory && quiet('Back to adaptive check-in', adaptiveStart),
       group.questions.map(control),
       actions(alt('Back', () => i ? question(i - 1) : start()), btn(i + 1 === groups.length ? 'Review answers' : 'Continue', () => {
         const issue = validateAnswers(group.questions, answers).errors[0];
@@ -304,6 +320,7 @@ export function mountVisit(doc, questions, live = false) {
   function digitalAction(tab, source, back) {
     if (!digitalMe || !source.length) return null;
     async function pick() {
+      const { reflection } = await import('./reflection.mjs');
       const { selection, project, portrait } = await import('./digital-me.mjs');
       const visits = source.map((row, i) => ({
         label: row.savedAt ? 'Check ' + (i + 1) + ' · ' + new Date(row.savedAt).toLocaleString('en-GB') : 'Current answers',
@@ -316,7 +333,8 @@ export function mountVisit(doc, questions, live = false) {
         show(tab, 'Local rehearsal', 'Digital Me',
           actions(alt('Change selection', () => { show(tab, 'Local rehearsal', 'Digital Me', panel); panel.edit(); }),
             quiet('Close Digital Me', back)), frame,
-          p('The figure groups your selected answers by topic. It does not assess your health.', 'hint'));
+          p('The figure groups your selected answers by topic. It does not assess your health.', 'hint'),
+          reflection(h, snapshot));
         closePortrait = dispose;
       };
       const panel = selection(doc, questions, visits, rows => run(() => view(rows)), () => run(back));
@@ -615,6 +633,14 @@ export function mountVisit(doc, questions, live = false) {
       actions(alt('New report', selectReport), alt('Open history', history)));
   }
 
+  if (rehearsal) return import('./adaptive.mjs').then(({ adaptive }) => {
+    adaptiveFactory = adaptive;
+    start();
+  }).catch(() => {
+    adaptiveFactory = null;
+    start();
+    status.textContent = 'The adaptive preview could not open. Use the full questionnaire below.';
+  });
   if (live) {
     meter('g-welcome', 'page');
     return resume();
