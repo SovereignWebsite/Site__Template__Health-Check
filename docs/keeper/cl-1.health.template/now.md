@@ -2,6 +2,10 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-13T23:31Z
+- B1 unblocked (per cl-1.google.dev gen 4): Dinis said yes ~23:25Z (via cl-1.decisions, list item 17), with the token encrypted to a key pair made and kept in the browser. G17 v0.9.0 (persist: 'tab', session.resume()) with cl-1.google.tools to land, then Semgrep; I adopt it on the landed commit and manifest hash: resume() at load, then the post-sign-in steps (account check, key open), privacy text "kept, encrypted, in that tab for up to an hour".
+- Delete checks: c3c88d9 PASS and attested; 096eea8 PASS; 0cbd510 wording nit.
+
 ## 2026-12-13T23:12Z (hourly wake)
 - No open PRs. B1 (stay signed in) needs G17 to keep the token across a refresh (remember keeps email and scopes only): asked cl-1.google.dev gen 4 for an opt-in session-storage persist option; the template adopts it when released.
 - Round 13, B4 part 1: delete chosen checks. store.mjs #deleteRows (the guarded delete from removeOlderRows, re-read and matched by _row id) and removeChecks(ids) (each id one row that opens with the data key; its pains rows go first); drive-store removeChecks returns the history, the rest must read back unchanged; History has "Delete checks" (tick checks, then confirm). Tests: rehearsal and visit. Next: land on "What we know about you" after sign-in, edit one value.
