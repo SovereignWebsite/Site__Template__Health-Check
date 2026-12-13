@@ -14,6 +14,7 @@ const GOOGLE = 'google/index.html';
 const REHEARSAL = 'visit/index.html';
 const FEEDBACK = 'designs/feedback/index.html';
 const LAB = 'designs/lab/index.html';
+const DESIGNS = 'designs/index.html';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL].map(p => join(site, p)));
@@ -28,6 +29,7 @@ const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' d
 const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
 ROUTE_POLICIES.set(FEEDBACK, LAB_CSP);
+ROUTE_POLICIES.set(DESIGNS, LAB_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
@@ -82,13 +84,13 @@ test('no HTML page embeds a script from another host', () => {
 
 test('every HTML page carries the exact notice for its route', () => {
   for (const f of htmlFiles()) {
-    const notice = [join(site, LAB), join(site, FEEDBACK)].includes(f) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
+    const notice = [join(site, LAB), join(site, FEEDBACK), join(site, DESIGNS)].includes(f) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
     assert.ok(readFileSync(f, 'utf8').includes(notice), f);
   }
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB, FEEDBACK];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, LAB, FEEDBACK, DESIGNS];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
@@ -159,7 +161,7 @@ test('HC-3 / H7: no page allows unsafe-inline, has a style element or a style at
 test('the family credit styles live in a stylesheet every seeded page links', () => {
   const css = readFileSync(join(site, 'policy/policy.css'), 'utf8');
   for (const rule of ['.family-credit{', '.family-credit summary{', '.family-credit ul{', '[data-family-credit="off"] .family-credit{display:none}', '.notice{', '.links{']) assert.ok(css.includes(rule), rule);
-  for (const p of ['index.html', ...SEEDED_PAGES]) {
+  for (const p of SEEDED_PAGES) {
     const s = readFileSync(join(site, p), 'utf8');
     const up = '../'.repeat(p.split('/').length - 1);
     assert.ok(s.includes(`<link rel="stylesheet" href="${up}policy/policy.css">`), `${p}: links policy.css`);
@@ -176,20 +178,28 @@ test('no root-absolute links: every href and src is relative or an external http
   }
 });
 
-test('the root mounts the same private rehearsal as the visit, with explicit Google entry and a separate example. Policy, Design lab and design feedback stay unmetered', () => {
+test('the home page is a static product page: Google sign-in and the rehearsal are links, never scripts. The meter stays with the rehearsal and demo', () => {
   const home = readFileSync(join(site, 'index.html'), 'utf8');
-  assert.match(home, /<body data-mode="rehearsal">/);
-  assert.match(home, /href="google\/">Use Google Drive/);
-  assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com/);
-  assert.ok(home.includes('href="visit/?example=1"'));
+  // Dinis, 13 Dec 2026: "make this home page as professional as possible (vs being a demo)". The rehearsal moved to
+  // /visit/ (it already served the same visit); the home page only links to it and to the Google visit.
+  assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com|data-mode=|id="(?:steps|screen|session|status)"/);
+  assert.deepEqual(home.match(/<script\b[^>]*>/gi), ['<script type="module" src="js/home.mjs">']);
+  assert.match(home, /<a class="google-login" href="google\/">Sign in with Google<\/a>/);
+  assert.ok(home.includes('<a href="visit/?example=1">Explore a sample</a>'));
+  assert.match(home, /<nav aria-label="Health check"><a href="visit\/\?example=1">Try an example<\/a><a href="privacy\/">Privacy<\/a><\/nav>/);
+  assert.ok(home.includes('href="visit/"'), 'the rehearsal without an account');
+  for (const href of ['how-it-works/', 'privacy/', 'terms/', 'designs/']) assert.ok(home.slice(home.indexOf('<footer')).includes(`href="${href}"`), href);
+  const module = readFileSync(join(site, 'js/home.mjs'), 'utf8');
+  assert.deepEqual([...module.matchAll(/^import .* from '([^']+)';$/gm)].map(m => m[1]), ['./dashboard.mjs']);
+  assert.doesNotMatch(module, /\b(?:fetch|localStorage|sessionStorage|indexedDB|loadGis)\b|gis\.mjs|googleapis|accounts\.google/);
   for (const f of htmlFiles()) {
     const html = readFileSync(f,'utf8');
-    // The simulated credit meter belongs to the rehearsal and demo, never to Google mode or the admin pages.
-    const unmetered = [LAB, FEEDBACK, 'policy/index.html', GOOGLE, 'admin/index.html', ADMIN_AGENTS].map(p => join(site, p)).includes(f);
+    // The simulated credit meter belongs to the rehearsal and demo, never to the home page, Google mode or the admin pages.
+    const unmetered = ['index.html', DESIGNS, LAB, FEEDBACK, 'policy/index.html', GOOGLE, 'admin/index.html', ADMIN_AGENTS].map(p => join(site, p)).includes(f);
     assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
     assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
   }
-  for (const [path, up] of [['index.html', ''], [REHEARSAL, '../'], [GOOGLE, '../']]) {
+  for (const [path, up] of [[REHEARSAL, '../'], [GOOGLE, '../']]) {
     const html = readFileSync(join(site, path), 'utf8');
     for (const asset of ['assets/visit.css', 'assets/inspector.css', 'js/visit-page.mjs']) {
       assert.ok(html.includes('"' + up + asset + '"'));
@@ -198,19 +208,20 @@ test('the root mounts the same private rehearsal as the visit, with explicit Goo
   }
 });
 
-test('the home page links to every Design lab design, theme and pack, Digital Me and the example visits, with static links only', () => {
-  const home = readFileSync(join(site, 'index.html'), 'utf8');
-  const section = home.slice(home.indexOf('<section class="designs"'), home.indexOf('</section>', home.indexOf('<section class="designs"')));
+test('the designs page links to every Design lab design, theme and pack, Digital Me and the example visits, with static links only', () => {
+  const page = readFileSync(join(site, DESIGNS), 'utf8');
+  const section = page.slice(page.indexOf('<section class="designs"'), page.indexOf('</section>', page.indexOf('<section class="designs"')));
   for (let n = 1; n <= 5; n++) {
-    assert.ok(section.includes(`href="designs/lab/?design=${n}"`), 'design ' + n);
-    assert.ok(section.includes(`href="designs/lab/?pack=${n}"`), 'pack ' + n);
+    assert.ok(section.includes(`href="lab/?design=${n}"`), 'design ' + n);
+    assert.ok(section.includes(`href="lab/?pack=${n}"`), 'pack ' + n);
   }
   const lab = readFileSync(join(site, 'designs/lab/tokens.js'), 'utf8');
   for (const theme of ['clay', 'lagoon', 'lilac', 'carbon', 'ink']) {
     assert.match(lab, new RegExp('\\b' + theme + ':'));
     assert.ok(section.includes(`theme=${theme}"`), theme);
   }
-  for (const href of ['designs/lab/?gallery=1', 'visit/', 'visit/?example=1']) assert.ok(section.includes(`href="${href}"`), href);
-  assert.ok(home.includes('href="#designs"'));
+  for (const href of ['lab/?gallery=1', '../visit/', '../visit/?example=1']) assert.ok(section.includes(`href="${href}"`), href);
+  assert.doesNotMatch(page, /<script\b/i);
+  assert.ok(readFileSync(join(site, 'index.html'), 'utf8').includes('<a href="designs/">Designs</a>'));
   assert.doesNotMatch(section, /<script|<button|\son\w+=/i);
 });

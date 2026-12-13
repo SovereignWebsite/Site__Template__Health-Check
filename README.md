@@ -2,13 +2,13 @@
 
 Use fictional answers and disposable test accounts only. This is a wellbeing questionnaire for testing. It provides no medical advice. No clinician monitors it.
 
-Start at [the interactive homepage](https://health-check.template.sovereignweb.site/) or serve this checkout locally. For a Google test, verify Drive storage and recovery first. Then use a second controlled account to test the report link and removal of reader access.
+Start at [the homepage](https://health-check.template.sovereignweb.site/) or serve this checkout locally. The homepage is a static product page with no visit of its own and no Google script: **Sign in with Google** links to the Google visit, **Try an example** and **Explore a sample** to the example at /visit/?example=1, and its footer links to every other route, including [the designs](https://health-check.template.sovereignweb.site/designs/) (the Design lab catalogue, moved from the homepage). For a Google test, verify Drive storage and recovery first. Then use a second controlled account to test the report link and removal of reader access.
 
 | Route | Behaviour |
 | --- | --- |
 | [Google visit](https://health-check.template.sovereignweb.site/google/) | Saves all 18 answers encrypted in Drive. Open your history without saving and choose which answers to share. Opening this route loads Google Identity Services. |
 | [Original check](https://health-check.template.sovereignweb.site/check/) | Starts in demo mode. Choosing **My Google account** loads Google Identity Services. In Google mode it uses the same key and spreadsheet as the visit. You can open history without saving. New rows from this page encrypt four answers. |
-| [Rehearsal](https://health-check.template.sovereignweb.site/visit/) | Runs the five sections with real browser encryption and simulated storage, sharing and revocation. Reloading clears the answers. |
+| [Rehearsal](https://health-check.template.sovereignweb.site/visit/) | The demo that used to be the homepage: runs the five sections with real browser encryption and simulated storage, sharing and revocation. Reloading clears the answers. |
 | [Storage demo](https://health-check.template.sovereignweb.site/demo/) | Shows a simulated sheet with four protected fields for synthetic users. Runs locally without Google. |
 | [How it works](https://health-check.template.sovereignweb.site/how-it-works/), [Privacy](https://health-check.template.sovereignweb.site/privacy/) and [Terms](https://health-check.template.sovereignweb.site/terms/) | Explain the workflow, the readable fields, permissions and limits. |
 
@@ -78,6 +78,6 @@ Where GitHub's API is not reachable it reads pull requests from git refs alone (
 
 ## Test pricing and Sheets
 
-The local meter adapts the [SG Meter flat page model](https://newsroom.sgit.ai/meter/index.html) without reading profiles or remote scripts. In site/js/meter.mjs edit tariff.prices in pence. Opening credit is 500p. The welcome screen shows the initial credit. Each other page and visit stage counts once per tab. The meter is for the rehearsal and demo only: the Google visit, the original check in Google mode, the admin pages, the Design lab and the policy page show none. Simulated top-ups add 500p. The counter is browser-local, editable and shared by accounts on that browser. Do not treat it as a receivable or accept real payments from it. Production collection needs the Health check merchant configuration and payment confirmation.
+The local meter adapts the [SG Meter flat page model](https://newsroom.sgit.ai/meter/index.html) without reading profiles or remote scripts. In site/js/meter.mjs edit tariff.prices in pence. Opening credit is 500p. The rehearsal shows the initial credit. Each other page and visit stage counts once per tab. The meter is for the rehearsal and demo only: the Google visit, the original check in Google mode, the admin pages, the homepage, the designs page, the Design lab and the policy page show none. Simulated top-ups add 500p. The counter is browser-local, editable and shared by accounts on that browser. Do not treat it as a receivable or accept real payments from it. Production collection needs the Health check merchant configuration and payment confirmation.
 
 Only **Format Google Sheet** under Advanced formats the sheet; saving never does. It revalidates the data tab and applies a formatting-only Sheets batch. This replaces header notes, colours, sizes and alignments. It does not put decrypted values in Google Sheets. Check existing and new sheets with disposable accounts on the registered origin. Confirm account changes, blocked pop-ups, forgotten devices, revocation and browser restarts before rollout.
