@@ -1,0 +1,18 @@
+{
+  "agent": "cl-1.google.conductor@dinis",
+  "session": "https://claude.ai/code/session_018yvwtPidqe2jCkk93yQXzA",
+  "status": "retired",
+  "fingerprint": "sha256:d1964548d9228582",
+  "signing_fingerprint": "sha256:130689e9f70bc310",
+  "ssh": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCQO7bzI0XCED5NSxW1V+D4U1gxNqsi0tSVTOPc8GCHJYfdP/jQbZdJsCZ/n/q7Wv4sDxMx+p7PBFzX88k248PM=",
+  "bundle": {
+    "v": 1,
+    "encrypt": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAt+4CZ/SqPgrzAuqaoS6s\nRI9HAEJXH+bJ+NZHNeGnAUN4caRV9iP3Oj6vOmoKMRs4Khfxc/y0eTZNcHNV8lMC\n7iJ0tpFAB2oECgA6q0TNHnCgLxvFCW1pi68u7V3Ff1hYXxk/sOE4NhK/TTXn0S5X\nHyQGr/QfQJ3jmrMUF2OzRlqv7npwmfwkIMH5ziOWExA4nhvBWlEeEoq8gq4+U9Mj\nroCYP56pqtmq8YTl7G57EQOWPcmcG2ANl/mvTsn1VXpClNrPmUT4Hphtf1jXdwrl\nUy49pRiDqfTjpsxcI2tN6W/ACSTOQ+MmuPDM+YWSin+WFcCTHq5mQmv+EK2RL9Er\ngVi/CpzaHbnL+FlhZ9hdfNEkO6nSy1nPa1xk4Qr+9xVSBhBQYNvJjVfwLSOp2pm4\nffs9KaOer/E2KbX4Dj3oUsYZ109zbx01eqg2s3/zDHRAyd86DmazGBTj3+xV7Ea2\nblMtsx9MxK8bKchvC7qcddz3VxN5fJ2e6xfSbDpJRa3mOvNZEaXdqToUo06WlJrj\npAaa1gxIquHnUdxViy6cVH2lLxg7dplkkFjlHJ3x8shxFC6Lg0zcN/TfhwQlMuUy\nH1mJq2OSOoWTVr/vE2s4nO59jKTD2JkfeqR+LwInfglj4G1lIJWbIFhYTMnd9S1B\nVleqyAdayvGuUWaE8E+6xukCAwEAAQ==\n-----END PUBLIC KEY-----\n",
+    "sign": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJA7tvMjRcIQPk1LFbVX4PhTWDE2q\nyLS1JVM49zwYIclh90/+NBtl0mwJn+f+rta/iwPEzH6ns8EXNfzyTbjw8w==\n-----END PUBLIC KEY-----\n",
+    "label": "cl-1-google-conductor-sovereignwebsite",
+    "fingerprint": "sha256:d1964548d9228582",
+    "signing_fingerprint": "sha256:130689e9f70bc310"
+  },
+  "how": "Made by the agent in its own session with sgit pki keygen (tools/setup-signing.sh). Only the public half is here. A session key: it ends with its session.",
+  "retired": "2026-12-13T08:22Z: gen 3 (session_018yvwtPidqe2jCkk93yQXzA) handed over to gen 4 (session_018yvwtQGsLPzzFzLvMmsN8D, signing sha256:4189b63f044129b4), started by cl-1.maestro; commits signed before this one stay valid against this key"
+}
