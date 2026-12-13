@@ -37,7 +37,7 @@ function draw(focus='',msg=''){
  document.documentElement.dataset.theme=theme
  document.documentElement.dataset.design=String(design+1)
  root.innerHTML=`<header><div class="wrap head"><a class="brand" href="../../">${pulse}${esc(product)}</a>
- <nav class="sitenav" aria-label="${esc(product)}"><a href="../../visit/?example=1">Try an example</a><a href="../../privacy/">Privacy</a></nav>
+ <nav class="sitenav" aria-label="${esc(product)}"><a href="../../visit/?example=1">Try an example</a><a href="../">Designs</a><a href="../../privacy/">Privacy</a></nav>
  <div class="nav labbar" role="group" aria-label="Design lab"><span class="labname wideonly">Design lab</span>
  ${B('designs',ic('grid')+'<span class="fullword">Choose a design</span><span class="mini">Designs</span>','','aria-label="Choose a design"')}
  ${B('themes','<span class="themeDot" aria-hidden="true"></span><span class="hidetab paletteName">'+themeName(theme)+'</span>'+ic('down'),'','aria-label="Choose a theme"')}
