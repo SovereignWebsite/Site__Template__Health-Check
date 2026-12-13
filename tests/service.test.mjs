@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance, charge, money, readAccount, tariff } from '../site/js/meter.mjs';
-import { fingerprint } from '../site/js/device.mjs';
 import { GoogleStore } from '../site/js/store.mjs';
 import { createRehearsal } from '../site/js/rehearsal.mjs';
 import { questions } from './helpers.mjs';
@@ -21,21 +20,23 @@ test('credit counts one charge per view per tab and allows debt', () => {
   assert.throws(()=>readAccount({getItem:()=>'{"spent":-5,"added":0}'}));
 });
 
-test('silent visit verifies the prior account before any Drive reads',async () => {
+test('sign-in asks who you are only, never silently, and Drive comes at the first Drive action',async () => {
   const sim=createRehearsal(), prompts=[], requests=[];
   const env={gis:{initTokenClient(options){
-    prompts.push(options.prompt);
+    prompts.push({prompt:options.prompt, scope:options.scope});
     return sim.driveEnv.gis.initTokenClient(options);
   }},fetch(url,init){ requests.push(url); return sim.driveEnv.fetch(url,init); }};
   const store=new GoogleStore({clientId:sim.driveClientId},{questions,env});
-  await assert.rejects(store.startVisit(await fingerprint('other')), {code:'account_mismatch'});
+  assert.equal(store.startVisit,undefined);
+  await store.signIn();
   assert.equal(store.driveGranted,false);
   assert.equal(requests.length,1);
   assert.ok(requests[0].endsWith('/userinfo'));
-  await store.startVisit(await fingerprint('synthetic-demo'));
+  await store.grantDrive({create:false});
   assert.equal(store.driveGranted,true);
-  assert.deepEqual(prompts,['none','none']);
-  assert.equal(store.hasSheet,false);
+  assert.deepEqual(prompts.map(p=>p.prompt),[undefined,undefined]);
+  assert.doesNotMatch(prompts[0].scope,/drive/);
+  assert.match(prompts[1].scope,/drive\.appdata/);
 });
 
 test('formatting targets the actual data tab, preserves cell values and fails independently',async () => {
@@ -53,7 +54,8 @@ test('formatting targets the actual data tab, preserves cell values and fails in
     return sim.driveEnv.fetch(url,init);
   }};
   const store=new GoogleStore({clientId:sim.driveClientId},{questions,env});
-  await store.startVisit();
+  await store.signIn();
+  await store.grantDrive({create:false});
   await store.ensureSpreadsheet();
   const before = await store.inspectStorage();
   await store.formatSheet();

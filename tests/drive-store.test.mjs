@@ -4,8 +4,9 @@ import { questions } from './helpers.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { createDriveStore } from '../site/js/drive-store.mjs';
 import { isEncrypted } from '../site/js/crypto.mjs';
-import { CONFIG_FILE, KEY_FILE } from '../site/js/store.mjs';
-import { SCOPES, SIGN_IN_SCOPES } from '../site/vendor/g17/v0.2.0/index.mjs';
+import { CONFIG_FILE, DATA_KEY_FILE, KEY_FILE } from '../site/js/store.mjs';
+import { createUserKey } from '../site/js/crypto.mjs';
+import { SCOPES, SIGN_IN_SCOPES, generateRecoveryPhrase } from '../site/vendor/g17/v0.2.0/index.mjs';
 
 const [{ response }, { response: another }] = syntheticUsers(questions, 2, 2026);
 const recipient = 'reader@example.test';
@@ -18,7 +19,7 @@ function testDrive() {
   const origin = 'https://www.googleapis.com';
   const files = '/drive/v3/files', upload = '/upload/drive/v3/files';
   const state = { now: 100, consent: true, expires: 3600, profiles: 0 };
-  const ids = { [CONFIG_FILE]: 'config', [KEY_FILE]: 'key' };
+  const ids = { [CONFIG_FILE]: 'config', [KEY_FILE]: 'key', [DATA_KEY_FILE]: 'datakey' };
   function browser(subject = 'A', grantAs = subject) {
     let account;
     const gis = {
@@ -61,10 +62,17 @@ function testDrive() {
           if (state.duplicate) matches.push({ id: 'extra' });
           return Response.json({ files: matches });
         }
+        const appDataFile = Object.keys(ids).find(name => path === files + '/' + ids[name]);
+        if (method === 'DELETE' && appDataFile) {
+          assert.ok(appDataFile in data.appData);
+          delete data.appData[appDataFile];
+          return new Response(null, { status: 204 });
+        }
         if (method === 'GET' && path.startsWith(files + '/')) {
           assert.equal(query.get('alt'), 'media');
           const name = Object.keys(ids).find(name => path === files + '/' + ids[name]);
           assert.ok(name && name in data.appData);
+          if (state.otherKey && name === DATA_KEY_FILE) return Response.json({ ...data.appData[name], raw: btoa('x'.repeat(32)) });
           return Response.json(data.appData[name]);
         }
         if (path === upload && method === 'POST') {
@@ -154,13 +162,13 @@ test('Drive: explicit staged consent, empty history never writes, sign-out clear
   await assert.rejects(store.grantDrive(), error('sign_in'));
   assert.deepEqual(await store.signIn(), { sub: 'A', email: 'A@example.test', name: 'Test A' });
   assert.equal(grants.length, 1);
-  await assert.rejects(store.save(response, store.generatePhrase()), error('consent'));
+  await assert.rejects(store.save(response), error('consent'));
   state.consent = false;
   await assert.rejects(store.grantDrive());
   assert.deepEqual(calls, []);
   state.consent = true;
-  assert.deepEqual(await store.grantDrive(), { exists: false });
-  assert.deepEqual(await store.history(''), []);
+  assert.deepEqual(await store.grantDrive(), { exists: false, legacy: false });
+  assert.deepEqual(await store.history(), []);
   await store.signOut();
   await assert.rejects(store.history(''), error('sign_in'));
   assert.ok(calls.every(c => c.method === 'GET'));
@@ -187,14 +195,14 @@ test('Drive: reject a changed subject before any file access and refuse expired 
   const current = await connect();
   state.now += 3600001;
   const n = calls.length;
-  await assert.rejects(current.save(response, current.generatePhrase()), error('expired'));
+  await assert.rejects(current.save(response), error('expired'));
   assert.equal(calls.length, n);
 });
 
-test('Drive: restore typed synthetic answers across fresh sessions, refuse wrong phrase and isolate accounts', async () => {
+test('Drive: no passphrase: the data key lives in app data, a fresh session reads history straight away, accounts stay apart', async () => {
   const { connect, accounts, calls, browser } = testDrive();
-  const first = await connect(), phrase = first.generatePhrase();
-  assert.deepEqual(await first.save(response, phrase), { created: true });
+  const first = await connect();
+  assert.deepEqual(await first.save(response), { created: true });
   await first.signOut();
   const { rows, appData } = accounts.get('A');
   assert.equal(rows.length, 2);
@@ -202,104 +210,148 @@ test('Drive: restore typed synthetic answers across fresh sessions, refuse wrong
   assert.equal(rows[1].length, 22);
   assert.deepEqual(rows[1].slice(1, 4), [response.id, response.savedAt, response.label]);
   assert.ok(rows[1].slice(4).every(isEncrypted));
-  assert.deepEqual(Object.keys(appData).sort(), [CONFIG_FILE, KEY_FILE].sort());
-  assert.ok(!JSON.stringify(appData).includes(phrase));
-  assert.ok(!JSON.stringify(calls).includes(phrase));
+  // No passphrase-wrapped key is ever made in the new flow: only the sheet pointer and the data key record.
+  assert.deepEqual(Object.keys(appData).sort(), [CONFIG_FILE, DATA_KEY_FILE].sort());
+  assert.deepEqual(Object.keys(appData[DATA_KEY_FILE]).sort(), ['created', 'key', 'kind', 'raw', 'version']);
+  assert.ok(!calls.some(c => c.body?.includes?.('wrappedKey')));
+  // The key is in app data only, never in the sheet.
+  assert.ok(!JSON.stringify(rows).includes(appData[DATA_KEY_FILE].raw));
   const second = browser();
   await second.signIn();
-  assert.deepEqual(await second.grantDrive(), { exists: true });
+  assert.deepEqual(await second.grantDrive(), { exists: true, legacy: false });
   calls.length = 0;
-  await assert.rejects(second.history(first.generatePhrase()), error('unlock'));
-  assert.deepEqual(await second.history(phrase), [response]);
+  assert.deepEqual(await second.history(), [response]);
   assert.ok(calls.every(c => c.method === 'GET'));
   const other = browser('B');
   await other.signIn();
-  assert.deepEqual(await other.grantDrive(), { exists: false });
-  assert.deepEqual(await other.history(phrase), []);
+  assert.deepEqual(await other.grantDrive(), { exists: false, legacy: false });
+  assert.deepEqual(await other.history(), []);
   assert.equal(accounts.get('B').sheet, undefined);
+});
+
+test('Drive: an older passphrase-wrapped account migrates once, verified before the wrapped key is deleted', async () => {
+  const { connect, accounts, browser, calls, state } = testDrive();
+  // An account from before: a sheet, a wrapped key and one saved row, as the original check left them.
+  const first = await connect();
+  await first.save(response);
+  const data = accounts.get('A');
+  const phrase = generateRecoveryPhrase();
+  const older = await createUserKey(phrase, 'A');
+  // Re-encrypt the saved row under the older key and swap the key files, so only the wrapped key can open it.
+  const { toRow } = await import('../site/js/store.mjs');
+  const cells = await toRow(questions, response, older.key, data.sheet, { encryptAll: true });
+  data.rows[1] = [data.rows[1][0], ...cells];
+  delete data.appData[DATA_KEY_FILE];
+  data.appData[KEY_FILE] = older.wrapped;
+  const second = browser();
+  await second.signIn();
+  assert.deepEqual(await second.grantDrive(), { exists: true, legacy: true });
+  await assert.rejects(second.history(), error('migrate'));
+  await assert.rejects(second.save(another), error('migrate'));
+  await assert.rejects(second.migrate(generateRecoveryPhrase()), error('unlock'));
+  assert.ok(KEY_FILE in data.appData && !(DATA_KEY_FILE in data.appData));
+  // A data key that does not read back as the same key stops the migration with the wrapped key kept.
+  state.otherKey = true;
+  await assert.rejects(second.migrate(phrase), error('invalid_record'));
+  state.otherKey = false;
+  assert.ok(KEY_FILE in data.appData);
+  delete data.appData[DATA_KEY_FILE];
+  calls.length = 0;
+  assert.deepEqual(await second.migrate(phrase), [response]);
+  // Written, read back, then the wrapped key deleted, in that order.
+  const order = calls.filter(c => c.method !== 'GET').map(c => c.method + (c.body?.includes?.(DATA_KEY_FILE) ? ' data key' : ''));
+  assert.deepEqual(order, ['POST data key', 'DELETE']);
+  assert.deepEqual(Object.keys(data.appData).sort(), [CONFIG_FILE, DATA_KEY_FILE].sort());
+  const third = browser();
+  await third.signIn();
+  assert.deepEqual(await third.grantDrive(), { exists: true, legacy: false });
+  assert.deepEqual(await third.history(), [response]);
+  assert.deepEqual(await third.save(another), { created: true });
+  assert.deepEqual(await third.history(), [response, another]);
 });
 
 test('Drive: retry after a lost acknowledgement, reject conflicting IDs and allow a different response', async () => {
   const { connect, accounts, state } = testDrive();
-  const first = await connect(), phrase = first.generatePhrase();
+  const first = await connect();
   state.loseReply = true;
-  await assert.rejects(first.save(response, phrase));
+  await assert.rejects(first.save(response));
   const second = await connect();
-  assert.deepEqual(await second.save(response, phrase), { created: false });
+  assert.deepEqual(await second.save(response), { created: false });
   assert.equal(accounts.get('A').rows.length, 2);
-  await assert.rejects(second.save({ ...another, id: response.id }, phrase), error('conflict'));
-  assert.deepEqual(await second.save(another, phrase), { created: true });
-  assert.deepEqual(await second.history(phrase), [response, another]);
+  await assert.rejects(second.save({ ...another, id: response.id }), error('conflict'));
+  assert.deepEqual(await second.save(another), { created: true });
+  assert.deepEqual(await second.history(), [response, another]);
 });
 
 test('Drive: malformed state, missing files and changed header never trigger replacement writes', async () => {
   const { connect, accounts, calls, state } = testDrive();
-  const store = await connect(), phrase = store.generatePhrase();
-  await store.save(response, phrase);
+  const store = await connect();
+  await store.save(response);
   const account = accounts.get('A');
   calls.length = 0;
   state.duplicate = true;
-  await assert.rejects(store.history(phrase));
+  await assert.rejects(store.history());
   state.duplicate = false;
-  for (const name of [CONFIG_FILE, KEY_FILE]) {
+  for (const name of [CONFIG_FILE, DATA_KEY_FILE]) {
     const original = account.appData[name];
-    for (const broken of [null, {}, { ...original, [name === KEY_FILE ? 'wrappedKey' : 'spreadsheetId']: '' }]) {
+    for (const broken of [null, {}, { ...original, [name === DATA_KEY_FILE ? 'raw' : 'spreadsheetId']: '' }]) {
       account.appData[name] = broken;
-      await assert.rejects(store.save(another, phrase), name + ' malformed');
+      await assert.rejects(store.save(another), name + ' malformed');
     }
     delete account.appData[name];
-    await assert.rejects(store.save(another, phrase), name + ' missing');
+    await assert.rejects(store.save(another), name + ' missing');
     account.appData[name] = original;
   }
   account.rows[0][4] = 'unexpected_header';
-  await assert.rejects(store.save(another, phrase));
+  await assert.rejects(store.save(another));
   assert.ok(calls.every(c => c.method === 'GET'));
 });
 
 test('Drive: reject a clear replacement in an encrypted row and a copied cell from another question', async () => {
   const { connect, accounts, calls } = testDrive();
-  const store = await connect(), phrase = store.generatePhrase();
-  await store.save(response, phrase);
+  const store = await connect();
+  await store.save(response);
   const [header, row] = accounts.get('A').rows;
   calls.length = 0;
   for (const id of ['mood', 'sleep_hours']) {
     const index = header.indexOf(id), original = row[index];
     row[index] = String(response.answers[id]);
-    await assert.rejects(store.history(phrase), id + ' in the clear');
+    await assert.rejects(store.history(), id + ' in the clear');
     row[index] = row[header.indexOf('energy')];
-    await assert.rejects(store.history(phrase), id + ' from a different column');
+    await assert.rejects(store.history(), id + ' from a different column');
     row[index] = original;
   }
-  assert.deepEqual(await store.history(phrase), [response]);
+  assert.deepEqual(await store.history(), [response]);
   assert.ok(calls.every(c => c.method === 'GET'));
 });
 
 test('Drive: reject invalid input and prevent overlapping saves', async () => {
   const { connect, calls } = testDrive();
-  const store = await connect(), phrase = store.generatePhrase();
-  await assert.rejects(store.save(response, 'abc'));
-  await assert.rejects(store.save({ ...response, answers: {} }, phrase));
+  const store = await connect();
+  await assert.rejects(store.save({ ...response, answers: {} }));
   assert.ok(calls.every(c => c.method === 'GET'));
-  const first = store.save(response, phrase);
-  await assert.rejects(store.save(response, phrase), error('busy'));
+  const first = store.save(response);
+  await assert.rejects(store.save(response), error('busy'));
   await first;
 });
 
-test('Drive: a failed history or save attempt locks new shares until the next successful unlock', async () => {
-  const { connect, calls, accounts } = testDrive();
-  const store = await connect(), phrase = store.generatePhrase(), wrong = store.generatePhrase();
+test('Drive: a failed history or save attempt locks new shares until the next successful read', async () => {
+  const { connect, calls, accounts, state } = testDrive();
+  const store = await connect();
   const share = () => store.shareSnapshot({ recipient, text });
-  await store.save(response, phrase);
-  for (const attempt of [() => store.history(wrong), () => store.save(another, wrong)]) {
-    await assert.rejects(attempt(), error('unlock'));
+  await store.save(response);
+  for (const attempt of [() => store.history(), () => store.save(another)]) {
+    state.duplicate = true;
+    await assert.rejects(attempt());
+    state.duplicate = false;
     const before = calls.length;
     await assert.rejects(share(), error('locked'));
     assert.equal(calls.length, before);
-    assert.deepEqual(await store.history(phrase), [response]);
+    assert.deepEqual(await store.history(), [response]);
   }
   const receipt = await share();
   assert.equal(accounts.get('A').reports.length, 1);
-  await assert.rejects(store.save({ ...another, answers: {} }, phrase), error('invalid_response'));
+  await assert.rejects(store.save({ ...another, answers: {} }), error('invalid_response'));
   await assert.rejects(share(), error('locked'));
   await store.revokeShare(receipt);
   assert.equal(calls.at(-1).method, 'DELETE');
@@ -307,8 +359,8 @@ test('Drive: a failed history or save attempt locks new shares until the next su
 
 test('Drive: explicit reader access only for a distinct report and revoke only its own grant', async () => {
   const { connect, calls, accounts } = testDrive();
-  const store = await connect(), phrase = store.generatePhrase();
-  await store.save(response, phrase);
+  const store = await connect(), phrase = generateRecoveryPhrase();
+  await store.save(response);
   calls.length = 0;
   for (const address of ['bad', 'a@example.test, b@example.test', 'a@example.test\nb@example.test']) {
     await assert.rejects(store.shareSnapshot({ recipient: address, text }));
@@ -330,7 +382,7 @@ test('Drive: explicit reader access only for a distinct report and revoke only i
 test('Drive: permission failure leaves no success receipt and points the user to Drive', async () => {
   const { connect, state } = testDrive();
   const store = await connect();
-  await store.save(response, store.generatePhrase());
+  await store.save(response);
   state.shareDenied = true;
   await assert.rejects(store.shareSnapshot({ recipient, text }), e => e.code === 'share_failed' && !e.message.includes(recipient) && e.webViewLink.includes('drive.google.com'));
 });
@@ -344,13 +396,15 @@ test('Drive: sign-out forgets the device unconditionally: every remembered key a
     const { browser } = testDrive();
     // Signed in, never remembered on this visit (a key may remain from an earlier one).
     const store = browser();
-    await store.signIn();
-    await store.signOut();
+    await store.signIn(); // Sign-in also removes a key an earlier version stored.
     assert.deepEqual(deleted, ['health-device-v1']);
     assert.deepEqual(removed, ['health.return.v1']);
-    // A session that has already ended still forgets the device.
     await store.signOut();
     assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1']);
+    assert.deepEqual(removed, ['health.return.v1', 'health.return.v1']);
+    // A session that has already ended still forgets the device.
+    await store.signOut();
+    assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1', 'health-device-v1']);
   } finally {
     globalThis.indexedDB = saved.indexedDB;
     globalThis.localStorage = saved.localStorage;

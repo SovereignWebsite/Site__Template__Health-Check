@@ -151,7 +151,7 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
 
 // Exercise the actual setup and account prompts, intercepting all Google calls locally.
 function mockGoogle(t) {
-  const sim = createRehearsal(), prompts = [], writes = [];
+  const sim = createRehearsal(), prompts = [], writes = [], urls = [];
   const prior = globalThis.google;
   t.after(() => { if (prior) globalThis.google = prior; else delete globalThis.google; });
   globalThis.google = { accounts: { oauth2: {
@@ -165,66 +165,57 @@ function mockGoogle(t) {
     const host = new URL(url).hostname;
     assert.ok(['sheets.googleapis.com', 'www.googleapis.com'].includes(host));
     if (init.method === 'POST') writes.push(host);
+    urls.push(url);
     return sim.driveEnv.fetch(url, init);
   });
-  return { sim, prompts, writes };
+  return { sim, prompts, writes, urls };
 }
 
-test('Google opens history with one grant only at the correct origin', async t => {
+test('Google: sign-in asks for identity only, from a click, and History asks for Drive from its own click', async t => {
   const { prompts, writes } = mockGoogle(t);
   const wrong = await visit(t, true, 'https://example.org');
   await wrong.click('Sign in with Google');
   assert.match(wrong.status.textContent, /available only/);
   assert.equal(prompts.length, 0);
   const ui = await visit(t, true);
+  assert.equal(prompts.length, 0, 'nothing is requested at page load');
+  assert.equal(ui.checks().length, 0, 'no Remember me');
+  assert.match(ui.screen.textContent, /shared or public computer/);
   await ui.click('Sign in with Google');
-  assert.match(prompts[0], /^openid email profile .*drive\.appdata .*drive\.file$/);
-  assert.equal(prompts.length, 1);
-  assert.match(ui.screen.textContent,/No checks saved/);
+  assert.deepEqual(prompts, ['openid email profile']);
+  await ui.click('Open history');
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /drive\.appdata .*drive\.file/);
+  assert.match(ui.screen.textContent, /No checks saved/);
   assert.deepEqual(writes, []);
 });
 
-test('Configured client: save, recover in a clean tab without another write, grant one reader and revoke', async t => {
+test('Configured client: save without a passphrase, reopen in a clean tab straight to history, grant one reader and revoke', async t => {
   const { sim, writes } = mockGoogle(t);
   const first = await visit(t, true);
-  assert.equal(first.checks()[0].checked, false);
-  first.tick(first.checks()[0]); // Remembering the device never bypasses the recovery step.
   await first.click('Sign in with Google');
   await first.click('Fill with sample answers');
   assert.equal(writes.length, 0);
   await first.click('Save encrypted check');
-  const phrase = first.screen.controls().find(e => e.tagName === 'PRE').textContent;
-  await first.click('Continue to save');
-  assert.match(first.status.textContent, /Keep the phrase safe/);
-  assert.equal(writes.length, 0);
-  first.tick(first.checks()[0]);
-  await first.click('Continue to save');
-  await first.click('Save encrypted check');
+  assert.doesNotMatch(first.screen.textContent, /recovery phrase|passphrase/i);
   assert.ok(first.find('Choose answers to share'));
   assert.ok(writes.length > 0);
   const count = writes.length;
   await first.click('End session');
+  assert.doesNotMatch(first.screen.textContent, /recovery phrase/i);
   await first.click('End and clear');
-  assert.ok(!first.screen.textContent.includes(phrase));
   assert.ok(first.find('Sign in with Google'));
   const second = await visit(t, true);
   await second.click('Sign in with Google');
-  assert.match(second.screen.textContent, /1 saved check/);
-  await second.click('Unlock saved checks');
-  second.enter('0000-'.repeat(7) + '0000', 'password');
-  await second.click('Unlock history');
-  assert.match(second.status.textContent, /Could not unlock/);
-  second.enter(phrase, 'password');
-  await second.click('Unlock history');
+  await second.click('History');
+  assert.ok(!second.find('Unlock saved checks'));
   await second.click('Open check 1');
   assert.ok(questions.every(q => second.screen.textContent.includes(q.text)));
-  assert.ok(!second.screen.textContent.includes(phrase));
   assert.equal(writes.length, count);
   await second.click('Choose answers to share');
   second.enter(sim.recipient, 'email');
   second.tick(second.checks()[0]);
   await second.click('Preview report');
-  assert.ok(!second.screen.textContent.includes(phrase));
   assert.ok(!second.screen.textContent.includes(questions[1].text));
   second.tick(second.checks()[0]);
   await second.click('Grant read access');
@@ -253,26 +244,21 @@ test('Advanced opens straight after sign-in and can inspect again without saving
   assert.match(ui.screen.textContent, /No checks saved/);
   await ui.click('Advanced');
   assert.match(ui.screen.textContent, /No saved rows/);
-  assert.equal(prompts.length, 1);
+  assert.equal(prompts.length, 2);
   assert.deepEqual(writes, []);
 });
 
-test('Advanced can compare a locked row with its local previews after unlock and clears on exit', async t => {
-  const { prompts, writes } = mockGoogle(t);
+test('Advanced compares a saved row with its local previews and clears on exit; no automatic formatting', async t => {
+  const { prompts, writes, urls } = mockGoogle(t);
   const first = await visit(t, true);
   await first.click('Sign in with Google');
   await first.click('Fill with sample answers');
   await first.click('Save encrypted check');
-  const phrase = first.screen.controls().find(e => e.tagName === 'PRE').textContent;
-  await first.click('Continue to save');
-  assert.match(first.status.textContent, /Keep the phrase safe/);
-  assert.equal(writes.length, 0);
-  first.tick(first.checks()[0]);
-  await first.click('Continue to save');
-  await first.click('Save encrypted check');
   const count = writes.length;
+  assert.ok(!urls.some(url => url.includes(':batchUpdate')), 'the first save does not format the sheet');
   await first.click('Inspect stored cells');
   assert.match(first.screen.textContent, /Verified all 18/);
+  assert.ok(first.find('Format Google Sheet'));
   await first.click('Row details');
   assert.match(first.screen.textContent, /Preview CSV/);
   await first.click('End session');
@@ -280,17 +266,13 @@ test('Advanced can compare a locked row with its local previews after unlock and
   assert.doesNotMatch(first.screen.textContent, /enc2|Preview CSV|Verified all/);
   const next = await visit(t, true);
   await next.click('Sign in with Google');
-  await next.click('View spreadsheet');
+  await next.click('Advanced');
   assert.match(next.screen.textContent, /18 encrypted/);
   assert.match(next.screen.textContent, /Open in Google Sheets/);
-  assert.doesNotMatch(next.screen.textContent, /Preview CSV|Preview JSON/);
-  assert.ok(!next.screen.textContent.includes(phrase));
-  await next.click('Unlock saved checks');
-  next.enter(phrase, 'password');
-  await next.click('Unlock history');
+  await next.click('Open history');
   await next.click('Advanced');
   await next.click('Row details');
   assert.match(next.screen.textContent, /Preview JSON/);
-  assert.equal(prompts.length, 2);
+  assert.equal(prompts.length, 4);
   assert.equal(writes.length, count);
 });

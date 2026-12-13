@@ -9,8 +9,10 @@
 //   saveResponse(resp)  resp = { id, savedAt, label, answers: { <question id>: value } }
 //   listResponses()     -> [resp], confidential answers decrypted when the key is in memory
 //   inspectStorage()    the stored table and file names, without unlocking answers or returning key material
-//   saveKey(blob)       the WRAPPED user key (from crypto.mjs), never the clear key
+//   saveKey(blob)       the WRAPPED user key (from crypto.mjs), never the clear key (the original check and demo)
 //   loadKey()           -> blob or null
+//   GoogleStore only, for the Google visit (no passphrase): loadDataKey() -> non-extractable key or null,
+//   saveDataKey(record) writes the data key record once, retireWrappedKey() removes the older wrapped key after migration
 //
 // DemoStore is an in-memory twin of what GoogleStore will write: a spreadsheet (a header row, then one row per
 // response) and the Drive app data folder (named files). It uses no browser storage of any kind: everything lives
@@ -22,9 +24,8 @@
 // Every error here is a StoreError with a short `code` (and, for an answer from Google, its HTTP `status`).
 
 import { formatting } from './sheet-format.mjs';
-import { fingerprint } from './device.mjs';
 import { validateAnswers } from './questionnaire.mjs';
-import { encryptField, decryptField, isEncrypted } from './crypto.mjs';
+import { encryptField, decryptField, isEncrypted, importDataKey } from './crypto.mjs';
 import { shareSnapshot, revokeShare } from './report-file.mjs';
 import { createSession, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.2.0/index.mjs';
 
@@ -103,6 +104,8 @@ export async function googleFetch(token, url, init = {}, fetchImpl = globalThis.
   return type.includes('json') ? r.json() : r.text();
 }
 export const KEY_FILE = 'health-check-key.json';
+// The Google visit's data key record (crypto.mjs createDataKey): the clear key, kept only in Drive app data.
+export const DATA_KEY_FILE = 'health-check-data-key.json';
 export const CONFIG_FILE = 'health-check-config.json';
 export const SHEET_TAB = 'responses';
 export const FIXED_COLUMNS = Object.freeze(['response_id', 'saved_at', 'label']);
@@ -215,15 +218,18 @@ export class DemoStore {
 //   object, never in storage), sign-in with openid email profile only, grant(['appdata','file']) from a user action
 //   asking for identity and Drive together, include_granted_scopes false, a token holding more than was asked refused,
 //   and the token sent only to https://www.googleapis.com and https://sheets.googleapis.com.
-// - appdata.mjs createAppData: the Drive app data folder (hidden, private to this app): the wrapped key
-//   (health-check-key.json) and the spreadsheet pointer (health-check-config.json).
+// - appdata.mjs createAppData: the Drive app data folder (hidden, private to this app): the visit's data key
+//   (health-check-data-key.json), an older passphrase-wrapped key (health-check-key.json) and the spreadsheet pointer
+//   (health-check-config.json).
 // - sheets.mjs createSheets: the spreadsheet (drive.file: only files this app makes), tab "data", column A "_row",
 //   values written RAW.
 //
 // Where the site keeps its own, stricter behaviour (G17 is not changed; this module wraps it):
 // - Confidential answers are encrypted by the site's crypto.mjs (enc2: cells, AES-GCM, bound to the spreadsheet id,
-//   the response id and the question id, under a passphrase-wrapped key bound to the Google account's sub; passphrase
-//   at least 12 characters; PBKDF2 600000 to 2000000). G17's own confidential columns (enc:v1:, bound to spreadsheet
+//   the response id and the question id. The visit's key is a data key record in app data, imported non-extractable
+//   (no passphrase: Google, and any sign-in of this site with app data access, can read it). The original check, and
+//   accounts not yet migrated, use a passphrase-wrapped key bound to the Google account's sub; passphrase at least 12
+//   characters; PBKDF2 600000 to 2000000). G17's own confidential columns (enc:v1:, bound to spreadsheet
 //   id, column name and a random row id, keyed from an ECDH key pair) are not used: every column is declared clear to
 //   G17 and the site hands it cells that are already ciphertext.
 // - Every address the token goes to also passes assertApiUrl (no port, no user info), the same rule G17 applies
@@ -282,7 +288,7 @@ function checkStoredAnswer(q, cell, encrypted) {
   if (!validateAnswers([q], { [q.id]: value }).ok) invalidRecord();
 }
 
-function inspection(questions, sheetId, values, hasKey, demo = false) {
+function inspection(questions, sheetId, values, hasKey, demo = false, keyFile = KEY_FILE) {
   const [headers = [], ...rows] = values;
   const expected = demo ? headerRow(questions) : ['_row', ...headerRow(questions)];
   if (sheetId && JSON.stringify(headers) !== JSON.stringify(expected)) invalidRecord();
@@ -303,17 +309,17 @@ function inspection(questions, sheetId, values, hasKey, demo = false) {
   }
   return {
     sheetId, tab: demo ? SHEET_TAB : 'data', headers: [...headers], rows: rows.map(row => [...row]),
-    configFile: CONFIG_FILE, keyFile: KEY_FILE, hasKey,
+    configFile: CONFIG_FILE, keyFile, hasKey,
   };
 }
 
-// Refuse ambiguous app data and never replace the original key or spreadsheet pointer.
-// G17 calls find again inside write, so the refusal must cover that call too.
-function guardedData(session) {
+// Refuse ambiguous app data and never replace a key or the spreadsheet pointer.
+// G17 calls find again inside write, so the refusal must cover that call too. Only retireWrappedKey may delete.
+function guardedData(session, { remove = false } = {}) {
   return createAppData({
     has: session.has,
     async fetch(url, init = {}) {
-      if (init.method === 'PATCH' || init.method === 'DELETE') invalidRecord();
+      if (init.method === 'PATCH' || (init.method === 'DELETE' && !remove)) invalidRecord();
       const u = new URL(url);
       const list = u.pathname === '/drive/v3/files';
       if (list) u.searchParams.set('fields', 'nextPageToken,incompleteSearch,files(id,name)');
@@ -384,7 +390,7 @@ export class GoogleStore {
   // google.accounts.oauth2, looked up when a token is asked for, wrapped so the site's own scope check runs first:
   // a token with a scope beyond the five is revoked and refused; one missing a scope asked for fails with a plain
   // message. G17's own checks run after it.
-  #gis(resume) {
+  #gis() {
     const real = () => {
       const o = this.env.gis ?? globalThis.google?.accounts?.oauth2;
       if (!o) throw new G17Error(0, 'Google Identity Services is not loaded');
@@ -395,7 +401,6 @@ export class GoogleStore {
         const oauth2 = real();
         return oauth2.initTokenClient({
           ...cfg,
-          ...(resume ? { prompt: 'none' } : {}),
           ...(this.user?.sub ? { login_hint: this.user.sub } : {}),
           include_granted_scopes: false,
           callback: (r) => {
@@ -416,10 +421,10 @@ export class GoogleStore {
       revoke: (t, done) => { const o = this.env.gis ?? globalThis.google?.accounts?.oauth2; if (o?.revoke) o.revoke(t, done); else done?.(); },
     };
   }
-  #start(resume) {
+  #start() {
     if (this.#session) return;
     const request = (url, init) => (this.env.fetch ?? globalThis.fetch)(url, { ...init, cache: 'no-store', redirect: 'error' });
-    this.#session = createSession({ clientId: this.config.clientId, env: { gis: this.#gis(resume), fetch: request, now: this.env.now } });
+    this.#session = createSession({ clientId: this.config.clientId, env: { gis: this.#gis(), fetch: request, now: this.env.now } });
     const s = this.#session;
     // What G17's app data and Sheets modules get: the same session, with every address checked by the site first.
     this.#guarded = { has: (n) => s.has(n), fetch: (url, init) => { assertApiUrl(url); return s.fetch(url, init); } };
@@ -440,24 +445,6 @@ export class GoogleStore {
     const me = await res.json();
     if (!me?.sub) throw new StoreError('Google did not say who is signed in', { code: 'no_user' });
     return me;
-  }
-
-  // A single visit grant includes identity. The original /check retains incremental consent.
-  async startVisit(resume) {
-    this.#ready();
-    this.endSession();
-    this.#start(resume);
-    try {
-      await this.#g17(() => this.#session.grant(['appdata', 'file']));
-      const me = await this.#whoAmI();
-      if (!me.email || (resume && await fingerprint(me.sub) !== resume)) {
-        throw new StoreError('Account changed', { code: 'account_mismatch' });
-      }
-      this.user = { sub: me.sub, email: me.email, name: me.name || me.email };
-      this.driveGranted = true;
-      await this.refreshSpreadsheet();
-      return { ...this.user };
-    } catch (error) { this.endSession(); throw error; }
   }
 
   async formatSheet() {
@@ -533,7 +520,7 @@ export class GoogleStore {
     this.#needDrive();
     await this.refreshSpreadsheet();
     if (this.hasSheet) return;
-    if (await this.loadKey()) invalidRecord();
+    if (await this.loadKey() || await this.#g17(() => this.#appData.find(DATA_KEY_FILE))) invalidRecord();
     // Every column is clear to G17: confidential cells arrive already encrypted by the site (see the top of this part).
     const cols = headerRow(this.questions).map((name) => ({ name }));
     const made = await this.#g17(() => this.#sheets.create(this.config.spreadsheetTitle || 'Health check responses', cols));
@@ -574,14 +561,16 @@ export class GoogleStore {
       await this.refreshSpreadsheet();
       if (session !== this.#guarded) invalidRecord();
       const sheetId = this.#spreadsheetId;
-      const hasKey = Boolean(await this.#g17(() => this.#appData.find(KEY_FILE)));
+      const dataKey = Boolean(await this.#g17(() => this.#appData.find(DATA_KEY_FILE)));
+      const hasKey = dataKey || Boolean(await this.#g17(() => this.#appData.find(KEY_FILE)));
+      const keyFile = dataKey ? DATA_KEY_FILE : KEY_FILE;
       if (session !== this.#guarded) invalidRecord();
-      if (!sheetId) return inspection(this.questions, null, [], hasKey);
+      if (!sheetId) return inspection(this.questions, null, [], hasKey, false, keyFile);
       // G17's public read() projects out _row and converts values to strings. Inspect
       // the validated response clone from this read alone, before that projection.
       let result;
       const reader = guardedSheets(session, this.questions, values => {
-        result = inspection(this.questions, sheetId, values, hasKey);
+        result = inspection(this.questions, sheetId, values, hasKey, false, keyFile);
       });
       await this.#g17(() => reader.read(sheetId));
       if (!result || session !== this.#guarded) invalidRecord();
@@ -591,11 +580,12 @@ export class GoogleStore {
       throw new StoreError('Could not inspect the stored check.', { code: 'inspection_failed', status: err.status });
     }
   }
-  // Only the WRAPPED key is ever saved, to the app data folder.
+  // The original check saves only a WRAPPED key, to the app data folder, and never beside a visit's data key.
   async saveKey(blob) {
     this.#needDrive();
     if (!blob || !blob.wrappedKey) throw new StoreError('only a wrapped key may be saved', { code: 'key_not_wrapped' });
     if (!this.hasSheet || this.#wrappedKey || (await this.listResponses()).length) invalidRecord();
+    if (await this.#g17(() => this.#appData.find(DATA_KEY_FILE))) invalidRecord();
     await this.#g17(() => this.#appData.write(KEY_FILE, blob));
     if ((await this.loadKey())?.wrappedKey !== blob.wrappedKey) invalidRecord();
   }
@@ -608,6 +598,29 @@ export class GoogleStore {
       this.#wrappedKey = blob.wrappedKey;
     }
     return blob;
+  }
+  // The visit's data key: read from app data and imported non-extractable, or null when there is none.
+  async loadDataKey() {
+    this.#needDrive();
+    const record = await this.#g17(() => this.#appData.read(DATA_KEY_FILE));
+    if (!record) return null;
+    if (!this.hasSheet) invalidRecord();
+    try { return await importDataKey(record); } catch { invalidRecord(); }
+  }
+  // Write the data key record once (never replace one), then read it back.
+  async saveDataKey(record) {
+    this.#needDrive();
+    if (!this.hasSheet || await this.#g17(() => this.#appData.find(DATA_KEY_FILE))) invalidRecord();
+    await this.#g17(() => this.#appData.write(DATA_KEY_FILE, record));
+    const stored = await this.#g17(() => this.#appData.read(DATA_KEY_FILE));
+    if (stored?.raw !== record.raw) invalidRecord();
+  }
+  // After a verified migration only: delete the older passphrase-wrapped key, so no copy of it remains to unlock.
+  async retireWrappedKey() {
+    this.#needDrive();
+    if (!await this.#g17(() => this.#appData.find(DATA_KEY_FILE))) invalidRecord();
+    await this.#g17(() => guardedData(this.#guarded, { remove: true }).remove(KEY_FILE));
+    this.#wrappedKey = null;
   }
   async shareSnapshot({ recipient, text }) {
     this.#needDrive();

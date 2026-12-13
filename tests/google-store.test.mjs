@@ -6,8 +6,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { questions } from './helpers.mjs';
-import { GoogleStore, StoreError, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE } from '../site/js/store.mjs';
-import { createUserKey, unwrapUserKey, isEncrypted } from '../site/js/crypto.mjs';
+import { GoogleStore, StoreError, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE, DATA_KEY_FILE } from '../site/js/store.mjs';
+import { createUserKey, unwrapUserKey, createDataKey, isEncrypted } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
 import { config } from '../site/js/config.js';
 
@@ -61,6 +61,7 @@ function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0
       files.set(id, { name: meta.name, parents: meta.parents, content: parts[1] });
       return json({ id, name: meta.name });
     }
+    if (path.startsWith('/drive/v3/files/') && method === 'DELETE') { files.delete(path.split('/').pop()); return new Response(null, { status: 204 }); }
     if (path.startsWith('/upload/drive/v3/files/') && method === 'PATCH') { files.get(path.split('/').pop()).content = init.body; return json({ id: path.split('/').pop() }); }
     if (path === '/v4/spreadsheets' && method === 'POST') {
       const id = `synthetic-sheet-${++ids}`;
@@ -354,4 +355,36 @@ test('refuse changed or ambiguous sheet references, and check the header again b
   fake.files.delete(id);
   await assert.rejects(g.ensureSpreadsheet(), { code: 'invalid_record' });
   assert.equal(fake.sheets.size, 1);
+});
+
+test('the visit data key: written once to app data, imported non-extractable, never replaced, and a wrapped key is deleted only once it exists', async () => {
+  const fake = fakeGoogle();
+  const g = newStore(fake);
+  const invalid = (e) => e.code === 'invalid_record';
+  await g.signIn();
+  await g.grantDrive({ create: false });
+  assert.equal(await g.loadDataKey(), null);
+  const { key, record } = await createDataKey();
+  await assert.rejects(g.saveDataKey(record), invalid, 'no spreadsheet yet');
+  await g.ensureSpreadsheet();
+  await assert.rejects(g.retireWrappedKey(), invalid, 'nothing replaces the wrapped key yet');
+  await g.saveDataKey(record);
+  await assert.rejects(g.saveDataKey((await createDataKey()).record), invalid, 'never replaced');
+  const loaded = await g.loadDataKey();
+  assert.equal(loaded.extractable, false);
+  assert.deepEqual([...loaded.usages].sort(), ['decrypt', 'encrypt']);
+  // The original check cannot add a wrapped key beside it.
+  await assert.rejects(g.saveKey((await createUserKey(PASS, g.keyOwner)).wrapped), invalid);
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  g.useKey(key);
+  await g.saveResponse(response, { encryptAll: true });
+  g.useKey(loaded);
+  assert.deepEqual((await g.listResponses()).map((r) => r.answers), [response.answers]);
+  const app = [...fake.files.values()];
+  assert.deepEqual(app.map((f) => f.name).sort(), [CONFIG_FILE, DATA_KEY_FILE].sort());
+  for (const f of app) assert.deepEqual(f.parents, ['appDataFolder']);
+  // The key is in app data only: not in the sheet, and nothing was deleted.
+  assert.ok(!JSON.stringify([...fake.sheets.values()]).includes(record.raw));
+  assert.ok(!fake.log.fetches.some((f) => f.method === 'DELETE'));
+  assert.equal((await g.inspectStorage()).keyFile, DATA_KEY_FILE);
 });

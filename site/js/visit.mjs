@@ -1,5 +1,6 @@
+// The visit lives in one tab. Network operations always start from a button.
 import { dashboard, samples } from './dashboard.mjs';
-import { returning, fingerprint, forgetDevice } from './device.mjs';
+import { forgetDevice } from './device.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
 import { sections, validateAnswers } from './questionnaire.mjs';
 import { formatValue, download, toJSON } from './results.mjs';
@@ -30,12 +31,11 @@ export function mountVisit(doc, questions, live = false) {
   const clientId = driveClientId;
   const layout = doc.querySelector?.('.layout');
   const example = !live && new URLSearchParams(doc.location.search).get('example') === '1';
-  let trusted = false;
   function meter(id, kind) {
     if (doc.dispatchEvent) doc.dispatchEvent(new CustomEvent('hc-view', { detail: { id, kind } }));
   }
   let busy = false, page = 0, index = 0, answers = {}, pending, current;
-  let drive, owner, granted = false, phrase, generated, exists = false;
+  let drive, owner, granted = false, exists = false, legacy = false;
   let rows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
   // Only describe completed actions in this tab. Keep values, addresses and credentials out of the timeline.
   const events = [];
@@ -78,7 +78,7 @@ export function mountVisit(doc, questions, live = false) {
       if (error instanceof DriveStoreError) {
         if (error.code === 'account_changed') {
           clearVisit();
-          start();
+          if (live) login(); else start();
         } else if (error.code === 'expired' || error.status === 401) {
           clearVisit();
           login();
@@ -121,8 +121,8 @@ export function mountVisit(doc, questions, live = false) {
     screen.replaceChildren(...(heading ? [p(kicker, 'eyebrow'), h('h2', {}, heading)] : []), ...content.flat().filter(Boolean));
   }
   function clearVisit() {
-    current = pending = phrase = generated = owner = null;
-    exists = granted = false;
+    current = pending = owner = null;
+    exists = granted = legacy = false;
     answers = {};
     index = 0;
     rows = [];
@@ -131,11 +131,10 @@ export function mountVisit(doc, questions, live = false) {
     events.length = 0;
     recipient = sim?.recipient || '';
     drive = null;
-    trusted = false;
   }
   function confirmEnd() {
     show(-1, 'Session', 'End this visit?', p(live ?
-      'This forgets automatic sign-in and your saved key on this device. Keep your recovery phrase first. Files and shared reports stay in Drive.' :
+      'This signs you out on this page. Files and shared reports stay in Drive. Anyone using this browser while it is signed in to your Google account could still open your checks, so sign out of Google too on a shared computer.' :
       'This clears the fictional history and reports in this tab.', 'lede'),
     actions(btn('End and clear', async () => {
       if (live) await forgetDevice();
@@ -145,9 +144,8 @@ export function mountVisit(doc, questions, live = false) {
       if (live) login();
       else if (example) doc.defaultView.location.replace('./');
       else mountVisit(doc, questions, live);
-      if (failed) alertUser('Signed out. Clear site data to remove the saved key on this browser.');
-    }, 'danger'), alt('Back to visit', questionnaire)),
-      live && generated && h('details', {}, h('summary', {}, 'Show recovery phrase before signing out'), pre(generated)));
+      if (failed) alertUser('Signed out. Clear this site’s browser data to remove anything an earlier version stored.');
+    }, 'danger'), alt('Back to visit', questionnaire)));
   }
   function journey(name, detail) {
     return h('li', {}, h('strong', {}, name), h('span', {}, detail));
@@ -155,6 +153,10 @@ export function mountVisit(doc, questions, live = false) {
   function start() {
     show(0, '18 questions  /  5 sections', 'A check-up you can share',
       p('Use sample answers or fill in a check with fictional details.', 'lede'),
+      live && owner && !granted && box('drive-entry',
+        p('Your Drive history', 'eyebrow'),
+        p('Open your saved checks without answering again. Google asks for Drive access when you open them.'),
+        actions(btn('Open history', history), quiet('Inspect stored data', inspect))),
       actions(btn('Fill with sample answers', sample), alt('Start questionnaire', () => question(0))),
       h('ol', { class: 'journey' },
         journey('Check in', 'Review your answers and save an encrypted copy.'),
@@ -247,7 +249,6 @@ export function mountVisit(doc, questions, live = false) {
       digitalAction(1, [{ answers }], review),
       p('Check each answer before saving. All 18 values will be encrypted in ' +
         (live ? 'your private Google spreadsheet.' : 'a simulated spreadsheet in this tab.') + ' Sharing comes later.', 'lede'),
-      live && !exists && trusted && p('Keep your recovery phrase privately before saving. This browser will try to remember your key.', 'note'),
       actions(btn('Save encrypted check', save), alt('Edit answers', () => question(0))),
       details({ answers }, true), actions(btn('Save encrypted check', save)));
   }
@@ -263,15 +264,14 @@ export function mountVisit(doc, questions, live = false) {
     layout?.classList.add('welcome');
     steps.replaceChildren();
     session.replaceChildren();
-    const remember = input('checkbox');
     const entry = box('intro',
       p('Personal health check', 'eyebrow'),
       h('h2', {}, 'See how your habits change over time.'),
       p('Track sleep, activity and how you feel. Compare check-ups side by side and choose what to share at your next appointment.', 'lede'),
-      actions(btn('Sign in with Google', () => signIn(null, remember.checked), 'primary google-login'),
+      actions(btn('Sign in with Google', signIn, 'primary google-login'),
         h('a', { href: doc.location.pathname?.includes('/google/') ? '../visit/?example=1' : 'visit/?example=1' }, 'Explore a sample')),
-      tick(remember, 'Remember me and my key on this private device'),
-      p('Use your Gmail or Google account. Allow access to this app’s files in Drive to see your checks. Use fictional answers only.', 'fine'));
+      p('Use your Gmail or Google account. Sign-in asks only who you are; Google asks for Drive access when you first save or open your checks. Use fictional answers only.', 'fine'),
+      p('On a shared or public computer, sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'));
     screen.replaceChildren(box('hero', entry, dashboard(doc,h,samples,true)),
       box('benefits', ...[
         ['01', 'Check in', 'Answer 18 questions across five areas of daily life.'],
@@ -279,26 +279,19 @@ export function mountVisit(doc, questions, live = false) {
         ['03', 'Choose what to share', 'Preview a report and give one test reader access.'],
       ].map(([n,t,d]) => box('benefit',h('span',{},n),box('copy',title(t),p(d))))));
   }
-  async function signIn(resume, remember) {
+  // Identity only. Drive access is asked for at the first Drive action (Save, History or Advanced), from that click.
+  async function signIn() {
     if (!onOrigin()) return;
     drive = createDriveStore({ questions, clientId });
     try {
-      ({ owner, exists } = await drive.startVisit(resume, remember));
-      granted = true;
-      trusted = remember;
-      returning(remember ? await fingerprint(owner.sub) : null);
-      record('Google account and access confirmed.');
-      await history();
+      owner = await drive.signIn();
     } catch (error) {
-      if (!granted) {
-        returning(null);
-        clearVisit();
-        login();
-        return alertUser(resume ? 'Select Sign in with Google to continue.' : 'Google sign-in did not finish. Check permissions and try again.');
-      }
-      show(2, 'History', 'Could not open your checks', actions(btn('Retry history', history)));
+      clearVisit();
+      login();
       throw error;
     }
+    record('Google sign-in confirmed. No Drive data requested.');
+    start();
   }
   function sheetActions(snapshot) {
     if (!live || !snapshot.sheetId) return [];
@@ -313,7 +306,7 @@ export function mountVisit(doc, questions, live = false) {
     record('Read the sheet reference and key file status. Found ' + snapshot.rows.length + ' saved checks. No changes made.');
     show(4, null, null,
       actions(alt('Refresh stored data', inspect), btn('Open history', history),
-        exists && !drive.remembered && !phrase && alt('Unlock saved checks', () => unlock(history))),
+        legacy && alt('Unlock older checks with your passphrase', () => migrate(history))),
       renderInspector(doc, snapshot, { questions, responses: rows, live, events }),
       ...sheetActions(snapshot));
   }
@@ -324,38 +317,32 @@ export function mountVisit(doc, questions, live = false) {
       owner = await drive.signIn();
       ({ exists } = await drive.grantDrive());
       granted = true;
-      phrase = drive.generatePhrase();
       record('Started an in-memory rehearsal. No connection to Google.');
       return next();
     }
-    login();
+    if (!owner || !drive) return login();
+    ({ exists, legacy } = await drive.grantDrive());
+    granted = true;
+    record(exists ? 'Connected Drive. Found your saved checks.' : 'Connected Drive. No saved checks yet.');
+    return next();
   }
-  function unlock(next) {
-    if (!exists) {
-      generated ||= drive.generatePhrase();
-      const confirm = input('checkbox');
-      show(2, 'First save', 'Keep your recovery phrase',
-        p('Save these eight groups privately. You may need them on another device or after signing out. Losing them can lock you out permanently.', 'lede'),
-        pre(generated), p('Keep this out of reports, emails and screenshots.', 'warning'),
-        tick(confirm, 'I have stored my recovery phrase safely.'),
-        actions(btn('Continue to save', () => {
-          if (!confirm.checked) return alertUser('Keep the phrase safe and confirm before continuing.');
-          phrase = generated;
-          return review();
-        })));
-    } else {
-      const key = input('password', { spellcheck: 'false', autocomplete: 'off' });
-      show(2, 'Existing history', 'Unlock your checks',
-        p(owner.email),
-        p('Use the passphrase from the original check, or the exact eight groups shown on your first visit.'),
-        field('Passphrase or recovery phrase', key),
-        actions(btn('Unlock history', async () => {
-          phrase = key.value;
-          key.value = '';
-          await refresh();
-          return next === save ? review() : displayHistory();
-        }), alt('Inspect stored cells', inspect)));
-    }
+  // Older accounts only: their key is still wrapped with a passphrase. Unlocking once moves it to Drive app data.
+  function migrate(next) {
+    const key = input('password', { spellcheck: 'false', autocomplete: 'off' });
+    show(2, 'Older checks', 'Unlock older checks with your passphrase',
+      p(owner.email),
+      p('These checks were saved with a passphrase. Enter it once: the key then moves to your Google Drive app data, and this site will not ask for it again.', 'lede'),
+      field('Passphrase or recovery phrase', key),
+      actions(btn('Unlock older checks', async () => {
+        const phrase = key.value;
+        key.value = '';
+        lockRows();
+        rows = await drive.migrate(phrase);
+        legacy = false;
+        exists = true;
+        record('Unlocked older checks and moved the key to Drive app data.');
+        return next === save ? review() : displayHistory();
+      }), alt('Inspect stored cells', inspect)));
   }
   function lockRows() {
     rows = [];
@@ -364,30 +351,23 @@ export function mountVisit(doc, questions, live = false) {
   }
   async function refresh() {
     lockRows();
-    try {
-      rows = await drive.history(phrase);
-      record('Read ' + rows.length + ' saved checks for this account.');
-    } catch (err) {
-      if (['phrase', 'unlock'].includes(err.code)) phrase = null;
-      throw err;
-    }
+    rows = await drive.history();
+    record('Read ' + rows.length + ' saved checks for this account.');
   }
   async function save() {
-    if (!granted) return connectDrive(() => phrase ? (sim ? save() : review()) : unlock(save));
-    if (!phrase && !drive.remembered) return unlock(save);
+    if (!granted) return connectDrive(save);
+    if (legacy) return migrate(save);
     pending ||= { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: 'Synthetic test visit', answers: { ...answers } };
-    const firstSave = !exists;
     lockRows();
     try {
-      const result = await drive.save(pending, phrase);
+      const result = await drive.save(pending);
       record(result.created ? 'Appended one row with all 18 answers encrypted.' : 'Matched an existing check. No duplicate row added.');
       exists = true;
       await refresh();
     } catch (err) {
-      if (err.code === 'unlock' || err.code === 'phrase') {
-        exists = true;
-        generated = phrase = null;
-        unlock(save);
+      if (err.code === 'migrate') {
+        legacy = exists = true;
+        return migrate(save);
       }
       throw err;
     }
@@ -397,10 +377,6 @@ export function mountVisit(doc, questions, live = false) {
     }
     record('Verified all 18 answers by reading back the saved row.');
     savedCheck(stored);
-    if (firstSave && live) {
-      try { await drive.formatSheet(); }
-      catch { alertUser('Check saved. Formatting could not be applied. Try Format Google Sheet under Advanced.'); }
-    }
   }
   function savedCheck(item) {
     current = item;
@@ -410,45 +386,35 @@ export function mountVisit(doc, questions, live = false) {
       digitalAction(2, [item], () => savedCheck(item)),
       p('Saved · ' + new Date(item.savedAt).toLocaleString('en-GB')),
       actions(btn('Choose answers to share', selectReport), alt('Inspect stored cells', inspect), quiet('All checks', history)),
-      live && generated && h('details', {},
-        h('summary', {}, 'Keep your recovery phrase for another device'),
-        p('Save this privately before signing out or clearing browser data. Without it you can lose access.'), pre(generated)),
-      live && trusted && !drive.remembered && p('This browser could not remember your key. Keep your recovery phrase.', 'warning'),
       details(item, false), p('A download contains readable answers. Keep the file private.', 'warning'),
       actions(alt('Download JSON', () => download(doc, 'test-check.json', toJSON(questions, [item]), 'application/json'))));
   }
   async function history() {
     if (!granted) return connectDrive(history);
-    if (exists && !phrase && !drive.remembered) {
-      if (trusted) {
-        try { await refresh(); return displayHistory(); }
-        catch (err) { if (!['unlock','phrase'].includes(err.code)) throw err; }
-      }
-      const snapshot = await drive.inspectStorage();
-      const dates = snapshot.rows.map(r => r[snapshot.headers.indexOf('saved_at')]);
-      show(2, 'Private history', 'Your checks',
-        p(dates.length + (dates.length === 1 ? ' saved check' : ' saved checks') + ' · Encrypted answers are locked.', 'lede'),
-        actions(btn('View spreadsheet', inspect), alt('Unlock saved checks', () => unlock(history))),
-        dates.reverse().map((date,i) => box('row', p(new Date(date).toLocaleString('en-GB')),
-          quiet('View check ' + (dates.length-i), () => inspectRow(snapshot, dates.length-1-i)))),
-        p('You can see original cells now. Recovery is only needed to read encrypted values or add to this protected history.', 'note'));
-      return;
-    }
     // A previous write may have reached Drive even when the response was lost.
     try {
       await refresh();
       if (rows.length) exists = true;
     } catch (err) {
-      if (err.code !== 'phrase' && err.code !== 'unlock') throw err;
-      exists = true;
-      unlock(history);
-      if (err.code === 'unlock') alertUser(err.message);
-      return;
+      if (err.code !== 'migrate') throw err;
+      legacy = exists = true;
+      return lockedHistory();
     }
     displayHistory();
   }
+  // An older account before migration: saved dates and the original cells, read only.
+  async function lockedHistory() {
+    const snapshot = await drive.inspectStorage();
+    const dates = snapshot.rows.map(r => r[snapshot.headers.indexOf('saved_at')]);
+    show(2, 'Private history', 'Your checks',
+      p(dates.length + (dates.length === 1 ? ' saved check' : ' saved checks') + ' · Encrypted answers are locked.', 'lede'),
+      actions(btn('Unlock older checks with your passphrase', () => migrate(history)), alt('View spreadsheet', inspect)),
+      dates.reverse().map((date,i) => box('row', p(new Date(date).toLocaleString('en-GB')),
+        quiet('View check ' + (dates.length-i), () => inspectRow(snapshot, dates.length-1-i)))),
+      p('You can see the original cells now. The passphrase is needed once, to move the key to your Drive app data.', 'note'));
+  }
   function inspectRow(snapshot, selectedIndex) {
-    show(4,null,null,actions(alt('Back to history', history),btn('Unlock saved checks', () => unlock(history))),
+    show(4,null,null,actions(alt('Back to history', history),btn('Unlock older checks with your passphrase', () => migrate(history))),
       renderInspector(doc,snapshot,{questions,live,events,selectedIndex}));
   }
   function displayHistory() {
@@ -476,7 +442,7 @@ export function mountVisit(doc, questions, live = false) {
     }
     const to = input('email', { value: recipient, readonly: !live, oninput: e => { recipient = e.target.value.trim(); } });
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
-      p('Tick only the answers to include in a separate readable file. Your history and recovery phrase stay private.', 'lede'),
+      p('Tick only the answers to include in a separate readable file. Your history stays private.', 'lede'),
       p('Saved · ' + new Date(current.savedAt).toLocaleString('en-GB')),
       field('Test doctor’s Google account email address', to),
       groups.map(g => box('section', title(g.name),
@@ -528,16 +494,13 @@ export function mountVisit(doc, questions, live = false) {
       actions(alt('New report', selectReport), alt('Open history', history)));
   }
 
-  if (live) {
-    login();
-    const resume = returning();
-    if (resume && doc.location.origin === liveOrigin) return run(() => signIn(resume, true));
-  } else if (example) {
+  if (live) login();
+  else if (example) {
     return run(() => connectDrive(async () => {
       for (const [i, point] of samples.slice(-3).entries()) {
         const { response } = syntheticUsers(questions,1,2026+i)[0];
         await drive.save({ ...response, id: crypto.randomUUID(), savedAt: point.savedAt,
-          answers: { ...response.answers, ...point.answers } }, phrase);
+          answers: { ...response.answers, ...point.answers } });
       }
       exists = true;
       await history();

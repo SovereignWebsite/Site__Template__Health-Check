@@ -34,11 +34,11 @@ export function renderInspector(doc, snapshot, { questions, responses = [], live
   file(live ? 'Drive spreadsheet' : 'Simulated sheet', sheet);
   file('Sheet reference', el('code', configFile), el('p', sheetId === 'demo' ? 'The demo uses an in-memory table.'
     : sheetId ? 'Points to this spreadsheet.' : 'No spreadsheet linked.'));
-  file('Wrapped key', el('code', keyFile), el('p', hasKey ? 'File present. Its contents stay hidden.' : 'File absent.'));
+  file('Key file', el('code', keyFile), el('p', hasKey ? 'File present. Its contents stay hidden.' : 'File absent.'));
   const fileInfo = el('details');
   fileInfo.append(el('summary','File details'), files, el('p', live
-    ? 'The sheet reference and wrapped key belong in the hidden Drive app data folder. They have no direct Drive links.'
-    : 'The file names show where the live app keeps its sheet reference and wrapped key in hidden Drive app data.', { class: 'hint' }));
+    ? 'The sheet reference and the key belong in the hidden Drive app data folder. They have no direct Drive links.'
+    : 'The file names show where the live app keeps its sheet reference and key in hidden Drive app data.', { class: 'hint' }));
 
   function exportsFor(row) {
     const box = el('div', undefined, { class: 'inspect-exports' });

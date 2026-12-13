@@ -90,7 +90,7 @@ export async function createUserKey(passphrase, owner) {
 
 // Open a wrapped key with the passphrase, for the same owner it was made for. Throws on a wrong passphrase, another
 // owner, a damaged blob, or key derivation settings outside the allowed bounds.
-export async function unwrapUserKey(wrapped, passphrase, owner) {
+export async function unwrapUserKey(wrapped, passphrase, owner, extractable = false) {
   if (!wrapped || wrapped.version !== 2 || !wrapped.kdf || !wrapped.wrap) throw new CryptoError('not a wrapped user key', 'key_format');
   const { name, hash, iterations } = wrapped.kdf;
   if (name !== 'PBKDF2' || hash !== 'SHA-256') throw new CryptoError('the key uses an unknown key derivation', 'kdf_unknown');
@@ -102,10 +102,38 @@ export async function unwrapUserKey(wrapped, passphrase, owner) {
   const kek = await passphraseKey(passphrase, fromBase64(wrapped.kdf.salt), iterations);
   try {
     return await subtle.unwrapKey('raw', fromBase64(wrapped.wrappedKey), kek, { name: 'AES-GCM', iv: fromBase64(wrapped.wrap.iv), additionalData },
-      { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      { name: 'AES-GCM', length: 256 }, extractable, ['encrypt', 'decrypt']);
   } catch {
     throw new CryptoError('could not open the key: wrong passphrase, another account or damaged key', 'key_open_failed');
   }
+}
+
+// The Google visit's data key (Dinis, 13 Dec 2026: no passphrase in Google mode). The record holds the clear key and
+// lives only in the person's Drive app data folder: Google, and any sign-in of this site with app data access, can
+// read it. The page imports it non-extractable and keeps it in memory only.
+export const DATA_KEY_KIND = 'health-check-data-key';
+async function dataKeyRecord(extractableKey) {
+  const raw = new Uint8Array(await subtle.exportKey('raw', extractableKey));
+  return { version: 1, kind: DATA_KEY_KIND, key: { name: 'AES-GCM', length: 256 }, raw: toBase64(raw), created: new Date().toISOString() };
+}
+// Import a data key record as a non-extractable key. Throws on anything but a 256-bit AES-GCM record.
+export async function importDataKey(record) {
+  if (!record || record.version !== 1 || record.kind !== DATA_KEY_KIND || record.key?.name !== 'AES-GCM' ||
+      record.key?.length !== 256 || typeof record.raw !== 'string') throw new CryptoError('not a data key record', 'key_format');
+  let bytes;
+  try { bytes = fromBase64(record.raw); } catch { throw new CryptoError('not a data key record', 'key_format'); }
+  if (bytes.length !== 32) throw new CryptoError('not a data key record', 'key_format');
+  return subtle.importKey('raw', bytes, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+// A new data key: { key } non-extractable for this page, { record } for app data.
+export async function createDataKey() {
+  const record = await dataKeyRecord(await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']));
+  return { key: await importDataKey(record), record };
+}
+// Migration of an older account: open its passphrase-wrapped key once and give back the same key as a data key record.
+export async function migrateUserKey(wrapped, passphrase, owner) {
+  const record = await dataKeyRecord(await unwrapUserKey(wrapped, passphrase, owner, true));
+  return { key: await importDataKey(record), record };
 }
 
 export const isEncrypted = (cell) => typeof cell === 'string' && cell.startsWith(CELL_PREFIX);

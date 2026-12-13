@@ -48,7 +48,7 @@ export function createRehearsal() {
   const reports = new Map(), rows = [];
   const sheet = 'rehearsalSheet', files = '/drive/v3/files';
   const appData = new Map(); // One entry per named file, just like the check page.
-  let fileNumber = 0;
+  let fileNumber = 0, appDataNumber = 0;
 
   function drive({ origin, pathname, searchParams }, method, headers, body, grants) {
     if (!grants.has(scope('drive.file')) || !grants.has(scope('drive.appdata'))) return denied();
@@ -76,12 +76,17 @@ export function createRehearsal() {
       const record = appData.get(pathname.slice(files.length + 1));
       return record ? Response.json(record.value) : missing();
     }
+    // Only the visit's migration deletes an app data file: the older wrapped key, once the data key is verified.
+    if (method === 'DELETE' && pathname.startsWith(files + '/') && appData.has(pathname.slice(files.length + 1))) {
+      appData.delete(pathname.slice(files.length + 1));
+      return removed();
+    }
     if (method === 'POST' && pathname === '/upload' + files && searchParams.get('uploadType') === 'multipart') {
       const [metadata, content] = uploadParts(headers, body);
       if (metadata.parents?.[0] === 'appDataFolder' && metadata.mimeType === 'application/json') {
         const name = metadata.name;
         if ([...appData.values()].some(file => file.name === name)) return denied();
-        const id = 'appdata-' + (appData.size + 1);
+        const id = 'appdata-' + (++appDataNumber);
         appData.set(id, { id, name, value: JSON.parse(content) });
         return Response.json({ id, name });
       }

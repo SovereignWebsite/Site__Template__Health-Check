@@ -50,11 +50,19 @@
 <ul>
 <li>The <a href="../visit/">rehearsal</a>, the <a href="../demo/">storage demo</a> and the default mode of the <a href="../check/">original check</a> keep answers in page memory. Reloading clears the exercise. These modes make no Google calls.</li>
 <li>The original check loads Google Identity Services when you choose “My Google account”. The homepage and <a href="../google/">Google visit</a> load it when you open the page. Both use the “Sovereign Web Platform” storage client.</li>
-<li>In Google mode the two pages use the same “Health check responses” spreadsheet in your Drive. A hidden app data folder holds a reference to the sheet and a key protected by your passphrase. The spreadsheet title, column headings, row and response identifiers, timestamp and label remain readable.</li>
+<li>In Google mode the two pages use the same “Health check responses” spreadsheet in your Drive. A hidden app data folder holds a reference to the sheet and the key. The spreadsheet title, column headings, row and response identifiers, timestamp and label remain readable.</li>
 </ul>
 <p>GitHub Pages serves the site. The template has no application database, tracking or analytics. It keeps access tokens in page memory. Google handles sign-in and the services you choose. Downloaded exports are readable copies on your device.</p>
 <h2>Which answers are encrypted</h2>
 <p>The <strong>Google visit</strong> encrypts all 18 answers in the browser before saving. The rehearsal applies the same protection in simulated storage. Opening a previously saved check does not change its protection.</p>
+<h3>Who can read encrypted answers</h3>
+<p>Your answers are encrypted in your sheet. The key is kept in your Google Drive app data, so there is no separate passphrase. That means:</p>
+<ul>
+<li>Anyone who can sign in to your Google account can read your checks with this site, and so can anyone using a browser that is signed in to it. On a shared or public computer, sign out of Google when you finish.</li>
+<li>Google itself can read the key and the answers, as it can read the readable columns.</li>
+<li>Encryption still protects your answers if the sheet alone leaks or is shared, from people who can only view the sheet, and from other apps: app data belongs to this site’s Google client only.</li>
+</ul>
+<p>Accounts that saved checks with a passphrase before this change are asked for it once, under “Unlock older checks with your passphrase”. The site then writes the same key to app data, checks that it reads back and opens your saved checks, and only then deletes the passphrase-protected copy. After that the original check page cannot open those checks with a passphrase.</p>
 <p>The <strong>original check</strong> and storage demo encrypt the following four answers before saving.</p>
 <ul>
 <li>units of alcohol in a usual week (<code>alcohol_units</code>)</li>
@@ -81,20 +89,20 @@
 </ul>
 <h2>What stays on this device</h2>
 <p>The credit counter keeps test spending and top-up totals in browser storage. Each tab remembers which views it counted. The meter receives no answers or account details. The opening £5 and top-ups are simulated.</p>
-<p>On a private device, “Remember me” stores a hashed account reference and a browser-managed encryption key in IndexedDB when available. The site checks the Google account before opening saved checks. Other people with access to this browser profile and your signed-in Google account could read your checks. This option starts off. Leave it off on a shared computer. Keep your recovery phrase before ending the session, which removes the current remembered sign-in and key. Clearing this site’s browser data also removes saved keys and resets test credit.</p>
+<p>The Google visit keeps no key, answer or account marker in browser storage. Signing in and ending a session delete any key or marker that an earlier version (“Remember me”) left on this device. Clearing this site’s browser data does the same and resets test credit.</p>
 <h2>Google permissions</h2>
 <ul>
 <li>Sign-in uses <code>openid</code>, <code>email</code> and <code>profile</code> to identify the selected account.</li>
-<li>The visit requests these and Drive access together. The original check requests Drive separately. Drive uses <code>drive.appdata</code> for the key record and <code>drive.file</code> for files created or opened with this app, including the sheet and any shared report.</li>
+<li>Both pages ask for Drive access separately, when you first save or open your checks. Drive uses <code>drive.appdata</code> for the key record and <code>drive.file</code> for files created or opened with this app, including the sheet and any shared report.</li>
 </ul>
 <h2>What a recipient sees</h2>
-<p>Only when you choose answers, review the preview and confirm sharing does the site give a named test doctor’s Google account access to a separate, readable snapshot in Drive. Future changes to your check stay out of that copy. The private spreadsheet, wrapped key and recovery phrase stay out of the report. Check the reader’s address before confirming. The app sends no automatic notification. Copy the link and give it to the test reader yourself.</p>
+<p>Only when you choose answers, review the preview and confirm sharing does the site give a named test doctor’s Google account access to a separate, readable snapshot in Drive. Future changes to your check stay out of that copy. The private spreadsheet and the key stay out of the report. Check the reader’s address before confirming. The app sends no automatic notification. Copy the link and give it to the test reader yourself.</p>
 <p>Use “Revoke access” in the sharing tab or remove the reader in Drive after the tab closes. Removing access cannot recall copies a recipient already made.</p>
 <h2>Recovery and deletion</h2>
-<p>Keep your existing passphrase or the recovery phrase generated on your first visit private. Never put it in a report. The site cannot reset it. Losing the phrase or deleting the wrapped key can make encrypted answers unreadable.</p>
+<p>Deleting the key in app data makes the encrypted answers unreadable; the site cannot recover it. If you saved checks with a passphrase before, keep that passphrase private until you have unlocked them once in the visit. Never put it in a report.</p>
 <p>Closing a tab does not delete Google files, revoke consent or remove reader access. To clean up, remove the share, delete test files in Drive, clear the app’s hidden data only in a dedicated test account and delete any downloaded copies separately. Remove the app’s permissions in your Google account if you no longer need it.</p>
 <h2>Contact</h2>
-<p><a href="mailto:agent@riskmandate.ai">Contact us</a> about the template. Leave out answers, credentials and recovery phrases.</p>
+<p><a href="mailto:agent@riskmandate.ai">Contact us</a> about the template. Leave out answers, credentials and passphrases.</p>
 </main>
 <footer>
 <nav aria-label="About this site">

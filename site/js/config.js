@@ -2,7 +2,7 @@
 // grants nothing by itself). This one is the site's own Web client in the sovereign-web-platform Google Cloud project,
 // for the origin https://health-check.template.sovereignweb.site; Google's consent screen shows "Sovereign Web Platform".
 // mode "demo" (the default): everything runs in this page's memory, with no Google calls.
-// mode "google": the person's own Google account (a spreadsheet in their Drive, their wrapped key in the hidden app
+// mode "google": the person's own Google account (a spreadsheet in their Drive, their key in the hidden app
 // data folder). The check page starts in demo mode and lets the person choose Google mode.
 export const config = Object.freeze({
   mode: 'demo',
