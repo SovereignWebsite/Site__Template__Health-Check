@@ -1,0 +1,23 @@
+{
+  "version": "1.0.0",
+  "questions": [
+    {"id": "exercise_days", "section": "Activity", "text": "On how many days a week do you exercise for 30 minutes or more?", "type": "number", "unit": "days a week", "min": 0, "max": 7, "step": 1},
+    {"id": "wake_rested", "section": "Sleep", "text": "Do you usually wake feeling rested?", "type": "boolean", "unit": ""}
+  ],
+  "visits": [
+    {
+      "label": "Visit 1",
+      "answers": {
+        "exercise_days": {"state": "value", "value": 0},
+        "wake_rested": {"state": "value", "value": false}
+      }
+    },
+    {
+      "label": "Visit 2",
+      "answers": {
+        "exercise_days": {"state": "missing"},
+        "wake_rested": {"state": "withheld"}
+      }
+    }
+  ]
+}
