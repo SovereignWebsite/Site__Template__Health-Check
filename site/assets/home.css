@@ -67,7 +67,7 @@ footer a { font-size:.85rem }
  .mast { margin-bottom:.8rem; padding:.6rem 0; gap:.25rem }
  .mast .brand { font-size:1.1rem; gap:.4rem }
  .mast .brand svg { width:28px }
- .mast nav { order:3; width:100%; gap:1.35rem }
+ .mast nav { gap:1.35rem } /* R2-04: no reordering; brand and links share a row, the credit chip wraps after them, so Tab follows the screen */
  .mast nav a { min-height:2rem; font-size:.85rem }
  .intro h1, .intro h2 { font-size:clamp(2.3rem,10vw,3.4rem) }
  .intro .actions { justify-content:center; margin:1.25rem 0 .4rem }

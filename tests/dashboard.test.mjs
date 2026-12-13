@@ -79,3 +79,12 @@ test('heroOrder puts the example card before the actions on wide screens and aft
   const css = readFileSync(new URL('../site/assets/home.css', import.meta.url), 'utf8');
   assert.match(css, /@media\(min-width:60\.01rem\) \{\n \.hero\.split \{ grid-template-areas:"intro card" "next card"/);
 });
+
+test('R2-04: on a phone the masthead is not reordered, so Tab goes brand, links, credit as on screen', () => {
+  const css = readFileSync(new URL('../site/assets/home.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /\.mast nav \{[^}]*order:/);
+  for (const page of ['index.html', 'visit/index.html', 'google/index.html', 'changes/index.html', 'designs/index.html']) {
+    const html = readFileSync(new URL('../site/' + page, import.meta.url), 'utf8');
+    assert.match(html, /<header class="mast">[\s\S]*?<nav [^>]*>[\s\S]*?<\/nav>\s*<div id="hc-credit"/, page);
+  }
+});
