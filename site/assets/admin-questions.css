@@ -1,0 +1,11 @@
+/* /admin/questions/: one card per question, a label and value grid that stacks on a phone. */
+.questions-page .question{border:1px solid #d6e5e8;border-radius:12px;padding:1rem 1.1rem;margin:0 0 1rem;background:#fff}
+.questions-page .question h3{margin:0 0 .6rem;font-size:1.05rem;line-height:1.35}
+.questions-page .question dl{display:grid;grid-template-columns:minmax(7rem,max-content) 1fr;gap:.35rem 1rem;margin:0}
+.questions-page .question dt{font-weight:600;color:#405969}
+.questions-page .question dd{margin:0;overflow-wrap:anywhere}
+.questions-page .question ul{margin:0;padding-left:1.1rem}
+.questions-page .swatch{display:inline-block;width:.9rem;height:.9rem;border-radius:2px;vertical-align:-.1rem;margin-right:.4rem;border:1px solid #9fb3b8}
+.questions-page #q-levels{list-style:none;padding:0}
+@media (max-width:599px){.questions-page .question dl{grid-template-columns:1fr}.questions-page .question dt{margin-top:.35rem}}
+@media (prefers-color-scheme:dark){.questions-page .question{background:#132a2e;border-color:#2c4a50}.questions-page .question dt{color:#a9c3c8}}
