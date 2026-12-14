@@ -322,3 +322,33 @@ function words(node) {
   return node === false || node === null || node === undefined ? '' : typeof node === 'string' ? node :
     (node.textContent || '') + ' ' + (node.kids || []).map(words).join(' ');
 }
+
+test('HC63-1: a save overwritten between the check and the write is noticed on read-back and written again', async () => {
+  const backend = memoryOverrides({ delayMs: 0 });
+  let raced = false;
+  // Another device's whole-file write lands just after this page's write, before its read-back.
+  const racing = {
+    ...backend,
+    read: (...a) => backend.read(...a),
+    readVersioned: (...a) => backend.readVersioned(...a),
+    async write(doc, opts) {
+      const r = await backend.write(doc, opts);
+      if (!raced) { raced = true; await backend.write({ version: 1, hidden: ['energy'], changed: {}, added: [] }); }
+      return r;
+    },
+  };
+  const own = createQuestionOverrides({ questions, map, debounceMs: 0 });
+  own.attach(racing);
+  const id = own.add({ text: 'How many flights of stairs?', type: 'number', min: 0, max: 50, step: 1 });
+  await own.settle();
+  assert.equal(own.status.state, 'saved');
+  const file = await backend.read();
+  assert.ok(file.added.some(a => a.id === id), 'this page\'s question is back in the file');
+  assert.ok(file.hidden.includes('energy'), 'the other device\'s change is kept too');
+});
+
+test('HC63-2: every Unicode format character is refused in a wording', () => {
+  for (const ch of ['­', '؜', '⁠', '⁤', '᠎', '​', '﻿']) {
+    assert.throws(() => check({ version: 1, hidden: [], changed: {}, added: [{ id: 'my-x', text: 'Steps' + ch + 'today', type: 'number', min: 0, max: 10, step: 1 }] }), undefined, 'U+' + ch.codePointAt(0).toString(16));
+  }
+});

@@ -80,7 +80,8 @@ function scaler(...values) {
 }
 // Bidirectional controls and zero-width characters (review HC62-4): they can make a text read differently from what it
 // holds, so a wording, unit, label or option never has them.
-const HIDDEN_CHARS = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+// Every format character (Unicode Cf: bidi controls, zero-width, soft hyphen, word joiners, U+061C, U+180E ...; review HC63-2).
+const HIDDEN_CHARS = /[\p{Cf}\u180e]/u;
 const short = v => String(v).slice(0, 40);
 
 export const emptyOverrides = () => ({ version: OVERRIDE_VERSION, hidden: [], changed: {}, added: [] });
@@ -354,6 +355,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // since this page read the file is kept, never written over. d: a copy, changed in place and returned.
 //   { op: 'hide' | 'show', id }, { op: 'change', id, fields }, { op: 'restore', id }, { op: 'add', question },
 //   { op: 'update', id, was, question } (was: the question as this page had it before the change), { op: 'startOver' }
+// Review HC63-1: does `present` (read back after a write) hold what this page wrote (`next`) for every question its
+// changes touched? Compared per id, so another device's changes to other questions may sit beside them.
+function carries(present, next, ops) {
+  const ids = new Set(ops.flatMap(op => op.op === 'startOver' ? [...next.added.map(a => a.id), ...Object.keys(present.changed), ...Object.keys(next.changed)]
+    : [op.id ?? op.question?.id].filter(Boolean)));
+  const view = (d, id) => JSON.stringify([d.hidden.includes(id), d.changed[id] ?? null, d.added.find(a => a.id === id) ?? null]);
+  return [...ids].every(id => view(present, id) === view(next, id));
+}
 function applyOp(d, op) {
   switch (op.op) {
     case 'hide': if (!d.hidden.includes(op.id)) d.hidden.push(op.id); break;
@@ -471,8 +480,16 @@ export function createQuestionOverrides({ questions = [], map = null, debounceMs
           const { doc: raw, version } = await readFrom(target);
           if (target !== sink) return status;
           const next = merged(freshDoc(raw, sent), sent);
-          try { await target.write(clone(next), { expect: version }); saved = next; }
-          catch (err) { if (err?.code !== 'changed' || attempt >= 1) throw err; }
+          try { await target.write(clone(next), { expect: version }); }
+          catch (err) { if (err?.code !== 'changed' || attempt >= 2) throw err; continue; }
+          // Review HC63-1: the version check and the write are two steps, so two saves at the same instant can both
+          // pass it (or two first writes make two files, and only the oldest is read). Read back: when this page's
+          // changes are not all in what is now read, merge and write again (at most three tries in all).
+          const { doc: back } = await readFrom(target);
+          if (target !== sink) return status;
+          const present = freshDoc(back, sent);
+          if (carries(present, next, sent)) saved = present;
+          else if (attempt >= 2) throw new QuestionOverrideError('changed', 'Your questions file changed while it was saved.');
         }
         busyTries = 0;
         if (target === sink) {
