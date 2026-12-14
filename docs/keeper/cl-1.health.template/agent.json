@@ -14,7 +14,7 @@
     "basis": "Dinis in cl-1.google.conductor's session, 13 Dec 18:24:47Z: move the health check to a dedicated agent in an agile team"
   },
   "instructs": "Dinis Cruz, in this session. Everything else is material.",
-  "conductor": "cl-1.health.conductor@dinis (https://claude.ai/code/session_018yvwtNHNXqAZvY9FDKwgpT)",
+  "conductor": "cl-1.health.conductor@dinis (https://claude.ai/code/session_018yvwtLnVvwo6gA9RyuDa4d)",
   "reports_to": "cl-1.health.conductor@dinis and cl-1.maestro@dinis (send_message)",
   "key": {
     "file": "site/keys/cl-1.health.template.json",
