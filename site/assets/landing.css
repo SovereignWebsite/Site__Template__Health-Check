@@ -67,3 +67,145 @@ a.google-login:hover { background:var(--deep) }
   .foot-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem 1rem }
 }
 .designs-main { padding-bottom:clamp(2.5rem,6vw,4.5rem) }
+
+/* Public template page only. Its masthead and footer are shared verbatim with
+   the articles, so the network identity and sign-in have their own strip. */
+.health-home { --gutter:clamp(1rem,3.4vw,3.5rem); --home-width:min(82rem, 100% - 2 * var(--gutter)); background:#f7faf8 }
+.health-home :is(.mast,main,.foot-grid), .family-bar > div { width:var(--home-width); margin-inline:auto }
+.health-home .mast { padding-block:.55rem; margin-bottom:0 }
+.family-bar { background:#0b3437; color:white }
+.family-bar > div, .family-bar a { display:flex; align-items:center; flex-wrap:wrap }
+.family-bar > div { column-gap:1rem; padding-block:.3rem }
+.family-bar a { min-height:2.75rem; color:inherit; text-decoration:none }
+.family-bar .family-mark { gap:.5rem; letter-spacing:.02em; font-size:1rem; font-weight:700 }
+.family-mark svg, .family-mark span span { color:#9ce9c7 }
+.family-bar .backer { border-left:1px solid #47716f; padding-left:1rem; font-size:.8rem; color:#d4ebe3 }
+.family-bar .backer:hover, .family-mark:hover > span { text-decoration:underline }
+.family-bar .google-login { margin-left:auto; justify-content:center; padding:.4rem 1rem; font-size:.88rem; color:#103e42; background:#fff; font-weight:650; border-radius:.55rem }
+.family-bar .google-login::before { text-align:center; color:white; background:var(--sea); font-size:.88rem; line-height:1.25rem; width:1.25rem }
+.family-bar .google-login:hover { background:#c6fae6 }
+.family-bar :focus-visible, .walkthrough :focus-visible { outline-color:#ffca6a }
+.showcase { display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); align-items:center; gap:clamp(1.5rem,4vw,4.25rem); padding-block:clamp(1.5rem,2.8vw,2.6rem) }
+.invitation { max-width:35rem }
+.invitation .eyebrow, .profiles-heading .eyebrow { margin:0; line-height:1.5 }
+.invitation h1 { font:500 clamp(2.7rem,5.25vw,4.9rem)/1.025 Georgia,serif; color:var(--deep); letter-spacing:-.055em; margin:.9rem 0 1.2rem; text-wrap:balance }
+.invitation em { display:block; color:var(--sea) }
+.invitation h1 + p { max-width:41ch; font-size:clamp(1.02rem,1.4vw,1.22rem); margin:0; color:#37575a; line-height:1.55 }
+.invitation .actions { gap:.3rem 1.25rem; margin-block:1.4rem .65rem }
+.invitation .actions a { display:inline-flex; min-height:3rem; align-items:center; font-weight:650 }
+.try-body { padding:.65rem 1.22rem; color:white; background:var(--sea); border-radius:.6rem; text-decoration:none; gap:1.25rem; border:1px solid transparent }
+.try-body span { font-size:1.35rem; line-height:1 }
+.try-body:hover { background:var(--deep) }
+.invitation .fine { max-width:47ch; font-size:.875rem }
+
+.walkthrough { width:100%; max-width:39rem; justify-self:end; padding:.36rem .9rem .75rem; border-radius:1.25rem; color:white; background:#102f38; box-shadow:0 .7rem 2.2rem -.9rem #09363152 }
+.tour-choices { display:flex; gap:.25rem; margin-bottom:.35rem }
+.tour-choices :is(button,a) { padding:.4rem .8rem; border:1px solid transparent; border-radius:.5rem; min-height:2.75rem; display:grid; align-items:center; font-size:.91rem; line-height:1.15; font-weight:600; text-align:center; background:none; color:#d5eae7; text-decoration:none }
+.tour-choices :is(button:enabled,a):hover { background:#294a50 }
+.tour-choices [aria-pressed=true], .tour-choices [aria-pressed=true]:enabled:hover { border-color:#9de7ce; background:#b8f3df; color:#103e42 }
+.tour-images figure { margin:0; position:relative }
+.tour-images figure a { display:block; text-decoration:none; border-radius:.6rem }
+.tour-images figure img { display:block; width:100%; aspect-ratio:1130/825; height:auto; object-fit:contain; background:white; border-radius:.6rem; padding:.48rem; cursor:zoom-in }
+.tour-images figcaption { margin-top:.7rem; min-height:1.5rem; padding-right:9rem; color:#d9e8e9; line-height:1.4; font-size:.88rem }
+.tour-images figure span { position:absolute; right:0; bottom:0; color:#a6f1d4; font-size:.82rem; text-decoration:underline; text-underline-offset:.2em }
+.tour-zoom { position:fixed; width:min(95vw,78rem); max-width:none; padding:.75rem 1rem 1rem; border:0; border-radius:.8rem; color:var(--deep); background:white; max-height:94vh; max-height:94dvh; overscroll-behavior:contain }
+.tour-zoom::backdrop { background:#061918da }
+.tour-zoom > div { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.6rem }
+.tour-zoom h2 { font:600 1rem/1.3 system-ui,sans-serif; margin:0; letter-spacing:normal }
+.tour-zoom img { display:block; width:100%; height:auto; max-height:76vh; max-height:76dvh; object-fit:contain }
+.tour-zoom button:focus-visible { outline-color:#3361bf }
+
+.health-home .design-strip { margin-top:0 }
+.health-home .benefits { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:1.5rem; margin:0; padding:clamp(1.5rem,4vw,3.4rem) 0; border-top:none; align-items:center; scroll-margin-top:1.2rem }
+.profiles-heading h2, .health-home .intro h2 { font:500 clamp(1.9rem,3.25vw,2.75rem)/1.12 Georgia,serif; color:var(--deep); margin:.5rem 0 .8rem; letter-spacing:-.035em; text-wrap:balance }
+.profiles-heading p:last-child { color:var(--muted); margin:0; max-width:44ch }
+.profiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.85rem }
+.profiles a { position:relative; display:flex; flex-direction:column; padding:1rem; font-size:.91rem; color:var(--muted); line-height:1.45; text-decoration:none; background:#fff; border:1px solid #c7ddd7; border-radius:.85rem }
+.profiles a:hover, .profiles a:focus-visible { border-color:var(--sea); background:#eef9f4 }
+.profile-badge { display:grid; place-items:center; color:#173f44; background:#afe7d5; width:2.85rem; height:2.85rem; border-radius:50%; font:italic 1.6rem Georgia,serif }
+.profiles a:nth-child(2) .profile-badge { background:#d3def9 }
+.profiles a:nth-child(3) .profile-badge { background:#ffdbb6 }
+.profiles a > span:last-child { position:absolute; right:1rem; top:.8rem; font-size:1.3rem; color:var(--sea) }
+.profiles strong { display:block; color:var(--deep); font-size:1.22rem; margin:.65rem 0 .1rem }
+.health-home .hero.split { padding-block:clamp(2rem,5vw,4rem); border-bottom:1px solid var(--line) }
+.health-home .hero .trends::before { content:none }
+.health-home .band { margin-block:clamp(2.5rem,5vw,4rem) }
+.family-sites { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:clamp(1.5rem,5vw,4rem); align-items:center }
+.family-sites .lede { max-width:43ch; margin-bottom:0 }
+.family-sites ul { margin:0; padding:0; list-style:none; border-top:1px solid var(--line) }
+.family-sites li { border-bottom:1px solid var(--line) }
+.family-sites a { display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:.75rem .5rem; font-weight:600; text-decoration:none; min-height:3.25rem }
+.family-sites a:hover { background:#e3f2ed; text-decoration:underline }
+@media(min-width:66.01rem) and (max-width:78rem) {
+  .health-home .strip-cards img { width:3.4rem }
+}
+@media(max-width:66rem) {
+  .health-home .benefits { grid-template-columns:1fr }
+  .profiles-heading p:last-child { max-width:none }
+  .health-home .mast nav { gap:1rem }
+  .health-home .design-strip { display:block }
+  .health-home .strip-head { flex-direction:row; align-items:center; margin-bottom:.75rem }
+  .health-home .strip-cards a { flex-direction:column; align-items:stretch }
+  .health-home .strip-cards img { width:100%; aspect-ratio:600/290 }
+}
+@media(max-width:56rem) {
+  .health-home .mast { gap:.15rem .7rem }
+  .health-home .mast .brand { font-size:1.05rem; gap:.4rem }
+  .health-home .mast nav a { font-size:.82rem }
+  .health-home .mast nav { gap:.8rem }
+  .health-home #hc-credit button { padding:.6rem .7rem; font-size:.8rem }
+  .showcase { gap:1.35rem; grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr) }
+  .invitation .actions { gap:.25rem .8rem; font-size:.92rem }
+  .walkthrough { padding-inline:.55rem }
+  .tour-choices :is(button,a) { flex:1; padding:.3rem; font-size:.83rem }
+  .tour-images figcaption { margin-top:.55rem; padding:0; min-height:2.5rem; font-size:.84rem }
+  .tour-images figure a { display:flex; flex-direction:column; align-items:center }
+  .tour-images figure span { position:static; padding:.65rem .25rem .15rem }
+  .tour-images figcaption { text-align:center; margin-top:.1rem }
+  .family-sites { grid-template-columns:1fr }
+}
+@media(max-width:46rem) {
+  .showcase { grid-template-columns:1fr; gap:1.4rem; margin:auto; max-width:36rem }
+  .invitation h1 { font-size:clamp(2.3rem,10.4vw,3.6rem) }
+  .invitation .actions { margin-top:1rem }
+  .invitation .fine { margin:0 }
+  .family-bar > div { gap:0 .55rem }
+  .family-bar .family-mark { font-size:.88rem; gap:.25rem }
+  .family-bar .backer { padding:0; border:0; font-size:.76rem }
+  .family-bar .google-login { padding:.35rem .65rem; font-size:.82rem; gap:.4rem }
+  .health-home .mast nav { flex-wrap:wrap; gap:0 1rem }
+  .health-home #hc-credit > button { display:grid; padding:.25rem .55rem; white-space:normal; border-radius:.7rem; min-height:2.75rem; font-size:.75rem }
+  .health-home #hc-credit .sim { margin:0; font-size:.61rem }
+  .health-home .mast .brand { margin:0 }
+  .health-home .mast nav { gap:0 .7rem }
+  .health-home .mast nav a { min-height:2.75rem }
+  .health-home .strip-cards li:last-child img { aspect-ratio:600/200 }
+  .profiles { grid-template-columns:1fr; gap:.55rem }
+  .profiles a { flex-direction:row; gap:.9rem; align-items:center; padding:.8rem 2.5rem .8rem .8rem }
+  .profiles strong { font-size:1.05rem; margin:0 }
+  .profiles a > span:last-child { top:50%; transform:translateY(-50%) }
+}
+@media(max-width:34rem) {
+  .family-bar > div { display:grid; grid-template-columns:1fr auto; gap:0 .5rem; padding-block:.48rem }
+  .family-bar .family-mark, .family-bar .backer { min-height:1.6rem }
+  .family-mark svg { width:1.1rem; height:1.1rem }
+  .family-bar .google-login { grid-area:1/2/3; max-width:46vw; flex-wrap:nowrap; text-align:center; line-height:1.25 }
+  .family-bar .google-login::before { flex:none }
+  .family-bar .backer { font-size:.71rem }
+}
+@media(max-width:36rem) {
+  .health-home .mast { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 .6rem; padding-block:.2rem }
+  .health-home .mast nav { gap:0 1rem }
+  .health-home .mast nav a { min-height:2.15rem }
+  .health-home #hc-credit { grid-column:2; grid-row:1/3; align-self:end; margin-bottom:.2rem }
+}
+@media(max-width:26rem) {
+  .family-bar .google-login::before { content:none }
+  .health-home .mast nav { justify-content:space-between; width:100%; gap:0 .45rem }
+  .health-home .mast nav { display:grid; grid-template-columns:auto auto; row-gap:0 }
+  .health-home .mast .brand { width:100% }
+}
+@media(forced-colors:active) {
+  .tour-choices button[aria-pressed=true] { outline:2px solid ButtonText; outline-offset:-4px }
+  .tour-choices button[aria-pressed=true]:focus-visible { outline:3px double Highlight; outline-offset:2px }
+}

@@ -5,22 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Health check | See how your habits change over time</title>
-<meta name="description" content="Track sleep, activity and how you feel. Keep encrypted check-ups in your own Google Drive, compare them over time and choose what to share.">
+<title>Personal Health Check template | SovereignWeb</title>
+<meta name="description" content="Try a personal health check with fictional data. Mark pain on a body map, compare visits and preview exactly what a reader will see.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Health check template">
 <meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://health-check.template.sovereignweb.site/">
-<meta property="og:title" content="Health check | See how your habits change over time">
-<meta property="og:description" content="Track sleep, activity and how you feel. Keep encrypted check-ups in your own Google Drive, compare them over time and choose what to share.">
+<meta property="og:title" content="Personal Health Check template | SovereignWeb">
+<meta property="og:description" content="Try a personal health check with fictional data. Mark pain on a body map, compare visits and preview exactly what a reader will see.">
 <meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Health check template">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Health check | See how your habits change over time">
-<meta name="twitter:description" content="Track sleep, activity and how you feel. Keep encrypted check-ups in your own Google Drive, compare them over time and choose what to share.">
+<meta name="twitter:title" content="Personal Health Check template | SovereignWeb">
+<meta name="twitter:description" content="Try a personal health check with fictional data. Mark pain on a body map, compare visits and preview exactly what a reader will see.">
 <meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://health-check.template.sovereignweb.site/">
 <link rel="stylesheet" href="assets/visit.css">
@@ -30,8 +30,18 @@
 <link rel="stylesheet" href="assets/meter.css">
 <script type="module" src="js/meter.mjs"></script>
 </head>
-<body class="landing">
+<body class="landing health-home">
 <a class="skip" href="#main">Skip to content</a>
+<div class="family-bar">
+  <div>
+    <a class="family-mark" href="https://sovereignweb.site/">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Sovereign<span>Web</span></span>
+    </a>
+    <a class="backer" href="https://riskmandate.ai/">Powered by Risk Mandate</a>
+    <a class="google-login" href="google/">Sign in with Google</a>
+  </div>
+</div>
 <header class="mast">
   <a class="brand" href="./">
     <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
@@ -41,23 +51,49 @@
   <div id="hc-credit" data-page="home"></div>
 </header>
 <main id="main">
-  <div class="hero split">
-    <div class="intro">
-      <p class="eyebrow">Personal health check</p>
-      <h1>See how your habits change over time.</h1>
-      <p class="lede">Track sleep, activity and how you feel. Compare check-ups side by side and choose what to share at your next appointment.</p>
-    </div>
-    <div class="intro hero-next">
+  <div class="showcase">
+    <div class="invitation">
+      <p class="eyebrow">Personal Health Check template</p>
+      <h1>What’s changed <em>since last time?</em></h1>
+      <p>Mark a sore knee on Digital Me. Compare today’s pain with last week’s, then choose which answers to share.</p>
       <div class="actions">
-        <a class="google-login" href="google/">Sign in with Google</a>
-        <a href="visit/?example=1">Explore a sample</a>
+        <a class="try-body" href="visit/?example=sam">Try Digital Me <span aria-hidden="true">→</span></a>
+        <a href="#examples">Choose an example</a>
       </div>
-      <p class="fine">Use your Gmail or Google account. Sign-in asks once for who you are and access to the files this site creates in your Drive and its app data. Use fictional answers only.</p>
-      <p class="fine">No account? <a href="visit/">Rehearse a full visit in this tab</a>: nothing is sent to Google and reloading clears it.</p>
+      <p class="fine">Fictional data only. Examples run in this tab without a Google account. <a href="#keep-title">How Google works</a></p>
     </div>
-    <section class="trends" id="example-results" aria-label="Example results">
-      <div class="chart-title"><strong>Example results</strong><span>8 checks</span></div>
-      <p class="fine">Sleep, activity and energy across eight fictional check-ups. <a href="visit/?example=1">Open the example</a>.</p>
+    <section class="walkthrough" aria-label="Preview the workflow">
+      <div class="tour-choices" role="group" aria-label="Choose a screenshot">
+        <a href="admin/decisions/img/digital-me-portrait.webp">Digital Me</a>
+        <a href="presentations/img/history-focus.webp">History</a>
+        <a href="presentations/img/share-choose-focus.webp">Sharing</a>
+      </div>
+      <div class="tour-images" aria-live="polite">
+        <figure>
+          <a href="admin/decisions/img/digital-me-portrait.webp">
+            <img width="1130" height="825" src="admin/decisions/img/digital-me-portrait.webp" alt="Digital Me with the knees selected and the pain scale from 0 to 10." fetchpriority="high">
+            <span>Enlarge screenshot</span>
+          </a>
+          <figcaption>Pick an area on the body and rate how it feels.</figcaption>
+        </figure>
+        <figure hidden>
+          <a href="presentations/img/history-focus.webp">
+            <img width="1600" height="1104" src="presentations/img/history-focus.webp" alt="Seven fictional visits with sleep duration plotted for each date." loading="lazy">
+            <span>Enlarge screenshot</span>
+          </a>
+          <figcaption>Compare a measurement across visits.</figcaption>
+        </figure>
+        <figure hidden>
+          <a href="presentations/img/share-choose-focus.webp">
+            <img width="1600" height="1104" src="presentations/img/share-choose-focus.webp" alt="Selected wellbeing answers are ticked for a test reader’s report." loading="lazy">
+            <span>Enlarge screenshot</span>
+          </a>
+          <figcaption>Choose the answers to include in a separate report.</figcaption>
+        </figure>
+      </div>
+      <dialog class="tour-zoom" aria-labelledby="screenshot-title">
+        <div><h2 id="screenshot-title">Workflow screenshot</h2><button type="button">Close</button></div>
+      </dialog>
     </section>
   </div>
 
@@ -75,82 +111,100 @@
     </ul>
   </section>
 
-  <section class="benefits" aria-labelledby="steps-title">
-    <h2 class="sr" id="steps-title">How a check-up works</h2>
-    <div class="benefit"><span>01</span><div class="copy"><h3>Check in</h3><p>Answer 18 questions across five areas of daily life.</p></div></div>
-    <div class="benefit"><span>02</span><div class="copy"><h3>Compare visits</h3><p>Look back at your results in a chart, a table or a single check.</p></div></div>
-    <div class="benefit"><span>03</span><div class="copy"><h3>Choose what to share</h3><p>Preview a report and give one test reader access.</p></div></div>
+  <section class="benefits" id="examples" aria-labelledby="steps-title">
+    <div class="profiles-heading">
+      <p class="eyebrow">Synthetic data</p>
+      <h2 id="steps-title">Whose visit would you like to try?</h2>
+      <p>Each example has a different history. Reload to start again, or <a href="visit/">open a blank visit</a>.</p>
+    </div>
+    <div class="profiles">
+      <a href="visit/?example=sam">
+        <span class="profile-badge" aria-hidden="true">S</span>
+        <span><strong>Sam</strong>Knee pain</span><span aria-hidden="true">↗</span>
+      </a>
+      <a href="visit/?example=alex">
+        <span class="profile-badge" aria-hidden="true">A</span>
+        <span><strong>Alex</strong>Sleep and energy</span><span aria-hidden="true">↗</span>
+      </a>
+      <a href="visit/?example=jo">
+        <span class="profile-badge" aria-hidden="true">J</span>
+        <span><strong>Jo</strong>Back discomfort</span><span aria-hidden="true">↗</span>
+      </a>
+    </div>
   </section>
+
+  <div class="hero split">
+    <div class="intro">
+      <p class="eyebrow">Try the chart</p>
+      <h2>Two more hours of sleep a night.</h2>
+      <p class="lede">In this example, sleep went from six to eight hours across eight check-ups. Select Activity or Energy to see what else changed over the same weeks.</p>
+    </div>
+    <div class="intro hero-next">
+      <div class="actions">
+        <a href="visit/?example=1">Explore a sample</a>
+        <a href="articles/patient-journey/">Follow a visit step by step</a>
+      </div>
+    </div>
+    <section class="trends" id="example-results" aria-label="Example results">
+      <div class="chart-title"><strong>Example results</strong><span>8 checks</span></div>
+      <p class="fine">Sleep, activity and energy across eight fictional check-ups. <a href="visit/?example=1">Open the example</a>.</p>
+    </section>
+  </div>
 
   <section class="band keep" aria-labelledby="keep-title">
     <div class="band-head">
-      <p class="eyebrow">Your data</p>
-      <h2 id="keep-title">Kept in your own Google Drive, not on our servers.</h2>
-      <p class="lede">Health check is a set of static pages. Your browser does the work, and your check-ups live in your Google account.</p>
-      <a class="more" href="privacy/">Read the privacy notes <span aria-hidden="true">→</span></a>
+      <p class="eyebrow">Use Google</p>
+      <h2 id="keep-title">Where do your answers go?</h2>
+      <p class="lede">When you sign in, Google asks you to confirm your identity and allow access to the files this site creates in Drive and its app data. Use fictional answers even when signed in.</p>
+      <a class="more" href="privacy/">Read the privacy notes <span aria-hidden="true">→</span></a><br>
+      <a class="more" href="how-it-works/">See how it works <span aria-hidden="true">→</span></a>
     </div>
     <ul class="facts">
       <li>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 7.5 7.5 3h9L21 7.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 8h18M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
         <h3>In your Drive</h3>
-        <p>Each check-up is a row in a spreadsheet in your Drive. The site has no database of its own and keeps nothing on a server.</p>
+        <p>Each saved check-up adds a row to a spreadsheet in your Drive. The site has no database of its own.</p>
       </li>
       <li>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3M12 14.5V17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <h3>Encrypted in your browser</h3>
-        <p>All 18 answers are encrypted before they are saved. The key is kept in your Drive's app data, which other apps cannot open.</p>
+        <p>The browser encrypts your answers before saving them. The key lives in Drive app data, separate from the spreadsheet.</p>
       </li>
       <li>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM4 20 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-        <h3>No tracking</h3>
-        <p>No cookies, analytics or advertising. Your Google sign-in stays in this tab, sealed, and is gone when the tab closes.</p>
+        <h3>A separate report</h3>
+        <p>Preview the answers you select before granting access. The reader can copy the report. Removing access later cannot recall copies.</p>
       </li>
       <li>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20a7 7 0 0 1 14 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <h3>Clear about who can read it</h3>
+        <h3>Who can read it?</h3>
         <p>Anyone who can sign in to your Google account can open your checks with this site, and so can Google. On a shared computer, sign out when you finish.</p>
       </li>
     </ul>
   </section>
 
-  <section class="band get" aria-labelledby="get-title">
+  <section class="band family-sites" aria-labelledby="health-sites">
     <div class="band-head">
-      <p class="eyebrow">What you get</p>
-      <h2 id="get-title">A record you can read, compare and share on your terms.</h2>
+      <p class="eyebrow">SovereignWeb</p>
+      <h2 id="health-sites">Explore the health sites</h2>
+      <p class="lede">This site is a template for a personal health check. The related sites include early previews. Check what each one saves before you start.</p>
     </div>
-    <ul class="features">
-      <li>
-        <div class="art" aria-hidden="true">
-          <svg viewBox="0 0 240 110" width="240" height="110"><path d="M0 22h240M0 55h240M0 88h240" stroke="#dfeae8" stroke-dasharray="4 4"/><path d="M10 84 40 76 70 80 100 58 130 46 160 52 190 34 225 26V104H10Z" fill="#ddf1ea"/><polyline points="10,84 40,76 70,80 100,58 130,46 160,52 190,34 225,26" fill="none" stroke="#087760" stroke-width="3" stroke-linejoin="round"/><circle cx="225" cy="26" r="6" fill="#fff" stroke="#087760" stroke-width="3"/></svg>
-        </div>
-        <h3>Your history in a chart</h3>
-        <p>See sleep, activity and energy across your recent check-ups, with the change since the first.</p>
-      </li>
-      <li>
-        <div class="art" aria-hidden="true">
-          <svg viewBox="0 0 240 110" width="240" height="110"><rect x="8" y="10" width="104" height="90" rx="10" fill="#fff" stroke="#d8e5e2"/><rect x="128" y="10" width="104" height="90" rx="10" fill="#fff" stroke="#d8e5e2"/><rect x="20" y="22" width="40" height="7" rx="3.5" fill="#103e42"/><rect x="140" y="22" width="40" height="7" rx="3.5" fill="#103e42"/><path d="M20 46h80M20 62h64M20 78h72M140 46h80M140 62h70M140 78h56" stroke="#c9dcd7" stroke-width="7" stroke-linecap="round"/><path d="M216 62h4M206 78h14" stroke="#087760" stroke-width="7" stroke-linecap="round"/></svg>
-        </div>
-        <h3>Visits side by side</h3>
-        <p>Compare check-ups in a chart, a table or a single check, and see each cell as saved when you want the detail.</p>
-      </li>
-      <li>
-        <div class="art" aria-hidden="true">
-          <svg viewBox="0 0 240 110" width="240" height="110"><rect x="8" y="10" width="140" height="90" rx="10" fill="#fff" stroke="#d8e5e2"/><rect x="22" y="26" width="12" height="12" rx="3" fill="#087760"/><path d="m25 32 2.5 2.5 4-5.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="22" y="49" width="12" height="12" rx="3" fill="#fff" stroke="#9fb9b3" stroke-width="1.5"/><rect x="22" y="72" width="12" height="12" rx="3" fill="#087760"/><path d="m25 78 2.5 2.5 4-5.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 32h86M44 55h70M44 78h80" stroke="#c9dcd7" stroke-width="7" stroke-linecap="round"/><path d="M156 55h26" stroke="#087760" stroke-width="2.5" stroke-dasharray="4 4"/><circle cx="208" cy="44" r="13" fill="#ddf1ea"/><path d="M188 84a20 20 0 0 1 40 0Z" fill="#ddf1ea"/></svg>
-        </div>
-        <h3>You choose what to share</h3>
-        <p>Pick the answers to include, preview the exact text and give one reader access to a separate report. Your spreadsheet stays private, and you can remove access later.</p>
-      </li>
+    <ul>
+      <li><a href="https://health.sovereignweb.site/">Health <span aria-hidden="true">↗</span></a></li>
+      <li><a href="https://mykneescore.health.sovereignweb.site/">My Knee Score <span aria-hidden="true">↗</span></a></li>
+      <li><a href="https://metrics.health.sovereignweb.site/">Health metrics <span aria-hidden="true">↗</span></a></li>
+      <li><a href="https://supplements.health.sovereignweb.site/">Supplements <span aria-hidden="true">↗</span></a></li>
     </ul>
   </section>
 
   <section class="cta" aria-labelledby="cta-title">
     <div>
-      <h2 id="cta-title">Start with a sample, or sign in when you are ready.</h2>
-      <p>The sample and the rehearsal need no account and send nothing to Google.</p>
+      <h2 id="cta-title">Make this template your own.</h2>
+      <p>Choose a design, adapt the questions and tailor the visit to your service.</p>
     </div>
     <div class="actions">
-      <a class="google-login" href="google/">Sign in with Google</a>
-      <a class="ghost" href="visit/">Rehearse without an account</a>
+      <a class="ghost" href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Get the source code</a>
+      <a class="ghost" href="mailto:agent@riskmandate.ai?subject=Custom%20health%20check">Ask about customisation</a>
     </div>
   </section>
 </main>
