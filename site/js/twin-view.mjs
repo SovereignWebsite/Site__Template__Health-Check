@@ -14,9 +14,11 @@ export function twinView(canvas,choose,rotate){
   function draw(state){
     const {selected,values,linked}=state;
     angle=state.angle;inside=state.inside;
-    const scale=drag?1:2;
-    if(oldAngle!==angle || cache?.width!==scale*300){
+    const scale=2;
+    if(!cache){
       cache=document.createElement('canvas');cache.width=300*scale;cache.height=470*scale;
+    }
+    if(oldAngle!==angle){
       cache.getContext('2d').putImageData(new ImageData(frame(angle,scale),cache.width,cache.height),0,0);
       oldAngle=angle;
     }

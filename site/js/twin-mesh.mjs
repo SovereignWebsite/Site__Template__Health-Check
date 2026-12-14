@@ -54,38 +54,71 @@ export function pick(projected,x,y){
   }
   return result;
 }
+// Resolve four subpixels per canvas pixel. Retain only the depth and colour
+// working buffers between frames. Each returned image owns its pixels.
+let buffers;
 export function frame(deg,scale=2){
-  const w=300*scale,h=470*scale,depth=new Float32Array(w*h).fill(-Infinity);
-  const rgba=new Uint8ClampedArray(w*h*4),projectVertex=camera(deg);
+  const width=300*scale,height=470*scale,w=width*2,h=height*2;
+  if(buffers?.width!==width)buffers={width,depth:new Float32Array(w*h),rgb:new Uint32Array(w*h)};
+  const {depth,rgb}=buffers;
+  depth.fill(-Infinity);rgb.fill(0);
+  const projectVertex=camera(deg%360);
+  function vertex(p){
+    const [x,y,z,X,Y,Z]=projectVertex(p);
+    const light=Math.max(0,-.65*X-.38*Y+.61*Z);
+    const rim=(1-Math.abs(Z))**2,shine=Math.max(0,-.38*X-.24*Y+.89*Z)**19;
+    const edge=rim*60+shine*54;
+    // Sample at pixel centres. Keep the rim blue even at grazing angles.
+    return [x*scale*2-.5,y*scale*2-.5,z,29+light*88+edge*.65,
+      Math.min(255,74+light*121+edge*.84),Math.min(255,117+light*108+edge)];
+  }
   function triangle(a,b,c){
     const ax=a[0],ay=a[1],bx=b[0]-ax,by=b[1]-ay,cx=c[0]-ax,cy=c[1]-ay;
     const det=bx*cy-by*cx;
     if(det<.0001)return;
-    const l=Math.ceil(ax+Math.min(0,bx,cx)),r=Math.floor(ax+Math.max(0,bx,cx));
-    const top=Math.ceil(ay+Math.min(0,by,cy)),end=Math.floor(ay+Math.max(0,by,cy));
-    for(let y=top;y<=end;y++)for(let x=l;x<=r;x++){
-      const u=((x-ax)*cy-(y-ay)*cx)/det,v=((y-ay)*bx-(x-ax)*by)/det,t=1-u-v;
-      if(u<-.0001||v<-.0001||t<-.0001)continue;
-      const i=y*w+x,z=t*a[2]+u*b[2]+v*c[2];
-      if(depth[i]>=z)continue;
-      depth[i]=z;
-      const X=t*a[3]+u*b[3]+v*c[3],Y=t*a[4]+u*b[4]+v*c[4],Z=t*a[5]+u*b[5]+v*c[5];
-      const light=Math.max(0,-.65*X-.38*Y+.61*Z),rim=(1-Math.abs(Z))**3, shine=Math.max(0,-.38*X-.24*Y+.89*Z)**19;
-      const edge=rim*168+shine*64;
-      rgba[i*4]=29+light*88+edge;rgba[i*4+1]=74+light*121+edge;
-      rgba[i*4+2]=117+light*108+edge;rgba[i*4+3]=255;
+    // Profile rings are horizontal. Each triangle joins one horizontal
+    // edge to an apex, so interpolate the two ends of each covered span.
+    const left=cy===0?a:b,right=c,tip=cy===0?b:a;
+    const y0=left[1],height=tip[1]-y0;
+    const first=Math.ceil(Math.min(y0,tip[1])),last=Math.floor(Math.max(y0,tip[1]));
+    const inv=1/(right[0]-left[0]);
+    const dz=(right[2]-left[2])*inv,dr=(right[3]-left[3])*inv;
+    const dg=(right[4]-left[4])*inv,db=(right[5]-left[5])*inv;
+    for(let y=first;y<=last;y++){
+      const t=(y-y0)/height,u=1-t;
+      const x0=left[0]*u+tip[0]*t,x1=right[0]*u+tip[0]*t;
+      const start=Math.ceil(Math.min(x0,x1)-1e-6),end=Math.floor(Math.max(x0,x1)+1e-6);
+      const offset=start-x0;
+      let z=u*left[2]+t*tip[2]+offset*dz,R=u*left[3]+t*tip[3]+offset*dr;
+      let G=u*left[4]+t*tip[4]+offset*dg,B=u*left[5]+t*tip[5]+offset*db;
+      for(let i=y*w+start,stop=y*w+end;i<=stop;i++,z+=dz,R+=dr,G+=dg,B+=db){
+        if(depth[i]>=z)continue;
+        depth[i]=z;
+        rgb[i]=(R<<16)|(G<<8)|(B|0);
+      }
     }
   }
   for(const rings of profiles){
     let old=null;
     for(const ring of rings){
-      const row=ring.map(p=>{const a=projectVertex(p);a[0]*=scale;a[1]*=scale;return a;});
+      const row=ring.map(vertex);
       if(old)for(let i=0;i<row.length;i++){
         const j=(i+1)%row.length;
         triangle(old[i],row[i],old[j]);triangle(old[j],row[i],row[j]);
       }
       old=row;
     }
+  }
+  // Empty samples reduce opacity only. Including them in RGB would add a dark fringe.
+  const rgba=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const j=2*(y*w+x),a=rgb[j],b=rgb[j+1],c=rgb[j+w],d=rgb[j+w+1];
+    if(!(a|b|c|d))continue;
+    const n=(a?1:0)+(b?1:0)+(c?1:0)+(d?1:0),i=4*(y*width+x);
+    rgba[i]=((a>>16)+(b>>16)+(c>>16)+(d>>16))/n;
+    rgba[i+1]=((a>>8&255)+(b>>8&255)+(c>>8&255)+(d>>8&255))/n;
+    rgba[i+2]=((a&255)+(b&255)+(c&255)+(d&255))/n;
+    rgba[i+3]=255*n/4;
   }
   return rgba;
 }
