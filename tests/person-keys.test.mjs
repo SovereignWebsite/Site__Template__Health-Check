@@ -209,7 +209,7 @@ test('B2 on the fake Google: nothing before the first save; then the keys once, 
   const deviceKeys = memoryDeviceStore();
   const drive = await signedDrive(fake, deviceKeys);
   const before = await drive.keys();
-  assert.deepEqual(before, { person: null, device: null, devices: [], devicesTrusted: false, devicesStale: false, waiting: true });
+  assert.deepEqual(before, { person: null, device: null, devices: [], devicesTrusted: false, devicesStale: false, devicesUnknown: false, waiting: true });
   assert.equal(appFiles(fake, KEYS).length, 0);
   assert.equal(await deviceKeys.get(), undefined, 'no device key before the first save');
 

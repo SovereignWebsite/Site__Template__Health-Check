@@ -40,7 +40,9 @@ export function installDeviceStorage(t) {
             if (!entries) throw Error('NotFoundError');
             const write = fn => { if (mode !== 'readwrite') throw Error('ReadOnlyError'); return fn(); };
             const tx = { objectStore: () => ({
-              get: id => ({ result: entries.get(id) }),
+              // A request's onsuccess runs before the transaction completes, as in IndexedDB (so a put made in it is
+              // part of the same transaction).
+              get: id => { const r = { result: entries.get(id) }; queueMicrotask(() => r.onsuccess?.()); return r; },
               put: (value, id) => write(() => (entries.set(id, value), { result: id })),
               // add: as put, but a key already there is an error (the transaction fails), as in IndexedDB.
               add: (value, id) => write(() => { if (entries.has(id)) throw Error('ConstraintError'); entries.set(id, value); return { result: id }; }),

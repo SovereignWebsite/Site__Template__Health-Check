@@ -45,13 +45,24 @@ export function indexedDbDeviceStore({ idb = globalThis.indexedDB, name = DEVICE
     pending: async () => (await run('readonly', (s) => s.get(PENDING))) ?? [],
     setPending: (list) => run('readwrite', (s) => (list.length ? s.put(list, PENDING) : s.delete(PENDING))),
     seen: async (person) => cleanSeen((await run('readonly', (s) => s.get(SEEN)))?.[person]),
-    // Read, merged (never lowered), written: two tabs at once can lose one note, which the next read notes again.
+    // Read, merged (never lowered) and written in one readwrite transaction (review HC66-3): IndexedDB runs
+    // overlapping readwrite transactions on one store one after the other, so two tabs noting at once both count.
     async noteSeen(person, note) {
-      const all = await run('readonly', (s) => s.get(SEEN));
-      const kept = plain(all) ? all : {};
-      const merged = mergeSeen(cleanSeen(kept[person]), cleanSeen(note));
-      await run('readwrite', (s) => s.put({ ...kept, [person]: merged }, SEEN));
-      return merged;
+      const d = await open();
+      try {
+        return await new Promise((ok, no) => {
+          const t = d.transaction(STORE, 'readwrite');
+          const s = t.objectStore(STORE);
+          let merged;
+          const r = s.get(SEEN);
+          r.onsuccess = () => {
+            const kept = plain(r.result) ? r.result : {};
+            merged = mergeSeen(cleanSeen(kept[person]), cleanSeen(note));
+            s.put({ ...kept, [person]: merged }, SEEN);
+          };
+          t.oncomplete = () => ok(merged); t.onerror = () => no(t.error); t.onabort = () => no(t.error);
+        });
+      } finally { d.close(); }
     },
     // add(), not put(): two tabs making a key at once keep the first, and both use it.
     async create(record) {
@@ -70,24 +81,30 @@ export function memoryDeviceStore() {
     pending: async () => pending,
     async setPending(list) { pending = [...list]; },
     seen: async (person) => cleanSeen(seenBy.get(person)),
+    // Synchronous between read and write, so two notes at once never lose one (review HC66-3).
     async noteSeen(person, note) { const m = mergeSeen(cleanSeen(seenBy.get(person)), cleanSeen(note)); seenBy.set(person, m); return m; },
     async create(record) { kept ??= record; return kept; },
     async remove() { kept = undefined; },
   };
 }
 
-// A seen note checked: { revision (a whole number, 0 when none), removed: { fingerprint: time } }; anything else is
-// dropped. mergeSeen keeps the higher revision and every removal of either, the earlier time for each.
-function cleanSeen(v) {
+// A seen note checked: { revision (a whole number, 0 when none), removed: { fingerprint: time }, list? }; anything else
+// is dropped. list (review HC66-1) is the last trusted signed list seen (public keys only), kept so that a write made
+// while the list in Drive is stale or unsigned starts from it rather than from nothing; whoever uses it checks its
+// signature again. mergeSeen keeps the higher revision, every removal of either (the earlier time for each) and the
+// list with the higher revision.
+const listRevision = (l) => (plain(l) && Number.isSafeInteger(l.revision) && l.revision > 0 ? l.revision : 0);
+export function cleanSeen(v) {
   const revision = plain(v) && Number.isSafeInteger(v.revision) && v.revision > 0 ? v.revision : 0;
   const removed = {};
   if (plain(v) && plain(v.removed)) for (const [fp, t] of Object.entries(v.removed)) if (HEX64.test(fp) && isTime(t)) removed[fp] = t;
-  return { revision, removed };
+  return { revision, removed, ...(plain(v) && listRevision(v.list) ? { list: v.list } : {}) };
 }
-function mergeSeen(a, b) {
+export function mergeSeen(a, b) {
   const removed = { ...a.removed };
   for (const [fp, t] of Object.entries(b.removed)) removed[fp] = earliest(removed[fp], t);
-  return { revision: Math.max(a.revision, b.revision), removed };
+  const list = listRevision(b.list) > listRevision(a.list) ? b.list : a.list;
+  return { revision: Math.max(a.revision, b.revision), removed, ...(list ? { list } : {}) };
 }
 
 // The browser's database when there is one, else this page's memory (Node, a browser with storage turned off).
