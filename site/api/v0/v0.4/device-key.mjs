@@ -7,15 +7,18 @@
 // (plan item B6), which device wrote what.
 //
 // Tests and the rehearsal pass memoryDeviceStore() in place of IndexedDB: the rehearsal keeps nothing past the tab.
-import { checkJwk, fingerprint, sign as signWith, verify } from './person-keys.mjs';
+import { checkJwk, exportedJwk, fingerprint, sign as signWith, verify } from './person-keys.mjs';
 import { CryptoError } from './crypto.mjs';
 
 export const DEVICE_KEYS_DATABASE = 'health-check-device-keys';
 const STORE = 'keys';
 const RECORD = 'device';
+// Removals of this browser's device keys not yet seen kept in the person's list (review HC64-3): public keys only.
+const PENDING = 'pending-removal';
 const ALG = { name: 'ECDSA', namedCurve: 'P-256' };
 
-// The IndexedDB store: get(), create(record) (adds it only if there is none, then gives back the one kept), remove().
+// The IndexedDB store: get(), create(record) (adds it only if there is none, then gives back the one kept), remove(),
+// and pending() / setPending(list) for the removals waiting to be seen in the person's device list (review HC64-3).
 export function indexedDbDeviceStore({ idb = globalThis.indexedDB, name = DEVICE_KEYS_DATABASE } = {}) {
   const open = () => new Promise((ok, no) => {
     const r = idb.open(name, 1);
@@ -34,6 +37,8 @@ export function indexedDbDeviceStore({ idb = globalThis.indexedDB, name = DEVICE
   const get = () => run('readonly', (s) => s.get(RECORD));
   return {
     get,
+    pending: async () => (await run('readonly', (s) => s.get(PENDING))) ?? [],
+    setPending: (list) => run('readwrite', (s) => (list.length ? s.put(list, PENDING) : s.delete(PENDING))),
     // add(), not put(): two tabs making a key at once keep the first, and both use it.
     async create(record) {
       try { await run('readwrite', (s) => s.add(record, RECORD)); } catch { /* one was there already */ }
@@ -44,9 +49,11 @@ export function indexedDbDeviceStore({ idb = globalThis.indexedDB, name = DEVICE
 }
 // The same in this page's memory (tests, the rehearsal).
 export function memoryDeviceStore() {
-  let kept;
+  let kept, pending = [];
   return {
     get: async () => kept,
+    pending: async () => pending,
+    async setPending(list) { pending = [...list]; },
     async create(record) { kept ??= record; return kept; },
     async remove() { kept = undefined; },
   };
@@ -80,7 +87,7 @@ export async function deviceKey({ store = indexedDbDeviceStore(), create = true,
   if (!create) return null;
   if (await store.get() !== undefined) await store.remove(); // not usable: replaced
   const pair = await globalThis.crypto.subtle.generateKey(ALG, false, ['sign', 'verify']); // private half non-extractable
-  const publicJwk = checkJwk(await globalThis.crypto.subtle.exportKey('jwk', pair.publicKey), 'ecdsa', 'public');
+  const publicJwk = exportedJwk(await globalThis.crypto.subtle.exportKey('jwk', pair.publicKey), 'ecdsa', 'public');
   const made = { version: 1, privateKey: pair.privateKey, publicJwk, fingerprint: await fingerprint(publicJwk), created: now() };
   const record = await usable(await store.create(made));
   if (!record) throw new CryptoError('this browser could not keep a device key', 'device_key_failed');
@@ -103,7 +110,11 @@ export function deviceLabel(ua = globalThis.navigator?.userAgent || '') {
 }
 
 // The person's device list, kept in their Drive app data (store.mjs storeFiles(prefix).devices): plain JSON, public
-// keys only. { version: 1, kind, devices: [{ fingerprint, publicJwk, label, added, removed? }] }.
+// keys only. { version: 1, kind, devices: [{ fingerprint, publicJwk, label, added, removed? }], signature }.
+// Signed (Semgrep HC73-1): signature is the person's ECDSA signature (person-keys.mjs sign, context "devices") over
+// devicesBytes(list), the list's canonical JSON. A list read back is trusted only when that signature verifies with
+// the person's ECDSA public key (trustedDevices); an unsigned or badly signed list is shown with a warning and never
+// used for a decision (no key is dropped because it marks it removed, and it is not merged into the next signed list).
 // One file, replaced on each change (as the questions file is), merged on every write: a device is never dropped, and
 // once marked removed it stays removed, so two devices writing at once lose nothing that the next write does not
 // bring back (each device adds itself again at its next connection).
@@ -117,7 +128,10 @@ const badList = (why) => { throw new CryptoError(`not a device list: ${why}`, 'd
 
 // Check a device list strictly and give back a clean copy (fingerprints are checked against their keys).
 export async function checkDevices(doc) {
-  if (!plain(doc) || Object.keys(doc).length !== 3 || doc.version !== 1 || doc.kind !== DEVICES_KIND || !Array.isArray(doc.devices)) badList('its fields');
+  const fields = plain(doc) ? Object.keys(doc) : [];
+  if (!plain(doc) || fields.some((k) => !['version', 'kind', 'devices', 'signature'].includes(k)) || doc.version !== 1 || doc.kind !== DEVICES_KIND ||
+      !Array.isArray(doc.devices)) badList('its fields');
+  if ('signature' in doc && (typeof doc.signature !== 'string' || !/^[A-Za-z0-9+/]{86}==$/.test(doc.signature))) badList('its signature');
   if (doc.devices.length > MAX_DEVICES) badList(`more than ${MAX_DEVICES} devices`);
   const seen = new Set();
   const out = [];
@@ -132,10 +146,31 @@ export async function checkDevices(doc) {
     seen.add(d.fingerprint);
     out.push({ fingerprint: d.fingerprint, publicJwk: jwk, label: d.label, added: d.added, ...('removed' in d ? { removed: d.removed } : {}) });
   }
-  return { version: 1, kind: DEVICES_KIND, devices: out };
+  return { version: 1, kind: DEVICES_KIND, devices: out, ...('signature' in doc ? { signature: doc.signature } : {}) };
+}
+export const DEVICES_SIGN_CONTEXT = 'devices';
+// The bytes signed: the checked list without its signature, as JSON. checkDevices gives every field in a fixed order
+// (fingerprint, publicJwk { kty, crv, x, y, key_ops }, label, added, removed), so the same list gives the same bytes.
+export async function devicesBytes(doc) {
+  const { version, kind, devices } = await checkDevices(doc);
+  return JSON.stringify({ version, kind, devices });
+}
+// The list signed with the person's ECDSA private key (a CryptoKey or a private JWK). -> the checked list with signature.
+export async function signDevices(doc, personPrivateKey) {
+  const { version, kind, devices } = await checkDevices(doc);
+  const list = { version, kind, devices };
+  return { ...list, signature: await signWith(personPrivateKey, JSON.stringify(list), DEVICES_SIGN_CONTEXT) };
+}
+// True only when the list carries a signature made by the person's ECDSA key over these exact devices.
+export async function trustedDevices(doc, personPublicJwk) {
+  if (!plain(doc) || typeof doc.signature !== 'string' || !personPublicJwk) return false;
+  let bytes;
+  try { bytes = await devicesBytes(doc); } catch { return false; }
+  return verify(personPublicJwk, doc.signature, bytes, DEVICES_SIGN_CONTEXT);
 }
 const earliest = (a, b) => (a === undefined ? b : b === undefined ? a : Date.parse(a) <= Date.parse(b) ? a : b);
 // Merge two checked lists: every device of either, each once, the earlier added time and the earlier removed time.
+// The result has no signature: sign it (signDevices) before it is written.
 export function mergeDevices(a, b) {
   const by = new Map();
   for (const d of [...(a?.devices || []), ...(b?.devices || [])]) {

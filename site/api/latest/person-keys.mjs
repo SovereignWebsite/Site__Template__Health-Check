@@ -4,14 +4,21 @@
 // - Two pairs on P-256: ECDH (anything encrypted to the person, such as the data key handed to an agent in plan item
 //   B6) and ECDSA with SHA-256 (signing). Both are made in the browser; only their JWKs leave createPersonKeys().
 // - A JWK is checked strictly (checkJwk): kty "EC", crv "P-256", x and y (and d for a private half) as 43 characters of
-//   base64url, key_ops exactly those of its use, ext only true, and no other field. A point off the curve is refused
-//   when it is imported.
+//   base64url in canonical form, key_ops exactly those of its use, ext only true, and no other field. A point off the
+//   curve is refused when it is imported. Canonical (review HC64-1): 32 bytes take 43 base64url characters, and the
+//   last one carries 4 bits of the key and 2 unused bits, so four spellings decode to the same bytes. Only the one
+//   with the unused bits zero is accepted (a last character in CANONICAL_LAST), so one key has one fingerprint.
+// - A JWK this page exported from a key it has just made (exportedJwk) is read for its kty, crv, x, y and d only: its
+//   key_ops and ext are the browser's, and browsers have differed on them (Chromium 158 gives [] for an ECDH public
+//   key, as checkJwk wants), so they are dropped and set from the key's use. JWKs from anywhere else stay strict.
 // - fingerprint(publicJwk): the SHA-256 of the RFC 7638 form {"crv","kty","x","y"} (fields in that order, no spaces),
-//   as 64 hex characters; showFingerprint() gives its first 32 in groups of four, for people to compare.
+//   with x and y decoded and encoded again (so only the 32 bytes count), shown as 64 lower-case hex characters (not
+//   the base64url form RFC 7638 uses); showFingerprint() gives its first 32 in groups of four, for people to compare.
 // - sign / verify: ECDSA P-256 SHA-256 over "health-check/sign/v1", a newline, the context, a newline, then the bytes,
 //   so a signature made for one use never verifies for another. The signature is 64 bytes (r then s), in base64.
 // - wrapTo / unwrapWith: hand bytes to the holder of an ECDH private key. A fresh ephemeral P-256 pair, ECDH to 256
-//   bits, HKDF-SHA256 (empty salt) to an AES-GCM 256 key, a 12-byte random IV. The HKDF info and the AES-GCM
+//   bits, HKDF-SHA256 (empty salt: fine here, as every wrap has its own fresh ephemeral key, so the input secret is
+//   never reused and RFC 5869 allows no salt) to an AES-GCM 256 key, a 12-byte random IV. The HKDF info and the AES-GCM
 //   additional data are the same text: "health-check/wrap/v1", the context, the recipient's fingerprint and the
 //   ephemeral key's fingerprint, one per line. A wrap made for another context or recipient, or with any byte changed,
 //   fails to open.
@@ -39,7 +46,23 @@ export const KEY_OPS = Object.freeze({
   ecdsa: Object.freeze({ public: Object.freeze(['verify']), private: Object.freeze(['sign']) }),
 });
 const ALGS = { ecdh: { name: 'ECDH', namedCurve: CURVE }, ecdsa: { name: 'ECDSA', namedCurve: CURVE } };
-const B64U = /^[A-Za-z0-9_-]{43}$/;
+const B64U = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+// The last characters whose 2 unused low bits are zero (review HC64-1).
+export const CANONICAL_LAST = 'AEIMQUYcgkosw048';
+const B64U_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+// 43 characters of canonical base64url <-> 32 bytes.
+const b64uBytes = (s) => fromBase64(s.replace(/-/g, '+').replace(/_/g, '/') + '=');
+const bytesB64u = (bytes) => {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    const chars = i + 1 >= bytes.length ? 2 : i + 2 >= bytes.length ? 3 : 4;
+    for (let j = 0; j < chars; j++) out += B64U_ALPHABET[(n >> (18 - 6 * j)) & 63];
+  }
+  return out;
+};
+// The canonical spelling of 43 base64url characters (the same bytes, encoded again).
+const canonical = (s) => { const b = b64uBytes(s); if (b.length !== 32) bad('not 32 bytes'); return bytesB64u(b); };
 const HEX64 = /^[0-9a-f]{64}$/;
 const CONTEXT = /^[a-z0-9][a-z0-9./-]{0,63}$/;
 
@@ -67,7 +90,7 @@ export function checkJwk(jwk, use, part = 'public') {
   for (const k of Object.keys(jwk)) if (!allowed.has(k)) bad(`a ${part} key may not have the field "${k}"`);
   if (jwk.kty !== 'EC' || jwk.crv !== CURVE) bad('only P-256 keys are accepted');
   for (const k of part === 'private' ? ['x', 'y', 'd'] : ['x', 'y']) {
-    if (typeof jwk[k] !== 'string' || !B64U.test(jwk[k])) bad(`the key's ${k} is not 32 bytes of base64url`);
+    if (typeof jwk[k] !== 'string' || !B64U.test(jwk[k])) bad(`the key's ${k} is not 32 bytes of canonical base64url`);
   }
   const ops = KEY_OPS[use][part];
   if ('key_ops' in jwk && (!Array.isArray(jwk.key_ops) || jwk.key_ops.length !== ops.length || ops.some((op, i) => jwk.key_ops[i] !== op))) {
@@ -78,6 +101,14 @@ export function checkJwk(jwk, use, part = 'public') {
   if (part === 'private') out.d = jwk.d;
   out.key_ops = [...ops];
   return out;
+}
+
+// A JWK this page has just exported from a key it made: key_ops and ext are the browser's, so they are dropped and set
+// from the use; every other field is checked as checkJwk checks it. Never for a JWK from outside.
+export function exportedJwk(jwk, use, part = 'public') {
+  if (!plain(jwk)) bad('a key must be a JWK object');
+  const { key_ops: _ops, ext: _ext, ...rest } = jwk;
+  return checkJwk(rest, use, part);
 }
 
 const forImport = ({ kty, crv, x, y, d }) => (d === undefined ? { kty, crv, x, y } : { kty, crv, x, y, d });
@@ -98,11 +129,13 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 // The SHA-256 of the RFC 7638 thumbprint input, as 64 hex characters. The same key gives the same fingerprint
 // whatever its use, key_ops or field order.
 export async function fingerprint(publicJwk) {
-  if (!plain(publicJwk) || publicJwk.kty !== 'EC' || publicJwk.crv !== CURVE || !B64U.test(publicJwk.x ?? '') || !B64U.test(publicJwk.y ?? '')) {
-    bad('a fingerprint needs a P-256 public key');
+  if (!plain(publicJwk) || publicJwk.kty !== 'EC' || publicJwk.crv !== CURVE || typeof publicJwk.x !== 'string' || typeof publicJwk.y !== 'string' ||
+      !B64U.test(publicJwk.x) || !B64U.test(publicJwk.y)) {
+    bad('a fingerprint needs a P-256 public key in canonical base64url');
   }
-  const canonical = `{"crv":"${CURVE}","kty":"EC","x":"${publicJwk.x}","y":"${publicJwk.y}"}`;
-  return hex(await subtle.digest('SHA-256', enc.encode(canonical)));
+  // From the bytes, encoded again: only the point counts, never its spelling (review HC64-1).
+  const input = `{"crv":"${CURVE}","kty":"EC","x":"${canonical(publicJwk.x)}","y":"${canonical(publicJwk.y)}"}`;
+  return hex(await subtle.digest('SHA-256', enc.encode(input)));
 }
 // For people: the first 32 hex characters (128 bits) in eight groups of four.
 export function showFingerprint(fp) {
@@ -113,8 +146,8 @@ export function showFingerprint(fp) {
 async function pairJwks(use) {
   const pair = await subtle.generateKey(ALGS[use], true, use === 'ecdh' ? ['deriveBits'] : ['sign', 'verify']);
   return {
-    publicJwk: checkJwk(await subtle.exportKey('jwk', pair.publicKey), use, 'public'),
-    privateJwk: checkJwk(await subtle.exportKey('jwk', pair.privateKey), use, 'private'),
+    publicJwk: exportedJwk(await subtle.exportKey('jwk', pair.publicKey), use, 'public'),
+    privateJwk: exportedJwk(await subtle.exportKey('jwk', pair.privateKey), use, 'private'),
   };
 }
 // Two new pairs: { ecdh: { publicJwk, privateJwk }, ecdsa: { publicJwk, privateJwk } }. The private JWKs are for
@@ -138,6 +171,9 @@ const keyFor = async (key, use, part) => {
   return part === 'public' ? importPublic(key, use) : importPrivate(key, use);
 };
 // Sign bytes or text for one context with an ECDSA private key (a CryptoKey, or a private JWK) -> base64 (64 bytes).
+// ECDSA signatures are malleable (review HC73-2): from one valid signature anyone can make another valid one for the
+// same bytes (s and n - s), and each signing gives a new one. Never use a signature as an identifier or to tell two
+// things apart (de-duplication, a map key, an id): use the signed bytes, or their hash. Nothing here does.
 export async function sign(privateKey, data, context) {
   const message = signedBytes(context, data);
   const key = await keyFor(privateKey, 'ecdsa', 'private');
@@ -169,7 +205,7 @@ export async function wrapTo(publicJwk, bytes, context) {
   const recipient = await importPublic(publicJwk, 'ecdh');
   const to = await fingerprint(publicJwk);
   const eph = await subtle.generateKey(ALGS.ecdh, true, ['deriveBits']);
-  const epk = checkJwk(await subtle.exportKey('jwk', eph.publicKey), 'ecdh', 'public');
+  const epk = exportedJwk(await subtle.exportKey('jwk', eph.publicKey), 'ecdh', 'public');
   const info = wrapInfo(context, to, await fingerprint(epk));
   const key = await wrapKey(eph.privateKey, recipient, info);
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
@@ -267,4 +303,27 @@ export async function openPersonKeys(record, dataKey) {
     out[use] = { ...pub[use], privateKey: await importPrivate(jwk, use) };
   }
   return out;
+}
+// Reseal (review HC64-4): the same person keys under a new data key, for when the data key is rotated (plan item B6).
+// The record is written once under its file name, so rotation never changes it in place. Rotation will: open the old
+// record with the old data key, call resealPersonKeys(record, oldDataKey, newDataKey), write the result as a new file
+// <prefix>.person-keys.v2.json (v3 for the rotation after that, and so on), read it back and open it with the new data
+// key, and only then use the new data key; the old file is kept. A read takes the highest numbered file that opens
+// with the data key in use. The public halves, their fingerprints and `created` stay the same (they name the person),
+// so wraps made to the person and signatures they made stay valid. -> a new record; the one given is not changed.
+// Throws CryptoError 'person_keys_open_failed' when the old data key does not open the record.
+export async function resealPersonKeys(record, oldDataKey, newDataKey) {
+  const pub = await publicPersonKeys(record);
+  let priv;
+  try {
+    priv = await decryptField(oldDataKey, sealContext(pub.ecdh.fingerprint, pub.ecdsa.fingerprint, pub.created), record.sealed);
+  } catch { return bad('could not open the person keys: another data key, or the record was changed', 'person_keys_open_failed'); }
+  if (!plain(priv) || Object.keys(priv).length !== 2 || !plain(priv.ecdh) || !plain(priv.ecdsa)) bad('the person keys hold something else', 'person_keys_open_failed');
+  const keys = {
+    ecdh: { publicJwk: pub.ecdh.publicJwk, privateJwk: priv.ecdh },
+    ecdsa: { publicJwk: pub.ecdsa.publicJwk, privateJwk: priv.ecdsa },
+  };
+  const next = await personKeysRecord(keys, newDataKey, pub.created);
+  if (next.ecdh.fingerprint !== pub.ecdh.fingerprint || next.ecdsa.fingerprint !== pub.ecdsa.fingerprint) bad('the person keys changed in the reseal', 'person_keys_open_failed');
+  return next;
 }
