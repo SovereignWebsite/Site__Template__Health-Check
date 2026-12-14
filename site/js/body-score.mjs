@@ -10,7 +10,35 @@ export function mergeMap(map, override) {
   if (!override) return map;
   const areas = map.areas.map(a => override.areas?.find(o => o.id === a.id) ?? a);
   for (const o of override.areas ?? []) if (!areas.some(a => a.id === o.id)) areas.push(o);
-  return { ...map, areas, questions: { ...map.questions, ...override.questions }, levels: override.levels ?? map.levels };
+  const out = { ...map, areas, questions: { ...map.questions, ...override.questions }, levels: override.levels ?? map.levels };
+  if (override.aliases) out.aliases = { ...map.aliases, ...override.aliases };
+  return out;
+}
+
+// Left and right (Dinis, 13 Dec 2026: "my pain is on my right knee, not my left knee"). Each paired area is two areas,
+// left_<x> and right_<x>, the person's own sides. The seven old pair ids (knees, hips, ...) stay readable through the
+// map's "aliases": an entry saved under "knees" before the split stands for both knees. New entries use side ids only.
+// The words for an old pair id, so an older entry reads as what it was.
+export const PAIR_LABELS = Object.freeze({ shoulders: 'Shoulders (both)', arms: 'Arms (both)', elbows: 'Elbows (both)',
+  wrists_hands: 'Wrists and hands (both)', hips: 'Hips (both)', knees: 'Knees (both)', ankles_feet: 'Ankles and feet (both)' });
+const own = (o, k) => o != null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+// The areas an entry's id stands for: itself when it is an area, both sides when it is an old pair id, else none.
+export function areasFor(map, id) {
+  if (map?.areas?.some(a => a.id === id)) return [id];
+  const list = own(map?.aliases, id) ? map.aliases[id] : null;
+  return Array.isArray(list) ? list.filter(x => map.areas.some(a => a.id === x)) : [];
+}
+// Every id an entry read back may carry: the areas and the old pair ids.
+export function readableIds(map) {
+  return [...(map?.areas ?? []).map(a => a.id), ...Object.keys(map?.aliases ?? {})];
+}
+// An entry's area in words: "Right knee", or "Knees (both)" for an old pair id.
+export function areaLabel(map, id) {
+  const area = map?.areas?.find(a => a.id === id);
+  if (area) return area.label;
+  const sides = areasFor(map, id);
+  if (!sides.length) return id;
+  return PAIR_LABELS[id] ?? sides.map(x => map.areas.find(a => a.id === x).label).join(' and ');
 }
 
 // How far one answer is from good, 0 (good) to 1 (not good), in the "better" direction.
@@ -41,7 +69,8 @@ export function badness(q, value, better = 'high') {
 
 // scores(answers, questions, map, pains, override) -> { areaId: 0..1 }, 0 good and 1 not good.
 // Each area is the weighted mean of the answers linked to it; an area with no answer and no pain is left out.
-// A pain, stiffness or weakness the person entered ({ area, level 0..10, kind }) raises its area to at least level/10.
+// A pain, stiffness or weakness the person entered ({ area, level 0..10, kind }) raises its area to at least level/10;
+// an older entry on an old pair id (map.aliases) raises both sides.
 export function scores(answers = {}, questions = [], map, pains = [], override) {
   const m = mergeMap(map, override);
   const known = new Set(m.areas.map(a => a.id));
@@ -60,9 +89,8 @@ export function scores(answers = {}, questions = [], map, pains = [], override) 
   const out = {};
   for (const id of Object.keys(sum)) out[id] = clamp(sum[id] / weight[id]);
   for (const pain of pains ?? []) {
-    if (!known.has(pain?.area)) continue;
-    const level = clamp((Number(pain.level) || 0) / 10);
-    out[pain.area] = Math.max(out[pain.area] ?? 0, level);
+    const level = clamp((Number(pain?.level) || 0) / 10);
+    for (const id of areasFor(m, pain?.area)) out[id] = Math.max(out[id] ?? 0, level);
   }
   return out;
 }
@@ -77,14 +105,20 @@ export function levelOf(score, levels) {
 // but more effective (in terms of feedback loop)"). Greedy set cover over body-map.json: at each step take the
 // question that links the most areas not yet reached, breaking ties by its total weight on those new areas, then by
 // its total weight, then by its order in questions.json. Every question stays in the full check.
+// The two sides of a pair (left_knee, right_knee) count half each, so splitting a pair does not tip the choice
+// towards the questions about limbs: a pair still counts as much as one area did before the split.
 export function quickSet(questions, map, n = 8) {
   const left = questions.slice(), chosen = [], reached = new Set();
+  const share = {};
+  for (const sides of Object.values(map.aliases ?? {})) for (const id of sides) share[id] = 1 / sides.length;
+  const part = id => share[id] ?? 1;
   while (chosen.length < n && left.length) {
     let best = 0, bestKey = null;
     left.forEach((q, i) => {
       const links = map.questions[q.id] ?? [];
       const fresh = links.filter(l => !reached.has(l.area));
-      const key = [fresh.length, fresh.reduce((s, l) => s + l.weight, 0), links.reduce((s, l) => s + l.weight, 0)];
+      const key = [fresh.reduce((s, l) => s + part(l.area), 0), fresh.reduce((s, l) => s + l.weight * part(l.area), 0),
+        links.reduce((s, l) => s + l.weight * part(l.area), 0)];
       if (!bestKey || key[0] > bestKey[0] || (key[0] === bestKey[0] && (key[1] > bestKey[1] ||
         (key[1] === bestKey[1] && key[2] > bestKey[2])))) { best = i; bestKey = key; }
     });
@@ -107,13 +141,13 @@ export function quickSet(questions, map, n = 8) {
 // adaptQuick(base, questions, map, pains, answers, previous) -> [{ q, area }]. Nothing here is saved anywhere.
 export function adaptQuick(base, questions, map, pains = [], answers = {}, previous = []) {
   const inBase = new Set(base.map(q => q.id));
-  const known = new Set(map.areas.map(a => a.id));
   const reached = new Map();
   for (const pain of pains ?? []) {
-    if (!known.has(pain?.area)) continue;
+    const sides = areasFor(map, pain?.area);
+    if (!sides.length) continue;
     for (const q of questions) {
       if (inBase.has(q.id) || reached.has(q.id)) continue;
-      if ((map.questions[q.id] ?? []).some(l => l.area === pain.area)) reached.set(q.id, pain.area);
+      if ((map.questions[q.id] ?? []).some(l => sides.includes(l.area))) reached.set(q.id, pain.area);
     }
   }
   const answered = id => answers[id] !== undefined && answers[id] !== null && answers[id] !== '';

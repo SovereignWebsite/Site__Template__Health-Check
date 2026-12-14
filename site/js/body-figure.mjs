@@ -2,31 +2,39 @@
 // changes something"). A plain inline SVG body, front and back, coloured from body-score.mjs, with a text list of the
 // same areas, and a place to say where it hurts. It reads only the answers it is given and stores nothing.
 // An illustration of the answers, not a diagnosis.
-import { scores, levelOf, kindsFor } from './body-score.mjs';
+import { scores, levelOf, kindsFor, areasFor, areaLabel } from './body-score.mjs';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAIN_KINDS = [['pain', 'Pain'], ['stiff', 'Stiffness'], ['weak', 'Weakness']];
 const NEUTRAL = '#dfe7e3', EMPTY = '#f4f7f5';
 
-// The shapes of each area: [tag, attributes]. Front view centred on x 80, back view on x 205.
+// The shapes of each area: [tag, attributes]. Front view centred on x 80, back view on x 205. Left and right are the
+// person's own sides (B5): the front view faces the viewer, so the person's right side is drawn on the viewer's left
+// (x below 80) and their left side on the viewer's right. The back view draws only the back, with no paired areas.
 const SHAPES = {
   head: [['circle', { cx: 80, cy: 34, r: 22 }]],
   brain: [['ellipse', { cx: 80, cy: 29, rx: 12, ry: 9 }]],
   neck: [['rect', { x: 72, y: 55, width: 16, height: 13, rx: 3 }]],
-  shoulders: [['ellipse', { cx: 52, cy: 78, rx: 14, ry: 9 }], ['ellipse', { cx: 108, cy: 78, rx: 14, ry: 9 }]],
+  right_shoulder: [['ellipse', { cx: 52, cy: 78, rx: 14, ry: 9 }]],
+  left_shoulder: [['ellipse', { cx: 108, cy: 78, rx: 14, ry: 9 }]],
   chest: [['rect', { x: 56, y: 70, width: 48, height: 112, rx: 12 }]],
   lungs: [['ellipse', { cx: 69, cy: 98, rx: 8, ry: 15 }], ['ellipse', { cx: 91, cy: 98, rx: 8, ry: 15 }]],
   heart: [['circle', { cx: 83, cy: 120, r: 6.5 }]],
   liver: [['ellipse', { cx: 70, cy: 138, rx: 9, ry: 6 }]],
   stomach: [['ellipse', { cx: 90, cy: 141, rx: 7, ry: 6 }]],
   kidneys: [['ellipse', { cx: 67, cy: 161, rx: 4.5, ry: 6 }], ['ellipse', { cx: 93, cy: 161, rx: 4.5, ry: 6 }]],
-  arms: [['rect', { x: 33, y: 86, width: 11, height: 40, rx: 5 }], ['rect', { x: 116, y: 86, width: 11, height: 40, rx: 5 }],
-    ['rect', { x: 31, y: 142, width: 11, height: 36, rx: 5 }], ['rect', { x: 118, y: 142, width: 11, height: 36, rx: 5 }]],
-  elbows: [['circle', { cx: 37.5, cy: 134, r: 7 }], ['circle', { cx: 122.5, cy: 134, r: 7 }]],
-  wrists_hands: [['ellipse', { cx: 36, cy: 190, rx: 7, ry: 10 }], ['ellipse', { cx: 124, cy: 190, rx: 7, ry: 10 }]],
-  hips: [['rect', { x: 56, y: 182, width: 48, height: 22, rx: 9 }]],
-  knees: [['circle', { cx: 67, cy: 268, r: 9 }], ['circle', { cx: 93, cy: 268, r: 9 }]],
-  ankles_feet: [['ellipse', { cx: 64, cy: 340, rx: 10, ry: 7 }], ['ellipse', { cx: 96, cy: 340, rx: 10, ry: 7 }]],
+  right_arm: [['rect', { x: 33, y: 86, width: 11, height: 40, rx: 5 }], ['rect', { x: 31, y: 142, width: 11, height: 36, rx: 5 }]],
+  left_arm: [['rect', { x: 116, y: 86, width: 11, height: 40, rx: 5 }], ['rect', { x: 118, y: 142, width: 11, height: 36, rx: 5 }]],
+  right_elbow: [['circle', { cx: 37.5, cy: 134, r: 7 }]],
+  left_elbow: [['circle', { cx: 122.5, cy: 134, r: 7 }]],
+  right_wrist_hand: [['ellipse', { cx: 36, cy: 190, rx: 7, ry: 10 }]],
+  left_wrist_hand: [['ellipse', { cx: 124, cy: 190, rx: 7, ry: 10 }]],
+  right_hip: [['rect', { x: 56, y: 182, width: 24, height: 22, rx: 9 }]],
+  left_hip: [['rect', { x: 80, y: 182, width: 24, height: 22, rx: 9 }]],
+  right_knee: [['circle', { cx: 67, cy: 268, r: 9 }]],
+  left_knee: [['circle', { cx: 93, cy: 268, r: 9 }]],
+  right_ankle_foot: [['ellipse', { cx: 64, cy: 340, rx: 10, ry: 7 }]],
+  left_ankle_foot: [['ellipse', { cx: 96, cy: 340, rx: 10, ry: 7 }]],
   upper_back: [['rect', { x: 181, y: 70, width: 48, height: 54, rx: 12 }]],
   lower_back: [['rect', { x: 181, y: 126, width: 48, height: 56, rx: 12 }]],
 };
@@ -37,11 +45,14 @@ const OUTLINE = [['rect', { x: 59, y: 204, width: 17, height: 56, rx: 7 }], ['re
   ['rect', { x: 181, y: 182, width: 48, height: 22, rx: 9 }]];
 // Draw order: the torso and limbs first, then the organs on top. The neck comes after the head so its larger hit
 // area wins where the two meet.
-const ORDER = ['chest', 'upper_back', 'lower_back', 'hips', 'shoulders', 'arms', 'elbows', 'wrists_hands', 'knees',
-  'ankles_feet', 'head', 'neck', 'brain', 'lungs', 'heart', 'liver', 'stomach', 'kidneys'];
-// Keyboard order (arrow keys): top to bottom on the front, then the back.
-export const KEY_ORDER = ['head', 'brain', 'neck', 'shoulders', 'lungs', 'heart', 'chest', 'arms', 'elbows', 'liver',
-  'stomach', 'kidneys', 'wrists_hands', 'hips', 'knees', 'ankles_feet', 'upper_back', 'lower_back'];
+const ORDER = ['chest', 'upper_back', 'lower_back', 'right_hip', 'left_hip', 'right_shoulder', 'left_shoulder', 'right_arm',
+  'left_arm', 'right_elbow', 'left_elbow', 'right_wrist_hand', 'left_wrist_hand', 'right_knee', 'left_knee', 'right_ankle_foot',
+  'left_ankle_foot', 'head', 'neck', 'brain', 'lungs', 'heart', 'liver', 'stomach', 'kidneys'];
+// Keyboard order (arrow keys): top to bottom on the front, each pair as drawn from the viewer's left (the person's
+// right), then the back.
+export const KEY_ORDER = ['head', 'brain', 'neck', 'right_shoulder', 'left_shoulder', 'lungs', 'heart', 'chest', 'right_arm',
+  'left_arm', 'right_elbow', 'left_elbow', 'liver', 'stomach', 'kidneys', 'right_wrist_hand', 'left_wrist_hand', 'right_hip',
+  'left_hip', 'right_knee', 'left_knee', 'right_ankle_foot', 'left_ankle_foot', 'upper_back', 'lower_back'];
 // Every area is a target of at least 24 by 24 px at a phone's width (R8-04, WCAG 2.5.8): an invisible shape behind
 // each small part, at least HIT viewBox units across (the figure is drawn about 240 px wide for 250 units).
 const HIT = 26;
@@ -52,7 +63,7 @@ export function hitShape([tag, a]) {
   const width = Math.max(a.width, HIT), height = Math.max(a.height, HIT);
   return ['rect', { x: a.x - (width - a.width) / 2, y: a.y - (height - a.height) / 2, width, height, rx: a.rx }];
 }
-// The accessible name of an area on the figure: "Knees, Problem" or "Knees, Problem: pain 7 of 10".
+// The accessible name of an area on the figure: "Right knee, Problem" or "Right knee, Problem: pain 7 of 10".
 export function regionName(areaLabel, levelLabel, hurts = []) {
   return areaLabel + ', ' + (levelLabel || 'no answer yet') +
     (hurts.length ? ': ' + hurts.map(p => kindWord(p.kind) + ' ' + p.level + ' of 10').join(', ') : '');
@@ -80,6 +91,8 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     return el;
   };
   const label = Object.fromEntries(map.areas.map(a => [a.id, a.label]));
+  // An entry's area in words; an older entry on an old pair id reads "Knees (both)".
+  const entryLabel = id => areaLabel(map, id);
   let pains = [], fixed = [], editable = true, last = { answers: {}, source: '' };
 
   // The figure is one group of buttons (R8-05): one Tab stop, arrow keys between areas (roving tabindex), Enter or
@@ -219,11 +232,13 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     const s = scores(last.answers, questions, map, preview);
     // Keep the number visible even when the map is folded. The portrait uses a continuous
     // scale, whereas this map groups the combined score into bands.
-    const entry = preview.findLast(p => label[p.area] && s[p.area] != null);
+    // An entry from before left and right (an old pair id such as "knees") reads as both sides (B5).
+    const scored = id => areasFor(map, id).find(x => s[x] != null);
+    const entry = preview.findLast(p => scored(p.area));
     reported.hidden = calculation.hidden = !entry;
     reported.textContent = entry ? (preview === shown ? 'Reported' : 'Preview') + ' · ' +
-      label[entry.area] + ' ' + kindWord(entry.kind) + ' ' + entry.level + '/10' : '';
-    calculation.textContent = entry ? 'Map · ' + label[entry.area] + ' · ' + levelOf(s[entry.area], map.levels).label +
+      entryLabel(entry.area) + ' ' + kindWord(entry.kind) + ' ' + entry.level + '/10' : '';
+    calculation.textContent = entry ? 'Map · ' + entryLabel(entry.area) + ' · ' + levelOf(s[scored(entry.area)], map.levels).label +
       '. Each colour covers a range. The highest rating for this area sets the minimum score. Linked answers can raise it.' : '';
     const items = [];
     let watch = 0, problem = 0;
@@ -232,7 +247,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
       const v = s[a.id], lv = levelOf(v, map.levels);
       const colour = lv?.colour ?? EMPTY;
       const r = regions[a.id];
-      const hurts = preview.filter(p => p.area === a.id);
+      const hurts = preview.filter(p => areasFor(map, p.area).includes(a.id));
       if (r) {
         for (const shape of r.shapes) shape.setAttribute('fill', colour);
         r.g.setAttribute('data-level', lv?.label ?? 'none');
@@ -253,9 +268,9 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     // Before any answer the summary states the fact; the line below it says what to do (R12-01: the two said the same).
     summary.textContent = answered ? (problem + ' to look at, ' + watch + ' to watch') : 'No answers yet';
     source.textContent = last.source;
-    painList.replaceChildren(...shown.map(p => h('li', {}, label[p.area] + ': ' +
+    painList.replaceChildren(...shown.map(p => h('li', {}, entryLabel(p.area) + ': ' +
       PAIN_KINDS.find(k => k[0] === p.kind)[1] + ' ' + p.level + ' of 10 ',
-      h('button', { type: 'button', class: 'quiet', onclick: () => remove(p) }, 'Remove ' + label[p.area]))));
+      h('button', { type: 'button', class: 'quiet', onclick: () => remove(p) }, 'Remove ' + entryLabel(p.area)))));
   }
   painForm.addEventListener('toggle', () => { if (!painForm.open) syncLevel(); draw(); });
 

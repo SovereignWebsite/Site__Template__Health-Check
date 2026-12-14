@@ -9,6 +9,10 @@ import { encryptField, decryptField, isEncrypted } from './crypto.mjs';
 export const PAIN_KINDS = Object.freeze(['pain', 'stiff', 'weak']);
 const FIELDS = ['area', 'level', 'kind'];
 const ID = /^[a-zA-Z0-9_-]{1,256}$/;
+// The seven old pair ids, from before each paired area became a left and a right one (B5, 14 Dec 2026). Entries saved
+// under them stay readable (body-map.json "aliases" reads them as both sides); new entries are written with side ids
+// only, since cleanPains is given the map's area ids. A test keeps this list equal to the map's aliases.
+export const PAIR_IDS = Object.freeze(['shoulders', 'arms', 'elbows', 'wrists_hands', 'hips', 'knees', 'ankles_feet']);
 
 // The entries a person can save: a known area, a whole level 0 to 10, a known kind; at most one per area and kind.
 // kinds (optional, on save): { areaId: [kind, ...] } from body-map.json, so only the kinds that make sense for an area
@@ -38,9 +42,10 @@ export async function toPainRows(key, sheet, checkId, savedAt, pains) {
 
 // Rows back to { checkId: [{ area, level, kind }] }, in entry order. Any clear or unopenable cell fails the read.
 // Decrypted values are checked as cleanPains checks a new entry (a known area when areaIds is given, otherwise an
-// area id's shape; a whole level 0 to 10; a known kind), so an unexpected value fails closed (review N1).
+// area id's shape; a whole level 0 to 10; a known kind), so an unexpected value fails closed (review N1). An old pair
+// id (PAIR_IDS) is accepted on read alongside the given area ids, so a sheet holding older entries still opens.
 export async function fromPainRows(key, sheet, rows, areaIds) {
-  const out = {}, known = areaIds && new Set(areaIds);
+  const out = {}, known = areaIds && new Set([...areaIds, ...PAIR_IDS]);
   for (const r of rows) {
     const checkId = String(r.check_id ?? ''), entry = Number(r.entry);
     if (!ID.test(checkId) || !Number.isInteger(entry) || entry < 0) throw Object.assign(Error('pain row'), { code: 'invalid_record' });

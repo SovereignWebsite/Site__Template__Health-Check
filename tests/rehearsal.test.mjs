@@ -192,8 +192,8 @@ test('Delete chosen checks: they and their entries for where it hurts go; the ot
   await drive.signIn(); await drive.grantDrive();
   const users = syntheticUsers(questions, 3, 2026).map(u => u.response);
   for (const r of users) await drive.save(r);
-  await drive.savePains({ checkId: users[0].id, savedAt: users[0].savedAt, pains: [{ area: 'knees', level: 6, kind: 'pain' }], areaIds: ['knees', 'head'] });
-  await drive.savePains({ checkId: users[2].id, savedAt: users[2].savedAt, pains: [{ area: 'head', level: 3, kind: 'pain' }], areaIds: ['knees', 'head'] });
+  await drive.savePains({ checkId: users[0].id, savedAt: users[0].savedAt, pains: [{ area: 'right_knee', level: 6, kind: 'pain' }], areaIds: ['right_knee', 'head'] });
+  await drive.savePains({ checkId: users[2].id, savedAt: users[2].savedAt, pains: [{ area: 'head', level: 3, kind: 'pain' }], areaIds: ['right_knee', 'head'] });
   assert.equal(Object.keys(await drive.pains()).length, 2);
   const { removed, rows } = await drive.removeChecks([users[0].id, users[1].id]);
   assert.equal(removed, 2);
@@ -218,8 +218,8 @@ test('Where it hurts: on save, only the kinds that make sense for an area (revie
   await drive.signIn(); await drive.grantDrive();
   const [{ response }] = syntheticUsers(questions, 1, 2026);
   await drive.save(response);
-  const kinds = { heart: ['pain'], knees: ['pain', 'stiff', 'weak'] };
-  await assert.rejects(drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4, kind: 'stiff' }], areaIds: ['heart', 'knees'], kinds }), e => e.code === 'invalid_pain');
-  const ok = await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4, kind: 'pain' }, { area: 'knees', level: 6, kind: 'weak' }], areaIds: ['heart', 'knees'], kinds });
+  const kinds = { heart: ['pain'], right_knee: ['pain', 'stiff', 'weak'] };
+  await assert.rejects(drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4, kind: 'stiff' }], areaIds: ['heart', 'right_knee'], kinds }), e => e.code === 'invalid_pain');
+  const ok = await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4, kind: 'pain' }, { area: 'right_knee', level: 6, kind: 'weak' }], areaIds: ['heart', 'right_knee'], kinds });
   assert.equal(ok.created, 2);
 });

@@ -12,7 +12,7 @@ const map = JSON.parse(readFileSync(new URL('../site/data/body-map.json', import
 const users = syntheticUsers(questions, 3, 7);
 const rows = users.map((u, i) => ({ ...u.response, id: 'c' + i, savedAt: `2026-1${i}-0${i + 1}T10:00:00Z` }));
 const selected = new Set(['sleep_hours', 'sleep_quality', 'wake_rested']);
-const pains = { c2: [{ area: 'knees', level: 7, kind: 'pain' }, { area: 'lower_back', level: 3, kind: 'stiff' }] };
+const pains = { c2: [{ area: 'right_knee', level: 7, kind: 'pain' }, { area: 'lower_back', level: 3, kind: 'stiff' }] };
 
 test('doctor link: payload round trip, oldest first, only the selected questions, pains of the shared check only', () => {
   const data = buildPayload(questions, rows, rows[2], selected, pains);
@@ -20,7 +20,7 @@ test('doctor link: payload round trip, oldest first, only the selected questions
   assert.deepEqual(data.c.map(c => c.t), ['2026-10-01', '2026-11-02', '2026-12-03']);
   for (const c of data.c) assert.ok(Object.keys(c.a).every(id => selected.has(id)));
   assert.equal(data.c[0].p, undefined);
-  assert.deepEqual(data.c[2].p, [['knees', 7, 'pain'], ['lower_back', 3, 'stiff']]);
+  assert.deepEqual(data.c[2].p, [['right_knee', 7, 'pain'], ['lower_back', 3, 'stiff']]);
   const link = doctorLink(data);
   assert.ok(link.startsWith(DOCTOR_URL + '#d='));
   const back = decodePayload(fromHash(link.slice(link.indexOf('#'))), questions, map);
@@ -40,6 +40,8 @@ test('doctor link: validation rejects bad payloads', () => {
     { v: 1, c: [{ ...good.c[0], p: [['spleen', 3, 'pain']] }] },
     { v: 1, c: [{ ...good.c[0], p: [['knees', 11, 'pain']] }] },
     { v: 1, c: [{ ...good.c[0], p: [['knees', 3, 'burn']] }] },
+    { v: 1, c: [{ ...good.c[0], p: [['right_knee', 11, 'pain']] }] },
+    { v: 1, c: [{ ...good.c[0], p: [['middle_knee', 3, 'pain']] }] },
     { v: 1, c: [{ ...good.c[0], name: 'Someone' }] },
   ];
   for (const b of bad) assert.throws(() => validatePayload(b, questions, map), /Not a valid doctor link/, JSON.stringify(b).slice(0, 80));
@@ -67,9 +69,14 @@ test('doctor link: the report ends with the link and still passes shareSnapshot 
 });
 
 test('doctor view: per-area change between two checks', () => {
-  const prev = { a: { sleep_hours: 8 }, p: [] }, cur = { a: { sleep_hours: 8 }, p: [['knees', 8, 'pain']] };
-  assert.ok(areaChanges(prev, cur, questions, map).includes('Knees: from no answer to problem'));
+  const prev = { a: { sleep_hours: 8 }, p: [] }, cur = { a: { sleep_hours: 8 }, p: [['right_knee', 8, 'pain']] };
+  const changes = areaChanges(prev, cur, questions, map);
+  assert.ok(changes.includes('Right knee: from no answer to problem'));
+  assert.ok(!changes.some(t => t.startsWith('Left knee')), 'the right knee only');
   assert.deepEqual(areaChanges(prev, prev, questions, map), []);
+  // An older link's "knees" entry stands for both knees.
+  const old = areaChanges(prev, { ...cur, p: [['knees', 8, 'pain']] }, questions, map);
+  assert.ok(old.includes('Left knee: from no answer to problem') && old.includes('Right knee: from no answer to problem'));
 });
 
 test('doctor link: the two review ticks leave out earlier checks or where it hurts, and the words match the payload', async () => {
@@ -77,11 +84,11 @@ test('doctor link: the two review ticks leave out earlier checks or where it hur
   const labels = Object.fromEntries(map.areas.map(a => [a.id, a.label]));
   const full = buildPayload(questions, rows, rows[2], selected, pains);
   assert.equal(describePayload(full, labels), 'The "Open in Digital Me" link carries your 3 ticked answers from this check (3 Dec 2026), ' +
-    'the same questions from your 2 earlier checks (dates: 1 Oct 2026, 2 Nov 2026) and where it hurts: Knees pain 7, Lower back stiffness 3. Nothing else.');
+    'the same questions from your 2 earlier checks (dates: 1 Oct 2026, 2 Nov 2026) and where it hurts: Right knee pain 7, Lower back stiffness 3. Nothing else.');
   const noEarlier = buildPayload(questions, rows, rows[2], selected, pains, { earlier: false });
   assert.equal(noEarlier.c.length, 1);
   assert.deepEqual(noEarlier.c[0].p, full.c.at(-1).p);
-  assert.match(describePayload(noEarlier, labels), /no earlier checks and where it hurts: Knees pain 7/);
+  assert.match(describePayload(noEarlier, labels), /no earlier checks and where it hurts: Right knee pain 7/);
   const noPains = buildPayload(questions, rows, rows[2], selected, pains, { pains: false });
   assert.equal(noPains.c.length, 3);
   assert.ok(noPains.c.every(c => c.p === undefined));
@@ -97,6 +104,21 @@ test('doctor link: the two review ticks leave out earlier checks or where it hur
 test('doctor link: its area labels match body-map.json', async () => {
   const { AREA_LABELS } = await import('../site/js/doctor-link.mjs');
   assert.deepEqual(AREA_LABELS, Object.fromEntries(map.areas.map(a => [a.id, a.label])));
+});
+
+test('Left and right (B5): a link made before the split, with the old "knees" code, still decodes and says "Knees (both)"', async () => {
+  const { describePayload, AREA_MAP } = await import('../site/js/doctor-link.mjs');
+  assert.deepEqual(AREA_MAP.aliases, map.aliases, 'the visit\'s copy of the old codes matches body-map.json');
+  // Encoded as an older build wrote it: the payload format is unchanged, only the area code is the old one.
+  const before = { v: 1, c: [{ t: '2026-12-12', a: { sleep_hours: 6 }, p: [['knees', 7, 'pain'], ['hips', 2, 'stiff']] }] };
+  const link = doctorLink(before);
+  for (const m of [map, AREA_MAP]) assert.deepEqual(decodePayload(fromHash(link.slice(link.indexOf('#'))), questions, m), before);
+  assert.match(describePayload(before), /where it hurts: Knees \(both\) pain 7, Hips \(both\) stiffness 2\. Nothing else\.$/);
+  // The 14 side codes decode too, each with its own words.
+  const sides = { v: 1, c: [{ t: '2026-12-14', a: {}, p: [['right_knee', 7, 'pain'], ['left_wrist_hand', 3, 'weak']] }] };
+  const back = decodePayload(fromHash(doctorLink(sides).slice(doctorLink(sides).indexOf('#'))), questions, AREA_MAP);
+  assert.deepEqual(back, sides);
+  assert.match(describePayload(back), /Right knee pain 7, Left wrist and hand weakness 3/);
 });
 
 test('R9-07: one earlier check reads "date", more read "dates"', async () => {

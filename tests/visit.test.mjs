@@ -880,47 +880,52 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
     await b.emit('click');
   };
   const rate=n=>find('data-intensity',String(n))[0].emit('click');
-  assert.equal(find('data-part','knees').length,2);
-  find('data-part','elbows')[0].emit('click');
-  assert.match(screen.textContent,/Elbows · Pain · Unrated/);
-  find('data-part','knees')[1].emit('click');
-  assert.match(screen.textContent,/Knees · Pain · Unrated/);
+  // Left and right (B5): each knee is its own target.
+  assert.equal(find('data-part','right_knee').length,1);
+  assert.equal(find('data-part','left_knee').length,1);
+  assert.equal(find('data-part','knees').length,0);
+  find('data-part','right_elbow')[0].emit('click');
+  assert.match(screen.textContent,/Right elbow · Pain · Unrated/);
+  find('data-part','left_knee')[0].emit('click');
+  assert.match(screen.textContent,/Left knee · Pain · Unrated/);
+  find('data-part','right_knee')[0].emit('click');
+  assert.match(screen.textContent,/Right knee · Pain · Unrated/);
   rate(7);
   assert.match(screen.textContent,/2 points higher than 5\/10/);
   rate(2);
   assert.match(screen.textContent,/3 points lower than 5\/10/);
   const older=controls().find(e=>e.attributes.get('aria-label')?.startsWith('Sample '));
   older.emit('click');
-  assert.match(screen.textContent,/Knees · Pain · 3\/10/);
+  assert.match(screen.textContent,/Right knee · Pain · 3\/10/);
   assert.equal(find('data-intensity','2')[0].disabled,true);
   await tap('Return to now');
   await tap('Record in this tab');
   rate(0);
   assert.match(screen.textContent,/2 points lower than 2\/10/);
   await tap('Stiffness');
-  assert.match(screen.textContent,/Knees · Stiffness · Unrated/);
+  assert.match(screen.textContent,/Right knee · Stiffness · Unrated/);
   await tap('Pain');
-  assert.match(screen.textContent,/Knees · Pain · 0\/10/);
+  assert.match(screen.textContent,/Right knee · Pain · 0\/10/);
   await tap('Clear rating');
-  assert.match(screen.textContent,/Knees · Pain · Unrated/);
+  assert.match(screen.textContent,/Right knee · Pain · Unrated/);
   rate(7);
   await tap('Record in this tab');
   await tap('Start a new check');
-  assert.match(panel.textContent,/Knees: Pain 7 of 10/);
+  assert.match(panel.textContent,/Right knee: Pain 7 of 10/);
   assert.match(screen.textContent,/Quick check \(9 questions\)/);
   await tap('Back');
   await tap('Hide sample history');
   await tap('Fill with sample answers');
   await tap('Save encrypted check');
   await tap('Open body timeline');
-  assert.match(screen.textContent,/Knees · Pain · Unrated/);
+  assert.match(screen.textContent,/Right knee · Pain · Unrated/);
   assert.ok(controls().some(el=>/^Visit .*7 of 10$/.test(el.attributes.get('aria-label'))));
   assert.ok(!controls().some(el=>/^Tab .*7 of 10$/.test(el.attributes.get('aria-label'))));
   assert.ok(controls().some(el=>/^Tab .*2 of 10$/.test(el.attributes.get('aria-label'))));
   rate(3);
   assert.match(screen.textContent,/4 points lower than 7\/10/);
   await tap('Start check');
-  assert.match(panel.textContent,/Knees: Pain 3 of 10/);
+  assert.match(panel.textContent,/Right knee: Pain 3 of 10/);
   assert.equal(noCalls.mock.callCount(),0);
 });
 
@@ -960,15 +965,15 @@ test('Where it hurts: a rating before the first question carries into that check
   await ui.tap('Start a new check');
   assert.ok(!ui.asked());
   assert.match(ui.screen.textContent,/Quick check/);
-  assert.match(ui.panel.textContent,/Knees: Pain 6 of 10/);
+  assert.match(ui.panel.textContent,/Right knee: Pain 6 of 10/);
 });
 
 test('Quick check retains the knee rating and explains why the mapped energy question was added', async t => {
   const ui = await deskVisit(t);
   await ui.rate(3);
   await ui.tap('Start check');
-  assert.match(ui.panel.textContent, /Reported · Knees pain 3\/10/);
-  assert.match(ui.panel.textContent, /Map · Knees · Watch/);
+  assert.match(ui.panel.textContent, /Reported · Right knee pain 3\/10/);
+  assert.match(ui.panel.textContent, /Map · Right knee · Watch/);
   for (let i = 0; i < 6 && !ui.screen.textContent.includes('Where it hurts'); i++) {
     for (const input of ui.screen.controls().filter(el => el.tagName === 'INPUT')) {
       if (input.type === 'number') { input.value = '0'; input.emit('input'); }
@@ -976,9 +981,9 @@ test('Quick check retains the knee rating and explains why the mapped energy que
     }
     await ui.tap('Continue');
   }
-  assert.match(ui.screen.textContent, /Your rating for Knees added this question.*daily energy without assuming a cause/);
+  assert.match(ui.screen.textContent, /Your rating for Right knee added this question.*daily energy without assuming a cause/);
   assert.match(ui.screen.textContent, /How would you rate your energy/);
-  assert.match(ui.panel.textContent, /Reported · Knees pain 3\/10/);
+  assert.match(ui.panel.textContent, /Reported · Right knee pain 3\/10/);
 });
 
 test('R10-06 and R10-08: once the check starts the map asks for an answer, and the adaptive check-in sits below the questions', async t => {
@@ -1014,7 +1019,7 @@ test('Where it hurts: an abandoned draft asks at New check; Keep keeps and Start
   assert.equal(ui.screen.controls().filter(el=>el.tagName==='BUTTON').map(el=>el.textContent).join('|'),'Keep|Start fresh');
   await ui.tap('Keep');
   assert.match(ui.screen.textContent,/Quick check/);
-  assert.match(ui.panel.textContent,/Knees: Pain 7 of 10/);
+  assert.match(ui.panel.textContent,/Right knee: Pain 7 of 10/);
   assert.equal(ui.status.textContent,'Kept where it hurts from your last draft.');
   // The kept ratings belong to the draft just begun; leaving it unsaved asks again, here from History.
   await ui.tap('03History');
@@ -1022,7 +1027,7 @@ test('Where it hurts: an abandoned draft asks at New check; Keep keeps and Start
   assert.ok(ui.asked());
   await ui.tap('Start fresh');
   assert.equal(ui.status.textContent,'Started fresh: where it hurts is clear.');
-  assert.doesNotMatch(ui.panel.textContent,/Knees: Pain/);
+  assert.doesNotMatch(ui.panel.textContent,/Right knee: Pain/);
   await ui.tap('Start a new check');
   assert.ok(!ui.asked());
 });
@@ -1037,7 +1042,7 @@ test('Where it hurts: nothing is asked after a verified save', async t => {
   await ui.rate(4);
   await ui.tap('Start check');
   assert.ok(!ui.asked());
-  assert.match(ui.panel.textContent,/Knees: Pain 4 of 10/);
+  assert.match(ui.panel.textContent,/Right knee: Pain 4 of 10/);
 });
 
 // Safari on iPhone and iPad (v0.1.67, "Sign-in was cancelled or could not be verified"): WebKit opens Google's window

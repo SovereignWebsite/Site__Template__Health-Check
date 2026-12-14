@@ -13,19 +13,25 @@ test('Adapt: no pains adds nothing; an unknown area adds nothing', () => {
   assert.deepEqual(adaptQuick(base, questions, map, [{ area: 'tail', level: 5 }]), []);
 });
 
-test('Adapt: knee pain adds the knee questions not yet in the quick set, in form order, with Knees as reason', () => {
-  const added = adaptQuick(base, questions, map, [{ area: 'knees', level: 6, kind: 'pain' }]);
-  const want = linked('knees').filter(id => !base.some(q => q.id === id));
+test('Adapt: right knee pain adds the knee questions not yet in the quick set, in form order, with the right knee as reason', () => {
+  const added = adaptQuick(base, questions, map, [{ area: 'right_knee', level: 6, kind: 'pain' }]);
+  const want = linked('right_knee').filter(id => !base.some(q => q.id === id));
   assert.ok(want.length > 0, 'the map links at least one knee question outside the quick set');
   assert.deepEqual(ids(added), want);
-  assert.ok(added.every(e => e.area === 'knees'));
+  assert.ok(added.every(e => e.area === 'right_knee'));
   assert.ok(added.every(e => !base.includes(e.q)), 'nothing already in the set is added twice');
 });
 
+test('Adapt: an older entry on the old "knees" id adds the questions either knee would', () => {
+  const old = adaptQuick(base, questions, map, [{ area: 'knees', level: 6, kind: 'pain' }]);
+  assert.deepEqual(ids(old), ids(adaptQuick(base, questions, map, [{ area: 'left_knee' }])));
+  assert.ok(old.length > 0 && old.every(e => e.area === 'knees'));
+});
+
 test('Adapt: the same input gives the same output, and a second area keeps the first one\'s questions first', () => {
-  const one = adaptQuick(base, questions, map, [{ area: 'knees' }]);
-  assert.deepEqual(adaptQuick(base, questions, map, [{ area: 'knees' }]), one);
-  const two = adaptQuick(base, questions, map, [{ area: 'knees' }, { area: 'head' }], {}, one);
+  const one = adaptQuick(base, questions, map, [{ area: 'right_knee' }]);
+  assert.deepEqual(adaptQuick(base, questions, map, [{ area: 'right_knee' }]), one);
+  const two = adaptQuick(base, questions, map, [{ area: 'right_knee' }, { area: 'head' }], {}, one);
   assert.deepEqual(ids(two).slice(0, one.length), ids(one));
   assert.equal(new Set(ids(two)).size, two.length, 'no question twice');
   for (const e of two.slice(one.length)) assert.equal(e.area, 'head');
@@ -43,7 +49,7 @@ test('Adapt: removing the pain removes unanswered added questions and keeps answ
 });
 
 test('Adapt: the inputs are not changed', () => {
-  const pains = [{ area: 'knees' }], answers = { energy: 4 };
+  const pains = [{ area: 'right_knee' }], answers = { energy: 4 };
   const before = JSON.stringify([pains, answers, base.map(q => q.id)]);
   adaptQuick(base, questions, map, pains, answers, []);
   assert.equal(JSON.stringify([pains, answers, base.map(q => q.id)]), before);

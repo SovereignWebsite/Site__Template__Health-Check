@@ -51,7 +51,7 @@ export function mountVisit(doc, questions, live = false) {
   const params = new URLSearchParams(doc.location.search);
   const useDesk = params.get('digitalMe') !== '0' && params.get('bodyFirst') !== '0';
   let deskSlot = null;
-  const freshDesk = () => ({ area:'knees', kind:'pain', view:'Front', log:[], samples:!live && params.get('story') === 'sample' });
+  const freshDesk = () => ({ area:'right_knee', kind:'pain', view:'Front', log:[], samples:!live && params.get('story') === 'sample' });
   let deskState = freshDesk();
   const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk });
   let onQuick = null;

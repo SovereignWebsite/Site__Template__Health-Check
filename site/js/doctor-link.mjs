@@ -9,6 +9,7 @@
 
 import { config } from './config.js';
 import { siteOrigin } from './site-origin.mjs';
+import { PAIR_LABELS } from './body-score.mjs';
 
 // The site's own doctor view (config.origin).
 export const DOCTOR_URL = `${siteOrigin(config)}/doctor/`;
@@ -48,13 +49,15 @@ function validValue(q, v) {
 
 // The payload, strictly: version 1, 1 to 5 checks with a real date, known question ids with in-range values,
 // pains on known areas, level 0 to 10, kind pain, stiff or weak. Throws on anything else; returns a fresh copy.
+// An old pair code (map.aliases: knees, hips, ...) from a link made before left and right still decodes, unchanged:
+// it says "Knees (both)" in words and colours both sides, as the patient rated it then.
 export function validatePayload(data, questions, map) {
   const bad = why => { throw Error('Not a valid doctor link: ' + why + '.'); };
   if (!plain(data) || Object.keys(data).some(k => k !== 'v' && k !== 'c')) bad('shape');
   if (data.v !== 1) bad('version');
   if (!Array.isArray(data.c) || data.c.length < 1 || data.c.length > MAX_CHECKS) bad('number of checks');
   const byId = new Map(questions.map(q => [q.id, q]));
-  const areas = new Set(map.areas.map(a => a.id));
+  const areas = new Set([...map.areas.map(a => a.id), ...Object.keys(map.aliases ?? {})]);
   return {
     v: 1,
     c: data.c.map(c => {
@@ -128,11 +131,19 @@ export function fromHash(hash) {
 // The body areas' labels, as in site/data/body-map.json (a test keeps them equal), so the visit can describe and
 // check the link without a network request.
 export const AREA_LABELS = {
-  head: 'Head', brain: 'Brain', neck: 'Neck', shoulders: 'Shoulders', chest: 'Chest', heart: 'Heart', lungs: 'Lungs',
-  stomach: 'Stomach', liver: 'Liver', kidneys: 'Kidneys', upper_back: 'Upper back', lower_back: 'Lower back', arms: 'Arms',
-  elbows: 'Elbows', wrists_hands: 'Wrists and hands', hips: 'Hips', knees: 'Knees', ankles_feet: 'Ankles and feet',
+  head: 'Head', brain: 'Brain', neck: 'Neck', left_shoulder: 'Left shoulder', right_shoulder: 'Right shoulder', chest: 'Chest',
+  heart: 'Heart', lungs: 'Lungs', stomach: 'Stomach', liver: 'Liver', kidneys: 'Kidneys', upper_back: 'Upper back',
+  lower_back: 'Lower back', left_arm: 'Left arm', right_arm: 'Right arm', left_elbow: 'Left elbow', right_elbow: 'Right elbow',
+  left_wrist_hand: 'Left wrist and hand', right_wrist_hand: 'Right wrist and hand', left_hip: 'Left hip', right_hip: 'Right hip',
+  left_knee: 'Left knee', right_knee: 'Right knee', left_ankle_foot: 'Left ankle and foot', right_ankle_foot: 'Right ankle and foot',
 };
-export const AREA_MAP = { areas: Object.keys(AREA_LABELS).map(id => ({ id, label: AREA_LABELS[id] })) };
+// The old pair codes, each standing for both sides (as body-map.json "aliases"; a test keeps them equal).
+const PAIRS = {
+  shoulders: ['left_shoulder', 'right_shoulder'], arms: ['left_arm', 'right_arm'], elbows: ['left_elbow', 'right_elbow'],
+  wrists_hands: ['left_wrist_hand', 'right_wrist_hand'], hips: ['left_hip', 'right_hip'], knees: ['left_knee', 'right_knee'],
+  ankles_feet: ['left_ankle_foot', 'right_ankle_foot'],
+};
+export const AREA_MAP = { areas: Object.keys(AREA_LABELS).map(id => ({ id, label: AREA_LABELS[id] })), aliases: PAIRS };
 const KIND_WORDS = { pain: 'pain', stiff: 'stiffness', weak: 'weakness' };
 const longDate = t => new Date(t + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
@@ -140,7 +151,7 @@ const listWords = parts => parts.length < 2 ? parts.join('') : parts.slice(0, -1
 
 // What the "Open in Digital Me" link carries, in plain words, from the payload itself (the review screen and the
 // rehearsal's reader copy show it, since the link's data is encoded). labels: area id to its label (body-map.json).
-export function describePayload(data, labels = AREA_LABELS) {
+export function describePayload(data, labels = { ...AREA_LABELS, ...PAIR_LABELS }) {
   const cur = data.c.at(-1), earlier = data.c.slice(0, -1);
   const label = id => labels[id] ?? (id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' '));
   const parts = ['your ' + plural(Object.keys(cur.a).length, 'ticked answer') + ' from this check (' + longDate(cur.t) + ')'];

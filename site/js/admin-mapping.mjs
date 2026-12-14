@@ -66,13 +66,33 @@ function checkLevels(list) {
   return out;
 }
 
+// Old area ids that read as other areas (body-map.json "aliases", B5: "knees" reads as left_knee and right_knee). Each
+// key is not an area id of its own; each value is a list of one or more existing area ids, each once.
+function checkAliases(aliases, areaIds) {
+  if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases)) throw new Error('aliases: expected an object.');
+  const out = {};
+  for (const [key, list] of Object.entries(aliases)) {
+    const name = String(key).slice(0, 40);
+    if (!ID.test(key)) throw new Error(`aliases: ${name} is not an id of lower-case letters, digits and _.`);
+    if (areaIds.has(key)) throw new Error(`aliases: ${name} is an area of its own.`);
+    if (!Array.isArray(list) || !list.length || list.some((id) => !areaIds.has(id)) || new Set(list).size !== list.length) {
+      throw new Error(`aliases: ${name} needs a list of existing areas, each once.`);
+    }
+    out[key] = [...list];
+  }
+  return out;
+}
+
 // Check a default map (body-map.json) against the questions.
 export function validateMap(map, questions) {
   if (!map || map.version !== 1) throw new Error('body map: version 1 expected.');
+  const extra = Object.keys(map).filter((k) => !['version', 'areas', 'questions', 'levels', 'aliases'].includes(k));
+  if (extra.length) throw new Error(`body map: unknown field ${extra[0].slice(0, 40)}.`);
   const areas = checkAreas(map.areas);
   const ids = new Set(areas.map((a) => a.id));
   const known = new Set(questions.map((q) => q.id));
   const out = { version: 1, areas, questions: {}, levels: checkLevels(map.levels) };
+  if (map.aliases !== undefined) out.aliases = checkAliases(map.aliases, ids);
   for (const [qid, list] of Object.entries(map.questions || {})) {
     if (!known.has(qid)) throw new Error(`body map: unknown question ${qid}.`);
     out.questions[qid] = checkEntries(list, qid, ids);
@@ -85,12 +105,13 @@ export function validateMap(map, questions) {
 export function validateOverride(override, defaults, questions) {
   if (!override || typeof override !== 'object' || Array.isArray(override)) throw new Error('The mapping file is not a JSON object.');
   if (override.version !== 1) throw new Error('The mapping file needs "version": 1.');
-  const extra = Object.keys(override).filter((k) => !['version', 'questions', 'areas', 'levels'].includes(k));
+  const extra = Object.keys(override).filter((k) => !['version', 'questions', 'areas', 'levels', 'aliases'].includes(k));
   if (extra.length) throw new Error(`The mapping file has an unknown field: ${extra[0].slice(0, 40)}.`);
   const out = { version: 1, questions: {} };
   if (override.areas !== undefined) out.areas = checkAreas(override.areas);
   if (override.levels !== undefined) out.levels = checkLevels(override.levels);
   const ids = new Set([...defaults.areas, ...(out.areas || [])].map((a) => a.id));
+  if (override.aliases !== undefined) out.aliases = checkAliases(override.aliases, ids);
   const known = new Set(questions.map((q) => q.id));
   const qs = override.questions ?? {};
   if (!qs || typeof qs !== 'object' || Array.isArray(qs)) throw new Error('"questions" must be an object.');
@@ -114,7 +135,8 @@ export function mergeMapping(defaults, override = {}) {
   for (const [qid, list] of Object.entries(defaults.questions)) questions[qid] = list.map((e) => ({ ...e }));
   for (const [qid, list] of Object.entries(override.questions || {})) questions[qid] = list.map((e) => ({ ...e }));
   const levels = (override.levels || defaults.levels).map((l) => ({ ...l }));
-  return { version: 1, areas, questions, levels };
+  const aliases = { ...clone(defaults.aliases || {}), ...clone(override.aliases || {}) };
+  return { version: 1, areas, questions, levels, ...(Object.keys(aliases).length ? { aliases } : {}) };
 }
 
 // Drop override entries that say the same as the default, so the saved file holds only real changes.
@@ -129,6 +151,8 @@ export function tidyOverride(override, defaults) {
   });
   if (areas.length) out.areas = areas.map((a) => ({ ...a }));
   if (override.levels && JSON.stringify(override.levels) !== JSON.stringify(defaults.levels)) out.levels = clone(override.levels);
+  const aliases = Object.entries(override.aliases || {}).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(defaults.aliases?.[k]));
+  if (aliases.length) out.aliases = Object.fromEntries(aliases.map(([k, v]) => [k, [...v]]));
   return out;
 }
 
@@ -136,7 +160,7 @@ export function tidyOverride(override, defaults) {
 // What the override changes, in words: "1 question overridden", "2 questions overridden, areas changed" (R9-08).
 export function overrideWords(override) {
   const k = Object.keys(override.questions).length;
-  const parts = [k ? `${k} question${k === 1 ? '' : 's'} overridden` : '', override.areas ? 'areas changed' : '', override.levels ? 'levels changed' : ''].filter(Boolean);
+  const parts = [k ? `${k} question${k === 1 ? '' : 's'} overridden` : '', override.areas ? 'areas changed' : '', override.levels ? 'levels changed' : '', override.aliases ? 'aliases changed' : ''].filter(Boolean);
   return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) + '.' : 'No override: the default map is in use.';
 }
 

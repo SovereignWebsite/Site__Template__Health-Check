@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readJSON } from './helpers.mjs';
-import { meDesk, changeText } from '../site/js/me-desk.mjs';
+import { meDesk, changeText, readingsFor } from '../site/js/me-desk.mjs';
 
 const map = readJSON('site/data/body-map.json');
 
@@ -35,12 +35,12 @@ const h = (tag, attrs = {}, ...children) => {
 function desk(saved = []) {
   let pains = [];
   const body = { map, get pains() { return pains; }, setPains(p) { pains = p; } };
-  const state = { area: 'knees', kind: 'pain', view: 'Front', log: [], samples: true };
+  const state = { area: 'right_knee', kind: 'pain', view: 'Front', log: [], samples: true };
   const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Start check') });
   const button = name => root.all().find(e => e.tagName === 'button' &&
     (e.getAttribute('aria-label') === name || e.textContent === name));
   const story = () => root.all().find(e => e.getAttribute('class') === 'me-story');
-  return { root, button, story, state };
+  return { root, button, story, state, body };
 }
 const pressed = el => el?.getAttribute('aria-pressed') === 'true';
 
@@ -81,10 +81,10 @@ test('R10-02: the 0 to 10 buttons sit in a group named for the area and symptom 
   const group = root.all().find(e => e.getAttribute('role') === 'group');
   assert.equal(group.getAttribute('class'), 'me-scale');
   assert.equal(group.children.length, 11);
-  assert.equal(group.getAttribute('aria-label'), 'Knees, pain, 0 to 10');
+  assert.equal(group.getAttribute('aria-label'), 'Right knee, pain, 0 to 10');
   button('Stiffness').click();
   assert.equal(state.kind, 'stiff');
-  assert.equal(group.getAttribute('aria-label'), 'Knees, stiffness, 0 to 10');
+  assert.equal(group.getAttribute('aria-label'), 'Right knee, stiffness, 0 to 10');
 });
 
 // Seven readings: four samples, two tab readings and Now, so the strip under Over time has two pages.
@@ -140,12 +140,60 @@ test('The saved shortcut keeps zero, skips gaps, ignores other kinds and keeps t
   assert.match(shortcut.textContent,/Last saved · 0\/10 · 17 Nov 2026/);
   button('3 out of 10').click();
   shortcut.click();
-  assert.match(root.textContent,/Knees · Pain · 0\/10/);
+  assert.match(root.textContent,/Right knee · Pain · 0\/10/);
   assert.equal(button('Return to now'),doc.active);
   button('Return to now').click();
-  assert.match(root.textContent,/Knees · Pain · 3\/10/);
+  assert.match(root.textContent,/Right knee · Pain · 3\/10/);
   button('Stiffness').click();
   assert.match(shortcut.textContent,/Last saved · 7\/10/);
   button('Weakness').click();
   assert.equal(shortcut.hidden,true);
+});
+
+// The portrait's marks: each <g data-part> with its first circle's centre.
+const marks = root => root.all().filter(e => e.getAttribute('data-part'))
+  .map(g => ({ g, id: g.getAttribute('data-part'), x: Number(g.children[0]?.getAttribute('cx')) }));
+
+test('Left and right (B5): each knee on the portrait selects its own side; the right knee alone takes the rating', () => {
+  const { root, button, state, body } = desk();
+  const front = marks(root);
+  for (const part of ['shoulder', 'arm', 'elbow', 'wrist_hand', 'hip', 'knee', 'ankle_foot']) {
+    const r = front.filter(m => m.id === 'right_' + part), l = front.filter(m => m.id === 'left_' + part);
+    assert.equal(r.length, 1, part);
+    assert.equal(l.length, 1, part);
+    // Front: the person faces the viewer, so their right side is on the viewer's left.
+    assert.ok(r[0].x < 150 && l[0].x > 150, part);
+  }
+  assert.ok(!front.some(m => ['knees', 'hips', 'arms'].includes(m.id)));
+  front.find(m => m.id === 'left_knee').g.click();
+  assert.equal(state.area, 'left_knee');
+  marks(root).find(m => m.id === 'right_knee').g.click();
+  assert.equal(state.area, 'right_knee');
+  button('7 out of 10').click();
+  assert.deepEqual(body.pains, [{ area: 'right_knee', kind: 'pain', level: 7 }]);
+  assert.ok(root.all().some(e => e.getAttribute('class') === 'me-caption' && e.textContent === 'The colours show your own ratings.'));
+  assert.ok(!root.all().some(e => /Either knee/.test(e.textContent ?? '')));
+  // The area list names both sides.
+  const options = root.all().filter(e => e.tagName === 'option').map(o => o.textContent);
+  assert.ok(options.includes('Left knee') && options.includes('Right knee') && !options.includes('Knees'));
+  // Back: seen from behind, the person's right side is on the viewer's right.
+  button('Back').click();
+  const back = marks(root);
+  assert.ok(back.find(m => m.id === 'right_knee').x > 150 && back.find(m => m.id === 'left_knee').x < 150);
+});
+
+test('Left and right (B5): a saved check from before the split, rated on "knees", reads for each knee in Over time', () => {
+  const at = '2026-12-01T10:00:00.000Z';
+  const saved = [{ at, source: 'Visit', pains: [{ area: 'knees', kind: 'pain', level: 5 }] }];
+  assert.deepEqual(readingsFor(saved, { area: 'left_knee', kind: 'pain' }, map).map(r => r.level), [5]);
+  assert.deepEqual(readingsFor(saved, { area: 'right_knee', kind: 'pain' }, map).map(r => r.level), [5]);
+  assert.deepEqual(readingsFor(saved, { area: 'right_knee', kind: 'stiff' }, map).map(r => r.level), [undefined]);
+  assert.deepEqual(readingsFor(saved, { area: 'left_hip', kind: 'pain' }, map).map(r => r.level), [undefined]);
+  // A side's own entry wins over the older pair entry in the same check.
+  const both = [{ at, source: 'Visit', pains: [{ area: 'knees', kind: 'pain', level: 5 }, { area: 'right_knee', kind: 'pain', level: 8 }] }];
+  assert.deepEqual(readingsFor(both, { area: 'right_knee', kind: 'pain' }, map).map(r => r.level), [8]);
+  const { root, state } = desk(saved);
+  state.samples = false;
+  marks(root).find(m => m.id === 'left_knee').g.click();
+  assert.ok(root.all().some(e => e.getAttribute('class') === 'me-change' && /Last reported 5\/10 on/.test(e.textContent)));
 });

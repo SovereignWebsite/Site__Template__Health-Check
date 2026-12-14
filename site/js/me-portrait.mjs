@@ -31,13 +31,19 @@ export function portrait(doc, choose) {
     path('M138 54 L137 68 Q132 76 103 82 Q89 85 87 103 Q103 107 107 126 Q120 159 113 183 Q106 207 111 223 L130 229 L150 238 L170 229 L189 223 Q194 207 187 183 Q180 159 193 126 Q197 107 213 103 Q211 85 197 82 Q168 76 163 68 L162 54Z',{fill:'url(#me-core)'}),
     path('M130 34 Q127 8 150 8 Q173 8 170 34 Q174 32 171 42 L167 46 Q164 56 155 62 Q150 65 145 62 Q136 56 133 46 L129 42 Q126 32 130 34Z',{fill:'url(#me-head)'}),front,back);
 
-  // One region per stored area. Both knee targets deliberately select the same "knees" record.
+  // One region per stored area. Each side of a pair is its own area (B5, Dinis 13 Dec 2026: "my pain is on my right
+  // knee, not my left knee"). Left and right are the person's own: on the Front the person faces the viewer, so their
+  // right side is on the viewer's left (x below 150); on the Back it is on the viewer's right.
   const both = (x,y) => [[x,y],[300-x,y]];
-  const outside = {head:[[150,33]],neck:[[150,70]], shoulders:both(101,97), arms:both(90,135),
-    elbows:both(81,173),wrists_hands:both(60,231),hips:both(118,209),knees:both(126,318),ankles_feet:both(127,421)};
+  const PAIRS = {shoulder:[101,97],arm:[90,135],elbow:[81,173],wrist_hand:[60,231],hip:[118,209],knee:[126,318],ankle_foot:[127,421]};
+  const sides = facing => Object.fromEntries(Object.entries(PAIRS).flatMap(([part,[x,y]]) => {
+    const near = [[x,y]], far = [[300-x,y]];
+    return [['right_'+part, facing ? near : far], ['left_'+part, facing ? far : near]];
+  }));
+  const middle = {head:[[150,33]],neck:[[150,70]]};
   const points = {
-    Front:{...outside,chest:[[150,123]]},
-    Back:{...outside,upper_back:[[150,119]],lower_back:[[150,176]]},
+    Front:{...middle,...sides(true),chest:[[150,123]]},
+    Back:{...middle,...sides(false),upper_back:[[150,119]],lower_back:[[150,176]]},
     Inside:{brain:[[150,30]],lungs:[[132,108],[168,108]],heart:[[157,136]],liver:[[129,160]],stomach:[[170,167]],kidneys:both(132,194)}
   };
   function render(view, selected, readings, name) {
@@ -60,12 +66,18 @@ export function portrait(doc, choose) {
     }
     if (targets[selected]) {
       const [x,y]=targets[selected][0], val=readings.get(selected);
-      const label = name.length>12 ? name.split(' ')[0] : name;
+      // "Right knee" reads as a small "Right" over "Knee · 7", so the tag keeps its width.
+      const side = /^(Left|Right) (.+)$/.exec(name);
+      const part = side ? side[2].charAt(0).toUpperCase()+side[2].slice(1) : name;
+      const short = part.length>12 ? part.split(' ')[0] : part;
       const tag=svg('g',{'pointer-events':'none'});
-      const lineY = y>388 ? y-36 : y+29;
-      tag.append(path('M'+x+' '+y+' L'+(x-24)+' '+lineY+' H77',{stroke:intensity(val),fill:'none','stroke-width':1.2}),
-        svg('rect',{x:4,y:lineY-14,width:90,height:28,rx:7,fill:'#0b2436',stroke:intensity(val)}),
-        svg('text',{x:49,y:lineY+4,'text-anchor':'middle',fill:'#fff','font-size':12,'font-weight':650},label+(val==null?'':' · '+val)));
+      const lineY = y>388 ? y-36 : y+29, high = side ? 18 : 14;
+      // The tag sits on the same side of the figure as the point, so its line never crosses the body.
+      const right = x>150, mid = right ? 251 : 49;
+      tag.append(path('M'+x+' '+y+' L'+(right?x+24:x-24)+' '+lineY+' H'+(right?223:77),{stroke:intensity(val),fill:'none','stroke-width':1.2}),
+        svg('rect',{x:mid-45,y:lineY-high,width:90,height:high*2,rx:7,fill:'#0b2436',stroke:intensity(val)}));
+      if (side) tag.append(svg('text',{x:mid,y:lineY-4,'text-anchor':'middle',fill:'#bfe9f2','font-size':10,'font-weight':600},side[1]));
+      tag.append(svg('text',{x:mid,y:lineY+(side?10:4),'text-anchor':'middle',fill:'#fff','font-size':12,'font-weight':650},short+(val==null?'':' · '+val)));
       group.append(tag);
     }
     marks.replaceChildren(group);

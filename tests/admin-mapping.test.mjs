@@ -16,7 +16,9 @@ const defaults = validateMap(readJSON('site/data/body-map.json'), questions);
 test('the default body map maps every question, to known areas, with the three levels', () => {
   for (const q of questions) assert.ok(defaults.questions[q.id]?.length, q.id);
   const ids = new Set(defaults.areas.map((a) => a.id));
-  for (const id of ['head', 'neck', 'shoulders', 'upper_back', 'lower_back', 'chest', 'arms', 'elbows', 'wrists_hands', 'hips', 'knees', 'ankles_feet', 'heart', 'lungs', 'stomach', 'liver', 'kidneys', 'brain']) assert.ok(ids.has(id), id);
+  for (const id of ['head', 'neck', 'upper_back', 'lower_back', 'chest', 'heart', 'lungs', 'stomach', 'liver', 'kidneys', 'brain', 'left_shoulder', 'right_shoulder', 'left_arm', 'right_arm', 'left_elbow', 'right_elbow', 'left_wrist_hand', 'right_wrist_hand', 'left_hip', 'right_hip', 'left_knee', 'right_knee', 'left_ankle_foot', 'right_ankle_foot']) assert.ok(ids.has(id), id);
+  assert.equal(ids.size, 25);
+  assert.deepEqual(defaults.aliases.knees, ['left_knee', 'right_knee']);
   for (const id of ['heart', 'lungs', 'stomach', 'liver', 'kidneys', 'brain']) assert.equal(defaults.areas.find((a) => a.id === id).group, 'organ');
   assert.deepEqual(defaults.levels.map((l) => l.label), ['Fine', 'Watch', 'Problem']);
 });
@@ -89,6 +91,29 @@ test('validate: an override from Drive or a file is checked before use', () => {
   const withArea = { version: 1, areas: [{ id: 'skin', label: 'Skin', group: 'organ' }], questions: { outdoor_minutes: [{ area: 'skin', weight: 0.5, better: 'low' }] } };
   assert.deepEqual(validateOverride(withArea, defaults, questions), withArea);
   assert.deepEqual(tidyOverride({ version: 1, questions: { mood: defaults.questions.mood } }, defaults), emptyOverride());
+});
+
+test('aliases (B5): the default map\'s old pair ids are accepted; an override may add aliases; a bad one is refused', () => {
+  const raw = readJSON('site/data/body-map.json');
+  assert.deepEqual(validateMap(raw, questions).aliases, raw.aliases);
+  assert.throws(() => validateMap({ ...raw, extra: 1 }, questions), /unknown field extra/);
+  for (const aliases of [{ head: ['neck'] }, { kneecaps: ['nowhere'] }, { kneecaps: [] }, { kneecaps: 'left_knee' },
+    { kneecaps: ['left_knee', 'left_knee'] }, { 'Bad Id': ['left_knee'] }, []]) {
+    assert.throws(() => validateMap({ ...raw, aliases }, questions), /aliases/, JSON.stringify(aliases));
+    assert.throws(() => validateOverride({ version: 1, aliases }, defaults, questions), /aliases/, JSON.stringify(aliases));
+  }
+  const ok = { version: 1, questions: {}, aliases: { kneecaps: ['left_knee', 'right_knee'] } };
+  assert.deepEqual(validateOverride(ok, defaults, questions), ok);
+  // An alias may name an area the same override adds.
+  const withArea = { version: 1, questions: {}, areas: [{ id: 'skin', label: 'Skin', group: 'organ' }], aliases: { body_surface: ['skin'] } };
+  assert.deepEqual(validateOverride(withArea, defaults, questions), withArea);
+  assert.throws(() => validateOverride({ version: 1, aliases: {}, colours: {} }, defaults, questions), /unknown field: colours/);
+  const merged = mergeMapping(defaults, ok);
+  assert.deepEqual(merged.aliases.kneecaps, ['left_knee', 'right_knee']);
+  assert.deepEqual(merged.aliases.knees, ['left_knee', 'right_knee'], 'the default aliases stay');
+  assert.deepEqual(tidyOverride(ok, defaults), ok);
+  assert.deepEqual(tidyOverride({ version: 1, questions: {}, aliases: { knees: ['left_knee', 'right_knee'] } }, defaults), emptyOverride());
+  assert.equal(overrideWords(ok), 'Aliases changed.');
 });
 
 test('scores: the override changes the per-area scores the way it says', () => {

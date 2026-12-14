@@ -1,4 +1,4 @@
-import { kindsFor } from './body-score.mjs';
+import { kindsFor, areasFor } from './body-score.mjs';
 import { portrait, intensity } from './me-portrait.mjs';
 
 const kinds = { pain: 'Pain', stiff: 'Stiffness', weak: 'Weakness' };
@@ -7,9 +7,11 @@ const time = date => new Date(date).toLocaleTimeString('en-GB', { hour:'2-digit'
 // The column caption has room for hours and minutes on a phone; the button's name keeps the seconds.
 const clock = date => new Date(date).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
 const same = (p, key) => p.area === key.area && p.kind === key.kind;
-const valueAt = (entries, key) => entries?.find(p => same(p, key))?.level;
-export function readingsFor(visits, key) {
-  return visits.map(v => ({ at:v.at, source:v.source, level:valueAt(v.pains,key) }))
+// With the map, an older entry on an old pair id ("knees", before left and right) reads for each side it stands for.
+const valueAt = (entries, key, map) => (entries?.find(p => same(p, key)) ??
+  (map ? entries?.find(p => p.kind === key.kind && p.area !== key.area && areasFor(map, p.area).includes(key.area)) : undefined))?.level;
+export function readingsFor(visits, key, map) {
+  return visits.map(v => ({ at:v.at, source:v.source, level:valueAt(v.pains,key,map) }))
     .sort((a,b) => Date.parse(a.at)-Date.parse(b.at));
 }
 
@@ -31,7 +33,7 @@ function examples() {
   return [3,6,8,5].map((level,i) => {
     const date = new Date();
     date.setDate(date.getDate() - (4-i)*2);
-    return { at:date.toISOString(), source:'Sample', pains:[{area:'knees',kind:'pain',level}] };
+    return { at:date.toISOString(), source:'Sample', pains:[{area:'right_knee',kind:'pain',level}] };
   });
 }
 
@@ -87,7 +89,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
   const sample = !live && button('Try sample history',()=>{
     state.samples=!state.samples;
     state.kind='pain';
-    select('knees');
+    select('right_knee');
   },{class:'me-link'});
   const record = button('Record in this tab',()=>{
     const p = body.pains.find(e=>same(e,state));
@@ -123,9 +125,9 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
   }
   function history() {
     // Samples are a rehearsal overlay, never inserted into the draft, store or report.
-    const fixtures=(!live && state.samples && state.area==='knees' && state.kind==='pain') ? samples : [];
+    const fixtures=(!live && state.samples && state.area==='right_knee' && state.kind==='pain') ? samples : [];
     const logs=state.log.filter(v=>valueAt(v.pains,state)!=null);
-    return readingsFor([...fixtures,...saved,...logs],state);
+    return readingsFor([...fixtures,...saved,...logs],state,body.map);
   }
   function paint() {
     const {area,kind,view}=state;
@@ -150,7 +152,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     savedLabel.hidden=!!past || !visit;
     savedLabel.textContent=visit ? 'Last saved · '+visit.level+'/10 · '+new Date(visit.at).toLocaleDateString(
       'en-GB',{day:'numeric',month:'short',year:'numeric'})+' ↗' : '';
-    context.textContent=area==='knees'?'Either knee selects the same rating for both knees.':'The colours show your own ratings.';
+    context.textContent='The colours show your own ratings.';
     const earlier = past ? series.slice(0,series.findIndex(p=>p.at===past.at&&p.source===past.source)) :
       logged ? series.slice(0,-1) : series;
     trend.textContent=changeText(earlier,active);
@@ -160,7 +162,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     clear.disabled=draft==null;
     record.disabled=draft==null||!!logged;
     if (sample) {
-      sample.hidden=area!=='knees' || kind!=='pain';
+      sample.hidden=area!=='right_knee' || kind!=='pain';
       sample.textContent=state.samples?'Hide sample history':'Try sample history';
     }
     const all=series.concat(logged ? [] : [{source:'Now',level:draft}]);

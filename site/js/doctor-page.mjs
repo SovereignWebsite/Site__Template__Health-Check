@@ -15,7 +15,7 @@ const el = (tag, text, attrs = {}) => {
 };
 const dateText = t => new Date(t + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-// Per-area change between two checks: "Knees: from watch to problem" (R10-03: "from" so "no answer to watch" is not read as one phrase), only for areas whose level differs.
+// Per-area change between two checks: "Right knee: from watch to problem" (R10-03: "from" so "no answer to watch" is not read as one phrase), only for areas whose level differs.
 export function areaChanges(prev, cur, questions, map) {
   const levels = c => scores(c.a, questions, map, c.p.map(([area, level, kind]) => ({ area, level, kind })));
   const before = levels(prev), after = levels(cur), out = [];

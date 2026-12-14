@@ -54,33 +54,33 @@ test('R8-05: every area on the figure is a named button, one Tab stop with arrow
   assert.deepEqual(regions.filter(g => g.getAttribute('tabindex') === '0'), [byArea(KEY_ORDER[1])]);
   byArea(KEY_ORDER[0]).emit('keydown', { key: 'ArrowUp' });
   assert.equal(doc.active, byArea(KEY_ORDER.at(-1)), 'wraps round');
-  byArea('knees').emit('keydown', { key: 'Enter' });
-  assert.equal(select.value, 'knees');
+  byArea('right_knee').emit('keydown', { key: 'Enter' });
+  assert.equal(select.value, 'right_knee');
   assert.equal(doc.active, select, 'Enter moves on to the form, with the area chosen');
   byArea('heart').emit('keydown', { key: ' ' });
   assert.equal(select.value, 'heart');
-  byArea('ankles_feet').emit('click');
-  assert.equal(select.value, 'ankles_feet');
+  byArea('left_ankle_foot').emit('click');
+  assert.equal(select.value, 'left_ankle_foot');
 });
 
 test('R8-05: the name gives the level and any pain entered', () => {
   assert.equal(regionName('Knees', 'Problem', [{ kind: 'pain', level: 7 }]), 'Knees, Problem: pain 7 of 10');
   assert.equal(regionName('Neck', undefined), 'Neck, no answer yet');
   const { p, byArea, select } = panel();
-  select.value = 'knees';
+  select.value = 'right_knee';
   p.root.all().find(e => e.id === 'pain-level').value = '8';
   p.root.all().find(e => e.tagName === 'button' && /Add to my body map/.test(e.textContent)).emit('click');
-  assert.match(byArea('knees').getAttribute('aria-label'), /^Knees, \w+: pain 8 of 10$/);
+  assert.match(byArea('right_knee').getAttribute('aria-label'), /^Right knee, \w+: pain 8 of 10$/);
 });
 
-test('Choosing a knee leaves it unrated. Lowering a value previews the correction before Add.', () => {
+test('Choosing the right knee leaves it unrated. Lowering a value previews the correction before Add.', () => {
   const { p, byArea } = panel();
-  const knee = byArea('knees'), level = p.root.querySelector('#pain-level');
+  const knee = byArea('right_knee'), level = p.root.querySelector('#pain-level');
   const output = p.root.all().find(e => e.tagName === 'output');
   const add = p.root.all().find(e => e.tagName === 'button' && /Add to my body map/.test(e.textContent));
   knee.emit('click');
   assert.equal(output.textContent, '–');
-  assert.equal(knee.getAttribute('aria-label'), 'Knees, no answer yet');
+  assert.equal(knee.getAttribute('aria-label'), 'Right knee, no answer yet');
   assert.deepEqual(p.pains, []);
   level.value = '8';
   level.emit('input');
@@ -88,7 +88,7 @@ test('Choosing a knee leaves it unrated. Lowering a value previews the correctio
   assert.equal(knee.getAttribute('data-level'), 'Problem');
   level.value = '2';
   level.emit('input');
-  assert.equal(knee.getAttribute('aria-label'), 'Knees, Fine: pain 2 of 10');
+  assert.equal(knee.getAttribute('aria-label'), 'Right knee, Fine: pain 2 of 10');
   assert.equal(p.pains[0].level, 8);
   const box = p.root.querySelector('.pain-box');
   box.open = false;
@@ -99,19 +99,19 @@ test('Choosing a knee leaves it unrated. Lowering a value previews the correctio
   level.value = '0';
   level.emit('input');
   add.emit('click');
-  assert.deepEqual(p.pains, [{ area: 'knees', kind: 'pain', level: 0 }]);
+  assert.deepEqual(p.pains, [{ area: 'right_knee', kind: 'pain', level: 0 }]);
   assert.equal(output.textContent, '0');
-  p.root.all().find(e => e.tagName === 'button' && /Remove Knees/.test(e.textContent)).emit('click');
+  p.root.all().find(e => e.tagName === 'button' && /Remove Right knee/.test(e.textContent)).emit('click');
   assert.equal(output.textContent, '–');
   assert.equal(knee.getAttribute('data-level'), 'none');
 });
 
 test('The compact editor follows incoming ratings and preserves other symptoms and questionnaire signals', () => {
   const { p, byArea, select } = panel();
-  const knee = byArea('knees'), level = p.root.querySelector('#pain-level'), kind = p.root.querySelector('#pain-kind');
+  const knee = byArea('right_knee'), level = p.root.querySelector('#pain-level'), kind = p.root.querySelector('#pain-kind');
   knee.emit('click');
-  const pain = { area: 'knees', kind: 'pain', level: 9 };
-  p.update({}, '', true, [pain, { area: 'knees', kind: 'stiff', level: 4 }]);
+  const pain = { area: 'right_knee', kind: 'pain', level: 9 };
+  p.update({}, '', true, [pain, { area: 'right_knee', kind: 'stiff', level: 4 }]);
   assert.equal(level.value, '9');
   level.value = '1';
   level.emit('input');
@@ -120,7 +120,7 @@ test('The compact editor follows incoming ratings and preserves other symptoms a
   kind.emit('change');
   assert.equal(level.value, '4');
   assert.equal(knee.getAttribute('data-level'), 'Problem');
-  select.value = 'hips';
+  select.value = 'right_hip';
   select.emit('change');
   assert.match(level.getAttribute('aria-valuetext'), /Unrated/);
   knee.emit('click');
@@ -130,7 +130,7 @@ test('The compact editor follows incoming ratings and preserves other symptoms a
   level.emit('input');
   assert.equal(knee.getAttribute('data-level'), 'Problem');
   p.update({}, '', false, [pain]);
-  assert.equal(knee.getAttribute('aria-label'), 'Knees, Problem: pain 9 of 10');
+  assert.equal(knee.getAttribute('aria-label'), 'Right knee, Problem: pain 9 of 10');
   p.reset();
   assert.equal(knee.getAttribute('data-level'), 'none');
   assert.match(level.getAttribute('aria-valuetext'), /Unrated/);
@@ -141,21 +141,24 @@ test('The folded figure separates a reported rating from the calculated map band
   const header = p.root.children[0];
   const reported = header.querySelector('.body-reading');
   assert.ok(reported.hidden);
-  p.update({}, '', true, [{ area: 'knees', kind: 'pain', level: 3 }]);
+  p.update({}, '', true, [{ area: 'right_knee', kind: 'pain', level: 3 }]);
   assert.equal(p.root.open, false);
-  assert.equal(reported.textContent, 'Reported · Knees pain 3/10');
-  assert.match(p.root.textContent, /Map · Knees · Watch/);
-  p.update({ exercise_days: 0 }, '', true, [{ area: 'knees', kind: 'pain', level: 0 }]);
-  assert.equal(reported.textContent, 'Reported · Knees pain 0/10');
-  assert.match(p.root.textContent, /Map · Knees · Problem/);
-  byArea('knees').emit('click');
+  assert.equal(reported.textContent, 'Reported · Right knee pain 3/10');
+  assert.match(p.root.textContent, /Map · Right knee · Watch/);
+  p.update({ exercise_days: 0 }, '', true, [{ area: 'right_knee', kind: 'pain', level: 0 }]);
+  assert.equal(reported.textContent, 'Reported · Right knee pain 0/10');
+  assert.match(p.root.textContent, /Map · Right knee · Problem/);
+  byArea('right_knee').emit('click');
   const slider = p.root.querySelector('#pain-level');
   slider.value = '6';
   slider.emit('input');
-  assert.equal(reported.textContent, 'Preview · Knees pain 6/10');
+  assert.equal(reported.textContent, 'Preview · Right knee pain 6/10');
   p.update({}, '', false, []);
   assert.ok(reported.hidden);
   assert.equal(reported.textContent, '');
+  // A saved entry from before left and right reads as both knees (B5).
+  p.update({}, '', false, [{ area: 'knees', kind: 'pain', level: 3 }]);
+  assert.equal(reported.textContent, 'Reported · Knees (both) pain 3/10');
 });
 
 test('R8-04: each part of every area has a hit target at least 24 px across at a 240 px wide figure', () => {
@@ -175,6 +178,35 @@ test('R8-04: each part of every area has a hit target at least 24 px across at a
     ['rect', { x: 67, y: 48.5, width: 26, height: 26, rx: 3 }], 'centred on the part it stands for');
 });
 
+test('Left and right (B5): each side is its own area, drawn on the correct side, and an older "knees" entry colours both', () => {
+  const { p, regions, byArea } = panel();
+  assert.equal(regions.length, 25);
+  // The centre of each drawn shape of an area (its hit shapes left out).
+  const centres = id => byArea(id).children.filter(c => c instanceof El && c.tagName !== 'title' && c.getAttribute('class') !== 'hit')
+    .map(c => c.tagName === 'rect' ? Number(c.getAttribute('x')) + Number(c.getAttribute('width')) / 2 : Number(c.getAttribute('cx')));
+  // The front view faces the viewer (centred on x 80): the person's right side is on the viewer's left.
+  for (const part of ['shoulder', 'arm', 'elbow', 'wrist_hand', 'hip', 'knee', 'ankle_foot']) {
+    assert.ok(centres('right_' + part).every(x => x < 80) && centres('left_' + part).every(x => x > 80), part);
+  }
+  assert.ok(KEY_ORDER.indexOf('right_knee') < KEY_ORDER.indexOf('left_knee'), 'arrow keys go from the viewer\'s left');
+  assert.equal(new Set(KEY_ORDER).size, 25);
+  // A saved check from before the split: one entry for both knees.
+  p.update({}, '', false, [{ area: 'knees', kind: 'pain', level: 8 }]);
+  for (const id of ['left_knee', 'right_knee']) {
+    assert.equal(byArea(id).getAttribute('data-level'), 'Problem', id);
+    assert.match(byArea(id).getAttribute('aria-label'), /: pain 8 of 10$/);
+  }
+  assert.equal(byArea('left_hip').getAttribute('data-level'), 'none');
+  // A new entry on the right knee colours only the right knee.
+  p.update({}, '', false, [{ area: 'right_knee', kind: 'pain', level: 8 }]);
+  assert.equal(byArea('right_knee').getAttribute('data-level'), 'Problem');
+  assert.equal(byArea('left_knee').getAttribute('data-level'), 'none');
+  // The draft's list names an older entry as what it was.
+  p.update({}, '', true, [{ area: 'knees', kind: 'pain', level: 5 }]);
+  const list = p.root.querySelector('.pain-list');
+  assert.match(list.textContent, /^Knees \(both\): Pain 5 of 10/);
+});
+
 test('R8-02: the line after an entry is true for that entry, and empty when there is nothing to say', () => {
   const quick = quickSet(questions, map, 8);
   const links = q => map.questions[q.id] ?? [];
@@ -184,7 +216,7 @@ test('R8-02: the line after an entry is true for that entry, and empty when ther
   assert.ok(area, 'an area the quick check already covers');
   const covers = id => quick.some(q => links(q).some(l => l.area === id)) ? 'quick' : '';
   assert.equal(adaptNote({ entry: { area }, n: 0 }, label(area), covers), 'The quick check already covers ' + label(area) + '.');
-  assert.equal(adaptNote({ entry: { area: 'knees' }, n: 1 }, 'Knees', covers), 'Added 1 question about Knees');
+  assert.equal(adaptNote({ entry: { area: 'right_knee' }, n: 1 }, 'Right knee', covers), 'Added 1 question about Right knee');
   assert.equal(adaptNote({ entry: { area: 'x' }, n: 0 }, 'Elsewhere', () => ''),
     'No question in this check is about Elsewhere; it stays on your body map.');
   assert.equal(adaptNote({ entry: { area: 'x' }, n: 0 }, 'Hips', () => 'Knees'), 'The questions added for Knees already cover Hips.');
@@ -201,9 +233,9 @@ test('R8-02: the line clears as soon as the next entry begins', async () => {
   assert.ok(root && body.quick);
   const box = root.querySelector('.pain-box'), line = box.next, select = root.querySelector('#pain-area');
   const add = root.all().find(e => e.tagName === 'button' && /Add to my body map/.test(e.textContent));
-  select.value = 'knees';
+  select.value = 'right_knee';
   add.emit('click');
-  assert.match(line.textContent, /Knees/);
+  assert.match(line.textContent, /Right knee/);
   assert.equal(line.hidden, false);
   select.value = 'lower_back';
   select.emit('change');
@@ -211,7 +243,7 @@ test('R8-02: the line clears as soon as the next entry begins', async () => {
   assert.equal(line.hidden, true);
   add.emit('click');
   assert.match(line.textContent, /Lower back/);
-  assert.doesNotMatch(line.textContent, /Knees/);
+  assert.doesNotMatch(line.textContent, /Right knee/);
   root.all().find(e => e.getAttribute('data-area') === 'heart').emit('click');
   assert.equal(line.textContent, '', 'a tap on the figure starts a new entry too');
 });

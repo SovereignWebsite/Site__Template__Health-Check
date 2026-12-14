@@ -5,7 +5,8 @@ import { createDriveStore } from '../site/js/drive-store.mjs';
 import { headerRow, PAIN_COLUMNS, PAIN_CONFIG_FILE } from '../site/js/store.mjs';
 import { isEncrypted, createDataKey, importDataKey } from '../site/js/crypto.mjs';
 import { syntheticUsers } from '../site/js/synthetic.mjs';
-import { cleanPains, toPainRows, fromPainRows } from '../site/js/pain-store.mjs';
+import { cleanPains, toPainRows, fromPainRows, PAIR_IDS } from '../site/js/pain-store.mjs';
+import { scores } from '../site/js/body-score.mjs';
 import { questions, readJSON } from './helpers.mjs';
 
 const areaIds = readJSON('site/data/body-map.json').areas.map(a => a.id);
@@ -35,7 +36,7 @@ test('Pains: saved to their own spreadsheet, encrypted, read back; the answers s
   await drive.signIn();
   await drive.grantDrive();
   await drive.save(response);
-  const pains = [{ area: 'knees', level: 7, kind: 'pain' }, { area: 'lower_back', level: 4, kind: 'stiff' }];
+  const pains = [{ area: 'right_knee', level: 7, kind: 'pain' }, { area: 'lower_back', level: 4, kind: 'stiff' }];
   const saved = await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains, areaIds });
   assert.equal(saved.created, 2);
   assert.deepEqual(saved.pains, pains);
@@ -57,7 +58,7 @@ test('Pains: saved to their own spreadsheet, encrypted, read back; the answers s
     assert.equal(savedAt, response.savedAt);
     assert.equal(entry, String(i));
     for (const cell of [area, level, kind]) assert.ok(isEncrypted(cell), 'area, level and kind are encrypted');
-    assert.ok(!JSON.stringify(row).includes('knees'));
+    assert.ok(!JSON.stringify(row).includes('knee'));
   }
 
   // Read back now, and again after history.
@@ -86,29 +87,61 @@ test('Pains: none entered writes nothing, and invalid entries are refused before
   await drive.save(response);
   assert.equal((await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [], areaIds })).created, 0);
   assert.deepEqual(creates, ['Health check responses']);
-  for (const bad of [{ area: 'tail', level: 3, kind: 'pain' }, { area: 'knees', level: 11, kind: 'pain' },
-    { area: 'knees', level: 2.5, kind: 'pain' }, { area: 'knees', level: 3, kind: 'itch' }]) {
+  // An old pair id is readable but never written: a new entry names its side.
+  for (const bad of [{ area: 'tail', level: 3, kind: 'pain' }, { area: 'right_knee', level: 11, kind: 'pain' },
+    { area: 'right_knee', level: 2.5, kind: 'pain' }, { area: 'right_knee', level: 3, kind: 'itch' }, { area: 'knees', level: 3, kind: 'pain' }]) {
     await assert.rejects(drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [bad], areaIds }), e => e.code === 'invalid_pain');
   }
   assert.deepEqual(creates, ['Health check responses']);
-  assert.deepEqual(cleanPains([{ area: 'knees', level: 3, kind: 'pain' }, { area: 'knees', level: 5, kind: 'pain' }], areaIds),
-    [{ area: 'knees', level: 3, kind: 'pain' }]);
+  assert.deepEqual(cleanPains([{ area: 'right_knee', level: 3, kind: 'pain' }, { area: 'right_knee', level: 5, kind: 'pain' }], areaIds),
+    [{ area: 'right_knee', level: 3, kind: 'pain' }]);
+  assert.deepEqual(cleanPains([{ area: 'right_knee', level: 3, kind: 'pain' }, { area: 'left_knee', level: 0, kind: 'pain' }], areaIds).length, 2);
 });
 
 test('Pains: a cell moved to another row, column or file does not open', async () => {
   const key = await importDataKey((await createDataKey()).record);
   const rows = await toPainRows(key, 'sheetA', 'check1', '2026-12-13T10:00:00.000Z',
-    [{ area: 'knees', level: 7, kind: 'pain' }, { area: 'neck', level: 2, kind: 'weak' }]);
-  assert.deepEqual(await fromPainRows(key, 'sheetA', rows), { check1: [{ area: 'knees', level: 7, kind: 'pain' }, { area: 'neck', level: 2, kind: 'weak' }] });
+    [{ area: 'right_knee', level: 7, kind: 'pain' }, { area: 'neck', level: 2, kind: 'weak' }]);
+  assert.deepEqual(await fromPainRows(key, 'sheetA', rows), { check1: [{ area: 'right_knee', level: 7, kind: 'pain' }, { area: 'neck', level: 2, kind: 'weak' }] });
   await assert.rejects(fromPainRows(key, 'sheetB', rows));
   await assert.rejects(fromPainRows(key, 'sheetA', [{ ...rows[0], area: rows[1].area }]));
   await assert.rejects(fromPainRows(key, 'sheetA', [{ ...rows[0], level: rows[0].area }]));
   await assert.rejects(fromPainRows(key, 'sheetA', [{ ...rows[0], area: 'knees' }]));
   // N1: a value that decrypts but is not a valid entry fails closed.
-  const bad = await toPainRows(key, 'sheetA', 'check2', '2026-12-13T10:00:00.000Z', [{ area: 'knees', level: 7, kind: 'pain' }]);
-  assert.deepEqual(await fromPainRows(key, 'sheetA', bad, ['knees']), { check2: [{ area: 'knees', level: 7, kind: 'pain' }] });
+  const bad = await toPainRows(key, 'sheetA', 'check2', '2026-12-13T10:00:00.000Z', [{ area: 'right_knee', level: 7, kind: 'pain' }]);
+  assert.deepEqual(await fromPainRows(key, 'sheetA', bad, ['right_knee']), { check2: [{ area: 'right_knee', level: 7, kind: 'pain' }] });
   await assert.rejects(fromPainRows(key, 'sheetA', bad, ['neck']));
   for (const v of [{ area: 'knees', level: 11, kind: 'pain' }, { area: 'knees', level: 2.5, kind: 'pain' }, { area: 'knees', level: 3, kind: 'sore' }, { area: 'Knees!', level: 3, kind: 'pain' }]) {
     await assert.rejects(fromPainRows(key, 'sheetA', await toPainRows(key, 'sheetA', 'check3', '2026-12-13T10:00:00.000Z', [v])));
   }
+});
+
+test('Left and right (B5): an entry saved under the old "knees" id still reads, and colours both knees', async t => {
+  const key = await importDataKey((await createDataKey()).record);
+  const map = readJSON('site/data/body-map.json');
+  // Written as a build before the split wrote it.
+  const rows = await toPainRows(key, 'sheetA', 'check1', '2026-12-12T10:00:00.000Z', [{ area: 'knees', level: 7, kind: 'pain' }]);
+  for (const ids of [undefined, areaIds]) {
+    assert.deepEqual(await fromPainRows(key, 'sheetA', rows, ids), { check1: [{ area: 'knees', level: 7, kind: 'pain' }] });
+  }
+  for (const old of PAIR_IDS) assert.ok(map.aliases[old], old);
+  // An id that is neither an area nor an old pair id still fails closed.
+  const unknown = await toPainRows(key, 'sheetA', 'c9', '2026-12-12T10:00:00.000Z', [{ area: 'kneecaps', level: 1, kind: 'pain' }]);
+  await assert.rejects(fromPainRows(key, 'sheetA', unknown, areaIds));
+  assert.deepEqual(scores({}, questions, map, (await fromPainRows(key, 'sheetA', rows, areaIds)).check1), { left_knee: 0.7, right_knee: 0.7 });
+
+  // Through the store: a sheet holding an older "knees" entry still lists, and a later check saves beside it.
+  t.mock.method(globalThis, 'fetch', () => { throw Error('A rehearsal must stay offline'); });
+  const { drive } = watched();
+  await drive.signIn();
+  await drive.grantDrive();
+  await drive.save(response);
+  await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'knees', level: 6, kind: 'pain' }], areaIds: ['knees'] });
+  await drive.save(other);
+  const now = [{ area: 'right_knee', level: 7, kind: 'pain' }];
+  assert.deepEqual((await drive.savePains({ checkId: other.id, savedAt: other.savedAt, pains: now, areaIds })).pains, now);
+  const listed = await drive.pains();
+  assert.deepEqual(listed[response.id], [{ area: 'knees', level: 6, kind: 'pain' }]);
+  assert.deepEqual(listed[other.id], now);
+  assert.deepEqual(scores({}, questions, map, listed[other.id]), { right_knee: 0.7 }, 'the new entry colours the right knee only');
 });
