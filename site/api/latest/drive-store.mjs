@@ -8,7 +8,7 @@ import { forgetDevice, forgetEarlierVersions } from './device.mjs';
 import { GoogleStore, sheetRowOk } from './store.mjs';
 import { createDataKey } from './crypto.mjs';
 import { DriveStoreError } from './drive-error.mjs';
-import { validateAnswers, tidyAnswers } from './questionnaire.mjs';
+import { validateAnswers, tidyAnswers, textAnswerError } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
 import { typedScoreError, canonicalScore, typedDateError, typedNote, noonOf, typedRow, typedItem, holdsTyped, markedTyped } from './typed-score.mjs';
 import { savePains, listPains } from './pain-store.mjs';
@@ -794,6 +794,10 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     //   former() -> { items: [item], unreadable }: the rows of the spreadsheets this handle used before a reopen(), each
     //               checked as list() checks one; unreadable: how many of those spreadsheets could not be read, or held
     //               rows not sealed as enc3 (left out, review HC57-3)
+    // list() leaves out a row it cannot trust as a whole and names its id in the result's skipped (not enumerable): a
+    // row not sealed as enc3, and (v0.8, review HC74-2) a row whose text answer this version refuses (an older page,
+    // which checks no text, wrote it), also named in the result's unreadable. The other rows read as before; a page that
+    // lists rows says how many were left out. save() and saveTyped() refuse such a row's id (conflict).
     // A question with optional: true may be left null (every key is still given); the rest are checked as a check's.
     // Typed results (v0.8, typed-score.mjs): with options.typedScore = { label, min, max, step, earliest }, the sheet
     // also takes a score typed in from an old paper test instead of answers:
@@ -832,6 +836,11 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       // A text answer (v0.8) tidied as it is saved (questionnaire.mjs tidyAnswers: CRLF to LF, trimmed, empty is null),
       // so a row given again compares with the row read back.
       const tidy = item => (item && typeof item === 'object' && !Array.isArray(item) ? { ...item, answers: tidyAnswers(qs, item.answers) } : item);
+      // A stored row with a text answer (v0.8) that this version refuses: not a string, too long, or holding characters
+      // it does not accept. Only text answers are looked at; any other fault is still a changed record.
+      const texts = qs.filter(q => q.type === 'text');
+      const badText = item => !holdsTyped(qs, item.answers) && texts.some(q => item.answers && typeof item.answers === 'object' &&
+        textAnswerError(q, item.answers[q.id]) !== null);
       const rowsOf = async () => {
         if (!store.key) {
           if (await extra.find()) invalidRecord(); // a sheet of encrypted rows, and no key to open them
@@ -839,20 +848,25 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         }
         // A row saved twice (a lost reply, then the same append again) is kept once; the same id with other content
         // is a changed record.
-        const byId = new Map();
+        const byId = new Map(), unreadable = [];
         const listed = await extra.list();
         for (const { id, savedAt, label, answers, locked } of listed) {
           if (locked?.length) invalidRecord();
           const item = { id, savedAt, label, answers };
           // A typed score with answers beside it, or a record that does not check, was not written by this API.
           if (holdsTyped(qs, answers) && !sheetRowOk(qs, item, labelRule, typed)) invalidRecord();
+          // A text answer this version does not accept (an older page wrote it: v0.7 checks no text, review HC74-2)
+          // makes only its own row unreadable: it is left out and its id listed in skipped, as a row not sealed is.
+          if (badText(item)) { unreadable.push(String(id)); continue; }
           checkItem(item);
           const seen = byId.get(id);
           if (seen && !sameRow(seen, item)) invalidRecord();
           if (!seen) byId.set(id, item);
         }
         // Rows not sealed as enc3 (review HC58-1) are left out by the store and named here, never trusted.
-        return Object.defineProperty([...byId.values()].map(shown), 'skipped', { value: [...(listed.skipped || [])] });
+        // Rows with a text answer not accepted (review HC74-2) are named there too, and in unreadable on their own.
+        const out = Object.defineProperty([...byId.values()].map(shown), 'skipped', { value: [...(listed.skipped || []), ...unreadable] });
+        return Object.defineProperty(out, 'unreadable', { value: unreadable });
       };
       return Object.freeze({
         name: extra.name,
@@ -862,7 +876,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           const item = tidy(answered(given));
           checkItem(item);
           await open(true);
-          const old = (await rowsOf()).find(row => row.id === item.id);
+          const have = await rowsOf();
+          if (have.unreadable?.includes(item.id)) fail('conflict', `This row ID already belongs to a row of the ${extra.name} sheet that cannot be read.`);
+          const old = have.find(row => row.id === item.id);
           if (old && (old.typed || old.savedAt !== item.savedAt || old.label !== item.label || qs.some(q => old.answers[q.id] !== item.answers[q.id]))) {
             fail('conflict', `This row ID already belongs to different answers in the ${extra.name} sheet.`);
           }
@@ -912,7 +928,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           const item = typedRow(qs, { id: given.id, label: given.label, savedAt: noonOf(given.date), score: canonicalScore(typed, given.score), date: given.date, note });
           checkItem(item);
           await open(true);
-          const old = (await rowsOf()).find(row => row.id === item.id);
+          const have = await rowsOf();
+          if (have.unreadable?.includes(item.id)) fail('conflict', `This row ID already belongs to a row of the ${extra.name} sheet that cannot be read.`);
+          const old = have.find(row => row.id === item.id);
           const want = typedItem(qs, item);
           if (old && JSON.stringify(old) !== JSON.stringify(want)) {
             fail('conflict', `This row ID already belongs to a different row in the ${extra.name} sheet.`);
@@ -942,6 +960,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
             let bad = false;
             for (const { id, savedAt, label, answers } of rows) {
               const item = { id, savedAt, label, answers };
+              // A row with a text answer this version refuses (review HC74-2) stays behind; the rest go across.
+              if (badText(item)) { bad = true; continue; }
               if (!sheetRowOk(qs, item, labelRule, typed)) { good.length = 0; bad = true; break; }
               good.push(shown(item));
             }

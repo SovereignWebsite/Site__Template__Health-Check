@@ -46,8 +46,18 @@ export const textLength = (s) => [...s].length;
 // Control characters (Unicode Cc: C0, DEL and C1) other than newline and tab.
 const TEXT_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
 const LONE_SURROGATE = /\p{Cs}/u;
-// CRLF to LF, then trimmed. Anything but a string comes back as it is (and is refused by validateAnswers).
-export const normaliseText = (v) => (typeof v === 'string' ? v.replace(/\r\n/g, '\n').trim() : v);
+// Invisible characters that can hide or reorder what a note says (review HC74-5): the bidirectional controls (U+202A to
+// U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), the line and paragraph separators (U+2028, U+2029), zero width
+// space and non-joiner (U+200B, U+200C), word joiner (U+2060) and the byte order mark (U+FEFF).
+const TEXT_INVISIBLE = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\u2028\u2029\u200b\u200c\u2060\ufeff]/u;
+// The zero width joiner (U+200D) only joins two emoji (Extended_Pictographic), with an emoji variation selector
+// (U+FE0F) or a skin tone modifier (U+1F3FB to U+1F3FF) allowed before it, as in a family or a profession emoji.
+const JOINED = /(?<=\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]?)\u200d(?=\p{Extended_Pictographic})/gu;
+const LOOSE_JOINER = /\u200d/u;
+// CRLF to LF, then Unicode NFC (so a letter and its accent count as the one character they show), then trimmed. Anything
+// but a string comes back as it is (and is refused by validateAnswers). Counting and checking are done on this form,
+// and it is what is saved.
+export const normaliseText = (v) => (typeof v === 'string' ? v.replace(/\r\n/g, '\n').normalize('NFC').trim() : v);
 // Why a text answer is refused, or null when it is fine (an empty one is no answer, and fine).
 export function textAnswerError(q, v) {
   if (v === undefined || v === null) return null;
@@ -56,6 +66,7 @@ export function textAnswerError(q, v) {
   if (TEXT_CONTROL.test(t)) return 'Please use only letters, numbers, punctuation, new lines and tabs.';
   // Half of a character pair (a lone surrogate) cannot be saved as UTF-8 and read back the same.
   if (LONE_SURROGATE.test(t)) return 'Please check your answer: part of a character is missing.';
+  if (TEXT_INVISIBLE.test(t) || LOOSE_JOINER.test(t.replace(JOINED, ''))) return 'Please remove invisible formatting characters (such as text direction marks or zero width spaces).';
   const max = textMax(q);
   if (textLength(t) > max) return `Please keep it to ${max} characters or fewer.`;
   return null;
@@ -149,10 +160,12 @@ export function renderForm(form, questions) {
         );
         fs.append(box);
       } else if (q.type === 'text') {
-        // A labelled text area, with its character count beside it (counted as validateAnswers counts).
+        // A labelled text area, with its character count beside it (counted as validateAnswers counts: code points, after
+        // NFC). No maxlength attribute: a browser counts it in UTF-16 units, so it would cut a note of emoji short
+        // (review HC74-7); a note too long is refused with its reason instead.
         const box = el(doc, 'div', { class: 'q' });
         const id = fieldId(q);
-        const area = el(doc, 'textarea', { id, name: q.id, rows: 4, maxlength: textMax(q), placeholder: q.placeholder, 'aria-describedby': `${id}-hint ${id}-count ${id}-err` });
+        const area = el(doc, 'textarea', { id, name: q.id, rows: 4, placeholder: q.placeholder, 'aria-describedby': `${id}-hint ${id}-count ${id}-err` });
         const count = el(doc, 'p', { class: 'hint count', id: `${id}-count`, 'aria-live': 'polite' }, textCount(q, ''));
         area.addEventListener?.('input', () => { count.textContent = textCount(q, area.value); });
         box.append(el(doc, 'label', { for: id }, q.text), el(doc, 'p', { class: 'hint', id: `${id}-hint` }, hintText(q)), area, count,

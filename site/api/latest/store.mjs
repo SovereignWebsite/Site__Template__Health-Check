@@ -34,7 +34,7 @@
 
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers, normaliseText, TEXT_MAX } from './questionnaire.mjs';
-import { encryptField, sealField, decryptField, isEncrypted, importDataKey, fromBase64, SEALED_CELL_PREFIX, TYPED_CELL } from './crypto.mjs';
+import { encryptField, sealField, decryptField, isEncrypted, importDataKey, fromBase64, SEALED_CELL_PREFIX, TYPED_CELL, LONG_CELL } from './crypto.mjs';
 import { checkTypedScore, typedAnswersOk } from './typed-score.mjs';
 import { checkPersonKeysRecord } from './person-keys.mjs';
 import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.11.0/index.mjs';
@@ -263,10 +263,14 @@ function readSealed(questions, header, rows, open) {
 // cell, padded (crypto.mjs padJson), an empty one too (as null), whatever q.confidential says; it is tidied first
 // (normaliseText), so the cell holds exactly the string that reads back.
 // carrier (v0.8, a further sheet that takes typed scores): the id of the question whose cell may hold a typed score;
-// that cell is padded to TYPED_CELL bytes in every row (crypto.mjs sealField least), answered or typed alike.
+// that cell is padded to TYPED_CELL bytes in every row (crypto.mjs sealField least), answered or typed alike, a text
+// question there too. Every other text answer, an empty one too, is padded to exactly LONG_CELL bytes, enc2 or enc3
+// (review HC74-1). resp.longCells (v0.8, a further sheet only): the ids of other cells of this row that hold a text
+// value, padded the same way; the entry log names its value and previous cells so for an answer to a text question.
 export async function toRow(questions, resp, key, sheet, { encryptAll = false, sealed = false, carrier = null } = {}) {
   const cells = [resp.id, resp.savedAt, resp.label || ''];
   if (sealed && !key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
+  const long = new Set(sealed && Array.isArray(resp.longCells) ? resp.longCells : []);
   for (const q of questions) {
     let v = resp.answers?.[q.id];
     if (q.type === 'text' && typeof v === 'string') v = normaliseText(v);
@@ -278,7 +282,7 @@ export async function toRow(questions, resp, key, sheet, { encryptAll = false, s
     if (sealed) {
       const value = v === undefined || v === '' ? null : v;
       cells.push(await sealField(key, { sheet, responseId: String(resp.id), fieldId: q.id, savedAt: String(resp.savedAt) }, value,
-        { least: q.id === carrier ? TYPED_CELL : 0 }));
+        { least: q.id === carrier ? TYPED_CELL : q.type === 'text' || long.has(q.id) ? LONG_CELL : 0 }));
       continue;
     }
     if (v === undefined || v === null || v === '') { cells.push(''); continue; }
@@ -661,7 +665,8 @@ const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(id
 const RESPONSE_LABEL = /^(?:Test Person [0-9]{2,6} \(synthetic\)|Test entry \(typed by hand\)|Synthetic test visit)$/;
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 
-// A text answer's cell is padded to at least LONG_CELL bytes when long (crypto.mjs padJson): up to 2752 base64 characters.
+// A text answer's cell is padded to exactly LONG_CELL bytes (crypto.mjs padJson, review HC74-1): 2752 base64 characters
+// with its tag. Shorter ones, written while v0.8 was in progress, still pass.
 const ENC2_CELL = /^enc2:[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]{22,86}={0,2}$/;
 const ENC2_TEXT_CELL = /^enc2:[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]{22,2752}={0,2}$/;
 function checkStoredAnswer(q, cell, encrypted) {

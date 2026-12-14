@@ -2395,3 +2395,46 @@ test('Text answers in Sharing: Select all leaves the note out; ticked, it goes i
   assert.ok(ui.screen.textContent.includes(noteQ.text + '  ' + note), 'in the preview, in full');
   assert.equal(decodePayload(link(), qs, AREA_MAP).c.at(-1).a.note, note, 'in the link, exactly');
 });
+
+// Review HC74-4: with the history included, ticking a note also sends each earlier check's note, so the tick lists them
+// in full with their dates, as text nodes, as the review screen lists every earlier check (HC71-1).
+test('Text answers in Sharing: the note\'s tick lists the earlier checks\' notes it would also send', async t => {
+  const qs = [...questions, noteQ];
+  const ui = await visit(t, false, liveOrigin, '', { qs });
+  await ui.click('Fill with sample answers');
+  const first = 'Fictional: the <b>first</b> note.', second = 'Fictional: the second note.';
+  let area = textArea(ui, 'note');
+  area.value = first;
+  area.emit('change');
+  await ui.click('Save encrypted check');
+  await ui.click('Review');
+  await ui.click('Change: ' + noteQ.text);
+  area = textArea(ui, 'note');
+  area.value = second;
+  area.emit('change');
+  await ui.click('Save encrypted check');
+  await ui.click('Choose answers to share');
+  const listed = () => findAll(ui.screen, e => e.attributes?.get('class') === 'share-earlier-notes')[0];
+  assert.equal(listed(), undefined, 'the history is not included yet: nothing else goes with the note');
+  const [all, past] = ui.checks();
+  ui.tick(all);
+  assert.equal(past.checked, true);
+  assert.match(ui.screen.textContent, /Ticked, this also sends your note from 1 earlier check, oldest first:/);
+  const items = findAll(listed(), e => e.tagName === 'LI');
+  assert.equal(items.length, 1);
+  assert.ok(items[0].textContent.includes(first), 'the earlier note in full');
+  assert.match(items[0].children[0].textContent, /\d{4}/, 'with its date');
+  const note = findAll(items[0], e => e.attributes?.get('class') === 'share-note')[0];
+  assert.ok(note.children.every(c => typeof c === 'string'), 'a text node, never markup');
+  assert.ok(ui.screen.textContent.includes(second), 'and this check\'s note beside the tick');
+  // Without the history, the list goes.
+  past.checked = false; await past.emit('change');
+  assert.equal(listed(), undefined);
+  assert.doesNotMatch(ui.screen.textContent, /also sends your note/);
+  // Ticked with the history, the link carries both notes, as listed.
+  past.checked = true; await past.emit('change');
+  ui.tick(ui.checks().find(b => b.name === 'note'));
+  await ui.click('Preview report');
+  const link = findAll(ui.screen, e => e.tagName === 'PRE')[0].textContent.match(/#d=([A-Za-z0-9_.-]+)$/)[1];
+  assert.deepEqual(decodePayload(link, qs, AREA_MAP).c.map(c => c.a.note), [first, second]);
+});

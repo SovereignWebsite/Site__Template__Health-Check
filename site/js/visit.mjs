@@ -1403,7 +1403,9 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   // Give an agent access (B6, decided by the owner on 13 Dec 2026): the person pastes or scans the agent's key, checks
   // its fingerprint against what the agent shows, reads what it means, ticks to confirm, and gets the grant as text and
   // a QR code for the agent. One key for all data for now. Marking a grant revoked does not take back the key.
-  const AGENT_WARNING = 'This gives that agent the key to all your health data in this site. Anything it decrypts is sent to that agent\'s provider (for example Anthropic or OpenAI). You cannot take a key back once given; marking it revoked stops this site listing it, and only a key rotation (coming later) shuts it out.';
+// Review HC74-8: what the data key in a grant opens, in one sentence, here and on /agent-access/.
+const AGENT_KEY_COVERS = 'A grant gives the agent your data key, which opens every answer you have saved here, your notes and typed results included.';
+const AGENT_WARNING = 'This gives that agent the key to all your health data in this site. Anything it decrypts is sent to that agent\'s provider (for example Anthropic or OpenAI). You cannot take a key back once given; marking it revoked stops this site listing it, and only a key rotation (coming later) shuts it out.';
   // The live Google visit follows the site's configuration, config.agentAccess (v0.5; off by default: cl-1.health.conductor,
   // 14 Dec 09:19Z, the cell's phase-one rule: health data stays in the person's browser and Drive; handing the data key
   // to an AI provider waits for Dinis's decision after a security review). Dinis Cruz decided on 14 Dec 2026: "yes agent
@@ -1439,6 +1441,7 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     return h('section', { class: 'data-agents', 'aria-labelledby': 'data-agents' },
       h('h3', { id: 'data-agents' }, 'Give an agent access'),
       p('An AI agent you use (such as Claude or ChatGPT, with access to your Google Drive) can read your encrypted data only if you give it your data key. It is off until you do. The agent shows you its key; you check it here and hand it a grant that only that agent can open.'),
+      p(AGENT_KEY_COVERS),
       p(h('a', { href: '../agent-access/' }, 'How agent access works, step by step'), 'hint'),
       !live && p('In the rehearsal everything stays in this tab: use Example agent to try it with a fictional agent.', 'hint'),
       grantsFailed && p('Your grants list could not be read just now. Refresh stored data to try again.', 'warning'),
@@ -1535,6 +1538,7 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
         p('This grant is too long for a QR code: use the text.', 'hint'),
       example && p(opened === 32 ? 'In this tab, the example agent opened the grant with its own private key: it now holds this rehearsal\'s 32-byte data key and could read every encrypted cell.' :
         'The example agent could not open the grant.', 'note'),
+      p(AGENT_KEY_COVERS, 'hint'),
       p(AGENT_WARNING, 'hint'),
       actions(btn('Back to My data', inspect)));
   }
@@ -2002,10 +2006,26 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     const goes = h('p', { class: 'note share-goes', 'aria-live': 'polite' });
     const allWords = h('span', {}), pastWords = h('span', {});
     const checksWords = n => n === 1 ? '1 earlier check' : n + ' earlier checks';
+    // Under each note's tick (review HC74-4): with the history included, ticking the note also sends the note of each
+    // earlier check the link carries, so those are listed in full with their dates (oldest first), as text nodes, as the
+    // review screen lists every earlier check (HC71-1). Counted after fitPayload's limits, with this note ticked.
+    const earlierNotes = [];
+    const fillNotes = () => {
+      for (const [q, slot] of earlierNotes) {
+        if (!pastTick || !include.earlier) { slot.replaceChildren(); continue; }
+        const made = fitPayload(questions, rows, current, new Set([...selected, q.id]), savedPains, include);
+        const notes = earlierChecks(made.data).flatMap(c => c.answers.filter(([id, v]) => id === q.id && typeof v === 'string').map(([, v]) => [c.date, v]));
+        slot.replaceChildren(...(notes.length ? [
+          p('Ticked, this also sends your ' + (notes.length === 1 ? 'note from 1 earlier check' : 'notes from ' + notes.length + ' earlier checks') + ', oldest first:', 'hint'),
+          h('ul', { class: 'share-earlier-notes' }, notes.map(([date, v]) => h('li', {}, h('strong', {}, date), ' ', h('span', { class: 'share-note' }, formatValue(q, v)))))] :
+          [p('Your earlier checks in the link have no note for this question.', 'hint')]));
+      }
+    };
     const sync = () => {
       all.checked = whole();
       all.indeterminate = !all.checked && selected.size > 0;
       goes.textContent = selectionWords();
+      fillNotes();
       if (!pastTick) return;
       const fit = fitPayload(questions, rows, current, selected.size ? selected : every(), savedPains, { ...include, earlier: true });
       const allFit = fitPayload(questions, rows, current, every(), savedPains, { ...include, earlier: true });
@@ -2021,8 +2041,12 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       const box = input('checkbox', { name: q.id, checked: selected.has(q.id),
         onchange: e => { e.target.checked ? selected.add(q.id) : selected.delete(q.id); sync(); } });
       ticks.push([q, box]);
-      if (q.type === 'text') return tick(box, h('span', {}, q.text + '  ', h('span', { class: 'share-note' }, formatValue(q, current.answers[q.id])),
-        p('Your own words, in full: not part of Select all. Tick it to share it.', 'hint')));
+      if (q.type === 'text') {
+        const slot = h('div', { class: 'share-earlier-note', 'aria-live': 'polite' });
+        earlierNotes.push([q, slot]);
+        return tick(box, h('span', {}, q.text + '  ', h('span', { class: 'share-note' }, formatValue(q, current.answers[q.id])),
+          p('Your own words, in full: not part of Select all. Tick it to share it.', 'hint'), slot));
+      }
       return tick(box, q.text + '  ' + formatValue(q, current.answers[q.id]));
     };
     sync();

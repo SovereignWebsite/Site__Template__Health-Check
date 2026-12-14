@@ -254,12 +254,24 @@ export function timeline(entries = [], checks = [], { pains = {}, since = null, 
 
 // An entry as a row of the sheet (drive-store sheet().append), and back. A measure's value cell holds
 // { value, observedAt } (v0.4), so the sheet keeps the columns it had; every other value cell holds the value.
+// text (v0.8): the entry answers a text question, so its value and previous cells, an empty one too, are padded as a
+// note is (store.mjs toRow longCells; crypto.mjs LONG_CELL), and their size does not show the note's length (review
+// HC74-1). Every other entry's cells keep their size.
 const packed = v => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && 'value' in v && typeof v.observedAt === 'string';
-export function toItem(entry) {
+export const TEXT_CELLS = Object.freeze(['value', 'previous']);
+export function toItem(entry, { text = false } = {}) {
   const value = entry.kind === 'measure' ? { value: entry.value ?? null, observedAt: observedAt(entry) } : entry.value ?? null;
   return { id: entry.id, savedAt: entry.savedAt, label: entry.label, answers: {
     kind: entry.kind, target: entry.target, symptom: entry.symptom ?? null, value,
-    previous: entry.previous ?? null, source: entry.source, check_id: entry.checkId ?? null } };
+    previous: entry.previous ?? null, source: entry.source, check_id: entry.checkId ?? null }, ...(text ? { longCells: [...TEXT_CELLS] } : {}) };
+}
+// Whether an entry answers a text question (v0.8), for toItem: by the question's type when it is known (questions, then
+// history); an answer to a question of the person's own whose definition is not known here, when a value is a string.
+export function textEntry(entry, questions = []) {
+  if (entry?.kind !== 'answer') return false;
+  const q = questions.find(x => x?.id === entry.target);
+  if (q) return q.type === 'text';
+  return OWN_ID.test(String(entry.target)) && [entry.value, entry.previous].some(v => typeof v === 'string');
 }
 // A row read back as an entry (fromItem), checked again (review HC54-5): an id, a time, and an entry validateEntry
 // accepts against the questions and the body map as far as they are known (an empty questions list, or no map yet,
@@ -333,6 +345,8 @@ export function createEntryLog({ sheet = null, questions = [], history = null, m
   const mapNow = () => (typeof map === 'function' ? map() : map);
   const questionsNow = () => (typeof questions === 'function' ? questions() : questions) || [];
   const historyNow = () => (history === null ? questionsNow() : (typeof history === 'function' ? history() : history) || []);
+  // An entry as a row, an answer to a text question with its cells padded as a note's (toItem, textEntry).
+  const asItem = e => toItem(e, { text: textEntry(e, [...questionsNow(), ...historyNow()]) });
   function emit(next) {
     status = Object.freeze({ ...status, ...next, pending: queue.length, memory: Boolean(sink?.memory) });
     for (const fn of listeners) { try { fn(status); } catch { /* a listener's fault is its own */ } }
@@ -376,7 +390,7 @@ export function createEntryLog({ sheet = null, questions = [], history = null, m
       send = batch.filter(e => !have.has(e.id));
     }
     unsure = true;
-    if (send.length) await target.append(send.map(toItem));
+    if (send.length) await target.append(send.map(asItem));
     unsure = false;
     return null;
   }
@@ -407,7 +421,7 @@ export function createEntryLog({ sheet = null, questions = [], history = null, m
     unsure = true;
     let i = 0;
     try {
-      for (; i < send.length; i += MAX_APPEND) await target.append(send.slice(i, i + MAX_APPEND).map(toItem));
+      for (; i < send.length; i += MAX_APPEND) await target.append(send.slice(i, i + MAX_APPEND).map(asItem));
     } catch (err) {
       if (target === sink) {
         const sent = send.slice(0, i), sentIds = new Set(sent.map(e => e.id));

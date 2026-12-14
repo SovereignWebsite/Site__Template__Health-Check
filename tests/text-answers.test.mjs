@@ -100,17 +100,19 @@ test('text: the plain form renders a labelled textarea with a count and reads th
 test('text cells are padded: a cell does not show how long a note is, and older versions read a padded cell as before', async () => {
   const { key } = await createDataKey();
   const ctx = { sheet: 's', responseId: 'r1', fieldId: 'note', savedAt: '2026-12-14T10:00:00.000Z' };
-  const long = await sealField(key, ctx, 'x'.repeat(70));
-  const longest = await sealField(key, ctx, '😀'.repeat(500));
+  const long = await sealField(key, ctx, 'x'.repeat(70), { least: LONG_CELL });
+  const longest = await sealField(key, ctx, '😀'.repeat(500), { least: LONG_CELL });
+  const none = await sealField(key, ctx, null, { least: LONG_CELL });
   assert.equal(long.length, longest.length, 'a 70-character note and a 500-emoji note look alike');
+  assert.equal(none.length, longest.length, 'and no note at all');
   assert.ok(long.length > LONG_CELL, 'padded to LONG_CELL bytes');
   assert.equal((await sealField(key, ctx, 'left')).length, (await sealField(key, ctx, null)).length, 'short values keep their 32-byte buckets');
   assert.equal(await decryptField(key, ctx, longest), '😀'.repeat(500));
   assert.equal(await decryptFieldV07(key, ctx, longest), '😀'.repeat(500), 'v0.7 opens a padded enc3 cell');
   const c2 = { sheet: 's', responseId: 'r1', fieldId: 'note' };
   const a = await encryptField(key, c2, 'short', { pad: true }), b = await encryptField(key, c2, 'y'.repeat(400), { pad: true });
-  assert.notEqual(a.length, b.length, 'a short note keeps a short bucket');
-  assert.equal(b.length, (await encryptField(key, c2, 'z'.repeat(500), { pad: true })).length);
+  assert.equal(a.length, b.length, 'a short note and a long one look alike (review HC74-1)');
+  assert.equal(b.length, (await encryptField(key, c2, null, { pad: true })).length);
   assert.equal(await decryptFieldV07(key, c2, b), 'y'.repeat(400), 'v0.7 opens a padded enc2 cell');
 });
 
