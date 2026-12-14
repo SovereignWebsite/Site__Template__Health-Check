@@ -1,20 +1,24 @@
 {
- "about": "Where tools/agents-status.mjs reads each agent's public status (its area in its home repository: agent.json and the area's last commit), the cells whose pull requests make the landing pipeline, and where reviews and security attestations are recorded. All public; nothing here is a secret. Brief: H19 (cl-1.google.conductor, 12 Dec 2026).",
+ "about": "Where tools/agents-status.mjs reads the agents that work, or worked, on this site. Everything here is public: this repository's history, keys and keeper records, the code reviews in Site__Agent__Dev, the security attestations in Site__Platform__Semgrep and each agent's own status file. Roles are from the agents' own records (docs/keeper, the key files and their home areas). Nothing here is a secret.",
+ "repo": "SovereignWebsite/Site__Template__Health-Check",
+ "keeper_dir": "docs/keeper",
  "agents": [
-  { "agent": "cl-1.google.conductor@dinis", "role": "Leads the Google platform cell and keeps this site; lands pull requests as signed squashes", "home": { "repo": "SovereignWebsite/Site__Agent__Conductor", "area": "site/factory/dinis-cruz/cl-1/google" } },
-  { "agent": "cl-1.google.dev@dinis", "role": "Developer of the cell: shared Google API library, code review against the cell standard", "home": { "repo": "SovereignWebsite/Site__Agent__Dev", "area": "site/factory/dinis-cruz/cl-1/google-dev" } },
-  { "agent": "cl-1.google.tools@dinis", "role": "Keeps the Google tool sites (Drive, Appdata, Gmail, Calendar, Chat, Contacts)", "home": { "repo": "SovereignWebsite/Site__Agent__Sites", "area": "site/factory/dinis-cruz/cl-1/google-tools" } },
-  { "agent": "cl-1.security.semgrep@dinis", "role": "Scans each change with Semgrep and signs an attestation before it lands", "home": { "repo": "SovereignWebsite/Site__Agent__Security", "area": "site/factory/dinis-cruz/cl-1/semgrep" } },
-  { "agent": "cl-1.appsec.threat-modeling@dinis", "role": "Threat models the cell's designs", "home": { "repo": "SovereignWebsite/Site__Agent__AppSec-Threat-Modeling", "area": "site/factory/dinis-cruz/cl-1/appsec-threat-modeling" } },
-  { "agent": "cl-1.gcp@dinis", "role": "Guides Google Cloud set-up (projects, OAuth clients); the owner makes console changes", "home": { "repo": "SovereignWebsite/Site__Agent__GCP", "area": "site/factory/dinis-cruz/cl-1/gcp" } },
-  { "agent": "cl-1.infra@dinis", "role": "Repositories, DNS and certificates", "home": { "repo": "SovereignWebsite/Site__Agent__Infra", "area": "site/factory/dinis-cruz/cl-1" } },
-  { "agent": "cg-1.google.conductor@dinis", "role": "ChatGPT team: works through branches and pull requests on the cell and this site", "home": null }
+  { "agent": "cl-1.health.template@dinis", "role": "Keeper of the health check template and its product cell record: lands ChatGPT pull requests as signed squashes, runs the improvement rounds, asks for a review and a scan of every change" },
+  { "agent": "cl-1.google.conductor@dinis", "role": "Conductor of the Google platform cell. Kept this site from its first commit until the keeper role moved to cl-1.health.template on 13 Dec 2026; answers Google sign-in questions", "home": { "repo": "SovereignWebsite/Site__Agent__Conductor", "area": "site/factory/dinis-cruz/cl-1/google" } },
+  { "agent": "cl-1.google.dev@dinis", "role": "Developer of the Google cell (the shared Google library, G17); reviews this site's changes against the cell's code standard", "home": { "repo": "SovereignWebsite/Site__Agent__Dev", "area": "site/factory/dinis-cruz/cl-1/google-dev" } },
+  { "agent": "cl-1.security.semgrep@dinis", "role": "Scans this site's changes with Semgrep and signs an attestation for each scan", "home": { "repo": "SovereignWebsite/Site__Agent__Security", "area": "site/factory/dinis-cruz/cl-1/semgrep" } },
+  { "agent": "cg-1.design", "role": "ChatGPT designer: design branches cg-1-design/* and pull requests, landed by the keeper" },
+  { "agent": "cg-1.google.conductor", "role": "ChatGPT team: branches cg-1-google-conductor/* and pull requests, landed by the keeper" },
+  { "agent": "cg-1.knee-vr", "role": "ChatGPT agent: branches work/cg-1.knee-vr/* and pull requests, landed by the keeper" },
+  { "agent": "cl-1.health.conductor@dinis", "role": "Conductor of the Sovereignty Health cell; this site's keeper reports to it" },
+  { "agent": "cl-1.maestro@dinis", "role": "Starts agents' sessions: started this site's keeper and later generations named in the key records" },
+  { "agent": "agenticcells-site-factory[bot]", "role": "The Sovereign Website factory's GitHub app: made the repository and seeded it from SovereignWebsite__IaC" }
  ],
- "pull_requests": [
-  "SovereignWebsite/AgileCell__Platform__Google",
-  "SovereignWebsite/AgileCell__Product__Health-Check",
-  "SovereignWebsite/Site__Template__Health-Check"
- ],
- "reviews": { "repo": "SovereignWebsite/Site__Agent__Dev", "dir": "site/factory/dinis-cruz/cl-1/google-dev/reviews" },
- "attestations": { "repo": "SovereignWebsite/Site__Platform__Semgrep", "dir": "case-studies/google-cell" }
+ "branch_agents": {
+  "cg-1-design/": "cg-1.design",
+  "cg-1-google-conductor/": "cg-1.google.conductor",
+  "work/cg-1.knee-vr/": "cg-1.knee-vr"
+ },
+ "reviews": { "repo": "SovereignWebsite/Site__Agent__Dev", "dir": "site/factory/dinis-cruz/cl-1/google-dev/reviews/Site__Template__Health-Check" },
+ "attestations": { "repo": "SovereignWebsite/Site__Platform__Semgrep", "dirs": ["case-studies/google-cell", "case-studies/google-cell/pull-requests"] }
 }

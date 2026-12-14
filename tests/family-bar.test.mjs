@@ -30,9 +30,8 @@ test('every page has the family bar, first after the skip link, with its links',
     // Straight after the skip link (or <body>), so the skip link stays first and the bar is the top of the page.
     assert.match(s, /<body\b[^>]*>\n(?:<a\b[^>]*class="skip"[^>]*>[^<]*<\/a>\n)?<nav class="family-bar"/, `${p}: bar at the top`);
     assert.ok(s.includes(`<link rel="stylesheet" href="${up}assets/family-bar.css">`), `${p}: family-bar.css`);
-    // /admin/agents/ has no script-src at all: its bar is static (no version number, no signed-in state).
     const script = `<script type="module" src="${up}js/family-bar.mjs"></script>`;
-    assert.equal(s.includes(script), p !== 'admin/agents/index.html', `${p}: family-bar.mjs`);
+    assert.ok(s.includes(script), `${p}: family-bar.mjs`);
   }
 });
 

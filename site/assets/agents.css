@@ -1,8 +1,110 @@
-/* /admin/agents/ (H19): long agent names, commit subjects and links wrap instead of widening the page. */
-.agents .panel{overflow-wrap:anywhere}
-.agents .panel h3{margin:.2rem 0}
-.agents dl{margin:.4rem 0 0}
-.agents dt{font-weight:600;margin-top:.5rem}
-.agents dd{margin:0}
-.agents dd ul{margin:.2rem 0;padding-left:1.2rem}
-.agents td,.agents th{overflow-wrap:anywhere}
+/* /admin/agents/, the agent observatory: census, search, agent cards, activity strips, pull requests and timeline.
+   Light and dark follow the device (prefers-color-scheme). Long names, hashes and links wrap instead of widening the page. */
+.obs-page {
+  --obs-panel:#fff; --obs-soft:#eef5f2; --obs-ink:var(--ink); --obs-muted:var(--muted); --obs-line:var(--line);
+  --obs-l0:#e7eeeb; --obs-l1:#bfe4d7; --obs-l2:#74c3a8; --obs-l3:#2a937a; --obs-l4:#0b5f52;
+  --obs-active:#0b6b52; --obs-active-bg:#dcf3ea; --obs-retired:#5a5a66; --obs-retired-bg:#ececf1;
+  --obs-other:#7a4a00; --obs-other-bg:#fbefd9;
+}
+@media (prefers-color-scheme:dark) {
+  html:has(.obs-page) { color-scheme:dark }
+  .obs-page {
+    --ink:#e3eeeb; --muted:#a9bdb8; --sea:#7ed3b9; --deep:#bfe9dc; --line:#2d403d; --wash:#16231f;
+    --obs-panel:#141d1b; --obs-soft:#1a2724;
+    --obs-l0:#1e2b28; --obs-l1:#1f4c40; --obs-l2:#2b7a63; --obs-l3:#4cb293; --obs-l4:#9fe5cb;
+    --obs-active:#9fe5cb; --obs-active-bg:#163a30; --obs-retired:#c6c6d2; --obs-retired-bg:#2a2a33;
+    --obs-other:#f2cd8a; --obs-other-bg:#3a2c12;
+    background:#0e1513; color:var(--ink);
+  }
+  .obs-page .site-foot { background:#0b1110 }
+  .obs-page .mast nav a { color:var(--muted) }
+  .obs-page .doc-note { color:#f3d6b5; background:#2f2112; border-color:#5d4123 }
+  .obs-page :focus-visible { outline-color:#8fb4ff }
+}
+.obs { overflow-wrap:anywhere }
+.obs .status { color:var(--muted); font-size:.92rem; max-width:70ch }
+.obs-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.obs h2 { scroll-margin-top:1rem }
+
+/* Census: the headline numbers. */
+.obs-census { list-style:none; margin:0 0 1.5rem; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr)); gap:.75rem }
+.obs-census li { background:var(--obs-panel); border:1px solid var(--obs-line); border-radius:.9rem; padding:.85rem 1rem; color:var(--muted); font-size:.9rem; line-height:1.35 }
+.obs-census strong { display:block; color:var(--ink); font:500 clamp(1.8rem,3.4vw,2.5rem)/1.1 Georgia,serif; letter-spacing:-.03em }
+.obs-census small { display:block; margin-top:.2rem; font-size:.8rem }
+
+/* Search and filters, sticky so they stay at hand down the page. */
+.obs-find { margin:0 0 1.5rem; padding:.75rem 1rem; background:var(--obs-soft); border:1px solid var(--obs-line); border-radius:.9rem }
+.obs-find form { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:flex-end }
+.obs-find form > div { display:flex; flex-direction:column; gap:.2rem; min-width:0 }
+.obs-find form > div:first-child { flex:1 1 14rem }
+.obs-find label { font-size:.8rem; font-weight:650; color:var(--muted) }
+.obs-find input, .obs-find select, .obs-find button, .obs-actions button { font:inherit; min-height:2.75rem; padding:.4rem .7rem; border:1px solid var(--edge, #728680); border-radius:.6rem; background:var(--obs-panel); color:var(--ink); max-width:100% }
+.obs-find select { max-width:min(22rem,100%) }
+.obs-find button, .obs-actions button { cursor:pointer; font-weight:600 }
+.obs-find button:hover, .obs-actions button:hover { border-color:var(--sea) }
+#obs-count { margin:.5rem 0 0; font-size:.88rem; color:var(--muted) }
+
+/* Agent cards. */
+.obs-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,30rem),1fr)); gap:1rem; margin:1rem 0 1.5rem }
+.obs-card { background:var(--obs-panel); border:1px solid var(--obs-line); border-radius:1rem; padding:1rem 1.15rem; min-width:0 }
+.obs-card header { display:block }
+.obs-card h3 { margin:.15rem 0 .4rem; font-size:1.2rem; line-height:1.3 }
+.obs-card > p { margin:.3rem 0 .6rem; color:var(--muted) }
+.obs-kicker { margin:0; font-size:.82rem; color:var(--muted) }
+.obs-badge { display:inline-block; padding:.05rem .55rem; border-radius:1rem; font-weight:700; font-size:.78rem; color:var(--obs-other); background:var(--obs-other-bg) }
+.obs-badge.obs-active { color:var(--obs-active); background:var(--obs-active-bg) }
+.obs-badge.obs-retired, .obs-badge.obs-mentioned { color:var(--obs-retired); background:var(--obs-retired-bg) }
+.obs-card dl { display:grid; grid-template-columns:minmax(6.5rem,max-content) 1fr; gap:.35rem .9rem; margin:.5rem 0 }
+.obs-card dt { font-weight:650; font-size:.88rem }
+.obs-card dd { margin:0; font-size:.92rem; min-width:0 }
+.obs-card dd ul { margin:0; padding-left:1.1rem }
+.obs-gens { margin-top:.6rem; border-top:1px solid var(--obs-line); padding-top:.4rem }
+.obs-gens summary { cursor:pointer; font-weight:650; min-height:2.25rem; display:flex; align-items:center }
+.obs-gens table { font-size:.85rem }
+.obs .obs-gens th, .obs .obs-gens td { white-space:nowrap; overflow-wrap:normal }
+.obs .obs-gens .obs-note td { white-space:normal; overflow-wrap:anywhere; min-width:16rem }
+.obs-note td { color:var(--muted); font-size:.8rem; padding-top:0 }
+.obs-actions { margin:.6rem 0 0 }
+.obs-named { columns:2 16rem; padding-left:1.1rem }
+
+/* Tables. */
+.obs-scroll { position:relative; overflow-x:auto; max-width:100% }
+.obs table { border-collapse:collapse; width:100%; font-size:.9rem }
+.obs caption { text-align:left; font-weight:650; padding:.3rem 0 .6rem }
+.obs th, .obs td { text-align:left; vertical-align:top; padding:.45rem .6rem; border-bottom:1px solid var(--obs-line); overflow-wrap:anywhere }
+.obs thead th { font-size:.8rem; color:var(--muted); white-space:nowrap }
+.obs td small, .obs th small { color:var(--muted) }
+.obs-timeline td:first-child { white-space:nowrap }
+.obs-type { display:inline-block; font-size:.74rem; font-weight:700; padding:0 .45rem; border-radius:.4rem; border:1px solid var(--obs-line); color:var(--muted) }
+.obs tr[hidden], .obs [hidden] { display:none !important }
+
+/* Activity by hour: small multiples, one hue, darker is busier. */
+.obs-chart { display:grid; gap:.35rem; margin:1rem 0 .5rem; overflow-x:clip }
+.obs-strip-row { display:grid; grid-template-columns:minmax(9rem,14rem) 1fr; gap:.75rem; align-items:center }
+.obs-strip-name { font-size:.85rem; font-weight:600; overflow-wrap:anywhere }
+.obs-strip-name small { display:block; font-weight:400; color:var(--muted) }
+.obs-strip { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:1px; min-width:0 }
+.obs-strip i { display:block; height:1.35rem; border-radius:2px; background:var(--obs-l0) }
+.obs-axis .obs-strip { height:1.2rem }
+.obs-axis .obs-strip span { position:relative; font-size:.72rem; color:var(--muted); white-space:nowrap; overflow:visible; border-left:1px solid transparent }
+.obs-axis .obs-strip span:not(:empty) { border-left-color:var(--muted); padding-left:2px }
+.obs i.l0 { background:var(--obs-l0) } .obs i.l1 { background:var(--obs-l1) } .obs i.l2 { background:var(--obs-l2) }
+.obs i.l3 { background:var(--obs-l3) } .obs i.l4 { background:var(--obs-l4) }
+.obs-legend { display:flex; flex-wrap:wrap; gap:.3rem .9rem; font-size:.82rem; color:var(--muted) }
+.obs-legend i { display:inline-block; width:.9rem; height:.9rem; border-radius:2px; vertical-align:-.15rem; margin-right:.25rem; border:1px solid var(--obs-line) }
+
+@media (max-width:640px) {
+  .obs-card dl { grid-template-columns:1fr }
+  .obs-card dt { margin-top:.3rem }
+  .obs-strip-row { grid-template-columns:1fr; gap:.15rem }
+  .obs-axis .obs-strip-name { display:none }
+  /* The timeline and pull requests read as stacked rows on a phone. */
+  .obs-timeline thead, #obs-prs thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .obs-timeline tr, #obs-prs tr { display:block; padding:.55rem 0; border-bottom:1px solid var(--obs-line) }
+  .obs-timeline td, #obs-prs td, #obs-prs th { display:block; border:0; padding:.1rem 0 }
+  .obs-timeline td:first-child { color:var(--muted); font-size:.82rem }
+}
+@media (forced-colors:active) {
+  .obs-strip i { border:1px solid CanvasText; forced-color-adjust:none }
+}
+@media print { .obs-find, .obs-actions { display:none } }

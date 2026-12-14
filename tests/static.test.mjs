@@ -33,7 +33,9 @@ const DOCTOR = 'doctor/index.html';
 // /admin/digital-me/: Google sign-in from a click, Drive app data only (www.googleapis.com), revoke at oauth2.
 const ADMIN_MAPPING = 'admin/digital-me/index.html';
 const ADMIN_MAPPING_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'";
-const ADMIN_AGENTS_CSP = "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
+// /admin/agents/, the agent observatory: static HTML from public records; its one script (js/admin-agents.mjs) only
+// hides and shows what is already on the page, so it needs no connection beyond the meter's own.
+const ADMIN_AGENTS_CSP = REHEARSAL_CSP;
 const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
 ROUTE_POLICIES.set(EXPERIMENTS, LAB_CSP);
@@ -229,7 +231,7 @@ test('no root-absolute links: every href and src is relative or an external http
   }
 });
 
-test('the home page is a static product page: Google sign-in and the rehearsal are links, never scripts. Every page but the script-free agents page carries the meter', () => {
+test('the home page is a static product page: Google sign-in and the rehearsal are links, never scripts. Every page carries the meter', () => {
   const home = readFileSync(join(site, 'index.html'), 'utf8');
   // Dinis, 13 Dec 2026: "make this home page as professional as possible (vs being a demo)". The rehearsal moved to
   // /visit/ (it already served the same visit); the home page only links to it and to the Google visit.
@@ -250,11 +252,9 @@ test('the home page is a static product page: Google sign-in and the rehearsal a
   for (const f of htmlFiles()) {
     const html = readFileSync(f,'utf8');
     // Dinis, 13 Dec 2026: "note that all pages, including the home page should cost 10p" (superseding the earlier
-    // demo-only meter). The one exception is /admin/agents/: a page with no script and no script-src, built from other
-    // repositories' public text, so nothing it shows can run; it stays script-free.
-    const unmetered = [ADMIN_AGENTS].map(p => join(site, p)).includes(f);
-    assert.equal(html.split('id="hc-credit"').length, unmetered ? 1 : 2, f);
-    assert.equal(html.split('js/meter.mjs').length, unmetered ? 1 : 2, f);
+    // demo-only meter). The agent observatory (/admin/agents/) is metered too since it became searchable.
+    assert.equal(html.split('id="hc-credit"').length, 2, f);
+    assert.equal(html.split('js/meter.mjs').length, 2, f);
   }
   for (const [path, up] of [[REHEARSAL, '../'], [GOOGLE, '../']]) {
     const html = readFileSync(join(site, path), 'utf8');
