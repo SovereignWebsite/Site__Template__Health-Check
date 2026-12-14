@@ -7,10 +7,12 @@
 // so it calls nothing. A site that reuses the pages adds, for example:
 //   configure({ origin: 'https://example.health.site', productName: 'Example check', storePrefix: 'example' }, { lock: true });
 // (site-config.mjs lists every key and refuses a bad value or an unknown key).
-// This template's own site: show the agent access demo in the rehearsal and examples (fictional agent, in memory only;
-// agent access itself stays off on the live visit). A site that copies this file should drop this line.
-import { configure as configureSite } from '../api/latest/site-config.mjs';
-configureSite({ agentAccessDemo: true });
+// This site's own settings live in ./site-settings.mjs (the template's: the agent access demo). They are added on top
+// of the configuration already in force, so a site that configured itself first keeps its keys; and if that site
+// locked its configuration, they are not applied at all, so nothing throws (review HC69-2).
+import { configure as configureSite, getConfig as configNow, configLocked } from '../api/latest/site-config.mjs';
+import { siteSettings } from './site-settings.mjs';
+if (!configLocked() && Object.keys(siteSettings).length) configureSite({ ...configNow(), ...siteSettings });
 export * from '../api/latest/site-config.mjs';
 export * from '../api/latest/site-origin.mjs';
 export * from '../api/latest/body-score.mjs';

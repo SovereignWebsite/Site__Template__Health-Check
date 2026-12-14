@@ -83,6 +83,10 @@ export function configure(overrides, { lock = false } = {}) {
   return current;
 }
 
+// Whether configure(..., { lock: true }) has been called on this page (v0.6). Page glue that adds its own settings
+// checks this first, so it never throws on a page another script has already locked (review HC69-2).
+export const configLocked = () => locked;
+
 // The configuration in force now (frozen). Read it at call time, not at import. The label rules come as fresh
 // copies, so a caller changing the RegExp it was given (compile()) changes nothing here (review residual on HC51-4).
 export function getConfig() {

@@ -214,8 +214,30 @@ test('the rehearsal follows the site: agent access shows only with agentAccess o
   assert.equal(config.agentAccess, false, 'off on the live site');
   assert.equal(config.agentAccessDemo, false, 'the shared default hides the demo (review HC69-1)');
   assert.equal(configure().agentAccessDemo, false, 'configure() with no overrides gives false');
-  assert.match(readFileSync(new URL('../site/js/api.mjs', import.meta.url), 'utf8'), /configureSite\(\{ agentAccessDemo: true \}\)/, 'the template turns it on in its own glue');
+  const { siteSettings } = await import('../site/js/site-settings.mjs');
+  assert.deepEqual({ ...siteSettings }, { agentAccessDemo: true }, 'the template turns it on in its own settings module');
   assert.equal(configure({ agentAccessDemo: false }).agentAccessDemo, false);
   assert.throws(() => configure({ agentAccessDemo: 1 }), /agentAccessDemo/);
   assert.equal(getConfig().agentAccess, false);
+});
+
+test('review HC69-2: the glue applies site settings on top, never over a locked configuration', async () => {
+  // A family site's sync puts its own locked configure() before the template's glue: loading api.mjs must not throw,
+  // and the family configuration stays as it was (no demo).
+  const m = await import('../site/api/latest/site-config.mjs?hc69-locked');
+  m.configure({ productName: 'Family site', agentAccessDemo: false }, { lock: true });
+  assert.equal(m.configLocked(), true);
+  const src = readFileSync(new URL('../site/js/api.mjs', import.meta.url), 'utf8');
+  assert.match(src, /if \(!configLocked\(\) && Object\.keys\(siteSettings\)\.length\) configureSite\(\{ \.\.\.configNow\(\), \.\.\.siteSettings \}\);/);
+  // The same logic as the glue, run against that locked instance: it does nothing and throws nothing.
+  const apply = (s) => { if (!m.configLocked() && Object.keys(s).length) m.configure({ ...m.getConfig(), ...s }); };
+  assert.doesNotThrow(() => apply({ agentAccessDemo: true }));
+  assert.equal(m.getConfig().agentAccessDemo, false);
+  assert.equal(m.getConfig().productName, 'Family site');
+  // Unlocked: earlier keys are kept and the settings are added on top.
+  const u = await import('../site/api/latest/site-config.mjs?hc69-unlocked');
+  u.configure({ productName: 'Other site' });
+  if (!u.configLocked()) u.configure({ ...u.getConfig(), agentAccessDemo: true });
+  assert.equal(u.getConfig().productName, 'Other site');
+  assert.equal(u.getConfig().agentAccessDemo, true);
 });
