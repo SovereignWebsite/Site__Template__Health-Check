@@ -48,6 +48,10 @@ ROUTE_POLICIES.set(CHANGES, REHEARSAL_CSP);
 ROUTE_POLICIES.set(DOCTOR, REHEARSAL_CSP);
 ROUTE_POLICIES.set('admin/questions/index.html', REHEARSAL_CSP);
 ROUTE_POLICIES.set('admin/decisions/index.html', REHEARSAL_CSP);
+// /admin/timeline/ (B20): reads the timeline kept in this browser; no Google calls, so the strict policy.
+const ADMIN_TIMELINE = 'admin/timeline/index.html';
+ROUTE_POLICIES.set(ADMIN_TIMELINE, REHEARSAL_CSP);
+TEST_NOTICE_PAGES.add(join(site, ADMIN_TIMELINE));
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', 'customise/index.html', 'agent-access/index.html'];
 // The credit activity (Dinis, 14 Dec 2026), opened from the credit chip: no Google calls, so the strict policy.
 const ACTIVITY = 'activity/index.html';
@@ -88,7 +92,7 @@ test('only the meter, trusted device and layout preference modules use browser s
       f === join(api, 'device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) :
       // This device's key pair (B2): a non-extractable key in the browser's own key database, nothing else.
       f === join(api, 'device-key.mjs') ? banned.filter((_,i) => i !== 2) :
-      f === join(site, 'js/visit-layout.mjs') || f === join(site, 'js/admin-mapping.mjs') ? banned.slice(1) : banned;
+      f === join(site, 'js/visit-layout.mjs') || f === join(site, 'js/admin-mapping.mjs') || f === join(site, 'js/timeline-recorder.mjs') ? banned.slice(1) : banned;
     for (const re of rules) assert.ok(!re.test(s), `${f}: ${re}`);
     const scripts = s.match(/createElement\s*\(\s*['"`]script['"`]\s*\)/gi) ?? [];
     assert.equal(scripts.length, f === loader ? 1 : 0, f);
@@ -103,6 +107,10 @@ test('only the meter, trusted device and layout preference modules use browser s
   const mapping = readFileSync(join(site, 'js/admin-mapping.mjs'), 'utf8');
   assert.match(mapping, /export const MAPPING_KEY = 'health\.mapping\.v1';/);
   assert.deepEqual(mapping.match(/\.(?:get|set|remove)Item\([^,)]*/g), ['.getItem(MAPPING_KEY', '.setItem(MAPPING_KEY']);
+  // The visit timeline (B20) keeps addresses, timings and sizes only, under one key.
+  const timeline = readFileSync(join(site, 'js/timeline-recorder.mjs'), 'utf8');
+  assert.match(timeline, /export const TIMELINE_KEY = 'health\.timeline\.v1';/);
+  assert.deepEqual(timeline.match(/\.(?:get|set|remove)Item\([^,)]*/g), ['.getItem(TIMELINE_KEY', '.removeItem(TIMELINE_KEY', '.setItem(TIMELINE_KEY']);
   const gis = readFileSync(loader, 'utf8');
   assert.deepEqual([...new Set(gis.match(/https?:\/\/[^'"`\s]+/g))], [GIS]);
   assert.deepEqual(gis.match(/\b\w+\.src\s*=[^;]*;/g), ['s.src = GIS_URL;']);
@@ -145,7 +153,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', LAB, OBSERVATORY, EXPERIMENTS, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES, API_PAGE, ...LIVE_DESTINATIONS, ...EXAMPLE_DESTINATIONS];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', ADMIN_TIMELINE, LAB, OBSERVATORY, EXPERIMENTS, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES, API_PAGE, ...LIVE_DESTINATIONS, ...EXAMPLE_DESTINATIONS];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');

@@ -50,6 +50,8 @@ function startup({ mode = 'google', origin = 'https://site.test', fail, example 
     setTimeout: cb => { timer = cb; }, addEventListener() {},
     verifyRelease: step('verify', []), preloadRelease: step('preload'), loadGis: step('gis'),
     openVisit: step('interface', { mountVisit: step('mount') }), loadQuestions: questions,
+    // The B20 timeline hook (timeline-recorder.mjs): recording only, no I/O of its own.
+    startTimeline() {}, mark() {},
   });
   vm.runInContext(guard, context);
   const ready = vm.runInContext('(async () => {' + entry + '})();', context);

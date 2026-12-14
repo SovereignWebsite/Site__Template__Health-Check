@@ -1,0 +1,25 @@
+/* /admin/timeline/: the visit timeline. Totals as a label and value grid, tables that scroll on a phone, and a
+   waterfall: one row per event, its label above a track where the bar sits by start and duration (set by
+   timeline-page.mjs as a percentage of the whole visit). */
+.timeline-page .tl-controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.timeline-page .tl-controls select{max-width:100%;min-height:2.5rem}
+.timeline-page .tl-facts{display:grid;grid-template-columns:minmax(10rem,max-content) 1fr;gap:.35rem 1rem;margin:0 0 1.25rem}
+.timeline-page .tl-facts dt{font-weight:600;color:#405969}
+.timeline-page .tl-facts dd{margin:0;overflow-wrap:anywhere}
+.timeline-page #tl-summary,.timeline-page #tl-groups{overflow-x:auto}
+.timeline-page .tl-table{border-collapse:collapse;width:100%;font-size:.9rem;margin:0 0 1rem}
+.timeline-page .tl-table caption{text-align:left;font-weight:600;padding:.25rem 0}
+.timeline-page .tl-table th,.timeline-page .tl-table td{text-align:left;padding:.3rem .5rem;border-bottom:1px solid #d6e5e8;overflow-wrap:anywhere}
+.timeline-page .tl-waterfall{list-style:none;margin:0;padding:0;font-size:.85rem}
+.timeline-page .tl-row{padding:.35rem 0;border-bottom:1px solid #e3eef0}
+.timeline-page .tl-label{display:flex;flex-wrap:wrap;gap:.25rem .6rem}
+.timeline-page .tl-at{font-variant-numeric:tabular-nums;color:#405969;min-width:5.5rem}
+.timeline-page .tl-what{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;flex:1 1 16rem}
+.timeline-page .tl-meta{color:#405969}
+.timeline-page .tl-track{display:block;position:relative;height:.6rem;margin-top:.25rem;background:#eef5f6;border-radius:3px}
+.timeline-page .tl-bar{position:absolute;top:0;bottom:0;min-width:2px;border-radius:3px;background:#1f7a8c}
+.timeline-page .tl-load .tl-bar{background:#7a8fa0}
+.timeline-page .tl-mark .tl-bar{background:#b4580f}
+.timeline-page .tl-failed .tl-bar{background:#b3261e}
+@media (max-width:599px){.timeline-page .tl-facts{grid-template-columns:1fr}.timeline-page .tl-facts dt{margin-top:.35rem}}
+@media (prefers-color-scheme:dark){.timeline-page .tl-facts dt,.timeline-page .tl-at,.timeline-page .tl-meta{color:#a9c3c8}.timeline-page .tl-track{background:#1c3539}.timeline-page .tl-row,.timeline-page .tl-table th,.timeline-page .tl-table td{border-color:#2c4a50}}

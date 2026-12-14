@@ -34,7 +34,7 @@ const PAGES = {
   home: 'Home page', start: 'Sovereign Website', check: 'Original check', demo: 'Encryption demo', 'how-it-works': 'How it works',
   privacy: 'Privacy', terms: 'Terms', customise: 'Use this template', 'agent-access': 'Agent access', changes: 'What changed', doctor: 'Doctor view', api: 'API',
   agents: 'For agents', admin: 'About this site', 'admin-agents': 'Development activity', 'admin-decisions': 'Decisions',
-  'admin-digital-me': 'Digital Me mapping', 'admin-questions': 'Questions (admin)', policy: 'Governance', designs: 'Designs',
+  'admin-digital-me': 'Digital Me mapping', 'admin-questions': 'Questions (admin)', 'admin-timeline': 'Visit timeline', policy: 'Governance', designs: 'Designs',
   lab: 'Design lab', observatory: 'Observatory', feedback: 'Design feedback', presentations: 'Presentations',
   'presentations-sovereign-health-check': 'Presentation: sovereign health check', 'presentations-patient-journey': 'Presentation: patient journey',
   'presentations-doctor-and-data': 'Presentation: the doctor and the data', articles: 'Articles',

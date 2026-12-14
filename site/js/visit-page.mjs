@@ -1,7 +1,12 @@
+// B20 timeline hook (admin/timeline/): record this page's requests and loads in this browser only. Kept apart on purpose.
+import { start as startTimeline, mark } from './timeline-recorder.mjs';
 import { loadGis } from './api.mjs';
 import { liveOrigin } from './visit-config.mjs';
 import { loadQuestions } from './api.mjs';
 import { verifyRelease, preloadRelease } from './api.mjs';
+
+startTimeline(); // B20 timeline hook: before the page's first request
+mark('visit page started');
 
 const screen = document.getElementById('screen');
 const live = document.body.dataset.mode === 'google';
@@ -20,6 +25,7 @@ function stage(task, reason) {
   failure = reason;
   progress.value = completed++;
   label.textContent = 'Step ' + (progress.value + 1) + ' of ' + progress.max + ' · ' + task;
+  mark('loading step', progress.value + 1); // B20 timeline hook
 }
 
 try {
@@ -43,7 +49,9 @@ try {
   const questions = await questionsLoad;
   stage('Opening the visit…', 'The visit could not start.');
   await mountVisit(document, questions, live);
+  mark('visit opened'); // B20 timeline hook
 } catch {
+  mark('visit failed to open'); // B20 timeline hook
   const status = document.getElementById('status');
   status.setAttribute('role', 'alert');
   status.textContent = failure;

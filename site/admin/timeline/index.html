@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Visit timeline: Health check template</title>
+<meta name="description" content="A timeline of every request and file a visit loads in this browser, with timings and sizes, for benchmarking. Kept in this browser only; no health values.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://health-check.template.sovereignweb.site/admin/timeline/">
+<meta property="og:title" content="Visit timeline: Health check template">
+<meta property="og:description" content="A timeline of every request and file a visit loads in this browser, with timings and sizes, for benchmarking. Kept in this browser only; no health values.">
+<meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Visit timeline: Health check template">
+<meta name="twitter:description" content="A timeline of every request and file a visit loads in this browser, with timings and sizes, for benchmarking. Kept in this browser only; no health values.">
+<meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://health-check.template.sovereignweb.site/admin/timeline/">
+<link rel="stylesheet" href="../../assets/visit.css">
+<link rel="stylesheet" href="../../assets/home.css">
+<link rel="stylesheet" href="../../assets/landing.css">
+<link rel="stylesheet" href="../../assets/doc.css">
+<link rel="stylesheet" href="../../assets/meter.css">
+<link rel="stylesheet" href="../../assets/admin-timeline.css">
+<script type="module" src="../../js/meter.mjs"></script>
+<script type="module" src="../../js/timeline-page.mjs"></script>
+<link rel="stylesheet" href="../../assets/family-bar.css">
+<script type="module" src="../../js/family-bar.mjs"></script>
+</head>
+<body class="landing doc-page timeline-page">
+<a class="skip" href="#main">Skip to content</a>
+<nav class="family-bar" aria-label="SovereignWeb">
+  <div>
+    <a class="family-mark" href="https://sovereignwebsite.org/">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Sovereign<span>Web</span></span>
+    </a>
+    <a class="backer" href="https://riskmandate.ai/">Powered by Risk Mandate</a>
+    <a class="family-version" href="../../changes/" title="What changed in each version">Version</a>
+    <a class="family-template" href="../../customise/">Use this template</a>
+    <a class="family-source" href="https://github.com/SovereignWebsite/Site__Template__Health-Check" title="This site's source on GitHub">★ GitHub</a>
+    <a class="google-login" href="../../google/">Sign in with Google</a>
+  </div>
+</nav>
+<header class="mast">
+  <a class="brand" href="../../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../../visit/?example=1">Try an example</a><a href="../../designs/">Designs</a><a href="../../admin/digital-me/">Admin</a><a href="../../privacy/">Privacy</a></nav>
+  <div id="hc-credit" data-page="admin-timeline"></div>
+</header>
+<main id="main" class="doc">
+<header class="doc-head">
+<p class="eyebrow"><a href="../">About this site</a> / Admin</p>
+<h1>Visit timeline</h1>
+<p class="lede">What a visit loads, request by request, so it can be measured and made faster. Each time you open a visit (the rehearsal, an example or the Google visit), this browser notes every request the page makes and every file it loads: the address, when it started, how long it took and how big it was. Below, choose a visit to see it as a timeline.</p>
+<p class="doc-note">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+</header>
+<section aria-labelledby="tl-kept">
+<h2 id="tl-kept">What is kept, and where</h2>
+<ul>
+<li><strong>Only in this browser.</strong> The timeline is kept in this browser's local storage (<code>health.timeline.v1</code>), the newest 5 visits and the first 1,000 events of each. It is never sent anywhere: not to this site, not to Google, not to anyone. Clear removes it.</li>
+<li><strong>No health values.</strong> For each request it keeps the method (such as GET), the host, the path with its query string removed and any file or spreadsheet identifier replaced by <code>{id}</code>, the status, the timings and the size. Never what was sent or received, never a header, a token, an email address, an answer or a rating.</li>
+<li><strong>Marks.</strong> The visit page also notes named moments, such as each loading step, so you can see where the time goes between requests.</li>
+</ul>
+</section>
+<section aria-labelledby="tl-choose">
+<h2 id="tl-choose">Choose a visit</h2>
+<p id="tl-status" role="status" aria-live="polite">Reading the timeline kept in this browser.</p>
+<p class="tl-controls"><label for="tl-visit">Visit</label> <select id="tl-visit"></select> <button type="button" id="tl-clear" class="quiet">Clear the timeline</button></p>
+</section>
+<section aria-labelledby="tl-totals">
+<h2 id="tl-totals">Totals</h2>
+<div id="tl-summary"></div>
+</section>
+<section aria-labelledby="tl-grouped">
+<h2 id="tl-grouped">Grouped by address</h2>
+<p>The same kind of request counted together: each Drive file read, for example, is one row however many files there are.</p>
+<div id="tl-groups"></div>
+</section>
+<section aria-labelledby="tl-timeline">
+<h2 id="tl-timeline">Timeline</h2>
+<p>Each row starts when the request or file began, counted from when the page began to load. The bar shows how long it took, on the scale of the whole visit. Marks are thin lines.</p>
+<div id="tl-waterfall" class="tl-scroll"></div>
+</section>
+</main>
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../../how-it-works/">How it works</a></li><li><a href="../../privacy/">Privacy</a></li><li><a href="../../terms/">Terms</a></li><li><a href="mailto:agent@riskmandate.ai">Contact us</a></li><li><a href="../../designs/">Designs</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../../visit/?example=1">Example visits</a></li><li><a href="../../visit/">Rehearsal</a></li><li><a href="../../demo/">Encryption demo</a></li><li><a href="../../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../../start/">Sovereign Website</a></li><li><a href="../../admin/">About this site</a></li><li><a href="../../admin/digital-me/">Digital Me mapping (admin)</a></li><li><a href="../../agents/">For agents</a></li><li><a href="../../admin/agents/">Development activity</a></li><li><a href="../../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

@@ -265,6 +265,17 @@
       "created": "on a person's action",
       "by": "js/admin-mapping.mjs",
       "turnedOnBy": "A change on the Digital Me admin page. Its copy in Drive (app data, digital-me-mapping.json) is written only when the person chooses to save it there."
+    },
+    {
+      "name": "localStorage \"health.timeline.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The visit timeline shown on /admin/timeline/ (B20; Dinis, 14 Dec 2026: \"I want the timeline ... because we need to benchmark it\"): { v: 1, visits: [...] }, the newest 5 visits, the first 1000 events of each. Per request: method, host, path without its query string and with id-like parts replaced by {id}, status, start, duration and size; the page's navigation and resource timings; named marks with a short detail. Never a health value, answer, request or response body, header, token or email address.",
+      "created": "on opening a page",
+      "by": "js/timeline-recorder.mjs",
+      "turnedOnBy": "Opening a visit page (visit-page.mjs starts the recorder), in every mode. Never sent anywhere. Cleared by Clear the timeline on /admin/timeline/, or by clearing the browser's site data."
     }
   ]
 }
