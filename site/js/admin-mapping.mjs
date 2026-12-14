@@ -488,7 +488,14 @@ async function start(root) {
     $('reset-all').disabled = !n;
   }
 
-  function render() { renderMatrix(); renderAreas(); renderLevels(); renderTry(); renderEditor(); renderDiff(); }
+  let explorer;
+  const effectiveMap = () => {
+    const merged = mergeMapping(defaults,override);
+    // The editor only accepts labels and groups. Restore the allowed symptom vocabulary from the template.
+    merged.areas = merged.areas.map(a=>({...a,kinds:mapDoc.areas.find(x=>x.id===a.id)?.kinds}));
+    return merged;
+  };
+  function render() { explorer?.update(effectiveMap()); renderMatrix(); renderAreas(); renderLevels(); renderTry(); renderEditor(); renderDiff(); }
 
   function select(qid, area) { selected = { qid, area }; render(); $('ed-said').textContent = ''; $('ed-weight').focus(); }
   // R9-08: after Apply, Remove or Reset the editor says what changed beside its buttons, in a status line that a
@@ -573,6 +580,11 @@ async function start(root) {
 
   render();
   root.dataset.ready = 'true';
+  // The editor remains usable even when the optional 3D view is unavailable.
+  const host = $('twin-admin');
+  if (host) import('./observatory.mjs').then(({mountObservatory})=>{
+    explorer=mountObservatory(host,questions,effectiveMap(),select);
+  }).catch(()=>{host.textContent='The graph could not open. The mapping table is available below.';});
   if (!status.textContent) say(saved ? 'Loaded your override from this browser.' : 'Showing the default map. Choose a cell to change it.');
 }
 

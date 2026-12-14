@@ -13,6 +13,7 @@ const CHECK = 'check/index.html';
 const GOOGLE = 'google/index.html';
 const REHEARSAL = 'visit/index.html';
 const FEEDBACK = 'designs/feedback/index.html';
+const OBSERVATORY = 'designs/observatory/index.html';
 const EXPERIMENTS = 'designs/experiments/index.html';
 const LAB = 'designs/lab/index.html';
 const DESIGNS = 'designs/index.html';
@@ -39,6 +40,7 @@ const ADMIN_AGENTS_CSP = REHEARSAL_CSP;
 const ROUTE_POLICIES = new Map([['index.html', REHEARSAL_CSP], [CHECK, CHECK_CSP], [GOOGLE, GOOGLE_CSP], [REHEARSAL, REHEARSAL_CSP], [ADMIN_AGENTS, ADMIN_AGENTS_CSP]]);
 ROUTE_POLICIES.set(LAB, LAB_CSP);
 ROUTE_POLICIES.set(EXPERIMENTS, LAB_CSP);
+ROUTE_POLICIES.set(OBSERVATORY, REHEARSAL_CSP);
 ROUTE_POLICIES.set(ADMIN_MAPPING, ADMIN_MAPPING_CSP);
 ROUTE_POLICIES.set(FEEDBACK, LAB_CSP);
 ROUTE_POLICIES.set(DESIGNS, LAB_CSP);
@@ -131,13 +133,13 @@ test('no HTML page embeds a script from another host', () => {
 
 test('every HTML page carries the exact notice for its route', () => {
   for (const f of htmlFiles()) {
-    const notice = f === join(site, DOCTOR) ? DOCTOR_NOTICE : [join(site, LAB), join(site, EXPERIMENTS), join(site, FEEDBACK), join(site, DESIGNS)].includes(f) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
+    const notice = f === join(site, DOCTOR) ? DOCTOR_NOTICE : [join(site, OBSERVATORY), join(site, LAB), join(site, EXPERIMENTS), join(site, FEEDBACK), join(site, DESIGNS)].includes(f) ? LAB_NOTICE : TEST_NOTICE_PAGES.has(f) ? TEST_NOTICE : NOTICE;
     assert.ok(readFileSync(f, 'utf8').includes(notice), f);
   }
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', LAB, EXPERIMENTS, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES, API_PAGE, ...LIVE_DESTINATIONS, ...EXAMPLE_DESTINATIONS];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', LAB, OBSERVATORY, EXPERIMENTS, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES, API_PAGE, ...LIVE_DESTINATIONS, ...EXAMPLE_DESTINATIONS];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
