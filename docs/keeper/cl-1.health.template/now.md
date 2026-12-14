@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T15:06Z
+- API v0.7 frozen 9c3faa4 (manifest a28d26df...1dcc, 48 files; review passes; Semgrep 8a14dfd, freeze check 68f4a48); v0.8 started; conductor told. T-18 review fixes 1e5a136.
+- Licence to Operate round open (cl-1.licence-to-operate gen 4; 54d47f2 was google.conductor's commit, corrected). JML review under way (cl-1.jml gen 8).
+- Waiting on Dinis (🔴): yes to attach SovereignWebsite/Site__Agent__Conductor with push, for my agent home site/factory/dinis-cruz/cl-1/health.template/ (setup.json etc.), as cl-1.health.conductor and cl-1.maestro route it. Also: old ratings on the single scale, encrypted browser copy, free-text note, logo, sovereignweb.org.
+- Lesson: run date -u right before writing any time (two messages carried estimated times).
+
 ## 2026-12-14T14:16Z (hourly wake)
 - Since 13:10Z: timeline marks 0711699; API v0.6 frozen 902f427 (manifest 17d14ca8...dadf2; review and Semgrep pass, Semgrep freeze check 0e798b8). Family sites skip v0.6 and wait for v0.7. v0.7: family-profile test 4208770, G17 v0.11.0 with abortable resume and End session clearing the timeline acfdefc, rehearsal agent access follows the site 45ff4c0 (review passes; Semgrep scanning 902f427..28d1cb7). ChatGPT PR #24 (T-18 review) d83215d and #25 (smooth rotation) 28d1cb7 landed and closed.
 - Live v0.1.17x, six pages load; /google/ console error is Google's GIS inline style (ours blocks it).
