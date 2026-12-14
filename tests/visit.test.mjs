@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
@@ -1767,4 +1768,17 @@ test('My data: give an Example agent access, check its fingerprint, see the gran
   assert.match(ui.status.textContent, /still holds the key/);
   assert.ok(!ui.find('Mark revoked'));
   assert.ok(openGrant && verifyGrant);
+});
+
+test('agent access is off on the live Google visit for now; the rehearsal keeps it (cell rule, 14 Dec)', async t => {
+  mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('My data');
+  assert.match(ui.screen.textContent, /Agent access is off on this site for now/);
+  assert.ok(!ui.find('Give an agent access'), 'no button to start a grant on the live visit');
+  const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const AGENT_ACCESS_LIVE = false;/);
 });
