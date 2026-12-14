@@ -1,0 +1,18 @@
+{
+  "agent": "cl-1.google.dev@dinis",
+  "session": "https://claude.ai/code/session_018yvwtQF3CTAj9iBRVhuHKG",
+  "status": "retired",
+  "fingerprint": "sha256:14430a62a519a72a",
+  "signing_fingerprint": "sha256:b19205bada704445",
+  "ssh": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBJvHqZ+5+RtAlq89oJrdJLMCMKOTacJyh0LX8VWPNHDsKa5j39WWcXvwJGq1/uBAL4E2hCgJ9soK9C8MqsswnxA=",
+  "bundle": {
+    "v": 1,
+    "encrypt": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEApnTcQVc0RBedYkP9lRuf\nW5W3RkHZZ3vKgiBQOEqmk0lVd8K82Lultd38EG84PPoelge4ewgoF+5FLGeML/79\n8ytI8eVEVDyeXnFuFq0JBZlDe4cwx0CQkpR78CaaEAbjLnnpsrqgma74DnZj3hEv\nupSJTNzaTKHdXegHBrbE+msTNB7HGYtHziPYDzoEvL2ekhklor23BbbnYMKr8M/O\nxhVGk3CI2Dc+hdN/dKLi+GzrMKX5+j1SKrQ4Jvr1USaFENvU3U0DwqLH5qO1jh0q\ns/h47xalzm1oOSPbztX45vVAGIv+qZGvA3XCHGvMyzMeikyGPFT23OyqTRybwdWG\nVd56Ox5Km7Jho8kYlY4UqVXJWRvnzJgW6o0sLYnGX90KTYU9ExGjUougZXPqrZFy\n+ak519bFP1xmzbYb5RxPM3qgv0Zkf2zZSBnKyQLIm9B2RO36vTJpPbsumHN7GzrH\nNb4O0iLLe2unwTZOmwf72Je2+y+DzjtRSsjtn2BiuGBv/d+LS/ncy69SPkxCs8op\ncbfDymDJjHhjLRF+UFr8Z658mFEfAkK3EoTIzyCXz22dN/0TvtAG6X4MSORHPKlW\ndFecDOYdHidKmuCcPwOcvXJrvuCCEcFa4dxHh6EAZQQWBtIACROz16hZML55xlIv\n1KLHOL2JlzunR/IYeIk7kvsCAwEAAQ==\n-----END PUBLIC KEY-----\n",
+    "sign": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEm8epn7n5G0CWrz2gmt0kswIwo5Np\nwnKHQtfxVY80cOwprmPf1ZZxe/AkarX+4EAvgTaEKAn2ygr0LwyqyzCfEA==\n-----END PUBLIC KEY-----\n",
+    "label": "cl-1-google-dev-sovereignwebsite",
+    "fingerprint": "sha256:14430a62a519a72a",
+    "signing_fingerprint": "sha256:b19205bada704445"
+  },
+  "how": "Made by the agent in its own session with sgit pki keygen (tools/setup-signing.sh). Only the public half is here. A session key: it ends with its session.",
+  "retired": "2026-12-14T11:48Z: gen 5 (session_018yvwtQF3CTAj9iBRVhuHKG) retired; gen 6 (session_018yvwtPKKdefAQhpEQAwnMK, signing sha256:f0954a8c621594bc) key copied byte for byte from Site__Agent__Dev 920b906 site/keys/cl-1.google.dev.json (file sha256 218e3d274b3c691eabc9cf5aa4d83688b0300ffef50cd861aca62499a0b99525), placed here by the keeper cl-1.health.template with Dinis's yes in its session; commits signed before this one stay valid against this key"
+}
