@@ -171,14 +171,28 @@ test('a pointer to a spreadsheet titled otherwise is refused, whether the title 
   fake.titles.set(id, 'Health check profile');
   assert.equal((await (await tab(fake, key)).openSheet('profile', profileQs).list()).length, 1);
 
-  // The pains: the default title and a site's config.painTitle are both checked.
+  // The pains sheet is older than the title check (review HC56-1): renamed by the person, or under a site's changed
+  // config.painTitle, it still opens when its header row is exactly the pains columns.
   await g.painSheetId(true);
   const painId = await g.painSheetId(false);
   fake.titles.set(painId, 'Renamed');
+  assert.equal(await (await tab(fake, key)).painSheetId(false), painId);
+  assert.equal(await (await tab(fake, key, { painTitle: 'Knee pains' })).painSheetId(false), painId);
+  const renamed = await tab(fake, key);
+  await renamed.appendPainRows(painId, [{ check_id: 'c1', saved_at: '2026-12-14T10:00:00.000Z', entry: 'x', area: 'x', level: 'x', kind: 'x' }]);
+  assert.equal(fake.sheets.get(painId).length, 2, 'appended to the renamed pains sheet');
+  // Titled otherwise and with another header: refused, nothing written.
+  const header = fake.sheets.get(painId)[0];
+  fake.sheets.get(painId)[0] = [...header.slice(0, -1), 'other'];
   await assert.rejects((await tab(fake, key)).painSheetId(false), e => e.code === 'wrong_sheet');
-  await assert.rejects((await tab(fake, key, { painTitle: 'Knee pains' })).painSheetId(false), e => e.code === 'wrong_sheet');
+  fake.sheets.get(painId)[0] = header;
+  // The right title still opens it whatever the header, as before (the header is checked on every read).
   fake.titles.set(painId, 'Knee pains');
   assert.equal(await (await tab(fake, key, { painTitle: 'Knee pains' })).painSheetId(false), painId);
+  // A further sheet (new in v0.3) keeps the strict check: the right header alone is not enough.
+  const profileId = await (await tab(fake, key)).openSheet('profile', profileQs).find();
+  fake.titles.set(profileId, 'Renamed profile');
+  await assert.rejects((await tab(fake, key)).openSheet('profile', profileQs).find(), e => e.code === 'wrong_sheet');
 });
 
 test('pains through pain-store and the rehearsal still pass the title check', async t => {

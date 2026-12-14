@@ -50,7 +50,7 @@ export function loadingCard(doc, { steps = [], at = 0, label = '', hint = '' } =
       const state = i < at ? 'done' : i === at ? 'now' : 'next';
       const item = el('li', '', step);
       item.setAttribute('data-state', state);
-            list.append(item);
+      list.append(item);
     });
     const bar = el('progress', 'load-bar');
     bar.setAttribute('max', String(steps.length));

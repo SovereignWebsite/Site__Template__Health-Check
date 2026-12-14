@@ -13,7 +13,9 @@ export function statusText(s, { live, signedIn = () => true } = {}) {
   // Google mode saves to the person's own Drive: the words say so (Dinis, 14 Dec 2026, who read "Record in this tab"
   // as a save to Drive). The rehearsal never does, and says that too.
   if (s.state === 'saving') return live ? 'Saving to your Google Drive…' : 'Saving in this tab…';
-  if (s.state === 'saved' && s.at) return live ? 'Saved to your Google Drive ' + clock(s.at) : 'Kept in this tab ' + clock(s.at) + ' (rehearsal: not saved to Drive)';
+  // unreadable (review HC56-2): the spreadsheet was set up again elsewhere, and the one used before could not be read.
+  if (s.state === 'saved' && s.at) return (live ? 'Saved to your Google Drive ' + clock(s.at) : 'Kept in this tab ' + clock(s.at) + ' (rehearsal: not saved to Drive)') +
+    (s.unreadable > 0 ? '. Some earlier changes are in a spreadsheet that could not be read.' : '');
   if (s.state === 'error') return 'Not saved to your Google Drive.';
   if (s.state === 'local' || (live && !signedIn())) return s.pending ? 'Not saved yet. Sign in to save.' : 'Sign in to save your changes.';
   return '';
@@ -70,10 +72,11 @@ const filterOf = e => e.kind === 'answer' ? 'answer:' + e.target : 'area:' + e.t
 //   entries, checks, pains: the log, the saved checks and their ratings; questions, areas: for the names.
 //   limit: how many rows (0: all, 30 at a time); all(): open the whole list; target: a filter to start with.
 //   failed: the log could not be read; memory: the rehearsal (kept in this tab only).
+//   skipped: how many rows of the log were left out as not valid entries (entry-log.mjs log.skipped, review HC56-3).
 //   undo(entry): put back the value before this entry, as a new entry. Offered on the newest entry of each answer or
 //   area and symptom, when it is still the latest value.
 export function changeLog(doc, h, { entries, checks, pains, questions, areas, limit = 0, all = null, target = '',
-  failed = false, memory = false, live = false, undo = null }) {
+  failed = false, memory = false, live = false, undo = null, skipped = 0 }) {
   const rows = changeRows({ entries, checks, pains });
   const newest = new Set();
   for (const key of new Set(rows.map(e => e.kind + ':' + e.target + ':' + e.symptom))) {
@@ -126,6 +129,8 @@ export function changeLog(doc, h, { entries, checks, pains, questions, areas, li
       (memory ? ', kept in this tab only in the rehearsal' : live ? ' in a spreadsheet in your Drive' : '') +
       ', with the value before it, when it was made and where it came from. Nothing here is ever changed or deleted: a correction is a new entry.'),
     failed && h('p', { class: 'warning' }, 'Your change log could not be read just now. Your checks are not affected. Refresh to try again.'),
+    skipped > 0 && h('p', { class: 'hint change-skipped' }, (skipped === 1 ? '1 older or edited row' : skipped + ' older or edited rows') +
+      ' in your change log could not be checked and ' + (skipped === 1 ? 'is' : 'are') + ' not shown.'),
     rows.length > 0 && h('label', { class: 'field change-filter', for: 'change-filter' }, 'Show changes to', pick),
     count, list,
     limit > 0 && rows.length > 0 && all ? h('button', { type: 'button', class: 'secondary', onclick: all }, 'See every change') : more,

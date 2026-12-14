@@ -17,7 +17,8 @@
 //   saveDataKey(record) writes the data key record once, retireWrappedKey() removes the older wrapped key after migration
 //   openSheet(name, questions, { title })  a further encrypted spreadsheet beside the answers, under the same sign-in
 //                       and the same key (B13): -> { name, file, title, questions, find(), save(resp), append([resp]),
-//                       list(), remove(ids) } (append: several rows in one request, B14)
+//                       list(), remove(ids), reopen(), former() } (append: several rows in one request, B14;
+//                       reopen and former: follow a pointer changed by another tab, review HC56-2)
 //
 // DemoStore is an in-memory twin of what GoogleStore will write: a spreadsheet (a header row, then one row per
 // response) and the Drive app data folder (named files). It uses no browser storage of any kind: everything lives
@@ -397,6 +398,9 @@ export class DemoStore {
         t.values = t.values.filter((_, i) => !at.includes(i));
         return at.length;
       },
+      // One spreadsheet per name in memory: it never changes under a handle.
+      reopen: async () => { this.#needDrive(); return { id: table()?.id ?? null, changed: false }; },
+      former: async () => { this.#needDrive(); return []; },
     });
   }
   // For the demo page: a copy of the twin sheet and app data, exactly as stored.
@@ -1105,13 +1109,15 @@ export class GoogleStore {
     return true;
   }
   // The pains spreadsheet (this.files.painConfig): its id, made on the first write only. Its header is checked on every
-  // read, as the answers sheet's is.
+  // read, as the answers sheet's is. The pains sheet is older than the title check (review HC56-1): one whose title
+  // differs (renamed by the person, or a site that changed config.painTitle) is still accepted when its header row is
+  // exactly the pains columns; further sheets (openSheet) keep the strict title check.
   #painSheets(inspect) {
     return headedSheets(this.#guarded, PAIN_COLUMNS, inspect);
   }
   async painSheetId(create = false) {
     this.#needDrive();
-    return this.#pointedSheet(this.files.painConfig, this.painTitle, PAIN_COLUMNS, create, {}, { checkTitle: true });
+    return this.#pointedSheet(this.files.painConfig, this.painTitle, PAIN_COLUMNS, create, {}, { checkTitle: true, orHeader: true });
   }
   // The pointers of spreadsheets made on first use: the pains and every further sheet of this site's prefix.
   #isPointer = (name) => name === this.files.painConfig || (name.startsWith(`${this.storePrefix}.sheet.`) && name.endsWith('.json'));
@@ -1132,13 +1138,22 @@ export class GoogleStore {
   }
   // A pointer's spreadsheet must carry the title this store gives it (review HC53-2). G17's create goes through the
   // Sheets API, which sets no Drive appProperties, so the title is the only marker; checked once per session and id.
+  // orHeader (the pains sheet only, review HC56-1): another title is accepted when the header row is exactly '_row'
+  // and these columns.
   #titled = new Set();
-  async #checkTitle(file, id, title) {
+  async #checkTitle(file, id, title, orHeader = null) {
     if (this.#titled.has(`${id}\n${title}`)) return;
-    const res = await this.#g17(() => this.#guarded.fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}?fields=properties.title`));
+    const base = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}`;
+    const res = await this.#g17(() => this.#guarded.fetch(`${base}?fields=properties.title`));
     if (!res.ok) throw new GoogleApiError(res.status, '', 'spreadsheet title');
     if ((await res.json())?.properties?.title !== title) {
-      throw new StoreError(`The spreadsheet that ${file} names is not titled "${title}". Check Drive before trying again.`, { code: 'wrong_sheet' });
+      let headed = false;
+      if (orHeader) {
+        const head = await this.#g17(() => this.#guarded.fetch(`${base}/values/data!1:1`)); // G17's tab and header row
+        if (!head.ok) throw new GoogleApiError(head.status, '', 'spreadsheet header');
+        headed = JSON.stringify((await head.json())?.values?.[0]) === JSON.stringify(['_row', ...orHeader]);
+      }
+      if (!headed) throw new StoreError(`The spreadsheet that ${file} names is not titled "${title}". Check Drive before trying again.`, { code: 'wrong_sheet' });
     }
     this.#titled.add(`${id}\n${title}`);
   }
@@ -1148,9 +1163,10 @@ export class GoogleStore {
   // spreadsheet the pointer does not name, and a spreadsheet made here and not adopted goes to unusedSheets. The pains
   // sheet and every further sheet (openSheet()) use it.
   // extra: more fields in the pointer (a further sheet's name), checked on every read. checkTitle: refuse a
-  // spreadsheet titled otherwise than this store's title for it (the default, or the one the site gave).
+  // spreadsheet titled otherwise than this store's title for it (the default, or the one the site gave). orHeader:
+  // unless its header row is exactly these columns (the pains sheet, see painSheetId).
   // -> the spreadsheet id, or null; made: true when this call wrote a pointer; unused: a spreadsheet it made in vain.
-  async #pointed(file, title, columns, create, extra = {}, { checkTitle = true } = {}) {
+  async #pointed(file, title, columns, create, extra = {}, { checkTitle = true, orHeader = false } = {}) {
     const session = this.#guarded;
     const valid = (cfg) => {
       if (cfg?.version !== 1 || !validId(cfg.spreadsheetId) || Object.entries(extra).some(([k, v]) => cfg[k] !== v)) invalidRecord();
@@ -1159,7 +1175,7 @@ export class GoogleStore {
     const cfg = await this.#g17(() => this.#appData.read(file));
     if (cfg) {
       const id = valid(cfg);
-      if (checkTitle) await this.#checkTitle(file, id, title);
+      if (checkTitle) await this.#checkTitle(file, id, title, orHeader ? columns : null);
       return { id };
     }
     if (!create) return { id: null };
@@ -1176,7 +1192,7 @@ export class GoogleStore {
       return { id, made: true };
     }
     if (pointers.length < 2) invalidRecord(); // the read-back names another spreadsheet, yet ours is the only pointer
-    if (checkTitle) await this.#checkTitle(file, id, title);
+    if (checkTitle) await this.#checkTitle(file, id, title, orHeader ? columns : null);
     const unused = { file, spreadsheetId: made.id };
     this.unusedSheets.push(unused);
     return { id, made: true, unused };
@@ -1192,10 +1208,14 @@ export class GoogleStore {
   //   append([resp])  several rows in one append (B14's entry log), each checked as save() checks one
   //   list()      -> [resp]; without the key in memory, answers are null and listed in `locked`
   //   remove(ids) deletes those rows, each of which must open with the key; -> how many were removed
+  //   reopen()    reads the pointer again and follows it (review HC56-2): -> { id, changed }. The spreadsheet the
+  //               handle used before is remembered as a former one. A pointer gone is still sheet_changed.
+  //   former()    -> [{ id, rows: [resp] }] read from each former spreadsheet, or { id, error } for one that cannot be
+  //               read (gone, no access, a row that will not open), so a caller can copy its rows or say they are there
   // save and append also give unused: a spreadsheet this first save made, not used because another tab or device
   // had made one first (see #pointed). Refusals: sheet_changed, the pointer names another spreadsheet than when this
-  // handle first read it (reload the page); wrong_sheet, the pointer names a spreadsheet not titled as this one
-  // (checked only for the default title: a title the site gives is not checked).
+  // handle first read it (reopen(), or reload the page); wrong_sheet, the pointer names a spreadsheet not titled as
+  // this one (the default title, or the one the site gave: both are checked, review HC53-2).
   openSheet(name, questions, { title } = {}) {
     this.#ready();
     if (!this.user) throw new StoreError('sign in first', { code: 'not_signed_in' });
@@ -1206,6 +1226,7 @@ export class GoogleStore {
     // The spreadsheet this handle first found or made. The pointer is read again before every append and delete, and
     // one that names another spreadsheet since (set up again from another tab or device) is refused: reload the page.
     let known = null;
+    const formerIds = [];
     const resolve = async (create) => {
       // A handle that has found its spreadsheet never makes another: a pointer gone since is a change too.
       const got = await this.#pointed(file, named, header, create && known === null, { sheet: name }, { checkTitle: true });
@@ -1250,6 +1271,29 @@ export class GoogleStore {
         if (!this.driveGranted) return [];
         const id = await find(false);
         return id ? read(id, this.key) : [];
+      },
+      reopen: async () => {
+        this.#needDrive();
+        const got = await this.#pointed(file, named, header, false, { sheet: name }, { checkTitle: true });
+        if (!got.id) sheetChanged();
+        const changed = known !== null && got.id !== known;
+        if (changed && !formerIds.includes(known)) formerIds.push(known);
+        const at = formerIds.indexOf(got.id);
+        if (at >= 0) formerIds.splice(at, 1); // pointed back to one used before: it is current again
+        known = got.id;
+        return { id: known, changed };
+      },
+      former: async () => {
+        this.#needDrive();
+        const out = [];
+        for (const id of formerIds) {
+          try { out.push({ id, rows: await read(id, this.key) }); }
+          catch (err) {
+            if (err?.status === 401 || err?.code === 'not_signed_in' || err?.code === 'account_mismatch') throw err;
+            out.push({ id, error: err?.code || 'request' });
+          }
+        }
+        return out;
       },
       remove: async (ids) => {
         this.#needDrive();

@@ -1365,6 +1365,44 @@ test('Review asks again for an answer more than four weeks old; giving the same 
   await log.flush(); await log.settle();
 });
 
+test('Save encrypted check is not offered while any answer is more than four weeks old, or dated in the future (review HC56-V1)', async t => {
+  installDeviceStorage(t);
+  const { sim } = mockGoogle(t);
+  const seed = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+  await seed.signIn(); await seed.grantDrive();
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  await seed.save({ ...response, savedAt: new Date(Date.now() - 60 * 864e5).toISOString() });
+  await seed.signOut();
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Review');
+  // Every question has a value, so nothing is missing; all 18 are old, so no check that would date them today.
+  assert.ok(!ui.find('Save encrypted check'));
+  assert.match(ui.screen.textContent, /first confirm or change the 18 answers asked again above/);
+  const q = questions.find(x => x.type === 'boolean');
+  ui.tick(ui.screen.controls().find(e => e.name === q.id && e.value === String(response.answers[q.id])));
+  assert.match(ui.screen.textContent, /the 17 answers asked again above/);
+  assert.ok(!ui.find('Save encrypted check'));
+  const log = visitLogs.get(ui.doc);
+  await log.flush(); await log.settle();
+});
+
+test('an answer dated in the future (a clock set wrong) is asked again, not taken as fresh', async t => {
+  installDeviceStorage(t);
+  const { sim } = mockGoogle(t);
+  const seed = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+  await seed.signIn(); await seed.grantDrive();
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  await seed.save({ ...response, savedAt: new Date(Date.now() + 5 * 864e5).toISOString() });
+  await seed.signOut();
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Review');
+  assert.match(ui.screen.textContent, /To answer · 18/);
+  assert.match(ui.screen.textContent, /Its date is not one this device can confirm/);
+  assert.ok(!ui.find('Save encrypted check'));
+});
+
 test('Review draws where the person is now: the latest answers and ratings on the body map, not an empty draft', async t => {
   const ui = await deskVisit(t);
   await ui.rate(4);

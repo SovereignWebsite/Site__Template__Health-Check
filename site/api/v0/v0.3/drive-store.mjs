@@ -20,7 +20,8 @@ const fail = (code, message) => { throw new DriveStoreError(code, message); };
 // in the click. If the window is blocked all the same, the page offers a fresh tap rather than saying "cancelled".
 export const BLOCKED = 'Google\'s window was blocked. Tap Continue with Google to open it.';
 export const CANCELLED = 'Sign-in was cancelled.';
-// A sheet set up again from another tab or device since this page opened it (store.mjs, review HC53-1).
+// A sheet set up again from another tab or device since this page opened it (store.mjs, review HC53-1). A handle's
+// reopen() follows the new one (review HC56-2); the entry log does so by itself, so its Retry is enough there.
 const SHEET_CHANGED = 'This sheet was set up again in another tab or on another device. Reload the page, then try again.';
 const UNAVAILABLE = 'Google sign-in did not load. Check the connection, then reload the page.';
 const invalidRecord = () => fail('invalid_record', 'The saved Health Check data is incomplete or has changed. Inspect Drive before retrying.');
@@ -353,6 +354,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // valid) and saved once: the same id with different answers is a conflict. The handle belongs to the account that
     // made it; after a sign-out or another account, make a new one.
     //   save(item) -> { created }, append([item]) -> { created }, list() -> [item], remove(ids) -> { removed, rows }
+    //   reopen() -> { changed }: after sheet_changed, follow the pointer to the spreadsheet it names now (review HC56-2)
+    //   former() -> { items: [item], unreadable }: the rows of the spreadsheets this handle used before a reopen(), each
+    //               checked as list() checks one; unreadable: how many of those spreadsheets could not be read
     // A question with optional: true may be left null (every key is still given); the rest are checked as a check's.
     sheet: (name, sheetQuestions, options = {}) => {
       if (!user) fail('sign_in', 'Sign in to Google first.');
@@ -439,6 +443,29 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           mine();
           await open(false);
           return rowsOf();
+        }),
+        reopen: () => exclusive(async () => {
+          mine();
+          await open(false);
+          const { changed } = await extra.reopen();
+          return { changed };
+        }),
+        former: () => exclusive(async () => {
+          mine();
+          await open(false);
+          const items = [];
+          let unreadable = 0;
+          for (const { rows, error } of await extra.former()) {
+            if (error || rows.some(r => r.locked?.length)) { unreadable++; continue; }
+            const good = [];
+            for (const { id, savedAt, label, answers } of rows) {
+              const item = { id, savedAt, label, answers };
+              if (!sheetRowOk(qs, item, labelRule)) { good.length = 0; unreadable++; break; }
+              good.push(item);
+            }
+            items.push(...good);
+          }
+          return { items, unreadable };
         }),
         remove: ids => exclusive(async () => {
           mine();

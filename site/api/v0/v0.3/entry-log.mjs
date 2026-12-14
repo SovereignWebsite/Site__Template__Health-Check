@@ -17,6 +17,14 @@
 // Saving: record() queues the entry and saves after a pause (debounceMs, 800 ms by default), so a burst of taps is
 // one append of several rows. Never more than one append in flight. A failed append keeps its entries queued and is
 // tried again only on retry() (the person's action) or the next record(), never on its own.
+//
+// The spreadsheet set up again in another tab or on another device (sheet_changed, review HC56-2): the append is
+// refused and nothing is written. The log then follows the pointer once, by itself: the sheet's reopen(), a read of
+// the spreadsheet it names now, then one append of every entry that is not there yet, by id: those still queued,
+// those this log read or saved before (in memory), and those the sheet's former() reads from the spreadsheet used
+// before. So nothing is lost and the earlier spreadsheet's rows are carried over, with their own ids and times. If
+// that fails too, the error is shown and Retry does the same again. status.moved: how many entries were carried
+// over; status.unreadable: how many earlier spreadsheets could not be read (their rows not in memory are not shown).
 import { validateAnswers } from './questionnaire.mjs';
 import { kindsFor } from './body-score.mjs';
 
@@ -154,7 +162,7 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
   // one attached after a sign-out and a new sign-in, first reads what is there and sends only the entries missing
   // (review HC54-1). skipped: rows read back that are not valid entries, left out of list() (review HC54-5).
   let unsure = false, skipped = [];
-  let status = { state: 'idle', at: null, pending: 0, error: null, memory: false, skipped: 0 };
+  let status = { state: 'idle', at: null, pending: 0, error: null, memory: false, skipped: 0, moved: 0, unreadable: 0 };
   const listeners = new Set();
   const mapNow = () => (typeof map === 'function' ? map() : map);
   function emit(next) {
@@ -167,6 +175,67 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     if (!sink) return emit({ state: queue.length ? 'local' : 'idle', error: null });
     timer = timers.setTimeout(() => { timer = null; flush(); }, delay);
   }
+  // Rows read back as entries: one per id (the same id with other content fails), each checked again; a row that
+  // opens but is not a valid entry is left out and listed in bad.
+  function parse(items) {
+    const byId = new Map(), m = mapNow();
+    // Rows the store left out as not sealed (review HC58-1): written before enc3 cells, or edited in Drive.
+    const bad = (items.skipped || []).map((id) => Object.freeze({ id, message: 'Not sealed as this version writes entries (an older or edited row); left out.' }));
+    for (const item of items) {
+      const e = fromItem(item);
+      const seen = byId.get(e.id);
+      if (seen) {
+        if (JSON.stringify(seen) !== JSON.stringify(e)) throw new EntryLogError('invalid_record', 'Two saved entries share an id with different content.');
+        continue;
+      }
+      try { checkStoredEntry(e, { questions, map: m }); }
+      catch (err) {
+        if (!(err instanceof EntryLogError)) throw err;
+        bad.push(Object.freeze({ id: e.id, message: err.message }));
+        continue;
+      }
+      byId.set(e.id, e);
+    }
+    return { rows: [...byId.values()], bad };
+  }
+  // The usual append: only what is not there yet, when the last one may have reached the sheet.
+  async function sendTo(target, batch) {
+    let send = batch;
+    if (unsure) {
+      const have = new Set((await target.list()).map(item => item?.id));
+      send = batch.filter(e => !have.has(e.id));
+    }
+    unsure = true;
+    if (send.length) await target.append(send.map(toItem));
+    unsure = false;
+    return null;
+  }
+  // After sheet_changed (review HC56-2): follow the pointer and read the spreadsheet it names now. carry: the entries
+  // it lacks (by id) from the spreadsheet used before (former()) and from what this log read or saved (in memory).
+  async function follow(target) {
+    await target.reopen();
+    const there = parse(await target.list());
+    const have = new Set([...there.rows.map(e => e.id), ...there.bad.map(e => e.id)]);
+    let earlier = [], unreadable = 0;
+    if (typeof target.former === 'function') {
+      const f = await target.former();
+      earlier = parse(f.items || []).rows;
+      unreadable = f.unreadable || 0;
+    }
+    const carry = new Map();
+    for (const e of [...earlier, ...stored]) if (!have.has(e.id) && !carry.has(e.id)) carry.set(e.id, e);
+    return { there, have, carry: [...carry.values()], unreadable };
+  }
+  // The same in an append: the carried entries and the batch not there yet, in one append.
+  async function moveTo(target, batch) {
+    const { there, have, carry, unreadable } = await follow(target);
+    const ids = new Set(carry.map(e => e.id));
+    const send = [...carry, ...batch.filter(e => !have.has(e.id) && !ids.has(e.id))];
+    unsure = true;
+    if (send.length) await target.append(send.map(toItem));
+    unsure = false;
+    return { rows: [...there.rows, ...carry], bad: there.bad, moved: carry.length, unreadable };
+  }
   function flush() {
     if (inflight) { again = true; return inflight; }
     if (!sink || !queue.length) return Promise.resolve(status);
@@ -176,19 +245,23 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
       let retryBusy = false;
       const wasUnsure = unsure;
       try {
-        let send = batch;
-        if (unsure) {
-          const have = new Set((await target.list()).map(item => item?.id));
-          send = batch.filter(e => !have.has(e.id));
+        let moved = null;
+        try { await sendTo(target, batch); }
+        catch (err) {
+          if (err?.code !== 'sheet_changed' || typeof target.reopen !== 'function') throw err;
+          moved = await moveTo(target, batch);
         }
-        unsure = true;
-        if (send.length) await target.append(send.map(toItem));
-        unsure = false;
         busyTries = 0;
         if (target === sink) {
-          stored.push(...batch);
+          if (moved) {
+            stored = moved.rows;
+            skipped = moved.bad;
+          }
+          const kept = new Set(stored.map(e => e.id));
+          stored.push(...batch.filter(e => !kept.has(e.id)));
           queue = queue.filter(e => !batch.includes(e));
-          emit({ state: queue.length ? 'saving' : 'saved', at: now().toISOString(), error: null });
+          emit({ state: queue.length ? 'saving' : 'saved', at: now().toISOString(), error: null,
+            ...(moved ? { skipped: moved.bad.length, moved: status.moved + moved.moved, unreadable: moved.unreadable } : {}) });
         }
       } catch (err) {
         // Another Google operation was running (the drive store does one at a time): try again after the pause, a few times.
@@ -221,7 +294,9 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     // Resolves when no append is in flight.
     async settle() { while (inflight) await inflight; return status; },
     get flushing() { return Boolean(inflight); },
-    // Where entries go: a sheet handle with append(items) and list(). Entries already queued go on the next pause.
+    // Where entries go: a sheet handle with append(items) and list(), and optionally reopen() and former() (the drive
+    // store's sheet handle has them) to follow a spreadsheet set up again elsewhere. Entries already queued go on the
+    // next pause.
     attach(next) {
       if (!next || typeof next.append !== 'function' || typeof next.list !== 'function') throw new EntryLogError('configuration', 'The entry sheet needs append and list.');
       sink = next;
@@ -239,27 +314,26 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     async load() {
       if (!sink) return this.list();
       const target = sink;
-      const items = await target.list();
-      if (target !== sink) return this.list();
-      const byId = new Map(), m = mapNow();
-      // Rows the store left out as not sealed (review HC58-1): written before enc3 cells, or edited in Drive.
-      const bad = (items.skipped || []).map((id) => Object.freeze({ id, message: 'Not sealed as this version writes entries (an older or edited row); left out.' }));
-      for (const item of items) {
-        const e = fromItem(item);
-        const seen = byId.get(e.id);
-        if (seen) {
-          if (JSON.stringify(seen) !== JSON.stringify(e)) throw new EntryLogError('invalid_record', 'Two saved entries share an id with different content.');
-          continue;
-        }
-        try { checkStoredEntry(e, { questions, map: m }); }
-        catch (err) {
-          if (!(err instanceof EntryLogError)) throw err;
-          bad.push(Object.freeze({ id: e.id, message: err.message }));
-          continue;
-        }
-        byId.set(e.id, e);
+      let items;
+      try { items = await target.list(); }
+      catch (err) {
+        if (err?.code !== 'sheet_changed' || typeof target.reopen !== 'function') throw err;
+        // Set up again elsewhere (review HC56-2): follow it; what it lacks is queued, to be saved there.
+        while (inflight) await inflight;
+        if (target !== sink) return this.list();
+        const { there, carry, unreadable } = await follow(target);
+        if (target !== sink) return this.list();
+        const queued = new Set(queue.map(e => e.id));
+        const add = carry.filter(e => !queued.has(e.id));
+        stored = there.rows;
+        skipped = there.bad;
+        queue = [...add, ...queue];
+        emit({ skipped: there.bad.length, moved: status.moved + add.length, unreadable });
+        if (add.length) schedule(0);
+        return this.list();
       }
-      const rows = [...byId.values()];
+      if (target !== sink) return this.list();
+      const { rows, bad } = parse(items);
       skipped = bad;
       stored = rows;
       const have = new Set([...rows.map(e => e.id), ...bad.map(e => e.id)]);
@@ -275,6 +349,6 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     get status() { return status; },
     onStatus(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // Forget everything in memory (End session). Saved entries are untouched.
-    reset() { cancel(); sink = null; stored = []; queue = []; skipped = []; again = false; busyTries = 0; unsure = false; emit({ state: 'idle', at: null, error: null, skipped: 0 }); },
+    reset() { cancel(); sink = null; stored = []; queue = []; skipped = []; again = false; busyTries = 0; unsure = false; emit({ state: 'idle', at: null, error: null, skipped: 0, moved: 0, unreadable: 0 }); },
   };
 }

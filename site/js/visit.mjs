@@ -118,10 +118,13 @@ export function mountVisit(doc, questions, live = false) {
     entryOwner = owner.sub;
     if (entryLog.attached) return;
     const sheet = drive.sheet(ENTRY_SHEET, ENTRY_QUESTIONS);
-    entryLog.attach({ list: () => sheet.list(), append: async items => {
+    const gate = fn => async (...args) => {
       while (busy) await new Promise(resolve => setTimeout(resolve, 250));
-      return sheet.append(items);
-    } });
+      return fn(...args);
+    };
+    // reopen and former: the log follows a spreadsheet set up again in another tab or on another device (review HC56-2).
+    entryLog.attach({ list: () => sheet.list(), append: gate(items => sheet.append(items)),
+      reopen: gate(() => sheet.reopen()), former: gate(() => sheet.former()) });
   }
   // The latest value of everything: saved checks, read as entries when the log has none for them, then every entry.
   // exclude: a check just saved, whose answers are being recorded now.
@@ -774,7 +777,9 @@ export function mountVisit(doc, questions, live = false) {
   // inline Change. Saving all 18 as a check stays on offer and is no longer needed to keep an answer.
   // STALE_DAYS is this template's own choice, for asking again; it is not a clinical interval.
   const STALE_DAYS = 28;
-  const isStale = at => Number.isFinite(Date.parse(at)) && Date.now() - Date.parse(at) > STALE_DAYS * 864e5;
+  // A date that cannot be read, or one in the future (a clock set wrong), is asked again too: it cannot show the
+  // answer is recent.
+  const isStale = at => !Number.isFinite(Date.parse(at)) || Date.parse(at) > Date.now() || Date.now() - Date.parse(at) > STALE_DAYS * 864e5;
   // Each question with what is known now: the draft's answer when it is not yet an entry (sample answers, a profile),
   // otherwise the latest value and when it was given.
   function reviewItems() {
@@ -792,7 +797,7 @@ export function mountVisit(doc, questions, live = false) {
   // new ratings), so the same values are not saved twice.
   function saveLatest() {
     const items = reviewItems();
-    if (!items.every(i => i.has)) return review();
+    if (!items.every(i => i.has && !i.stale)) return review();
     answers = Object.fromEntries(items.map(i => [i.q.id, i.value]));
     // A back-dated profile (Test data) keeps its date while its answers are the ones being saved.
     if (pending && (rows.some(r => r.id === pending.id) || questions.some(q => pending.answers[q.id] !== answers[q.id]))) pending = null;
@@ -818,12 +823,14 @@ export function mountVisit(doc, questions, live = false) {
     function paint(after) {
       const items = reviewItems();
       const ask = items.filter(i => !i.has || i.stale), done = items.filter(i => i.has && !i.stale);
-      const missing = items.filter(i => !i.has).length;
+      const missing = items.filter(i => !i.has).length, stale = items.filter(i => i.stale).length;
       const last = rows.at(-1);
       const changed = body.pains.length > 0 || !last || items.some(i => last.answers?.[i.q.id] !== i.value);
       if (answersOpen === null) answersOpen = ask.length === 0;
       const askRows = ask.map(({ q, value, at, stale }) => h('div', { class: 'review-ask', tabindex: '-1', 'data-question': q.id },
-        stale && p('Last given · ' + formatValue(q, value) + ' · ' + checkDate(at) + '. That was more than four weeks ago: choose an answer to confirm or change it.', 'hint'),
+        stale && p('Last given · ' + formatValue(q, value) + ' · ' + (Number.isFinite(Date.parse(at)) ? checkDate(at) : 'no readable date') +
+          (Number.isFinite(Date.parse(at)) && Date.parse(at) <= Date.now() ? '. That was more than four weeks ago' : '. Its date is not one this device can confirm') +
+          ': choose an answer to confirm or change it.', 'hint'),
         answerControl(q, undefined, v => answerHere(q, v))));
       const doneRow = ({ q, value, at, draftOnly }) => {
         const change = h('button', { type: 'button', class: 'quiet', 'aria-expanded': String(open.has(q.id)), 'aria-label': (open.has(q.id) ? 'Close: ' : 'Change: ') + q.text,
@@ -836,8 +843,11 @@ export function mountVisit(doc, questions, live = false) {
       const answersBox = done.length > 0 && h('details', { class: 'review-answers', open: answersOpen,
         ontoggle: e => { answersOpen = e.target.open; } },
         h('summary', {}, 'Your answers · ' + done.length), done.map(doneRow));
+      // A check is dated now, so it is offered only when nothing is missing and nothing is old (review HC56-V1).
       const saveBox = missing ? p('A full check keeps all ' + questions.length + ' answers together, so it needs the ' + missing +
           ' still unanswered. You do not need one to keep an answer: each is ' + keep + ' as soon as you choose it.', 'note') :
+        stale ? p('A full check is dated today, so first confirm or change the ' + (stale === 1 ? 'answer' : stale + ' answers') +
+          ' asked again above (more than four weeks old, or with a date this device cannot confirm). You do not need a check to keep an answer: each is ' + keep + ' as soon as you choose it.', 'note') :
         changed ? box('review-save',
           p('Every question has an answer. Save them together as one encrypted check' + (body.pains.length ? ', with your new body ratings,' : '') +
             ' to compare them side by side in History. You do not need to: each answer is already ' + keep + '.', 'note'),
@@ -1298,7 +1308,7 @@ export function mountVisit(doc, questions, live = false) {
   function changes(options = {}) {
     return changeLog(doc, h, {
       entries: entryLog.list(), checks: rows, pains: savedPains, questions, areas: body.map?.areas || [],
-      live, failed: entriesFailed, memory: !live, ...options,
+      live, failed: entriesFailed, memory: !live, skipped: entryLog.skipped.length, ...options,
       undo: e => run(async () => {
         undoEntry(e);
         await (options.limit ? displayHistory() : everyChange(options));
@@ -1329,7 +1339,7 @@ export function mountVisit(doc, questions, live = false) {
     return h('details', { class: 'record-guide share-explained', open: true },
       h('summary', {}, 'What happens when you share'),
       h('ul', {},
-        h('li', {}, 'A new, readable text file is created in ' + (live ? 'your own Google Drive (My Drive), named like “Synthetic Health Check ' + new Date().toISOString().slice(0, 10) + '.txt”.' :
+        h('li', {}, 'A new, readable text file is created in ' + (live ? 'your own Google Drive (My Drive), named like “Synthetic Health Check ' + new Date().toISOString().slice(0, 10) + '.txt” (the date in UTC, as the file name uses).' :
           'the simulated Drive in this tab. In the Google visit it is a file in your own Drive.')),
         h('li', {}, 'It lists only the answers you tick from this check. Its last line is a link to this site’s doctor view; the link itself carries those answers and, unless you untick them on the next screen, the same questions from your earlier checks and this check’s ratings for where it hurts.'),
         h('li', {}, 'The Google account you type gets read access to that one file, as a Drive reader. It does not get your private spreadsheet, your key, your other answers or your Google account.'),
