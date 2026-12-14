@@ -25,7 +25,8 @@
 // - The person's record (personKeysRecord): the public halves and their fingerprints in clear, the private halves in
 //   one enc3 value (crypto.mjs sealField) under the data key, bound to the sheet name "person-keys", the ECDH
 //   fingerprint, the ECDSA fingerprint and the record's created time. openPersonKeys() checks every part and gives the
-//   private halves back as non-extractable keys.
+//   private halves back as non-extractable keys. Each private half is checked against its public half by a round trip
+//   (privateMatchesPublic, review HC65-2), so a d from another key is refused.
 import { toBase64, fromBase64, sealField, decryptField, CryptoError, SEALED_CELL_PREFIX } from './crypto.mjs';
 
 const subtle = globalThis.crypto.subtle;
@@ -123,6 +124,29 @@ export async function importPrivate(jwk, use) {
   const clean = checkJwk(jwk, use, 'private');
   try { return await subtle.importKey('jwk', forImport(clean), ALGS[use], false, [...KEY_OPS[use].private]); }
   catch { return bad('the private key is not a valid P-256 key'); }
+}
+
+// True only when the private key (a CryptoKey, or a private JWK) is the private half of the public JWK, shown by a
+// round trip rather than by comparing x and y (review HC65-2: a JWK's d is not tied to its x and y by the format, and
+// not every browser checks it on import). ECDSA: sign 32 random bytes, verify with the public key. ECDH: derive with a
+// fresh ephemeral pair both ways (the private key with the ephemeral public, the ephemeral private with the public
+// key) and compare the two secrets. A private JWK that will not import is false.
+export async function privateMatchesPublic(privateKey, publicJwk, use) {
+  checkUse(use);
+  const pub = await importPublic(publicJwk, use);
+  let priv;
+  try { priv = await keyFor(privateKey, use, 'private'); } catch { return false; }
+  try {
+    if (use === 'ecdsa') {
+      const challenge = globalThis.crypto.getRandomValues(new Uint8Array(32));
+      const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, challenge);
+      return await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, sig, challenge);
+    }
+    const eph = await subtle.generateKey(ALGS.ecdh, false, ['deriveBits']);
+    const one = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: eph.publicKey }, priv, 256));
+    const two = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: pub }, eph.privateKey, 256));
+    return one.length === 32 && two.length === 32 && one.every((b, i) => b === two[i]);
+  } catch { return false; }
 }
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -251,6 +275,8 @@ export async function personKeysRecord(keys, dataKey, created = new Date().toISO
     const pub = checkJwk(keys[use].publicJwk, use, 'public');
     const priv = checkJwk(keys[use].privateJwk, use, 'private');
     if (priv.x !== pub.x || priv.y !== pub.y) bad(`the ${use} private key does not match its public key`);
+    // d as well as x and y (review HC65-2): a round trip with the key.
+    if (!(await privateMatchesPublic(priv, pub, use))) bad(`the ${use} private key does not match its public key`);
     return { pub, priv, fp: await fingerprint(pub) };
   };
   const ecdh = await half('ecdh'), ecdsa = await half('ecdsa');
@@ -300,7 +326,11 @@ export async function openPersonKeys(record, dataKey) {
   for (const use of ['ecdh', 'ecdsa']) {
     const jwk = plain(priv[use]) ? priv[use] : null;
     if (!jwk || jwk.x !== pub[use].publicJwk.x || jwk.y !== pub[use].publicJwk.y) bad('the person keys do not match their public halves', 'person_keys_open_failed');
-    out[use] = { ...pub[use], privateKey: await importPrivate(jwk, use) };
+    let privateKey;
+    try { privateKey = await importPrivate(jwk, use); } catch { bad('the person keys do not match their public halves', 'person_keys_open_failed'); }
+    // d as well as x and y (review HC65-2): a round trip with the key.
+    if (!(await privateMatchesPublic(privateKey, pub[use].publicJwk, use))) bad('the person keys do not match their public halves', 'person_keys_open_failed');
+    out[use] = { ...pub[use], privateKey };
   }
   return out;
 }

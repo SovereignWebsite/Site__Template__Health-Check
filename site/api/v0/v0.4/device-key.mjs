@@ -15,10 +15,15 @@ const STORE = 'keys';
 const RECORD = 'device';
 // Removals of this browser's device keys not yet seen kept in the person's list (review HC64-3): public keys only.
 const PENDING = 'pending-removal';
+// What this browser has seen of each person's signed device list (review HC65-1): record "seen", keyed by the
+// person's ECDSA fingerprint, each { revision, removed: { <device fingerprint>: <removed time> } }. Public facts only.
+const SEEN = 'seen';
 const ALG = { name: 'ECDSA', namedCurve: 'P-256' };
 
 // The IndexedDB store: get(), create(record) (adds it only if there is none, then gives back the one kept), remove(),
-// and pending() / setPending(list) for the removals waiting to be seen in the person's device list (review HC64-3).
+// pending() / setPending(list) for the removals waiting to be seen in the person's device list (review HC64-3), and
+// seen(person) / noteSeen(person, { revision, removed }) for the highest list revision and the removed devices this
+// browser has seen in that person's signed list (review HC65-1).
 export function indexedDbDeviceStore({ idb = globalThis.indexedDB, name = DEVICE_KEYS_DATABASE } = {}) {
   const open = () => new Promise((ok, no) => {
     const r = idb.open(name, 1);
@@ -39,6 +44,15 @@ export function indexedDbDeviceStore({ idb = globalThis.indexedDB, name = DEVICE
     get,
     pending: async () => (await run('readonly', (s) => s.get(PENDING))) ?? [],
     setPending: (list) => run('readwrite', (s) => (list.length ? s.put(list, PENDING) : s.delete(PENDING))),
+    seen: async (person) => cleanSeen((await run('readonly', (s) => s.get(SEEN)))?.[person]),
+    // Read, merged (never lowered), written: two tabs at once can lose one note, which the next read notes again.
+    async noteSeen(person, note) {
+      const all = await run('readonly', (s) => s.get(SEEN));
+      const kept = plain(all) ? all : {};
+      const merged = mergeSeen(cleanSeen(kept[person]), cleanSeen(note));
+      await run('readwrite', (s) => s.put({ ...kept, [person]: merged }, SEEN));
+      return merged;
+    },
     // add(), not put(): two tabs making a key at once keep the first, and both use it.
     async create(record) {
       try { await run('readwrite', (s) => s.add(record, RECORD)); } catch { /* one was there already */ }
@@ -50,13 +64,30 @@ export function indexedDbDeviceStore({ idb = globalThis.indexedDB, name = DEVICE
 // The same in this page's memory (tests, the rehearsal).
 export function memoryDeviceStore() {
   let kept, pending = [];
+  const seenBy = new Map();
   return {
     get: async () => kept,
     pending: async () => pending,
     async setPending(list) { pending = [...list]; },
+    seen: async (person) => cleanSeen(seenBy.get(person)),
+    async noteSeen(person, note) { const m = mergeSeen(cleanSeen(seenBy.get(person)), cleanSeen(note)); seenBy.set(person, m); return m; },
     async create(record) { kept ??= record; return kept; },
     async remove() { kept = undefined; },
   };
+}
+
+// A seen note checked: { revision (a whole number, 0 when none), removed: { fingerprint: time } }; anything else is
+// dropped. mergeSeen keeps the higher revision and every removal of either, the earlier time for each.
+function cleanSeen(v) {
+  const revision = plain(v) && Number.isSafeInteger(v.revision) && v.revision > 0 ? v.revision : 0;
+  const removed = {};
+  if (plain(v) && plain(v.removed)) for (const [fp, t] of Object.entries(v.removed)) if (HEX64.test(fp) && isTime(t)) removed[fp] = t;
+  return { revision, removed };
+}
+function mergeSeen(a, b) {
+  const removed = { ...a.removed };
+  for (const [fp, t] of Object.entries(b.removed)) removed[fp] = earliest(removed[fp], t);
+  return { revision: Math.max(a.revision, b.revision), removed };
 }
 
 // The browser's database when there is one, else this page's memory (Node, a browser with storage turned off).
@@ -110,7 +141,12 @@ export function deviceLabel(ua = globalThis.navigator?.userAgent || '') {
 }
 
 // The person's device list, kept in their Drive app data (store.mjs storeFiles(prefix).devices): plain JSON, public
-// keys only. { version: 1, kind, devices: [{ fingerprint, publicJwk, label, added, removed? }], signature }.
+// keys only. { version: 1, kind, revision, devices: [{ fingerprint, publicJwk, label, added, removed? }], signature }.
+// revision (review HC65-1): a whole number inside the signed bytes, one more on every write. Each browser remembers the
+// highest revision it has seen per person (seen / noteSeen on the device key store); a signed list with a lower one is
+// an older list replayed by someone able to write app data (this site's OAuth client, or Google), and is treated as
+// untrusted. Removals are permanent: a device this browser has seen removed in a trusted list is kept removed in every
+// list it writes (withRemovals), whatever an older list says; a device added again must come with a new key.
 // Signed (Semgrep HC73-1): signature is the person's ECDSA signature (person-keys.mjs sign, context "devices") over
 // devicesBytes(list), the list's canonical JSON. A list read back is trusted only when that signature verifies with
 // the person's ECDSA public key (trustedDevices); an unsigned or badly signed list is shown with a warning and never
@@ -129,8 +165,9 @@ const badList = (why) => { throw new CryptoError(`not a device list: ${why}`, 'd
 // Check a device list strictly and give back a clean copy (fingerprints are checked against their keys).
 export async function checkDevices(doc) {
   const fields = plain(doc) ? Object.keys(doc) : [];
-  if (!plain(doc) || fields.some((k) => !['version', 'kind', 'devices', 'signature'].includes(k)) || doc.version !== 1 || doc.kind !== DEVICES_KIND ||
+  if (!plain(doc) || fields.some((k) => !['version', 'kind', 'revision', 'devices', 'signature'].includes(k)) || doc.version !== 1 || doc.kind !== DEVICES_KIND ||
       !Array.isArray(doc.devices)) badList('its fields');
+  if ('revision' in doc && (!Number.isSafeInteger(doc.revision) || doc.revision < 1)) badList('its revision');
   if ('signature' in doc && (typeof doc.signature !== 'string' || !/^[A-Za-z0-9+/]{86}==$/.test(doc.signature))) badList('its signature');
   if (doc.devices.length > MAX_DEVICES) badList(`more than ${MAX_DEVICES} devices`);
   const seen = new Set();
@@ -146,19 +183,25 @@ export async function checkDevices(doc) {
     seen.add(d.fingerprint);
     out.push({ fingerprint: d.fingerprint, publicJwk: jwk, label: d.label, added: d.added, ...('removed' in d ? { removed: d.removed } : {}) });
   }
-  return { version: 1, kind: DEVICES_KIND, devices: out, ...('signature' in doc ? { signature: doc.signature } : {}) };
+  return { version: 1, kind: DEVICES_KIND, ...('revision' in doc ? { revision: doc.revision } : {}), devices: out,
+    ...('signature' in doc ? { signature: doc.signature } : {}) };
 }
 export const DEVICES_SIGN_CONTEXT = 'devices';
 // The bytes signed: the checked list without its signature, as JSON. checkDevices gives every field in a fixed order
-// (fingerprint, publicJwk { kty, crv, x, y, key_ops }, label, added, removed), so the same list gives the same bytes.
+// (version, kind, revision, devices; each device fingerprint, publicJwk { kty, crv, x, y, key_ops }, label, added,
+// removed), so the same list gives the same bytes. The revision is signed, so it cannot be changed without the key.
 export async function devicesBytes(doc) {
-  const { version, kind, devices } = await checkDevices(doc);
-  return JSON.stringify({ version, kind, devices });
+  const { signature: _s, ...list } = await checkDevices(doc);
+  return JSON.stringify(list);
 }
-// The list signed with the person's ECDSA private key (a CryptoKey or a private JWK). -> the checked list with signature.
-export async function signDevices(doc, personPrivateKey) {
+// A list's revision: 0 for a list from before revisions (review HC65-1).
+export const devicesRevision = (doc) => (Number.isSafeInteger(doc?.revision) && doc.revision > 0 ? doc.revision : 0);
+// The list signed with the person's ECDSA private key (a CryptoKey or a private JWK), as the given revision (default:
+// one more than the list's). -> the checked list with revision and signature.
+export async function signDevices(doc, personPrivateKey, revision = devicesRevision(doc) + 1) {
+  if (!Number.isSafeInteger(revision) || revision < 1) badList('its revision');
   const { version, kind, devices } = await checkDevices(doc);
-  const list = { version, kind, devices };
+  const list = { version, kind, revision, devices };
   return { ...list, signature: await signWith(personPrivateKey, JSON.stringify(list), DEVICES_SIGN_CONTEXT) };
 }
 // True only when the list carries a signature made by the person's ECDSA key over these exact devices.
@@ -183,6 +226,14 @@ export function mergeDevices(a, b) {
   const devices = [...by.values()].sort((x, y) => Date.parse(x.added) - Date.parse(y.added) || (x.fingerprint < y.fingerprint ? -1 : 1));
   if (devices.length > MAX_DEVICES) badList(`more than ${MAX_DEVICES} devices`);
   return { version: 1, kind: DEVICES_KIND, devices };
+}
+// The list with every device in removed (a { fingerprint: time } map of removals this browser has seen in a trusted
+// list) marked removed, at the earlier time; the rest as they are. No signature (sign it before it is written).
+export function withRemovals(doc, removed = {}) {
+  if (!doc) return doc;
+  const devices = doc.devices.map((d) => (removed[d.fingerprint] === undefined ? { ...d } :
+    { ...d, removed: earliest(d.removed, removed[d.fingerprint]) }));
+  return { version: 1, kind: DEVICES_KIND, ...('revision' in doc ? { revision: doc.revision } : {}), devices };
 }
 // One entry for a device key handle.
 export const deviceEntry = (key, label = deviceLabel(), added = new Date().toISOString()) =>

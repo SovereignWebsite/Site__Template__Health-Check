@@ -136,9 +136,10 @@ test('HC73-1: the device list is signed by the person; a list unsigned, badly si
   const one = await deviceKey({ store: memoryDeviceStore() });
   const list = { version: 1, kind: 'health-check-devices', devices: [deviceEntry(one, 'Firefox on Linux', '2026-12-14T09:00:00.000Z')] };
   const signed = await signDevices(list, person.ecdsa.privateJwk);
-  assert.deepEqual(Object.keys(signed), ['version', 'kind', 'devices', 'signature']);
+  assert.deepEqual(Object.keys(signed), ['version', 'kind', 'revision', 'devices', 'signature']);
+  assert.equal(signed.revision, 1, 'a list with no revision is signed as revision 1 (review HC65-1)');
   assert.equal(await trustedDevices(signed, person.ecdsa.publicJwk), true);
-  assert.equal(await verify(person.ecdsa.publicJwk, signed.signature, await devicesBytes(list), DEVICES_SIGN_CONTEXT), true);
+  assert.equal(await verify(person.ecdsa.publicJwk, signed.signature, await devicesBytes({ ...list, revision: 1 }), DEVICES_SIGN_CONTEXT), true);
   assert.deepEqual(await checkDevices(signed), signed, 'a signed list passes the check with its signature');
   assert.equal(await trustedDevices(list, person.ecdsa.publicJwk), false, 'unsigned');
   assert.equal(await trustedDevices(signed, (await createPersonKeys()).ecdsa.publicJwk), false, 'another person');

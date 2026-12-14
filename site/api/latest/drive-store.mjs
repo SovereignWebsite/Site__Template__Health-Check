@@ -12,7 +12,7 @@ import { validateAnswers } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
 import { savePains, listPains } from './pain-store.mjs';
 import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
-import { deviceKey, forgetDeviceKey, defaultDeviceStore, checkDevices, mergeDevices, deviceEntry, deviceLabel, signDevices, trustedDevices } from './device-key.mjs';
+import { deviceKey, forgetDeviceKey, defaultDeviceStore, checkDevices, mergeDevices, deviceEntry, deviceLabel, signDevices, trustedDevices, devicesRevision, withRemovals } from './device-key.mjs';
 
 export { DriveStoreError };
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(value);
@@ -133,14 +133,44 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     await store.saveDataKey(made.record);
     return store.loadDataKey();
   }
-  // The person's device list, read and checked: { list, trusted, version }. trusted only when it is signed with the
-  // person's ECDSA key (Semgrep HC73-1); an untrusted list is for showing, with a warning, never for a decision.
+  // What this browser has seen of the person's signed list (review HC65-1): { revision, removed }, the highest revision
+  // and every removal seen in a trusted list, kept in the device key store (seen / noteSeen) and in this page's memory
+  // (for a store without them, or one that fails). Never lowered.
+  const seenHere = new Map();
+  const mergeNotes = (a, b) => {
+    const removed = { ...(a?.removed || {}) };
+    for (const [fp, t] of Object.entries(b?.removed || {})) if (removed[fp] === undefined || Date.parse(t) < Date.parse(removed[fp])) removed[fp] = t;
+    return { revision: Math.max(a?.revision || 0, b?.revision || 0), removed };
+  };
+  async function seenFor(person) {
+    let kept = null;
+    try { kept = await deviceKeys.seen?.(person.ecdsa.fingerprint); } catch { kept = null; }
+    return mergeNotes(seenHere.get(person.ecdsa.fingerprint), kept);
+  }
+  async function noteSeen(person, note) {
+    const fp = person.ecdsa.fingerprint;
+    seenHere.set(fp, mergeNotes(seenHere.get(fp), note));
+    try { await deviceKeys.noteSeen?.(fp, note); } catch { /* this page's memory still has it */ }
+    return seenFor(person);
+  }
+  // The person's device list, read and checked: { list, trusted, stale, seen, version }. trusted only when it is signed
+  // with the person's ECDSA key (Semgrep HC73-1) and its revision is not below the highest this browser has seen for
+  // the person (review HC65-1; stale when it is: an older list replayed). An untrusted list is for showing, with a
+  // warning, never for a decision. A trusted list's revision and removals are noted; seen is the note after that.
   async function readDevicesNow(person, { withVersion = false } = {}) {
     const read = withVersion ? await store.readDevices({ withVersion: true }) : { doc: await store.readDevices() };
     let list;
     try { list = read.doc ? await checkDevices(read.doc) : null; } catch { invalidRecord(); }
-    const trusted = Boolean(list && person && await trustedDevices(list, person.ecdsa.publicJwk));
-    return withVersion ? { list, trusted, version: read.version } : { list, trusted };
+    const signed = Boolean(list && person && await trustedDevices(list, person.ecdsa.publicJwk));
+    let seen = person ? await seenFor(person) : { revision: 0, removed: {} };
+    const stale = signed && devicesRevision(list) < seen.revision;
+    const trusted = signed && !stale;
+    if (trusted) {
+      const removed = {};
+      for (const d of list.devices) if (d.removed) removed[d.fingerprint] = d.removed;
+      seen = await noteSeen(person, { revision: devicesRevision(list), removed });
+    }
+    return { list, trusted, stale, seen, ...(withVersion ? { version: read.version } : {}) };
   }
   // The person's device list, changed by fn (a trusted list or null -> a list) and merged with what is there: read with
   // its version, signed with the person's ECDSA key, written with { expect }, read back; a write refused because
@@ -150,10 +180,13 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
   // connection. -> the list as kept (trusted).
   async function changeDevices(fn, person) {
     for (let tries = 0; tries < 3; tries++) {
-      const { list, trusted, version } = await readDevicesNow(person, { withVersion: true });
+      const { list, trusted, seen, version } = await readDevicesNow(person, { withVersion: true });
       const base = trusted ? list : null;
+      // Removals this browser has seen stay (review HC65-1), and the revision is one more than any it has seen.
+      const revision = Math.max(seen.revision, devicesRevision(base)) + 1;
       let next;
-      try { next = await signDevices(mergeDevices(base, fn(base)), person.ecdsa.privateKey); } catch { invalidRecord(); }
+      try { next = await signDevices(withRemovals(mergeDevices(withRemovals(base, seen.removed), fn(base)), seen.removed), person.ecdsa.privateKey, revision); }
+      catch { invalidRecord(); }
       if (base && JSON.stringify(next.devices) === JSON.stringify(base.devices)) return base;
       try { await store.writeDevices(next, { expect: version }); }
       catch (err) { if (err?.code === 'changed') continue; throw err; }
@@ -212,11 +245,11 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
   // The person's keys (B2, person-keys.mjs) and this device's (device-key.mjs). Made only once the account has a data
   // key (after its first save): the person's pairs written once to app data, sealed with the data key, and opened again
   // here to check them; this device's pair in this browser, added to the device list, which is signed with the
-  // person's ECDSA key. -> { person, device, devices, devicesTrusted, waiting }.
+  // person's ECDSA key. -> { person, device, devices, devicesTrusted, devicesStale, waiting }.
   async function keysNow(create) {
     await store.refreshSpreadsheet();
     const key = store.hasSheet ? await store.loadDataKey() : null;
-    if (!key) return { person: null, device: null, devices: [], devicesTrusted: false, waiting: true };
+    if (!key) return { person: null, device: null, devices: [], devicesTrusted: false, devicesStale: false, waiting: true };
     let record = await store.readPersonKeys();
     let made = false;
     if (!record && create) {
@@ -235,11 +268,19 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       person = { created: opened.created, ecdh: publicHalf(opened.ecdh), ecdsa: publicHalf(opened.ecdsa), made };
     }
     let device = await deviceKey({ store: deviceKeys, create: create && !forgotten });
-    let { list, trusted } = await readDevicesNow(opened);
+    let { list, trusted, stale } = await readDevicesNow(opened);
     if (opened) ({ list, trusted } = await applyPending(opened, list, trusted, create));
-    // A key the signed list marks removed was forgotten: it is not used again; a new one is made. An unsigned list
-    // decides nothing.
-    if (device && trusted && list.devices.some(d => d.fingerprint === device.fingerprint && d.removed)) {
+    // Removals this browser has seen in a trusted list stay removed, whatever this list says (review HC65-1).
+    const seen = opened ? await seenFor(opened) : { removed: {} };
+    // A trusted list that shows active a device this browser has seen removed (an older list signed again by a browser
+    // that never saw the removal) gets the removal written again (with create).
+    if (create && trusted && list.devices.some(d => !d.removed && seen.removed[d.fingerprint] !== undefined)) {
+      list = await changeDevices(() => ({ devices: [] }), opened);
+    }
+    if (trusted) list = withRemovals(list, seen.removed);
+    // A key the signed list marks removed, or one this browser has seen removed, was forgotten: it is not used again; a
+    // new one is made. An unsigned or stale list decides nothing.
+    if (device && ((trusted && list.devices.some(d => d.fingerprint === device.fingerprint && d.removed)) || seen.removed[device.fingerprint])) {
       await forgetDeviceKey({ store: deviceKeys });
       device = await deviceKey({ store: deviceKeys, create: create && !forgotten });
     }
@@ -252,6 +293,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       device: device ? { fingerprint: device.fingerprint, publicJwk: device.publicJwk, created: device.created } : null,
       devices: (list?.devices || []).map(d => ({ ...d, current: d.fingerprint === device?.fingerprint })),
       devicesTrusted: Boolean(list && trusted),
+      devicesStale: Boolean(list && !trusted && stale),
       waiting: false,
     };
   }
@@ -494,8 +536,10 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       requireAccess();
       return store.writeQuestionOverrides(doc, options?.expect === undefined ? {} : { expect: options.expect });
     }),
-    // Your keys (B2): keys() -> { person, device, devices, devicesTrusted, waiting }. devicesTrusted: the list is signed
-    // by the person's ECDSA key (Semgrep HC73-1); when false it is only for showing, with a warning. person: { created, ecdh, ecdsa, made }, each half
+    // Your keys (B2): keys() -> { person, device, devices, devicesTrusted, devicesStale, waiting }. devicesTrusted: the
+    // list is signed by the person's ECDSA key (Semgrep HC73-1) and is not older than one this browser has seen
+    // (review HC65-1); when false it is only for showing, with a warning. devicesStale: signed, but an older revision
+    // than this browser has seen (an older list put back). person: { created, ecdh, ecdsa, made }, each half
     // { publicJwk, fingerprint } (no private half leaves the drive store); device: this browser's { fingerprint,
     // publicJwk, created }; devices: the device list, each { fingerprint, publicJwk, label, added, removed?, current };
     // waiting: true while the account has no data key yet (nothing is made before the first save). With create (the

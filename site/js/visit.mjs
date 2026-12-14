@@ -1150,7 +1150,8 @@ export function mountVisit(doc, questions, live = false) {
         h('dt', {}, 'This device'), h('dd', {}, k.device ? fp(k.device.fingerprint) :
           'No key in this browser: it was forgotten. A new one is made the next time you sign in here.')),
       devices.length > 0 && h('h4', {}, 'Your devices'),
-      devices.length > 0 && k?.devicesTrusted === false && p('This device list is not signed with your key, so it may have been changed by someone else. It is shown only for you to look at; it is not used for anything. Refresh stored data to make a new signed list.', 'warning'),
+      devices.length > 0 && k?.devicesStale === true && p('This device list is signed with your key but is older than one this browser has already seen, so someone may have put an old copy back. It is shown only for you to look at; it is not used for anything. Refresh stored data to make a new signed list.', 'warning'),
+      devices.length > 0 && k?.devicesTrusted === false && k?.devicesStale !== true && p('This device list is not signed with your key, so it may have been changed by someone else. It is shown only for you to look at; it is not used for anything. Refresh stored data to make a new signed list.', 'warning'),
       devices.length > 0 && h('ul', { class: 'device-list' }, devices.map(d => h('li', {},
         h('strong', {}, d.label + (d.current ? ' (this device)' : '')), ' ', fp(d.fingerprint), ' ',
         h('span', {}, d.removed ? 'forgotten ' + checkDate(d.removed) : 'added ' + checkDate(d.added))))),
