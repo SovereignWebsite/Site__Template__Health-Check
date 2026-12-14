@@ -203,7 +203,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
   area.addEventListener('change', selectReading);
   kind.addEventListener('change', selectReading);
   const linked = areaQuestions(h, { questions, map, previous, onQuestion });
-  const prompt = h('summary', {});
+  const prompt = h('summary', {}, 'Choose an area to rate'); // named from the start (axe summary-name); paint() updates it
   const prior = h('div', { class:'rail-prior' });
   const controls = h('div', { class: 'pain-grid' },
     h('div', { class: 'pain-cell pain-where' }, h('label', { class: 'field', for: 'pain-area' }, 'Area'), area),

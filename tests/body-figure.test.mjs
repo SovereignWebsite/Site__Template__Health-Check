@@ -75,6 +75,13 @@ test('every clickable area is named from the moment it is drawn, in source order
   }
 });
 
+test('the rating form\'s summary has text from the start (axe summary-name)', () => {
+  const src = readFileSync(new URL('../site/js/body-figure.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const prompt = h\('summary', \{\}, 'Choose an area to rate'\)/);
+  const { p } = panel();
+  for (const s of p.root.all().filter(e => e.tagName === 'summary')) assert.ok(s.textContent.trim(), 'every summary has text');
+});
+
 test('R8-05: the name gives the level and any pain entered', () => {
   assert.equal(regionName('Knees', 'Problem', [{ kind: 'pain', level: 7 }]), 'Knees, Problem: pain 7 of 10');
   assert.equal(regionName('Neck', undefined), 'Neck, no answer yet');
