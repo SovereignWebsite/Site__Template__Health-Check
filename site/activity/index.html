@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Credit activity: Health check template</title>
+<meta name="description" content="Your simulated credit activity: what used credit in this browser, when and its simulated cost. Never a health value.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://health-check.template.sovereignweb.site/activity/">
+<meta property="og:title" content="Credit activity: Health check template">
+<meta property="og:description" content="Your simulated credit activity: what used credit in this browser, when and its simulated cost. Never a health value.">
+<meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Credit activity: Health check template">
+<meta name="twitter:description" content="Your simulated credit activity: what used credit in this browser, when and its simulated cost. Never a health value.">
+<meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://health-check.template.sovereignweb.site/activity/">
+<link rel="stylesheet" href="../assets/visit.css">
+<link rel="stylesheet" href="../assets/home.css">
+<link rel="stylesheet" href="../assets/landing.css">
+<link rel="stylesheet" href="../assets/doc.css">
+<link rel="stylesheet" href="../assets/meter.css">
+<script type="module" src="../js/meter.mjs"></script>
+<script type="module" src="../js/activity-page.mjs"></script>
+<link rel="stylesheet" href="../assets/family-bar.css">
+<script type="module" src="../js/family-bar.mjs"></script>
+</head>
+<body class="landing doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<nav class="family-bar" aria-label="SovereignWeb">
+  <div>
+    <a class="family-mark" href="https://sovereignweb.site/">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Sovereign<span>Web</span></span>
+    </a>
+    <a class="backer" href="https://riskmandate.ai/">Powered by Risk Mandate</a>
+    <a class="family-version" href="../changes/" title="What changed in each version">Version</a>
+    <a class="family-template" href="../customise/">Use this template</a>
+    <a class="family-source" href="https://github.com/SovereignWebsite/Site__Template__Health-Check" title="This site's source on GitHub">★ GitHub</a>
+    <a class="google-login" href="../google/">Sign in with Google</a>
+  </div>
+</nav>
+<header class="mast">
+  <a class="brand" href="../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../visit/?example=1">Try an example</a><a href="../designs/">Designs</a><a href="../admin/digital-me/">Admin</a><a href="../privacy/">Privacy</a></nav>
+  <div id="hc-credit" data-page="activity"></div>
+</header>
+<main id="main" class="doc">
+  <header class="doc-head">
+    <p class="eyebrow">Simulated credit</p>
+    <h1>Credit activity</h1>
+    <p class="lede">What used your simulated credit in this browser, when, and what it cost. Newest first, with the balance after each.</p>
+    <p class="doc-note">A template, not medical advice. Please enter test data only. Your data stays in your own Google account.</p>
+  </header>
+  <div class="doc-body single">
+    <article class="prose activity">
+<section class="activity-balance" aria-labelledby="balance-title">
+<h2 id="balance-title">Your balance</h2>
+<p class="activity-total" id="activity-total" aria-live="polite">Reading your balance.</p>
+<p id="activity-sums"></p>
+<p class="activity-actions"><button type="button" id="activity-topup">Simulate a £5.00 top-up</button></p>
+</section>
+<h2 id="what">What the credit is</h2>
+<ul>
+<li><strong>It is simulated.</strong> No money is collected, you owe nothing, and nothing is sent anywhere. You start with £5.00 in this browser.</li>
+<li><strong>Every page costs 10p</strong>, including the home page, and each screen of a visit counts once per tab. Opening it again in the same tab is free.</li>
+<li><strong>Why it is here.</strong> It tries out how a pay-as-you-go health site could feel. The more you use it, the more the site can be tailored to you: this list is the kind of record such a site could learn from. Today it only shows you the list. Nothing is tailored yet, and nothing here leaves this browser.</li>
+</ul>
+<h2 id="kept">What this list keeps</h2>
+<p>Only the name of what was done (from a fixed list, such as “Opened Privacy” or “Saved a check”), when, and its simulated cost. Never an answer, a rating, a value, a body area, a question, a name or an email address. It is kept in this browser only (<code>health.activity.v1</code>), the newest 500 items, and is never sent to this site or to Google. Clearing it does not change your balance.</p>
+<h2 id="activity-title">Activity</h2>
+<p id="activity-count" aria-live="polite"></p>
+<div class="activity-scroll" id="activity-list"></div>
+<p class="activity-actions"><button type="button" id="activity-clear" class="quiet">Clear activity</button></p>
+<p id="activity-status" role="status"></p>
+    </article>
+  </div>
+</main>
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../how-it-works/">How it works</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li><li><a href="mailto:agent@riskmandate.ai">Contact us</a></li><li><a href="../designs/">Designs</a></li><li><a href="../presentations/">Presentations</a></li><li><a href="../articles/">Articles</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../visit/?example=1">Example visits</a></li><li><a href="../visit/">Rehearsal</a></li><li><a href="../demo/">Encryption demo</a></li><li><a href="../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../start/">Sovereign Website</a></li><li><a href="../admin/">About this site</a></li><li><a href="../admin/digital-me/">Digital Me mapping (admin)</a></li><li><a href="../agents/">For agents</a></li><li><a href="../admin/agents/">Development activity</a></li><li><a href="../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

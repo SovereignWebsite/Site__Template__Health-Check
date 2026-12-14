@@ -49,6 +49,10 @@ ROUTE_POLICIES.set(DOCTOR, REHEARSAL_CSP);
 ROUTE_POLICIES.set('admin/questions/index.html', REHEARSAL_CSP);
 ROUTE_POLICIES.set('admin/decisions/index.html', REHEARSAL_CSP);
 const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', 'customise/index.html', 'agent-access/index.html'];
+// The credit activity (Dinis, 14 Dec 2026), opened from the credit chip: no Google calls, so the strict policy.
+const ACTIVITY = 'activity/index.html';
+NEW_PAGES.push(ACTIVITY);
+ROUTE_POLICIES.set(ACTIVITY, REHEARSAL_CSP);
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 // The slide decks (site/presentations/): plain pages with the meter and no Google calls.
 const PRESENTATIONS = ['presentations/index.html', 'presentations/sovereign-health-check/index.html', 'presentations/patient-journey/index.html', 'presentations/doctor-and-data/index.html'];

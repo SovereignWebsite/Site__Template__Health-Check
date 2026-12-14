@@ -223,6 +223,17 @@
       "turnedOnBy": "Every page with the credit bar (#hc-credit), in every mode, the rehearsal and the example too. Kept until the browser's site data is cleared."
     },
     {
+      "name": "localStorage \"health.activity.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The credit activity shown on /activity/ (Dinis, 14 Dec 2026: \"should only store and show activity, never health values\"): { v: 1, items: [[event, time, cost]] }, oldest first, the newest 500 kept. event is an id from meter.mjs's fixed list (ACTIVITY_EVENTS: a page or visit screen opened, a check saved, a report shared, an import run, a simulated top-up); time is when, in milliseconds; cost is the simulated charge in pence (a top-up is negative). Anything not on the list is not kept. Never a health value, answer, rating, body area, question, name, email, token or key.",
+      "created": "on opening a page",
+      "by": "js/meter.mjs",
+      "turnedOnBy": "Every page with the credit bar (#hc-credit), in every mode, the rehearsal and the example too. Cleared by Clear activity on /activity/, or by clearing the browser's site data."
+    },
+    {
       "name": "sessionStorage \"hc.view.<id>\"",
       "where": "this browser",
       "kind": "browser storage",

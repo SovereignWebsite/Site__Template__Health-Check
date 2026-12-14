@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildPayload, encodePayload, decodePayload, doctorLink, fromHash, validatePayload, doctorUrl } from '../site/api/latest/doctor-link.mjs';
+import { buildPayload, fitPayload, encodePayload, decodePayload, doctorLink, fromHash, validatePayload, doctorUrl, MAX_CHECKS, MAX_CHARS } from '../site/api/latest/doctor-link.mjs';
 import { areaChanges, answerChanges, checkLabels, DOCTOR_HINT } from '../site/js/doctor-page.mjs';
 import { reportText } from '../site/js/visit-model.mjs';
+import { describePayload as describeLink } from '../site/api/latest/doctor-link.mjs';
 import { shareSnapshot } from '../site/api/latest/report-file.mjs';
 import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
 import { questions } from './helpers.mjs';
@@ -14,7 +15,7 @@ const rows = users.map((u, i) => ({ ...u.response, id: 'c' + i, savedAt: `2026-1
 const selected = new Set(['sleep_hours', 'sleep_quality', 'wake_rested']);
 const pains = { c2: [{ area: 'right_knee', level: 7, kind: 'pain' }, { area: 'lower_back', level: 3, kind: 'stiff' }] };
 
-test('doctor link: payload round trip, oldest first, only the selected questions, pains of the shared check only', () => {
+test('doctor link: payload round trip, oldest first, only the selected questions, pains of each check', () => {
   const data = buildPayload(questions, rows, rows[2], selected, pains);
   assert.equal(data.c.length, 3);
   assert.deepEqual(data.c.map(c => c.t), ['2026-10-01', '2026-11-02', '2026-12-03']);
@@ -32,7 +33,7 @@ test('doctor link: payload round trip, oldest first, only the selected questions
 test('doctor link: validation rejects bad payloads', () => {
   const good = buildPayload(questions, rows, rows[2], selected, pains);
   const bad = [
-    { ...good, v: 2 }, { v: 1, c: [] }, { v: 1, c: Array(6).fill(good.c[0]) }, { ...good, extra: 1 },
+    { ...good, v: 2 }, { v: 1, c: [] }, { v: 1, c: Array(MAX_CHECKS + 1).fill(good.c[0]) }, { ...good, extra: 1 },
     { v: 1, c: [{ ...good.c[0], a: { not_a_question: 1 } }] },
     { v: 1, c: [{ ...good.c[0], a: { sleep_hours: 99 } }] },
     { v: 1, c: [{ ...good.c[0], a: { sleep_quality: '3' } }] },
@@ -47,7 +48,7 @@ test('doctor link: validation rejects bad payloads', () => {
   for (const b of bad) assert.throws(() => validatePayload(b, questions, map), /Not a valid doctor link/, JSON.stringify(b).slice(0, 80));
   assert.throws(() => decodePayload('!!!', questions, map), /unreadable/);
   assert.throws(() => decodePayload('e30', questions, map), /Not a valid/);
-  assert.throws(() => decodePayload('a'.repeat(7000), questions, map), /too long/);
+  assert.throws(() => decodePayload('a'.repeat(MAX_CHARS + 1), questions, map), /too long/);
   assert.equal(fromHash('#x=1'), null);
 });
 
@@ -154,4 +155,42 @@ test('R9-04: the doctor view speaks to the doctor, without the patient banner (t
   assert.doesNotMatch(main.replace(/<[^>]+>/g, ' '), /\b[Yy]our?\b/, 'no "you" or "your" in the doctor page');
   const page = readFileSync(new URL('../site/js/doctor-page.mjs', import.meta.url), 'utf8');
   assert.match(page, /bodyPanel\(document, \{ questions: qs, map, hint: DOCTOR_HINT \}\)/);
+});
+
+// Dinis, 14 Dec 2026: "yes select all should include the saved checks since it is important for the doctor to have the
+// history". Every earlier check goes with the link by default, each with its own ratings for where it hurts, up to
+// what one link holds; then the most recent that fit, and fitPayload says how many.
+const history = n => Array.from({ length: n }, (_, i) => {
+  const d = new Date(Date.UTC(2025, 0, 1) + i * 7 * 864e5).toISOString();
+  return { ...syntheticUsers(questions, 1, 100 + i)[0].response, id: 'h' + i, savedAt: d };
+});
+test('history: every earlier check and its ratings go with the link by default', () => {
+  const rows = history(12), all = new Set(questions.map(q => q.id));
+  const painsById = Object.fromEntries(rows.map((r, i) => [r.id, [{ area: 'right_knee', level: i % 11, kind: 'pain' }]]));
+  const fit = fitPayload(questions, rows, rows.at(-1), all, painsById);
+  assert.deepEqual([fit.included, fit.available, fit.limited], [11, 11, false]);
+  assert.equal(fit.data.c.length, 12, 'more than the five checks v0.5 allowed');
+  assert.ok(fit.data.c.every((c, i) => c.p[0][1] === i % 11), 'each check keeps its own rating');
+  const back = decodePayload(fromHash(doctorLink(fit.data).replace(/^[^#]*/, '')), questions, map);
+  assert.equal(back.c.length, 12);
+    assert.match(describeLink(fit.data), /the same questions from your 11 earlier checks .* and your ratings for where it hurts in 11 earlier checks\. Nothing else\.$/);
+  // Leaving out the history or the ratings.
+  assert.equal(fitPayload(questions, rows, rows.at(-1), all, painsById, { earlier: false }).data.c.length, 1);
+  assert.ok(fitPayload(questions, rows, rows.at(-1), all, painsById, { pains: false }).data.c.every(c => !c.p));
+});
+test('history: a long history fits the link by leaving out the oldest checks, and says how many go', () => {
+  const rows = history(120), all = new Set(questions.map(q => q.id));
+  const painsById = Object.fromEntries(rows.map(r => [r.id, [{ area: 'lower_back', level: 4, kind: 'stiff' }, { area: 'left_knee', level: 2, kind: 'pain' }]]));
+  const fit = fitPayload(questions, rows, rows.at(-1), all, painsById);
+  assert.equal(fit.available, 119);
+  assert.equal(fit.limited, true);
+  assert.ok(fit.included > 20 && fit.included < MAX_CHECKS, 'all 18 answers and two ratings: ' + fit.included + ' earlier checks fit');
+  assert.ok(encodePayload(fit.data).length <= MAX_CHARS);
+  // The most recent ones, oldest first, ending with the shared check.
+  assert.equal(fit.data.c.at(-1).t, rows.at(-1).savedAt.slice(0, 10));
+  assert.equal(fit.data.c[0].t, rows.at(-2 - fit.included + 1).savedAt.slice(0, 10));
+  assert.ok(decodePayload(fromHash(doctorLink(fit.data).replace(/^[^#]*/, '')), questions, map));
+  // One answer per check: the check limit applies before the length limit.
+  const one = fitPayload(questions, rows, rows.at(-1), new Set(['sleep_hours']), {});
+  assert.deepEqual([one.included, one.limited, one.data.c.length], [MAX_CHECKS - 1, true, MAX_CHECKS]);
 });

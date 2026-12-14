@@ -16,6 +16,7 @@ import { formatValue } from '../site/api/latest/results.mjs';
 import { getConfig, configure } from '../site/api/latest/site-config.mjs';
 import { memoryDeviceStore } from '../site/api/latest/device-key.mjs';
 import { createAgentKey } from '../site/api/latest/agent-grants.mjs';
+import { decodePayload, fromHash, AREA_MAP } from '../site/api/latest/doctor-link.mjs';
 // What sign-in asks for, in one consent (Dinis, 13 Dec 2026): who you are, drive.appdata and drive.file.
 const ONE_CONSENT = 'openid email profile https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
 
@@ -238,21 +239,12 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
   await ui.click('Sharing');
   assert.ok(!ui.find('Revoke access'));
   await ui.click('Preview report');
-  // The review screen's ticks: include earlier checks (on), then the confirmation last. R9-02: this check has no entry
-  // for where it hurts, so "Include where it hurts" is not offered and the words say so.
-  assert.deepEqual(ui.checks().map(e => e.checked), [true, false]);
-  assert.doesNotMatch(ui.screen.textContent, /Include where it hurts/);
-  assert.match(ui.screen.textContent, /Include earlier checks/);
-  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check .*nothing about where it hurts\. Nothing else\./);
-  // R9-01: the tick updates the words and the report in place, so the same tick stays in the page and keyboard focus
-  // stays on it; the confirmation tick still clears.
-  const [earlier, confirmBox] = ui.checks(), heading = ui.screen.children[1];
-  confirmBox.checked = true;
-  earlier.checked = false; await earlier.emit('change');
-  assert.equal(ui.checks()[0], earlier, 'the same tick, not a redrawn one');
-  assert.equal(ui.screen.children[1], heading, 'the step was not redrawn');
-  assert.deepEqual(ui.checks().map(e => e.checked), [false, false]);
-  assert.match(ui.screen.textContent, /no earlier checks and nothing about where it hurts\. Nothing else\./);
+  // The review screen's ticks: one check saved, so no history tick; R9-02: this check has no entry for where it
+  // hurts, so the ratings tick is not offered either and the words say so. The confirmation tick is the only one.
+  assert.deepEqual(ui.checks().map(e => e.checked), [false]);
+  assert.doesNotMatch(ui.screen.textContent, /Include your ratings for where it hurts/);
+  assert.doesNotMatch(ui.screen.textContent, /Include your history/);
+  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check .*no earlier checks and nothing about where it hurts\. Nothing else\./);
   assert.ok(ui.screen.textContent.includes('#d='));
   ui.tick(ui.checks().at(-1));
   await ui.click('Grant read access');
@@ -1248,8 +1240,9 @@ test('Synthetic Sam can update one answer, navigate a partial review and pick a 
   assert.match(ui.screen.textContent,/Left knee · pain/);
   await ui.click('Sharing');
   await ui.click('Choose check 8');
-  assert.equal(ui.checks().length,19);
-  assert.ok(ui.checks().every(c=>!c.checked));
+  // Select all, the history tick (on by default: Dinis, 14 Dec 2026), then one per answer.
+  assert.equal(ui.checks().length,20);
+  assert.deepEqual(ui.checks().map(c=>c.checked), [false, true, ...questions.map(() => false)]);
   await ui.click('Choose another check');
   assert.ok(ui.find('Choose check 1'));
   // Review asks only what has no recent answer: Sam's latest check has all 18, so nothing is asked and nothing is saved
@@ -1277,6 +1270,54 @@ test('Synthetic Sam can update one answer, navigate a partial review and pick a 
   assert.match(ui.screen.textContent,/6.5 hours/);
   await ui.click('History');
   assert.ok(ui.find('Open check 9'));
+});
+
+// Dinis, 14 Dec 2026: "yes select all should include the saved checks since it is important for the doctor to have
+// the history". One Select all ticks every answer and the history; either can be unticked, and the review screen says
+// what the link carries, including the ratings for where it hurts from the earlier checks.
+test('Sharing: Select all includes the history and its ratings; the history can be unticked on either screen', async t => {
+  const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=sam');
+  await ui.click('Sharing');
+  assert.match(ui.screen.textContent, /What happens when you share/);
+  assert.match(ui.screen.textContent, /Select all also sends your history: .*the doctor needs the trend over time/);
+  assert.match(ui.screen.textContent, /One link holds at most 60 checks and 32,000 characters/);
+  await ui.click('Choose check 8');
+  assert.match(ui.screen.textContent, /Select all: the 18 answers from this check and your history \(7 earlier checks, with your ratings for where it hurts\)/);
+  assert.match(ui.screen.textContent, /All 7 earlier checks go with it\./);
+  const [all, past, ...answers] = ui.checks();
+  ui.tick(all);
+  assert.ok(answers.every(c => c.checked) && past.checked && all.checked);
+  // Unticking the history leaves the answers ticked and Select all part-ticked.
+  past.checked = false; await past.emit('change');
+  assert.equal(all.checked, false);
+  assert.equal(all.indeterminate, true);
+  assert.match(ui.screen.textContent, /Your history is not included: the link carries this check only\./);
+  // Select all again puts the history back.
+  all.checked = true; await all.emit('change');
+  assert.ok(past.checked && all.checked);
+  await ui.click('Preview report');
+  const words = ui.screen.textContent;
+  assert.match(words, /link carries your 18 ticked answers from this check .*the same questions from your 7 earlier checks/);
+  assert.match(words, /where it hurts: Right knee pain 3, Left knee pain 1 and your ratings for where it hurts in 7 earlier checks\. Nothing else\./);
+  assert.match(words, /Include your history \(earlier checks\)/);
+  assert.match(words, /Include your ratings for where it hurts/);
+  const pres = e => e.tagName === 'PRE' ? [e] : (e.children ?? []).flatMap(c => typeof c === 'object' ? pres(c) : []);
+  const report = pres(ui.screen)[0].textContent;
+  const link = report.slice(report.indexOf('#d=')).split('\n')[0];
+  const data = decodePayload(fromHash(link), questions, AREA_MAP);
+  assert.equal(data.c.length, 8);
+  assert.ok(data.c.every(c => c.p.length === 2), 'each check carries its own ratings');
+  // R9-01: the history tick on the review screen updates the words in place and clears the confirmation.
+  const [earlier, ratings, confirmBox] = ui.checks(), heading = ui.screen.children[1];
+  assert.deepEqual([earlier.checked, ratings.checked, confirmBox.checked], [true, true, false]);
+  confirmBox.checked = true;
+  earlier.checked = false; await earlier.emit('change');
+  assert.equal(ui.checks()[0], earlier, 'the same tick, not a redrawn one');
+  assert.equal(ui.screen.children[1], heading, 'the step was not redrawn');
+  assert.equal(confirmBox.checked, false);
+  assert.match(ui.screen.textContent, /no earlier checks and where it hurts: Right knee pain 3, Left knee pain 1\. Nothing else\./);
+  ratings.checked = false; await ratings.emit('change');
+  assert.match(ui.screen.textContent, /no earlier checks and nothing about where it hurts\. Nothing else\./);
 });
 
 for (const [id, expected] of [['jo',/Lower back · pain/],['alex',/Recent results/]]) {

@@ -35,6 +35,8 @@ This template is the base the Sovereignty Health sites reuse (Site__Health and t
 - Keep the sealed Google sign-in token in localStorage, pending a G17 option (see B1).
 - Retire the old code reviewer key: done (75a54c6).
 - "yes agent access should go live and we need to document it and yes keep that wording" (B6): on for the template's site; documented. "yes add a label for the device (can you try to identify it)" (B2): device labels from the browser, with a rename in My data.
+- "yes select all should include the saved checks since it is important for the doctor to have the history". Built in API v0.6 (doctor-link.mjs fitPayload): one Select all ticks every answer and includes every earlier saved check with its ratings for where it hurts; either can be unticked; one link holds at most 60 checks and 32,000 characters, and the sharing screens say how many of the most recent go when the history is longer.
+- "the credit activity (also shown on the activity page, accessible by clicking on the cost) should only store and show activity, never health values". Built: the credit chip opens /activity/ (what used credit, when, its simulated cost, the balance after each, Clear activity); meter.mjs keeps it in localStorage health.activity.v1, only event ids from a fixed list, times and costs, the newest 500.
 
 ## Items, owners, order
 

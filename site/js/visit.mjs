@@ -11,7 +11,7 @@ import { syntheticUsers } from './api.mjs';
 import { loadDriveStore, DriveStoreError } from './api.mjs';
 import { createRehearsal } from './api.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
-import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, doctorUrl, KINDS } from './api.mjs';
+import { fitPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, doctorUrl, KINDS, MAX_CHECKS, MAX_CHARS } from './api.mjs';
 import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions, realData } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
@@ -302,11 +302,20 @@ export function mountVisit(doc, questions, live = false) {
   function meter(id, kind) {
     if (doc.dispatchEvent) doc.dispatchEvent(new CustomEvent('hc-view', { detail: { id, kind } }));
   }
+  // The credit activity (meter.mjs): only the name of what was done, from its fixed list, never what it held.
+  function activity(id) {
+    if (doc.dispatchEvent) doc.dispatchEvent(new CustomEvent('hc-activity', { detail: { id } }));
+  }
   let busy = false, page = 0, index = 0, answers = {}, pending, current;
   let drive, owner, granted = false, exists = false, legacy = false;
   // olderRows: checks saved with a passphrase before it was removed, listed as locked (older format) and kept out of
   // everything else.
   let reportProblem = null, rows = [], olderRows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
+  // What the doctor link carries besides the ticked answers: the history (earlier checks) and the ratings for where it
+  // hurts, both on by default (Dinis, 14 Dec 2026: "select all should include the saved checks since it is important
+  // for the doctor to have the history"). Back to the default whenever a check is chosen to share.
+  const SHARE_DEFAULT = { earlier: true, pains: true };
+  let include = { ...SHARE_DEFAULT };
   // Only describe completed actions in this tab. Keep values, addresses and credentials out of the timeline.
   const events = [];
   function record(action) {
@@ -574,7 +583,7 @@ export function mountVisit(doc, questions, live = false) {
             h('dt', {}, 'First check'), h('dd', {}, longDate(first.savedAt)),
             h('dt', {}, 'Kept in'), h('dd', {}, live ? 'Your Google Drive' : 'This tab (simulated)')),
           box('dash-actions', btn('What we know about you', known), alt('Start a new check', newCheck), alt('Open history', history),
-            shareOn && alt('Share latest check', () => { current = rows.at(-1); selected.clear(); selectReport(); }))));
+            shareOn && alt('Share latest check', () => { current = rows.at(-1); selected.clear(); include = { ...SHARE_DEFAULT }; selectReport(); }))));
     }
     const ghost = ['Sleep', 'Activity', 'Energy'].map(label => h('li', {}, label, h('span', {}, 'No data yet')));
     const locked = live && !granted;
@@ -618,6 +627,7 @@ export function mountVisit(doc, questions, live = false) {
       sample: { url: SAMPLE_CSV, text: async () => (await fetch(SAMPLE_CSV)).text() },
       onImported: made => {
         record('Imported ' + made.length + ' measurements from a file read in this tab.');
+        activity('import-run');
       },
     });
   }
@@ -1613,6 +1623,7 @@ export function mountVisit(doc, questions, live = false) {
       return alertUser('Could not verify the saved check. Open history before trying again.');
     }
     record('Verified all 18 answers by reading back the saved row.');
+    activity('check-saved');
     await savePainsFor(stored);
     checkEntries(stored, savedPains[stored.id] || []);
     body.reset();
@@ -1722,7 +1733,9 @@ export function mountVisit(doc, questions, live = false) {
       h('ul', {},
         h('li', {}, 'A new, readable text file is created in ' + (live ? 'your own Google Drive (My Drive), named like “Synthetic Health Check ' + new Date().toISOString().slice(0, 10) + '.txt” (the date in UTC, as the file name uses).' :
           'the simulated Drive in this tab. In the Google visit it is a file in your own Drive.')),
-        h('li', {}, 'It lists only the answers you tick from this check. Its last line is a link to this site’s doctor view; the link itself carries those answers and, unless you untick them on the next screen, the same questions from your earlier checks and this check’s ratings for where it hurts.'),
+        h('li', {}, 'It lists only the answers you tick from this check. Its last line is a link to this site’s doctor view, and the link itself carries those answers.'),
+        h('li', {}, 'Select all also sends your history: the same questions from your earlier saved checks, and your ratings for where it hurts from each check. It goes with the link because the doctor needs the trend over time, not one day. You can untick your history, or any answer, before you share, and the next screen shows exactly what the link carries.'),
+        h('li', {}, 'One link holds at most ' + MAX_CHECKS + ' checks and ' + MAX_CHARS.toLocaleString('en-GB') + ' characters. With a longer history, the most recent earlier checks that fit go with it, and this screen says how many.'),
         h('li', {}, 'The Google account you type gets read access to that one file, as a Drive reader. It does not get your private spreadsheet, your key, your other answers or your Google account.'),
         h('li', {}, 'No email is sent. You copy the link and give it to the reader yourself.'),
         h('li', {}, 'The reader can download or copy the file. Revoking access later stops them opening it, but cannot recall a copy they already made. The file stays in your Drive until you delete it there.')),
@@ -1735,7 +1748,7 @@ export function mountVisit(doc, questions, live = false) {
           'Save a check or open one from history to select answers for a separate report.'),
         rows.length > 0 && shareExplained(),
         rows.slice().reverse().map((r,i) => box('row', when(r.savedAt,checkSummary(r.answers,r.locked)),
-          btn('Choose check ' + (rows.length-i), () => { current = r; selected.clear(); selectReport(); }))),
+          btn('Choose check ' + (rows.length-i), () => { current = r; selected.clear(); include = { ...SHARE_DEFAULT }; selectReport(); }))),
         actions(alt('Open history', history), alt('Review answers', review)));
       return;
     }
@@ -1750,73 +1763,102 @@ export function mountVisit(doc, questions, live = false) {
       if (field) { to.setAttribute('aria-invalid', 'true'); to.focus?.(); }
     };
     // Every answer in one tick (Dinis, 14 Dec 2026: "I should be able to click on all of them to share all of it, a
-    // checkbox"). It follows the ticks below: ticked when all are, part-ticked when some are.
+    // checkbox"), and with them the history (Dinis, 14 Dec 2026: "yes select all should include the saved checks since
+    // it is important for the doctor to have the history"). It follows the ticks below: ticked when every answer and
+    // the history are, part-ticked when some are.
+    const before = Math.max(0, rows.findIndex(r => r === current || (r.id && r.id === current.id)));
     const ticks = [];
-    const all = input('checkbox', { name: 'all-answers', checked: selected.size === questions.length,
+    const pastTick = before > 0 && input('checkbox', { name: 'share-history', checked: include.earlier,
+      onchange: e => { include = { ...include, earlier: e.target.checked }; sync(); } });
+    const whole = () => selected.size === questions.length && (!pastTick || include.earlier);
+    const all = input('checkbox', { name: 'all-answers', checked: whole(),
       onchange: e => {
         for (const [q, box] of ticks) { box.checked = e.target.checked; e.target.checked ? selected.add(q.id) : selected.delete(q.id); }
-        all.indeterminate = false;
+        if (pastTick) { pastTick.checked = e.target.checked; include = { earlier: e.target.checked, pains: e.target.checked || include.pains }; }
+        sync();
       } });
-    const sync = () => { all.checked = selected.size === questions.length; all.indeterminate = selected.size > 0 && !all.checked; };
+    // How much of the history one link holds, for the answers ticked now (every answer while none is ticked).
+    const fits = h('p', { class: 'note share-fit', 'aria-live': 'polite' });
+    const sync = () => {
+      all.checked = whole();
+      all.indeterminate = !all.checked && selected.size > 0;
+      if (!pastTick) return;
+      const fit = fitPayload(questions, rows, current, selected.size ? selected : new Set(questions.map(q => q.id)), savedPains, { ...include, earlier: true });
+      fits.textContent = !include.earlier ? 'Your history is not included: the link carries this check only.' :
+        fit.limited ? 'One link holds at most ' + MAX_CHECKS + ' checks and ' + MAX_CHARS.toLocaleString('en-GB') + ' characters, so the ' +
+          fit.included + ' most recent of your ' + fit.available + ' earlier checks go with it. The older ones stay in your history.' :
+        'All ' + (fit.available === 1 ? '1 earlier check goes' : fit.available + ' earlier checks go') + ' with it.';
+    };
     const answerTick = q => {
       const box = input('checkbox', { name: q.id, checked: selected.has(q.id),
         onchange: e => { e.target.checked ? selected.add(q.id) : selected.delete(q.id); sync(); } });
       ticks.push([q, box]);
       return tick(box, q.text + '  ' + formatValue(q, current.answers[q.id]));
     };
+    const earlierWords = before === 1 ? '1 earlier check' : before + ' earlier checks';
+    sync();
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
       p('Choose which answers to share. Nothing is shared until you review the exact report on the next screen and confirm.', 'lede'),
       shareExplained(),
       p('Saved · ' + checkDate(current.savedAt)),
-      rows.length > 1 && quiet('Choose another check', () => { current = null; selected.clear(); selectReport(); }),
+      rows.length > 1 && quiet('Choose another check', () => { current = null; selected.clear(); include = { ...SHARE_DEFAULT }; selectReport(); }),
       field('Test doctor’s Google account email address', to),
-      box('select-all', tick(all, 'Select all ' + questions.length + ' answers from this check')),
+      box('select-all', tick(all, pastTick ? 'Select all: the ' + questions.length + ' answers from this check and your history (' + earlierWords +
+        ', with your ratings for where it hurts)' : 'Select all ' + questions.length + ' answers from this check'),
+        pastTick && tick(pastTick, 'Include your history: the same questions from your ' + earlierWords + ', so the doctor sees the trend'),
+        pastTick && fits),
       groups.map(g => box('section', title(g.name), g.questions.map(answerTick))),
       problem,
       actions(btn('Preview report', preview), alt('Clear selection', () => { selected.clear(); selectReport(); })));
   }
-  // The review screen. The two ticks (both on by default) rebuild the link and the text at once, so what is shown is
-  // what is shared: the report, and in plain words what its encoded link carries (review M1, informed consent).
+  // The review screen. The two ticks (as chosen on the first screen, both on by default) rebuild the link and the text
+  // at once, so what is shown is what is shared: the report, and in plain words what its encoded link carries (review
+  // M1, informed consent), with how many earlier checks fit when the history is longer than one link holds.
   // R9-01: a tick updates the report, its link and the words in place, so keyboard focus stays on the tick; each
-  // change still clears the confirmation tick. R9-02: "Include where it hurts" is offered only when this check has
-  // an entry for where it hurts (pains travel with the current check only), so the line then says "nothing about
-  // where it hurts" without a tick that has nothing to include.
+  // change still clears the confirmation tick. R9-02: the history tick is offered only when there are earlier checks,
+  // and the ratings tick only when a check the link can carry has an entry for where it hurts, so the line then says
+  // "nothing about where it hurts" without a tick that has nothing to include.
   function preview() {
-    const include = { earlier: true, pains: true };
-    let text, target, payload;
+    let text, target, payload, fit;
     const build = choice => {
-      const data = buildPayload(questions, rows, current, selected, savedPains, choice);
-      return [data, reportText(questions, current, selected, doctorLink(data))];
+      const made = fitPayload(questions, rows, current, selected, savedPains, choice);
+      return [made.data, reportText(questions, current, selected, doctorLink(made.data)), made];
     };
+    const fitWords = made => made.limited ? 'One link holds at most ' + MAX_CHECKS + ' checks and ' + MAX_CHARS.toLocaleString('en-GB') +
+      ' characters: it carries the ' + made.included + ' most recent of your ' + made.available + ' earlier checks.' : '';
     try {
       try { target = recipientEmail(recipient); } catch (err) {
         reportProblem?.(err.message === 'Enter one test email address.' ?
           'Enter the test doctor’s email address above, then press Preview report again.' : err.message, true);
         throw err;
       }
-      [payload, text] = build(include);
+      [payload, text, fit] = build(include);
     } catch (err) {
       if (!target) return alertUser(err.message);
       reportProblem?.(err.message);
       return alertUser(err.message);
     }
-    const report = pre(text), words = p(describePayload(payload), 'note');
+    const report = pre(text), words = p(describePayload(payload), 'note'), limit = p(fitWords(fit), 'note share-fit');
     const confirm = input('checkbox');
-    const hasPains = (savedPains[current.id] ?? []).some(e => KINDS.includes(e?.kind));
-    const option = (key, label) => tick(input('checkbox', { checked: true, onchange: e => {
+    // The ratings tick is offered when this check, or an earlier one the link can carry, has a rating for where it hurts.
+    const at = rows.findIndex(r => r === current || (r.id && r.id === current.id));
+    const rated = r => (savedPains[r.id] ?? []).some(e => KINDS.includes(e?.kind));
+    const hasPains = rated(current) || (include.earlier && at > 0 && rows.slice(0, at).some(rated));
+    const option = (key, label) => tick(input('checkbox', { checked: include[key], onchange: e => {
       const choice = { ...include, [key]: e.target.checked };
-      try { [payload, text] = build(choice); } catch (err) {
+      try { [payload, text, fit] = build(choice); } catch (err) {
         e.target.checked = !e.target.checked;
         return alertUser(err.message);
       }
-      Object.assign(include, choice);
+      include = choice;
       report.textContent = text;
       words.textContent = describePayload(payload);
+      limit.textContent = fitWords(fit);
       confirm.checked = false;
     } }), label);
     show(3, 'Report  /  2 of 2', 'Review the exact report',
-      p('Reader · ' + target, 'note'), report, words,
-      option('earlier', 'Include earlier checks'), hasPains && option('pains', 'Include where it hurts'),
+      p('Reader · ' + target, 'note'), report, words, limit,
+      at > 0 && option('earlier', 'Include your history (earlier checks)'), hasPains && option('pains', 'Include your ratings for where it hurts'),
       box('warning share-steps', p('When you grant read access:'), h('ul', {},
         h('li', {}, 'A new readable text file with exactly the report above is created in ' + (live ? 'your own Google Drive.' : 'the simulated Drive in this tab.')),
         h('li', {}, 'The Google account ' + target + ' can read that one file. It gets nothing else: not your spreadsheet, your other answers or your key.'),
@@ -1828,8 +1870,10 @@ export function mountVisit(doc, questions, live = false) {
         confirm.checked = false;
         const shared = await drive.shareSnapshot({ recipient: target, text });
         record('Created a separate readable report and granted one account access.');
+        activity('report-shared');
         shares.unshift({ ...shared, text, recipient: target });
         selected.clear();
+        include = { ...SHARE_DEFAULT };
         manageShares();
       }), alt('Edit selection', selectReport)));
   }

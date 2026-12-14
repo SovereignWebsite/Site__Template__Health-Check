@@ -1,7 +1,9 @@
 // The doctor view's link (Dinis's demo, step 6: "The doctor opens the same Digital Me and explores the history").
 // The shared report's last line is https://health-check.template.sovereignweb.site/doctor/#d=<payload>. The payload is
-// the answers the patient ticked, from that check and up to four earlier saved checks (the same questions only), and
-// the selected check's pains. It sits after #, which a browser never sends to any server. Pure functions, no DOM.
+// the answers the patient ticked, from that check and, by default, every earlier saved check (the same questions only),
+// with each check's ratings for where it hurts (Dinis, 14 Dec 2026: "yes select all should include the saved checks
+// since it is important for the doctor to have the history"). The link holds at most MAX_CHECKS checks and MAX_CHARS
+// characters: when the history is longer, the most recent earlier checks that fit go with it (fitPayload says how many). It sits after #, which a browser never sends to any server. Pure functions, no DOM.
 //
 // Payload (compact JSON, short keys): { v: 1, c: [ { t: 'YYYY-MM-DD', a: { questionId: value }, p: [[area, level, kind]] } ] }
 // oldest check first. Encoded as base64url in chunks of 16 joined by '.', so no run of 32 letters and digits reaches
@@ -15,7 +17,9 @@ import { PAIR_LABELS } from './body-score.mjs';
 // constant, which was fixed at import to the template's origin.
 export function doctorUrl() { return `${siteOrigin(getConfig())}/doctor/`; }
 export const KINDS = ['pain', 'stiff', 'weak'];
-export const MAX_CHECKS = 5, MAX_PAINS = 40, MAX_CHARS = 6000;
+// v0.6 raised the limits from 5 checks and 6000 characters, so a year of weekly checks fits in one link (about 500
+// characters for a check with all 18 answers). A browser keeps a link this long; a link made by v0.5 still decodes.
+export const MAX_CHECKS = 60, MAX_PAINS = 40, MAX_CHARS = 32000;
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 function toB64url(bytes) {
@@ -48,7 +52,7 @@ function validValue(q, v) {
   return typeof v === 'number' && Number.isFinite(v) && v >= q.min && v <= q.max;
 }
 
-// The payload, strictly: version 1, 1 to 5 checks with a real date, known question ids with in-range values,
+// The payload, strictly: version 1, 1 to MAX_CHECKS checks with a real date, known question ids with in-range values,
 // pains on known areas, level 0 to 10, kind pain, stiff or weak. Throws on anything else; returns a fresh copy.
 // An old pair code (map.aliases: knees, hips, ...) from a link made before left and right still decodes, unchanged:
 // it says "Knees (both)" in words and colours both sides, as the patient rated it then.
@@ -86,21 +90,32 @@ export function validatePayload(data, questions, map) {
   };
 }
 
-// buildPayload(questions, rows, current, selected, painsById, { earlier, pains }): the selected check and up to four
-// earlier ones, oldest first, each with only the selected question ids; pains for the selected check only.
-// The patient can leave out the earlier checks (earlier: false) or where it hurts (pains: false) on the review screen.
-export function buildPayload(questions, rows, current, selected, painsById = {}, include = {}) {
+// fitPayload(questions, rows, current, selected, painsById, { earlier, pains }): the selected check and the earlier
+// ones (all of them, by default), oldest first, each with only the selected question ids and its own ratings for where
+// it hurts. The patient can leave out the earlier checks (earlier: false) or where it hurts (pains: false).
+// When the history does not fit in one link, the oldest earlier checks are left out until it does.
+// Returns { data, included, available, limited }: how many earlier checks the link holds, how many there were.
+export function fitPayload(questions, rows, current, selected, painsById = {}, include = {}) {
   const withEarlier = include.earlier !== false, withPains = include.pains !== false;
   const ids = questions.filter(q => selected.has(q.id)).map(q => q.id);
   const at = rows.findIndex(r => r === current || (r.id && r.id === current.id));
-  const earlier = withEarlier && at > 0 ? rows.slice(Math.max(0, at - (MAX_CHECKS - 1)), at) : [];
   const pick = r => Object.fromEntries(ids.filter(id => r.answers?.[id] !== undefined && r.answers[id] !== null && r.answers[id] !== '')
     .map(id => [id, r.answers[id]]));
-  const pains = (withPains ? painsById[current.id] ?? [] : []).filter(e => KINDS.includes(e?.kind))
+  const painsOf = r => (withPains && r.id ? painsById[r.id] ?? [] : []).filter(e => KINDS.includes(e?.kind))
     .map(e => [e.area, Math.round(Number(e.level) || 0), e.kind]).slice(0, MAX_PAINS);
-  const c = earlier.map(r => ({ t: day(r.savedAt), a: pick(r) })).filter(x => x.t && Object.keys(x.a).length);
-  c.push({ t: day(current.savedAt) ?? new Date().toISOString().slice(0, 10), a: pick(current), ...(pains.length ? { p: pains } : {}) });
-  return { v: 1, c };
+  const entry = (r, t) => { const p = painsOf(r); return { t, a: pick(r), ...(p.length ? { p } : {}) }; };
+  const history = (at > 0 ? rows.slice(0, at) : []).map(r => entry(r, day(r.savedAt)))
+    .filter(x => x.t && (Object.keys(x.a).length || x.p));
+  const now = entry(current, day(current.savedAt) ?? new Date().toISOString().slice(0, 10));
+  let c = withEarlier ? history.slice(-(MAX_CHECKS - 1)) : [];
+  // The oldest earlier checks are left out, one at a time, until the whole link fits.
+  while (c.length && encodePayload({ v: 1, c: [...c, now] }).length > MAX_CHARS) c = c.slice(1);
+  const data = { v: 1, c: [...c, now] };
+  return { data, included: c.length, available: history.length, limited: withEarlier && c.length < history.length };
+}
+// buildPayload: the payload alone (fitPayload's data).
+export function buildPayload(questions, rows, current, selected, painsById = {}, include = {}) {
+  return fitPayload(questions, rows, current, selected, painsById, include).data;
 }
 
 export function encodePayload(data) {
@@ -161,5 +176,7 @@ export function describePayload(data, labels = { ...AREA_LABELS, ...PAIR_LABELS 
   const pains = cur.p ?? [];
   parts.push(pains.length ? 'where it hurts: ' + pains.map(([area, level, kind]) => label(area) + ' ' + KIND_WORDS[kind] + ' ' + level).join(', ')
     : 'nothing about where it hurts');
+  const rated = earlier.filter(c => c.p?.length).length;
+  if (rated) parts.push('your ratings for where it hurts in ' + plural(rated, 'earlier check'));
   return 'The "Open in Digital Me" link carries ' + listWords(parts) + '. Nothing else.';
 }
