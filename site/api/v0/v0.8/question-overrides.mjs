@@ -6,7 +6,11 @@
 //   { version: 1,
 //     hidden:  ['caffeine_drinks', 'my-knee-stairs'],            // template or added ids, not asked any more
 //     changed: { sleep_hours: { text?, min?, max?, step?, unit?, areas?: [{ area, weight, better }] } },
-//     added:   [{ id: 'my-knee-stairs', text, type: 'number' | 'choice' | 'scale', ...range or options, areas? }] }
+//     added:   [{ id: 'my-knee-stairs', text, type: 'number' | 'choice' | 'scale' | 'text', ...range or options, areas? }] }
+//   v0.8: type 'text', a free-text answer (questionnaire.mjs): { maxLength? 1 to 500 (default 500), placeholder?, hint? },
+//   no body areas (a note gives no level to score). Its answers are entries as any other (encrypted, never in clear). A
+//   version before v0.8 cannot read a file that holds one: it shows the template's questions and writes nothing over the
+//   file (see notes/release.md).
 //
 // The rules, and why:
 // - The main answers sheet's columns are fixed (FIXED_COLUMNS and the template's ids, checked on every read), so a
@@ -38,6 +42,8 @@
 //   again and applies only this page's changes on top, so a change saved from another tab or device is kept (review
 //   HC62-1; see createQuestionOverrides).
 
+import { TEXT_MAX } from './questionnaire.mjs';
+
 export const OVERRIDE_VERSION = 1;
 export const MAX_ADDED = 40;
 export const MAX_TEXT = 200;
@@ -46,7 +52,8 @@ export const MAX_AREAS = 12;
 export const MAX_OPTIONS = 8;
 export const MAX_BYTES = 64 * 1024;
 export const ADDED_SECTION = 'Your own questions';
-export const ADDED_TYPES = Object.freeze(['number', 'choice', 'scale']);
+export const ADDED_TYPES = Object.freeze(['number', 'choice', 'scale', 'text']);
+export const MAX_HINT = 120;
 export const ADDED_ID = /^my-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const OPTION_VALUE = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
 const LIMIT = 1e6;           // the largest number an added question's range may reach, either side of 0
@@ -122,7 +129,7 @@ function checkChange(q, change, map) {
   const where = `The change to ${q.id}`;
   if (!isObject(change)) fail(`${where} must be an object.`);
   const ranged = q.type === 'number' || q.type === 'scale';
-  const allowed = ['text', 'areas', ...(ranged ? ['min', 'max', 'step'] : []), ...(q.type === 'number' ? ['unit'] : [])];
+  const allowed = ['text', ...(q.type === 'text' ? [] : ['areas']), ...(ranged ? ['min', 'max', 'step'] : []), ...(q.type === 'number' ? ['unit'] : [])];
   const extra = Object.keys(change).filter(k => !allowed.includes(k));
   if (extra.length) fail(`${where}: ${short(extra[0])} cannot be changed for this question.`);
   const out = {};
@@ -161,7 +168,7 @@ export function checkAdded(a, { map = null, templateIds = new Set() } = {}) {
   if (templateIds.has(id)) fail(`The id ${id} belongs to a template question.`);
   const where = `The question ${id}`;
   if (!ADDED_TYPES.includes(a.type)) fail(`${where}: the type is one of ${ADDED_TYPES.join(', ')}.`);
-  const fields = { number: ['min', 'max', 'step', 'unit'], scale: ['min', 'max', 'labels'], choice: ['options'] }[a.type];
+  const fields = { number: ['min', 'max', 'step', 'unit'], scale: ['min', 'max', 'labels'], choice: ['options'], text: ['maxLength', 'placeholder', 'hint'] }[a.type];
   const extra = Object.keys(a).filter(k => !['id', 'text', 'type', 'areas', ...fields].includes(k));
   if (extra.length) fail(`${where}: unknown field ${short(extra[0])}.`);
   const out = { id, text: text(a.text, `${where}: the wording`), type: a.type };
@@ -186,6 +193,15 @@ export function checkAdded(a, { map = null, templateIds = new Set() } = {}) {
       out.labels = { min: text(a.labels.min ?? '', `${where}: the label for ${a.min}`, 40, true), max: text(a.labels.max ?? '', `${where}: the label for ${a.max}`, 40, true) };
       if (!out.labels.min || !out.labels.max) fail(`${where}: give both labels, or none.`);
     }
+  } else if (a.type === 'text') {
+    if (a.maxLength !== undefined && (!Number.isInteger(a.maxLength) || a.maxLength < 1 || a.maxLength > TEXT_MAX)) fail(`${where}: the most characters is a whole number from 1 to ${TEXT_MAX}.`);
+    if (a.maxLength !== undefined) out.maxLength = a.maxLength;
+    for (const k of ['placeholder', 'hint']) {
+      if (a[k] === undefined) continue;
+      const t = text(a[k], `${where}: the ${k}`, MAX_HINT, true);
+      if (t) out[k] = t;
+    }
+    if (a.areas !== undefined) fail(`${where}: a text answer has no body areas.`);
   } else {
     if (!Array.isArray(a.options) || a.options.length < 2 || a.options.length > MAX_OPTIONS) fail(`${where}: from 2 to ${MAX_OPTIONS} options.`);
     const seen = new Set();

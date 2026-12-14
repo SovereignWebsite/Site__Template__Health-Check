@@ -56,7 +56,8 @@ class Element {
 }
 
 // hold: return at once, before the page has finished opening (mounted: its promise), to look at it while it waits.
-async function visit(t, live = false, origin = liveOrigin, search = '', { hold = false, mark } = {}) {
+// qs: the questions to mount with (default the template's), e.g. with a text question added (v0.8).
+async function visit(t, live = false, origin = liveOrigin, search = '', { hold = false, mark, qs = questions } = {}) {
   if (!live) {
     const network = t.mock.method(globalThis, 'fetch', () => { throw Error('Unexpected network call'); });
     t.after(() => assert.equal(network.mock.callCount(), 0));
@@ -68,7 +69,7 @@ async function visit(t, live = false, origin = liveOrigin, search = '', { hold =
     createElementNS: (ns, tag) => new Element(tag), defaultView: win };
   // Entries still waiting for the pause are saved before the test ends, not into the next test's stand-in (B14).
   t.after(async () => { const log = visitLogs.get(document); if (log) { await log.flush(); await log.settle(); } });
-  const mounted = mountVisit(document, questions, live, ...(mark ? [{ mark }] : []));
+  const mounted = mountVisit(document, qs, live, ...(mark ? [{ mark }] : []));
   if (!hold) await mounted;
   const controls = () => Object.values(boxes).flatMap(box => box.controls());
   const buttons = () => controls().filter(e => e.tagName === 'BUTTON');
@@ -2303,4 +2304,94 @@ test('T-18 point 6: Sharing says when later entries are not in the check, and co
   assert.match(ui.screen.textContent, /This check is from \d{1,2} \w{3}\. Save a new check to include later entries\. Go to Review/);
   await ui.tap('Go to Review');
   assert.match(ui.screen.textContent, /All answers current\. Save a check to share these updates\./);
+});
+
+// v0.8: a free-text answer (type 'text'), such as an optional note. Fictional words only.
+const textArea = (ui, id) => ui.screen.controls().find(e => e.tagName === 'TEXTAREA' && e.name === id);
+const findAll = (node, test) => [...(test(node) ? [node] : []), ...(node.children || []).flatMap(c => typeof c === 'object' ? findAll(c, test) : [])];
+
+test('Text answers: a note of your own is a labelled text area with a live count, saved as an entry, cleared by emptying it', async t => {
+  const ui = await visit(t);
+  const own = visitQuestions.get(ui.doc);
+  const id = own.add({ text: 'Anything else about today? (fictional)', type: 'text', maxLength: 500, placeholder: 'For example: a long walk' });
+  await own.settle();
+  await ui.click('Review');
+  // The note is asked, but optional: it is not counted among the questions to answer.
+  assert.match(ui.screen.textContent, /To answer · 18/);
+  const area = textArea(ui, id);
+  assert.ok(area, 'a text area for the note');
+  assert.equal(area.attributes.get('placeholder'), 'For example: a long walk');
+  const label = findAll(ui.screen, e => e.tagName === 'LABEL' && e.attributes.get('for') === area.id)[0];
+  assert.equal(label.textContent, 'Anything else about today? (fictional)', 'labelled by the question');
+  const count = findAll(ui.screen, e => e.attributes?.get('id') === area.id + '-count')[0];
+  assert.equal(count.textContent, '0 of 500');
+  assert.ok(area.attributes.get('aria-describedby').split(' ').includes(count.attributes.get('id')));
+
+  const note = '  Walked 😀 <b>far</b>\r\nthen rested\t(fictional)  ';
+  const tidy = 'Walked 😀 <b>far</b>\nthen rested\t(fictional)';
+  area.value = note;
+  area.emit('input');
+  assert.equal(count.textContent, [...tidy].length + ' of 500', 'counted live, in characters as the person sees them');
+  const log = visitLogs.get(ui.doc);
+  assert.equal(log.list().filter(e => e.target === id).length, 0, 'typing alone saves nothing');
+  area.emit('change');
+  const [entry] = log.list().filter(e => e.target === id);
+  assert.deepEqual([entry.kind, entry.value, entry.previous, entry.source], ['answer', tidy, null, 'edit'], 'the same autosave entry log, tidied');
+  await log.flush(); await log.settle();
+  assert.equal(log.status.state, 'saved');
+  // Shown as text: the angle brackets stay characters in a text node.
+  assert.ok(ui.screen.textContent.includes(tidy));
+  const shown = findAll(ui.screen, e => e.tagName === 'STRONG' && e.textContent === tidy)[0];
+  assert.ok(shown && shown.children.every(c => typeof c === 'string'), 'a text node, never markup');
+
+  // Too long: refused with the reason, nothing recorded.
+  await ui.click('Change: Anything else about today? (fictional)');
+  const again = textArea(ui, id);
+  assert.equal(again.value, tidy, 'the note as given');
+  again.value = 'a'.repeat(501);
+  again.emit('input');
+  assert.equal(findAll(ui.screen, e => e.attributes?.get('id') === again.id + '-count')[0].textContent, '501 of 500');
+  again.emit('change');
+  assert.match(ui.status.textContent, /Please keep it to 500 characters or fewer\./);
+  assert.equal(log.list().filter(e => e.target === id).length, 1);
+  // Emptied: one entry with no value, the note before as its previous value.
+  again.value = '  \r\n ';
+  again.emit('change');
+  const cleared = log.list().filter(e => e.target === id).at(-1);
+  assert.deepEqual([cleared.value, cleared.previous], [null, tidy]);
+  await log.flush(); await log.settle();
+});
+
+const noteQ = Object.freeze({ id: 'note', section: 'Wellbeing', text: 'Anything else to note? (fictional)', type: 'text', unit: '', confidential: false });
+test('Text answers in Sharing: Select all leaves the note out; ticked, it goes in full, in the preview and in the link', async t => {
+  const qs = [...questions, noteQ];
+  const ui = await visit(t, false, liveOrigin, '', { qs });
+  await ui.click('Fill with sample answers');
+  const area = textArea(ui, 'note');
+  assert.ok(area, 'the template note is asked in Review');
+  const note = 'Fictional: knee better after the 😀 long walk.\nSlept well.';
+  area.value = note;
+  area.emit('change');
+  await ui.click('Save encrypted check');
+  await ui.click('Choose answers to share');
+  const [all, ...each] = ui.checks();
+  assert.equal(each.length, qs.length);
+  const noteBox = each.find(b => b.name === 'note');
+  assert.match(ui.screen.textContent, /not part of Select all/);
+  assert.ok(ui.screen.textContent.includes(note), 'the note in full beside its tick');
+  ui.tick(all);
+  assert.ok(each.filter(b => b !== noteBox).every(b => b.checked), 'every other answer ticked');
+  assert.equal(noteBox.checked, false, 'the note is not');
+  assert.equal(all.checked, true, 'Select all is whole without the note');
+  await ui.click('Preview report');
+  assert.ok(!ui.screen.textContent.includes('Slept well'), 'not in the report unless ticked');
+  const link = () => findAll(ui.screen, e => e.tagName === 'PRE')[0].textContent.match(/#d=([A-Za-z0-9_.-]+)$/)[1];
+  assert.ok(!('note' in decodePayload(link(), qs, AREA_MAP).c.at(-1).a), 'nor in the link');
+
+  await ui.click('Edit selection');
+  const box = ui.checks().find(b => b.name === 'note');
+  ui.tick(box);
+  await ui.click('Preview report');
+  assert.ok(ui.screen.textContent.includes(noteQ.text + '  ' + note), 'in the preview, in full');
+  assert.equal(decodePayload(link(), qs, AREA_MAP).c.at(-1).a.note, note, 'in the link, exactly');
 });

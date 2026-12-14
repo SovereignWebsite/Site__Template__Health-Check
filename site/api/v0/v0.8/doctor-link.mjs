@@ -12,6 +12,7 @@
 import { getConfig } from './site-config.mjs';
 import { siteOrigin } from './site-origin.mjs';
 import { PAIR_LABELS } from './body-score.mjs';
+import { textAnswerError, normaliseText } from './questionnaire.mjs';
 
 // The site's own doctor view (config.origin, read when called, so configure() reaches it). Replaces v0.1's DOCTOR_URL
 // constant, which was fixed at import to the template's origin.
@@ -48,6 +49,8 @@ const day = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new 
 
 function validValue(q, v) {
   if (q.type === 'boolean') return typeof v === 'boolean';
+  // A text answer (v0.8): a tidied, non-empty string the question accepts. The doctor view shows it as text only.
+  if (q.type === 'text') return typeof v === 'string' && v !== '' && normaliseText(v) === v && textAnswerError(q, v) === null;
   if (q.type === 'choice') return typeof v === 'string' && q.options.some(o => o.value === v);
   return typeof v === 'number' && Number.isFinite(v) && v >= q.min && v <= q.max;
 }
@@ -94,6 +97,8 @@ export function validatePayload(data, questions, map) {
 // ones (all of them, by default), oldest first, each with only the selected question ids and its own ratings for where
 // it hurts. The patient can leave out the earlier checks (earlier: false) or where it hurts (pains: false).
 // When the history does not fit in one link, the oldest earlier checks are left out until it does.
+// A text answer (v0.8) goes only when its question is in selected, as any answer: the visit never ticks one for the
+// person (Select all leaves text answers out). It goes in full, and counts towards MAX_CHARS as encoded.
 // Returns { data, included, available, limited }: how many earlier checks the link holds, how many there were.
 export function fitPayload(questions, rows, current, selected, painsById = {}, include = {}) {
   const withEarlier = include.earlier !== false, withPains = include.pains !== false;

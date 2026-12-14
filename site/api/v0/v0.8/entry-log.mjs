@@ -32,7 +32,7 @@
 // before. So nothing is lost and the earlier spreadsheet's rows are carried over, with their own ids and times. If
 // that fails too, the error is shown and Retry does the same again. status.moved: how many entries were carried
 // over; status.unreadable: how many earlier spreadsheets could not be read (their rows not in memory are not shown).
-import { validateAnswers } from './questionnaire.mjs';
+import { validateAnswers, normaliseText, textAnswerError } from './questionnaire.mjs';
 import { kindsFor } from './body-score.mjs';
 import { MEASURES, measureById, measureValueOk } from './measures.mjs';
 
@@ -105,8 +105,11 @@ export function validateEntry(entry, { questions = [], map = null, measures = ME
     if (!q) fail(`No question has the id ${target}.`);
     if (present(entry.symptom)) fail('An answer has no symptom.');
     const accepts = q.recorded ? v => recordedOk(q, v) : v => validateAnswers([q], { [q.id]: v }).ok;
-    for (const v of [value, previous]) if (v !== null && !accepts(v)) fail(`${q.id}: the value is not one this question accepts.`);
-    return { kind, target, symptom: null, value, previous, source, checkId };
+    // A text answer (v0.8) is kept tidied (CRLF to LF, trimmed); a blank one is no value (null), as a cleared rating.
+    const tidy = v => (q.type === 'text' && typeof v === 'string' ? (normaliseText(v) || null) : v);
+    const [now, before] = [tidy(value), tidy(previous)];
+    for (const v of [now, before]) if (v !== null && !accepts(v)) fail(`${q.id}: the value is not one this question accepts.`);
+    return { kind, target, symptom: null, value: now, previous: before, source, checkId };
   }
   if (!map?.areas?.some(a => a.id === target)) fail(`No body area has the id ${target}.`);
   if (!kindsFor(map, target).includes(entry.symptom)) fail(`${target}: the symptom must be one of ${kindsFor(map, target).join(', ')}.`);
@@ -117,11 +120,15 @@ export function validateEntry(entry, { questions = [], map = null, measures = ME
 // A question marked recorded (question-overrides.mjs history, B10): one of the person's own questions, read back from
 // the log. Its range or options may have changed since an answer was given, so a stored answer is checked by its kind
 // only: a number for a number or a rating, one of the values an option may have for a choice.
-// type 'any': a question of the person's own whose definition is not known here (review HC62-2): a number or a choice.
+// A text answer (v0.8): a string as a text question of the most characters allowed accepts (its maxLength may have
+// changed since), never empty.
+// type 'any': a question of the person's own whose definition is not known here (review HC62-2): a number, a choice or
+// (v0.8) a text answer.
 function recordedOk(q, v) {
   if (q.type === 'number' || q.type === 'scale') return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9;
   if (q.type === 'choice') return typeof v === 'string' && v.length <= 40 && /^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(v);
-  if (q.type === 'any') return recordedOk({ type: 'number' }, v) || recordedOk({ type: 'choice' }, v);
+  if (q.type === 'text') return typeof v === 'string' && normaliseText(v) !== '' && textAnswerError({ type: 'text' }, v) === null;
+  if (q.type === 'any') return recordedOk({ type: 'number' }, v) || recordedOk({ type: 'choice' }, v) || recordedOk({ type: 'text' }, v);
   return false;
 }
 // The id of a question of the person's own (question-overrides.mjs ADDED_ID).

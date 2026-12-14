@@ -5,9 +5,9 @@
 // The template's questions stay the default: Restore puts one back as the template has it.
 import { sections, rangeHint, overridesWords, ADDED_SECTION, MAX_ADDED, MAX_TEXT } from './api.mjs';
 
-const KIND_WORDS = { number: 'A number', scale: 'A rating', choice: 'A choice' };
+const KIND_WORDS = { number: 'A number', scale: 'A rating', choice: 'A choice', text: 'Your own words (a note)' };
 const describe = q => q.type === 'number' ? rangeHint(q) : q.type === 'scale' ? 'Rating ' + q.min + ' to ' + q.max :
-  q.type === 'choice' ? q.options.map(o => o.label).join(' · ') : 'Yes or no';
+  q.type === 'choice' ? q.options.map(o => o.label).join(' · ') : q.type === 'text' ? 'Your own words, up to ' + (q.maxLength ?? 500) + ' characters' : 'Yes or no';
 // A sentence from a question's wording: no full stop after its own question mark.
 const said = t => /[.?!]$/.test(t) ? t : t + '.';
 const numberOf = el => el.value.trim() === '' ? undefined : Number(el.value);
@@ -105,7 +105,7 @@ export function questionsPanel(doc, h, { own, template, areas = [], links = () =
     const type = q?.type ?? 'number';
     const text = input('text', { id: uid('text'), value: q?.text ?? '', maxlength: MAX_TEXT });
     const kind = h('select', { id: uid('kind'), disabled: Boolean(q) },
-      ['number', 'scale', 'choice'].map(t => h('option', { value: t, selected: t === type }, KIND_WORDS[t])));
+      ['number', 'scale', 'choice', 'text'].map(t => h('option', { value: t, selected: t === type }, KIND_WORDS[t])));
     const slot = h('div', {});
     let read = () => ({});
     function kindFields(t) {
@@ -126,6 +126,13 @@ export function questionsPanel(doc, h, { own, template, areas = [], links = () =
         slot.replaceChildren(h('div', { class: 'yq-row' }, field('From', from), field('To', to)),
           h('div', { class: 'yq-row' }, field('Word for the lowest (optional)', low), field('Word for the highest (optional)', high)));
         read = () => ({ min: Number(from.value), max: Number(to.value), ...(low.value.trim() || high.value.trim() ? { labels: { min: low.value, max: high.value } } : {}) });
+      } else if (t === 'text') {
+        // A note (v0.8): the most characters (1 to 500) and an optional example shown in the empty field. No body areas.
+        const most = input('number', { id: uid('most'), value: q?.maxLength ?? 500, min: 1, max: 500, step: 1 });
+        const example = input('text', { id: uid('example'), value: q?.placeholder ?? '', maxlength: 120 });
+        slot.replaceChildren(field('Most characters (1 to 500)', most), field('Example words in the empty field (optional)', example),
+          h('p', { class: 'hint' }, 'A note is kept encrypted, is never part of your body map, and is shared only when you tick it.'));
+        read = () => ({ maxLength: numberOf(most), ...(example.value.trim() ? { placeholder: example.value } : {}) });
       } else {
         const options = h('textarea', { id: uid('options'), rows: 4 }, (q?.options ?? []).map(o => o.label).join('\n'));
         slot.replaceChildren(field('Options, one a line (2 to 8), best first', options, 'The first option counts as the best on your body map, the last as the least good.'));
@@ -150,7 +157,7 @@ export function questionsPanel(doc, h, { own, template, areas = [], links = () =
     const done = () => {
       const question = { text: text.value, type: kind.value, ...read() };
       for (const k of Object.keys(question)) if (question[k] === undefined) delete question[k];
-      const areasNow = linked.value();
+      const areasNow = kind.value === 'text' ? [] : linked.value(); // a note has no body areas
       if (areasNow.length) question.areas = areasNow;
       if (q) return attempt(() => own.update(q.id, question), 'Changed: ' + text.value.trim());
       return attempt(() => own.add(question), 'Added: ' + said(text.value.trim()) + ' It is asked in Review from now on.');

@@ -8,7 +8,7 @@ import { forgetDevice, forgetEarlierVersions } from './device.mjs';
 import { GoogleStore, sheetRowOk } from './store.mjs';
 import { createDataKey } from './crypto.mjs';
 import { DriveStoreError } from './drive-error.mjs';
-import { validateAnswers } from './questionnaire.mjs';
+import { validateAnswers, tidyAnswers } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
 import { savePains, listPains } from './pain-store.mjs';
 import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
@@ -42,7 +42,8 @@ function checkResponse(item, questions, labelRule) {
 
 // Options for another site that reuses this module unchanged (cl-1.health.conductor's request, 13 Dec 2026); every
 // default is the health check's:
-//   questionCount  how many questions a check has (default 18); null accepts any number of distinct questions.
+//   questionCount  how many questions a check has (default 18); null accepts any number of distinct questions. A text
+//                  question (v0.8, an optional note) is not counted: the template's 18 and a note are 19 questions.
 //   labelRule      what a check's label must match (default: test, synthetic or fictional). null: any label, for a
 //                  live site where people keep their own real data (Dinis, 13 Dec 2026 ~18:46Z, recorded in
 //                  cl-1.health.conductor's decisions.md); set config.responseLabel to null with it.
@@ -65,8 +66,8 @@ function checkResponse(item, questions, labelRule) {
 //                  The person can rename it later (renameThisDevice).
 export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = getConfig(), painStore = { savePains, listPains }, staySignedIn = false,
   deviceKeys = defaultDeviceStore(), deviceName = null }) {
-  const count = questionCount ?? questions.length;
-  if (!Number.isInteger(count) || count < 1 || questions.length !== count || new Set(questions.map(q => q.id)).size !== count) invalidRecord();
+  const needed = questions.filter(q => q?.type !== 'text').length, count = questionCount ?? needed;
+  if (!Number.isInteger(count) || count < 1 || needed !== count || new Set(questions.map(q => q.id)).size !== questions.length) invalidRecord();
   if (labelRule !== null && (!(labelRule instanceof RegExp) || labelRule.global || labelRule.sticky)) fail('configuration', 'The label rule must be null or a regular expression without the g or y flag.');
   const project = config.clientProject ?? '374618197906';
   if (!/^[0-9]{6,20}$/.test(project)) fail('configuration', 'The client project must be a Google Cloud project number.');
@@ -573,9 +574,12 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       opened = after.length > 0;
       return { removed, rows: after };
     }),
-    save: item => exclusive(async () => {
+    save: given => exclusive(async () => {
       opened = false;
       requireAccess();
+      // A text answer (v0.8) is optional: one not given is null, and a given one is tidied (tidyAnswers).
+      const item = given && typeof given === 'object' && given.answers && typeof given.answers === 'object' ? { ...given,
+        answers: tidyAnswers(questions, { ...Object.fromEntries(questions.filter(q => q.type === 'text').map(q => [q.id, null])), ...given.answers }) } : given;
       checkResponse(item, questions, labelRule);
       const previous = await open(true);
       const old = previous.find(row => row.id === item.id);
@@ -810,6 +814,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       const checkItem = item => {
         if (!sheetRowOk(qs, item, labelRule)) fail('invalid_response', `Choose one complete row for the ${extra.name} sheet.`);
       };
+      // A text answer (v0.8) tidied as it is saved (questionnaire.mjs tidyAnswers: CRLF to LF, trimmed, empty is null),
+      // so a row given again compares with the row read back.
+      const tidy = item => (item && typeof item === 'object' && !Array.isArray(item) ? { ...item, answers: tidyAnswers(qs, item.answers) } : item);
       const rowsOf = async () => {
         if (!store.key) {
           if (await extra.find()) invalidRecord(); // a sheet of encrypted rows, and no key to open them
@@ -833,8 +840,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       return Object.freeze({
         name: extra.name,
         title: extra.title,
-        save: item => exclusive(async () => {
+        save: given => exclusive(async () => {
           mine();
+          const item = tidy(given);
           checkItem(item);
           await open(true);
           const old = (await rowsOf()).find(row => row.id === item.id);
@@ -848,11 +856,12 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         // nothing first, unless the last append to this sheet (from any handle of this drive store, for this account)
         // failed after it may have reached Google: then rows already there with the same content are not added again,
         // and the same id with other content is a conflict.
-        append: items => exclusive(async () => {
+        append: given => exclusive(async () => {
           mine();
-          if (!Array.isArray(items) || !items.length || items.length > 500 || new Set(items.map(item => item?.id)).size !== items.length) {
+          if (!Array.isArray(given) || !given.length || given.length > 500 || new Set(given.map(item => item?.id)).size !== given.length) {
             fail('invalid_response', `Choose 1 to 500 new rows for the ${extra.name} sheet.`);
           }
+          const items = given.map(tidy);
           items.forEach(checkItem);
           if (!store.key) await open(true);
           let fresh = items;

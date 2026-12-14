@@ -28,6 +28,13 @@ export const CELL_PREFIX = 'enc2:';
 export const SEALED_CELL_CONTEXT = 'health-check/cell/v2';
 export const SEALED_CELL_PREFIX = 'enc3:';
 export const CELL_BUCKET = 32;
+// v0.8, free text (questionnaire.mjs type 'text'): a value whose JSON is longer than SHORT_CELL bytes is padded to
+// LONG_CELL bytes (and beyond that to a multiple of LONG_CELL_BUCKET), so a cell does not show how long a note is. A
+// note of the most characters allowed (500 code points, at most 4 bytes each, and its quotes) fits in LONG_CELL. Only
+// spaces are added, which JSON.parse ignores: every version reads a padded cell as before.
+export const SHORT_CELL = 64;
+export const LONG_CELL = 2048;
+export const LONG_CELL_BUCKET = 512;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -153,23 +160,34 @@ export function sealedCellData({ sheet, responseId, fieldId, savedAt } = {}) {
   }
   return [SEALED_CELL_CONTEXT, sheet, responseId, fieldId, savedAt].join('\n');
 }
+// The JSON bytes padded with spaces: up to SHORT_CELL bytes, to the next multiple of CELL_BUCKET; longer, to LONG_CELL,
+// or past it to the next multiple of LONG_CELL_BUCKET.
+export function padJson(json) {
+  const size = json.length <= SHORT_CELL ? Math.ceil(json.length / CELL_BUCKET) * CELL_BUCKET
+    : Math.max(LONG_CELL, Math.ceil(json.length / LONG_CELL_BUCKET) * LONG_CELL_BUCKET);
+  const clear = new Uint8Array(Math.max(size, CELL_BUCKET)).fill(0x20);
+  clear.set(json);
+  return clear;
+}
 // Encrypt one value (any JSON value; undefined is null) as an enc3 cell: ctx = { sheet, responseId, fieldId, savedAt }.
-// The JSON text is padded with spaces (which JSON.parse ignores) to the next multiple of CELL_BUCKET bytes.
+// The JSON text is padded with spaces (which JSON.parse ignores; padJson) to the next multiple of CELL_BUCKET bytes,
+// or, for a long value such as a note, to LONG_CELL bytes.
 export async function sealField(key, ctx, value) {
   const additionalData = enc.encode(sealedCellData(ctx));
-  const json = enc.encode(JSON.stringify(value === undefined ? null : value));
-  const clear = new Uint8Array(Math.ceil(json.length / CELL_BUCKET) * CELL_BUCKET).fill(0x20);
-  clear.set(json);
+  const clear = padJson(enc.encode(JSON.stringify(value === undefined ? null : value)));
   const iv = randomBytes(12);
   const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, clear);
   return `${SEALED_CELL_PREFIX}${toBase64(iv)}:${toBase64(ct)}`;
 }
 
-// Encrypt one answer (any JSON value) for one cell: ctx = { sheet, responseId, fieldId }.
-export async function encryptField(key, ctx, value) {
+// Encrypt one answer (any JSON value) for one cell: ctx = { sheet, responseId, fieldId }. pad (v0.8, for a text
+// answer): padded as sealField pads (padJson), so the cell does not show the note's length; the rest are not padded,
+// as before.
+export async function encryptField(key, ctx, value, { pad = false } = {}) {
   const additionalData = enc.encode(cellData(ctx));
   const iv = randomBytes(12);
-  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, enc.encode(JSON.stringify(value)));
+  const json = enc.encode(JSON.stringify(value));
+  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, pad ? padJson(json) : json);
   return `${CELL_PREFIX}${toBase64(iv)}:${toBase64(ct)}`;
 }
 

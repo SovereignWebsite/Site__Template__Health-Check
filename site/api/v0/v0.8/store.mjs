@@ -32,7 +32,7 @@
 // Every error here is a StoreError with a short `code` (and, for an answer from Google, its HTTP `status`).
 
 import { formatting } from './sheet-format.mjs';
-import { validateAnswers } from './questionnaire.mjs';
+import { validateAnswers, normaliseText, TEXT_MAX } from './questionnaire.mjs';
 import { encryptField, sealField, decryptField, isEncrypted, importDataKey, fromBase64, SEALED_CELL_PREFIX } from './crypto.mjs';
 import { checkPersonKeysRecord } from './person-keys.mjs';
 import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.11.0/index.mjs';
@@ -183,6 +183,8 @@ export function sheetQuestions(questions) {
   for (const q of questions) {
     if (!q || typeof q.id !== 'string' || !COLUMN_ID.test(q.id) || typeof q.type !== 'string') bad('each need an id (letters, digits, _ or -) and a type');
     if (ids.has(q.id) || FIXED_COLUMNS.includes(q.id) || q.id === '_row') bad(`may not repeat or reuse a fixed column: ${q.id}`);
+    // A text question (v0.8): maxLength, when given, a whole number from 1 to TEXT_MAX.
+    if (q.type === 'text' && q.maxLength !== undefined && (!Number.isInteger(q.maxLength) || q.maxLength < 1 || q.maxLength > TEXT_MAX)) bad(`have a text question whose maxLength is not 1 to ${TEXT_MAX}: ${q.id}`);
     ids.add(q.id);
   }
   return Object.freeze(questions.map((q) => Object.freeze({ ...q })));
@@ -246,11 +248,20 @@ function readSealed(questions, header, rows, open) {
 // and the question id; the rest stay clear.
 // sealed (a further sheet: openSheet, B13 and B14's entry log; review HC54-3 and HC54-4): every cell, an empty answer
 // too, is an enc3 cell (crypto.mjs sealField), padded to a fixed bucket and bound to the row's saved_at as well.
+// A text answer (v0.8, questionnaire.mjs type 'text') is never written in clear: in the main sheet it is always an enc2
+// cell, padded (crypto.mjs padJson), an empty one too (as null), whatever q.confidential says; it is tidied first
+// (normaliseText), so the cell holds exactly the string that reads back.
 export async function toRow(questions, resp, key, sheet, { encryptAll = false, sealed = false } = {}) {
   const cells = [resp.id, resp.savedAt, resp.label || ''];
   if (sealed && !key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
   for (const q of questions) {
-    const v = resp.answers?.[q.id];
+    let v = resp.answers?.[q.id];
+    if (q.type === 'text' && typeof v === 'string') v = normaliseText(v);
+    if (q.type === 'text' && !sealed) {
+      if (!key) throw new StoreError('a text answer needs the user key: unlock or create it first', { code: 'key_needed' });
+      cells.push(await encryptField(key, { sheet, responseId: String(resp.id), fieldId: q.id }, v === undefined || v === '' ? null : v, { pad: true }));
+      continue;
+    }
     if (sealed) {
       const value = v === undefined || v === '' ? null : v;
       cells.push(await sealField(key, { sheet, responseId: String(resp.id), fieldId: q.id, savedAt: String(resp.savedAt) }, value));
@@ -268,6 +279,8 @@ export async function toRow(questions, resp, key, sheet, { encryptAll = false, s
 
 const clearValue = (q, cell) => {
   if (cell === '' || cell === undefined || cell === null) return null;
+  // A text answer is always encrypted (toRow): one in clear was not written by this site.
+  if (q.type === 'text') invalidRecord();
   if (q.type === 'boolean') return cell === true || cell === 'yes' || cell === 'TRUE';
   if (q.type === 'number' || q.type === 'scale') return Number(cell);
   return String(cell);
@@ -632,9 +645,13 @@ const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(id
 const RESPONSE_LABEL = /^(?:Test Person [0-9]{2,6} \(synthetic\)|Test entry \(typed by hand\)|Synthetic test visit)$/;
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
 
+// A text answer's cell is padded to at least LONG_CELL bytes when long (crypto.mjs padJson): up to 2752 base64 characters.
+const ENC2_CELL = /^enc2:[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]{22,86}={0,2}$/;
+const ENC2_TEXT_CELL = /^enc2:[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]{22,2752}={0,2}$/;
 function checkStoredAnswer(q, cell, encrypted) {
+  if (q.type === 'text') encrypted = true; // never in clear, an empty one neither (toRow)
   if (encrypted) {
-    if (!isEncrypted(cell) || !/^enc2:[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]{22,86}={0,2}$/.test(cell)) invalidRecord();
+    if (!isEncrypted(cell) || !(q.type === 'text' ? ENC2_TEXT_CELL : ENC2_CELL).test(cell)) invalidRecord();
     const payload = cell.split(':')[2];
     try {
       if (btoa(atob(payload)) !== payload) invalidRecord();
@@ -664,7 +681,8 @@ function inspection(questions, sheetId, values, hasKey, demo = false, keyFile = 
     ids.add(id);
     if (typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp)) ||
         new Date(timestamp).toISOString() !== timestamp || typeof labelText !== 'string' || labelText.length > 120 || (label !== null && !label.test(labelText))) invalidRecord();
-    const full = questions.some((q, i) => !q.confidential && isEncrypted(answers[i]));
+    // A text answer is encrypted whatever the check (toRow), so it does not say the whole row is.
+    const full = questions.some((q, i) => !q.confidential && q.type !== 'text' && isEncrypted(answers[i]));
     questions.forEach((q, i) => checkStoredAnswer(q, answers[i], full || q.confidential));
   }
   return {

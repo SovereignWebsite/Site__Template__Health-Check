@@ -34,12 +34,53 @@ const onStep = (q, v) => {
   return Math.abs(k - Math.round(k)) < 1e-9;
 };
 
-// Returns { ok, errors: [{ id, message }] }. Every question needs an answer.
+// A free-text answer (type 'text', v0.8): an optional note in the person's own words. Its answer is a string, kept
+// exactly as given once tidied (normaliseText: CRLF to LF, then trimmed); empty is no answer. At most q.maxLength
+// characters (1 to TEXT_MAX, default TEXT_MAX), counted in code points, so an emoji outside the Basic Multilingual Plane
+// is one character, as the person sees it. No control character but newline and tab. It is never HTML: every page
+// shows it as text (textContent), and it is always stored encrypted (store.mjs toRow), never in a clear column.
+export const TEXT_MAX = 500;
+export const textMax = (q) => (Number.isInteger(q?.maxLength) && q.maxLength >= 1 && q.maxLength <= TEXT_MAX ? q.maxLength : TEXT_MAX);
+// The length the person sees: code points, not UTF-16 units.
+export const textLength = (s) => [...s].length;
+// Control characters (Unicode Cc: C0, DEL and C1) other than newline and tab.
+const TEXT_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
+const LONE_SURROGATE = /\p{Cs}/u;
+// CRLF to LF, then trimmed. Anything but a string comes back as it is (and is refused by validateAnswers).
+export const normaliseText = (v) => (typeof v === 'string' ? v.replace(/\r\n/g, '\n').trim() : v);
+// Why a text answer is refused, or null when it is fine (an empty one is no answer, and fine).
+export function textAnswerError(q, v) {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'string') return 'Please write your answer as text.';
+  const t = normaliseText(v);
+  if (TEXT_CONTROL.test(t)) return 'Please use only letters, numbers, punctuation, new lines and tabs.';
+  // Half of a character pair (a lone surrogate) cannot be saved as UTF-8 and read back the same.
+  if (LONE_SURROGATE.test(t)) return 'Please check your answer: part of a character is missing.';
+  const max = textMax(q);
+  if (textLength(t) > max) return `Please keep it to ${max} characters or fewer.`;
+  return null;
+}
+// The answers with every text answer tidied (normaliseText; empty becomes null), for saving and comparing. Other
+// answers, and a text answer that is not a string, are left as they are (validateAnswers refuses the latter).
+export function tidyAnswers(questions, answers) {
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return answers;
+  const out = { ...answers };
+  for (const q of questions) {
+    if (q.type !== 'text' || typeof out[q.id] !== 'string') continue;
+    const t = normaliseText(out[q.id]);
+    out[q.id] = t === '' ? null : t;
+  }
+  return out;
+}
+
+// Returns { ok, errors: [{ id, message }] }. Every question needs an answer, but a text question, which is optional:
+// empty (undefined, null, or a string that is blank once tidied) is no answer.
 export function validateAnswers(questions, answers) {
   const errors = [];
   for (const q of questions) {
     const v = answers?.[q.id];
     const fail = (message) => errors.push({ id: q.id, message });
+    if (q.type === 'text') { const why = textAnswerError(q, v); if (why) fail(why); continue; }
     if (v === undefined || v === null || v === '') { fail('Please answer this question.'); continue; }
     if (q.type === 'number' || q.type === 'scale') {
       if (typeof v !== 'number' || !Number.isFinite(v)) fail('Please enter a number.');
@@ -64,6 +105,7 @@ const fieldId = (q) => `q-${q.id}`;
 const hintText = (q) => {
   const bits = [];
   if (q.type === 'number') bits.push(`${q.min} to ${q.max}${q.unit ? ` ${q.unit}` : ''}`);
+  if (q.type === 'text') bits.push(q.hint || `optional, up to ${textMax(q)} characters`);
   if (q.type === 'scale' && q.labels) bits.push(`1 is ${q.labels.min.toLowerCase()}, ${q.max} is ${q.labels.max.toLowerCase()}`);
   if (q.confidential) bits.push('confidential: encrypted with your key before it is saved');
   return bits.join('; ');
@@ -85,6 +127,9 @@ function radios(doc, q, choices) {
   return set;
 }
 
+// "120 of 500": the characters used of those allowed, as validateAnswers counts them.
+export const textCount = (q, value) => `${textLength(normaliseText(String(value ?? '')))} of ${textMax(q)}`;
+
 // Build the form inside `form` (a <form> element). Returns the form.
 export function renderForm(form, questions) {
   const doc = form.ownerDocument;
@@ -102,6 +147,16 @@ export function renderForm(form, questions) {
           el(doc, 'input', { type: 'number', id, name: q.id, min: q.min, max: q.max, step: q.step, inputmode: q.step < 1 ? 'decimal' : 'numeric', 'aria-describedby': `${id}-hint ${id}-err` }),
           el(doc, 'p', { class: 'err', id: `${id}-err`, hidden: true }),
         );
+        fs.append(box);
+      } else if (q.type === 'text') {
+        // A labelled text area, with its character count beside it (counted as validateAnswers counts).
+        const box = el(doc, 'div', { class: 'q' });
+        const id = fieldId(q);
+        const area = el(doc, 'textarea', { id, name: q.id, rows: 4, maxlength: textMax(q), placeholder: q.placeholder, 'aria-describedby': `${id}-hint ${id}-count ${id}-err` });
+        const count = el(doc, 'p', { class: 'hint count', id: `${id}-count`, 'aria-live': 'polite' }, textCount(q, ''));
+        area.addEventListener?.('input', () => { count.textContent = textCount(q, area.value); });
+        box.append(el(doc, 'label', { for: id }, q.text), el(doc, 'p', { class: 'hint', id: `${id}-hint` }, hintText(q)), area, count,
+          el(doc, 'p', { class: 'err', id: `${id}-err`, hidden: true }));
         fs.append(box);
       } else if (q.type === 'scale') {
         const choices = [];
@@ -127,6 +182,9 @@ export function collectAnswers(form, questions) {
     if (q.type === 'number') {
       const v = form.querySelector(`#${fieldId(q)}`).value.trim();
       answers[q.id] = v === '' ? undefined : Number(v);
+    } else if (q.type === 'text') {
+      const v = normaliseText(form.querySelector(`#${fieldId(q)}`).value);
+      answers[q.id] = v === '' ? undefined : v;
     } else {
       const picked = form.querySelector(`input[name="${q.id}"]:checked`);
       if (!picked) { answers[q.id] = undefined; continue; }
@@ -139,7 +197,12 @@ export function collectAnswers(form, questions) {
 export function fillForm(form, questions, answers) {
   for (const q of questions) {
     const v = answers[q.id];
-    if (q.type === 'number') { form.querySelector(`#${fieldId(q)}`).value = v ?? ''; continue; }
+    if (q.type === 'number' || q.type === 'text') {
+      const field = form.querySelector(`#${fieldId(q)}`);
+      field.value = v ?? '';
+      if (q.type === 'text') { const count = form.querySelector(`#${fieldId(q)}-count`); if (count) count.textContent = textCount(q, field.value); }
+      continue;
+    }
     const want = q.type === 'boolean' ? (v ? 'yes' : 'no') : String(v);
     for (const r of form.querySelectorAll(`input[name="${q.id}"]`)) r.checked = r.value === want;
   }
@@ -154,11 +217,11 @@ export function showErrors(form, questions, errors) {
     const msg = byId.get(q.id);
     err.textContent = msg || '';
     err.hidden = !msg;
-    const targets = q.type === 'number' ? [form.querySelector(`#${fieldId(q)}`)] : form.querySelectorAll(`input[name="${q.id}"]`);
+    const targets = q.type === 'number' || q.type === 'text' ? [form.querySelector(`#${fieldId(q)}`)] : form.querySelectorAll(`input[name="${q.id}"]`);
     for (const t of targets) { if (msg) t.setAttribute('aria-invalid', 'true'); else t.removeAttribute('aria-invalid'); }
   }
   if (errors.length) {
     const first = questions.find((q) => byId.has(q.id));
-    (form.querySelector(`#${fieldId(first)}`)?.matches('input') ? form.querySelector(`#${fieldId(first)}`) : form.querySelector(`input[name="${first.id}"]`))?.focus();
+    (form.querySelector(`#${fieldId(first)}`)?.matches('input, textarea') ? form.querySelector(`#${fieldId(first)}`) : form.querySelector(`input[name="${first.id}"]`))?.focus();
   }
 }

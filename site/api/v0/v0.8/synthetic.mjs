@@ -22,6 +22,8 @@ export const snap = (q, v) => {
 
 // One plausible answer: usually inside the form's typical range, sometimes elsewhere in the allowed range.
 export function syntheticAnswer(q, rnd) {
+  // A text answer (v0.8) is optional: synthetic people leave it empty, so no made-up words stand for a person's own.
+  if (q.type === 'text') return null;
   if (q.type === 'boolean') return rnd() < 0.5;
   if (q.type === 'choice') return q.options[Math.floor(rnd() * q.options.length)].value;
   const lo = q.typical && rnd() < 0.8 ? q.typical.min : q.min;

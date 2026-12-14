@@ -5,7 +5,7 @@ import { visitTrends } from './visit-trends.mjs';
 import { dashboard, samples, checkSummary } from './dashboard.mjs';
 import { forgetDevice, rememberSignIn, signInRemembered, resumeWithin } from './api.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
-import { sections, validateAnswers, rangeHint } from './api.mjs';
+import { sections, validateAnswers, rangeHint, normaliseText, textCount, textMax } from './api.mjs';
 import { formatValue, download, toJSON, checkDate } from './api.mjs';
 import { syntheticUsers } from './api.mjs';
 import { loadDriveStore, DriveStoreError } from './api.mjs';
@@ -66,7 +66,7 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   // and add questions (question-overrides.mjs), kept in their Drive app data, or in this tab in the rehearsal. asked:
   // the questions to ask now, an array changed in place so the body map and the desk follow it; checks keep exactly the
   // template's questions (the answers sheet's columns), and answers to added questions are entries in the change log.
-  const asked = [...questions];
+  const asked = [...questions], questionsAll = questions;
   let effective = { questions: asked, all: questions, history: questions, map: null };
   let groups = sections(asked);
   const digitalMe = digitalMeEnabled(doc, live);
@@ -206,10 +206,15 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   }
   // One answer the person changed (a value the question accepts, and not the value it already has).
   // confirm: the same value given again counts when the one held is old enough for Review to ask again (it is dated now).
+  // Why a value is refused, in words: a range for a number, validateAnswers' own words for a text answer.
+  const refusal = (q, v) => q.type === 'text' ? validateAnswers([q], { [q.id]: v }).errors[0]?.message ?? '' : 'Please give a value ' + rangeHint(q) + '.';
+  // A text answer (v0.8) is tidied first (CRLF to LF, trimmed); emptying it clears the note (an entry with no value).
   function answerChanged(q, value, source = 'edit', confirm = false) {
-    if (value === undefined || value === null || !validateAnswers([q], { [q.id]: value }).ok) return;
+    const text = q.type === 'text';
+    if (text) value = typeof value === 'string' ? normaliseText(value) || null : value ?? null;
+    if (value === undefined || (value === null && !text) || !validateAnswers([q], { [q.id]: value }).ok) return;
     const was = folded().answers[q.id], before = was?.value ?? null;
-    if (before === value && !(confirm && isStale(was.at))) return;
+    if (before === value && !(confirm && !text && isStale(was.at))) return;
     remember({ kind: 'answer', target: q.id, value, previous: before, source });
   }
   // A rating on Digital Me: each area and symptom whose level changed, or that was cleared. The last one can be undone.
@@ -914,6 +919,9 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   }
   function digitalAction(tab, source, back) {
     if (!digitalMe || !source.length) return null;
+    const shownQuestions = questionsAll;
+    // A note (text, v0.8) is words, not a point on the figure: Digital Me leaves text questions out.
+    const questions = shownQuestions.filter(q => q.type !== 'text');
     async function pick() {
       const { reflection } = await import('./reflection.mjs');
       const { selection, project, portrait } = await import('./digital-me.mjs');
@@ -945,7 +953,19 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   // The control for one answer, the same in the questionnaire, Review and Change one value: a number field, or a row of
   // choices. pick(value) when an answer is complete (a choice, or a number on change); typing(value) as a number is typed.
   // value: the answer to show as chosen (undefined: none).
+  // A text question (v0.8): a labelled text area with a live count ("120 of 500", in characters as the person sees
+  // them), its note shown and saved as text only; pick(tidied text, or null when emptied) when the field is left.
   function answerControl(q, value, pick, typing) {
+    if (q.type === 'text') {
+      const id = 'q-' + q.id, max = textMax(q);
+      const count = h('p', { class: 'hint text-count', id: id + '-count', 'aria-live': 'polite' }, textCount(q, value ?? ''));
+      const tidy = raw => normaliseText(raw) || null;
+      const area = h('textarea', { id, name: q.id, rows: 4, placeholder: q.placeholder, 'aria-describedby': id + '-hint ' + id + '-count',
+        oninput: e => { count.textContent = textCount(q, e.target.value); typing?.(tidy(e.target.value)); },
+        onchange: e => pick(tidy(e.target.value)) }, value ?? '');
+      return h('div', { class: 'q q-text' }, h('label', { for: id }, q.text),
+        h('p', { class: 'hint', id: id + '-hint' }, q.hint || 'Optional, up to ' + max + ' characters. Kept encrypted; shared only if you tick it.'), area, count);
+    }
     const num = e => e.target.value === '' ? undefined : Number(e.target.value);
     if (q.type === 'number') {
       const field = { min: q.min, max: q.max, step: q.step, name: q.id, value: value ?? '', onchange: e => pick(num(e)) };
@@ -980,7 +1000,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       const draftOnly = inDraft && (!k || k.value !== d);
       const value = inDraft ? d : k?.value;
       const has = value !== undefined && value !== null;
-      return { q, value, at: draftOnly ? null : k?.at ?? null, draftOnly, has, stale: has && !draftOnly && isStale(k.at) };
+      // A note (text, v0.8) is optional and never asked again for its age.
+      return { q, value, at: draftOnly ? null : k?.at ?? null, draftOnly, has, stale: has && !draftOnly && q.type !== 'text' && isStale(k.at) };
     });
   }
   // A check of every latest value: only when each question has one and they differ from the last check (or there are
@@ -995,14 +1016,14 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     for (const q of questions) {
       const i = byId.get(q.id);
       if (i) {
-        if (!i.has) out.missing++;
+        if (!i.has) { if (q.type !== 'text') out.missing++; } // a note is optional
         else if (i.stale) out.old++;
         else out.answers[q.id] = i.value;
         continue;
       }
       const v = answers[q.id] ?? known[q.id]?.value;
       if (v !== undefined && v !== null && validateAnswers([q], { [q.id]: v }).ok) out.answers[q.id] = v;
-      else out.hidden++;
+      else if (q.type !== 'text') out.hidden++;
     }
     return out;
   }
@@ -1020,8 +1041,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     const slot = box('review-body');
     const keep = live ? 'saved as an encrypted entry in your Drive' : 'kept as an entry in this tab';
     function answerHere(q, v) {
-      if (v === undefined) return;
-      if (!validateAnswers([q], { [q.id]: v }).ok) return alertUser(q.text + ' Please give a value ' + rangeHint(q) + '.');
+      if (v === undefined || (v === null && q.type !== 'text')) return;
+      if (!validateAnswers([q], { [q.id]: v }).ok) return alertUser(q.text + ' ' + refusal(q, v));
       answers[q.id] = v;
       pending = current = null;
       selected.clear();
@@ -1034,10 +1055,12 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     function paint(after) {
       const items = reviewItems();
       const ask = items.filter(i => !i.has || i.stale), done = items.filter(i => i.has && !i.stale);
+      // Only the questions that need an answer are counted: a note (text) is asked, but optional.
+      const needed = ask.filter(i => i.q.type !== 'text').length;
       const draft = checkDraft(items);
       const missing = draft.missing, stale = draft.old, hiddenGap = draft.hidden;
       const last = rows.at(-1);
-      const changed = body.pains.length > 0 || !last || questions.some(q => last.answers?.[q.id] !== draft.answers[q.id]);
+      const changed = body.pains.length > 0 || !last || questions.some(q => (last.answers?.[q.id] ?? null) !== (draft.answers[q.id] ?? null));
       if (answersOpen === null) answersOpen = ask.length === 0;
       const askRows = ask.map(({ q, value, at, stale }) => h('div', { class: 'review-ask', tabindex: '-1', 'data-question': q.id },
         stale && p('Last given · ' + formatValue(q, value) + ' · ' + (Number.isFinite(Date.parse(at)) ? checkDate(at) : 'no readable date') +
@@ -1070,7 +1093,7 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       slot.replaceChildren(...[
         draftRatings(),
         // T-18 point 5: nothing to answer, but entries not yet in a saved check (a check can be saved now): say so.
-        h('h3', { id: 'review-ask' }, ask.length ? 'To answer · ' + ask.length : !missing && !stale && !hiddenGap && changed ?
+        h('h3', { id: 'review-ask' }, needed ? 'To answer · ' + needed : !missing && !stale && !hiddenGap && changed ?
           'All answers current. Save a check to ' + (shareOn ? 'share' : 'keep') + ' these updates.' : 'Nothing to answer'),
         ask.length ? askRows : p('Every question has an answer from the last ' + STALE_DAYS + ' days. Change any of them below.', 'hint'),
         effective.all.some(q => q.hidden || q.added || q.changed) && p('Your own questions are asked here too, and questions you hid are not. Change them in My data, Your questions.', 'hint'),
@@ -1690,8 +1713,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     const was = folded().answers[q.id];
     let value = was?.value;
     const pick = v => {
-      if (v === undefined) return;
-      if (!validateAnswers([q], { [q.id]: v }).ok) return alertUser('Please give a value ' + rangeHint(q) + '.');
+      if (v === undefined || (v === null && q.type !== 'text')) return;
+      if (!validateAnswers([q], { [q.id]: v }).ok) return alertUser(refusal(q, v));
       value = v;
       status.textContent = '';
       answerChanged(q, v);
@@ -1958,13 +1981,18 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     // it is important for the doctor to have the history"). It follows the ticks below: ticked when every answer and
     // the history are, part-ticked when some are.
     const before = Math.max(0, rows.findIndex(r => r === current || (r.id && r.id === current.id)));
+    // A text answer (v0.8) is shared only when the person ticks it: Select all, and the counts made for it, leave notes out.
+    const shareable = questions.filter(q => q.type !== 'text'), every = () => new Set(shareable.map(q => q.id));
     const ticks = [];
     const pastTick = before > 0 && input('checkbox', { name: 'share-history', checked: include.earlier === true,
       onchange: e => { include = { ...include, earlier: e.target.checked }; sync(); } });
-    const whole = () => selected.size === questions.length && (!pastTick || include.earlier);
+    const whole = () => shareable.every(q => selected.has(q.id)) && (!pastTick || include.earlier);
     const all = input('checkbox', { name: 'all-answers', checked: whole(),
       onchange: e => {
-        for (const [q, box] of ticks) { box.checked = e.target.checked; e.target.checked ? selected.add(q.id) : selected.delete(q.id); }
+        for (const [q, box] of ticks) {
+          if (q.type === 'text') continue; // a note stays as the person ticked it
+          box.checked = e.target.checked; e.target.checked ? selected.add(q.id) : selected.delete(q.id);
+        }
         if (pastTick) { pastTick.checked = e.target.checked; include = { earlier: e.target.checked, pains: e.target.checked || include.pains }; }
         sync();
       } });
@@ -1979,9 +2007,9 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       all.indeterminate = !all.checked && selected.size > 0;
       goes.textContent = selectionWords();
       if (!pastTick) return;
-      const fit = fitPayload(questions, rows, current, selected.size ? selected : new Set(questions.map(q => q.id)), savedPains, { ...include, earlier: true });
-      const allFit = fitPayload(questions, rows, current, new Set(questions.map(q => q.id)), savedPains, { ...include, earlier: true });
-      allWords.textContent = 'Select all: the ' + questions.length + ' answers from this check and your history (' + checksWords(allFit.included) +
+      const fit = fitPayload(questions, rows, current, selected.size ? selected : every(), savedPains, { ...include, earlier: true });
+      const allFit = fitPayload(questions, rows, current, every(), savedPains, { ...include, earlier: true });
+      allWords.textContent = 'Select all: the ' + shareable.length + ' answers from this check and your history (' + checksWords(allFit.included) +
         ', with your ratings for where it hurts)';
       pastWords.textContent = 'Include your history: the same questions from your ' + checksWords(fit.included) + ', so the doctor sees the trend';
       fits.textContent = !include.earlier ? 'Your history is not included: the link carries this check only.' :
@@ -1993,6 +2021,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       const box = input('checkbox', { name: q.id, checked: selected.has(q.id),
         onchange: e => { e.target.checked ? selected.add(q.id) : selected.delete(q.id); sync(); } });
       ticks.push([q, box]);
+      if (q.type === 'text') return tick(box, h('span', {}, q.text + '  ', h('span', { class: 'share-note' }, formatValue(q, current.answers[q.id])),
+        p('Your own words, in full: not part of Select all. Tick it to share it.', 'hint')));
       return tick(box, q.text + '  ' + formatValue(q, current.answers[q.id]));
     };
     sync();
@@ -2003,7 +2033,7 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       laterEntries(current),
       rows.length > 1 && quiet('Choose another check', () => { current = null; selected.clear(); include = { ...SHARE_DEFAULT }; selectReport(); }),
       field('Test doctor’s Google account email address', to),
-      box('select-all', tick(all, pastTick ? allWords : 'Select all ' + questions.length + ' answers from this check'),
+      box('select-all', tick(all, pastTick ? allWords : 'Select all ' + shareable.length + ' answers from this check'),
         goes,
         pastTick && tick(pastTick, pastWords),
         pastTick && fits),

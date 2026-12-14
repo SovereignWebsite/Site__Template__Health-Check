@@ -14,6 +14,8 @@ export function formatValue(q, v) {
   // On screen a rating reads "3 out of 5", not "3 1 to 5" (round 1, R1-02). The shared report keeps its own
   // wording (reportValue in visit-model.mjs) until Dinis decides what that file says.
   if (q.type === 'scale') return `${v} out of ${q.max}`;
+  // A text answer (v0.8), in full and as given: the caller shows it as text (textContent), never as HTML.
+  if (q.type === 'text') return String(v);
   return q.unit ? `${v} ${q.unit}` : String(v);
 }
 

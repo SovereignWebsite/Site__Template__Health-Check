@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "questions.schema.json",
   "title": "Sovereign health check questions",
-  "description": "The shape of questions.json. Synthetic, general wellbeing questions only; typical ranges are the form's own, for reflection, not advice.",
+  "description": "The shape of questions.json. Synthetic, general wellbeing questions only; typical ranges are the form's own, for reflection, not advice. Since v0.8 a question may be of type text: an optional free-text answer (maxLength, placeholder, hint), always stored encrypted.",
   "type": "object",
   "required": ["version", "title", "questions"],
   "additionalProperties": false,
@@ -27,7 +27,7 @@
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "section": { "type": "string", "minLength": 1 },
         "text": { "type": "string", "minLength": 1 },
-        "type": { "enum": ["number", "scale", "choice", "boolean"] },
+        "type": { "enum": ["number", "scale", "choice", "boolean", "text"] },
         "min": { "type": "number" },
         "max": { "type": "number" },
         "step": { "type": "number", "exclusiveMinimum": 0 },
@@ -48,6 +48,9 @@
           }
         },
         "typical": { "$ref": "#/$defs/range" },
+        "maxLength": { "type": "integer", "minimum": 1, "maximum": 500, "description": "type text only: the most characters (code points) an answer may hold, once trimmed; default 500." },
+        "placeholder": { "type": "string", "maxLength": 120, "description": "type text only: example words shown in the empty field." },
+        "hint": { "type": "string", "maxLength": 120, "description": "type text only: a line under the question; default: optional, up to maxLength characters." },
         "confidential": { "type": "boolean" }
       },
       "allOf": [

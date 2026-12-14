@@ -2,7 +2,7 @@
   "v": 1,
   "kind": "health-check/storage/v1",
   "version": "v0.5",
-  "about": "Everything this API writes in live mode (config.mode google, the person's own Google account), what it keeps in the person's browser, and what this site's own pages keep there (entries whose \"by\" names a file in js/). \"by\", for each entry in this browser, is the file under the site root that writes it. <prefix> is config.storePrefix (default health-check): storeFiles(prefix) in store.mjs gives every fixed app data name. Names in <angle brackets> are filled in by the site's configuration or the person's data. Nothing here is written in the rehearsal or the example, which keep everything in the tab's memory.",
+  "about": "Everything this API writes in live mode (config.mode google, the person's own Google account), what it keeps in the person's browser, and what this site's own pages keep there (entries whose \"by\" names a file in js/). \"by\", for each entry in this browser, is the file under the site root that writes it. <prefix> is config.storePrefix (default health-check): storeFiles(prefix) in store.mjs gives every fixed app data name. Names in <angle brackets> are filled in by the site's configuration or the person's data. Since v0.8 answers may include free text (a question of type text, such as an optional note, in the person's own words): it is always encrypted, in every spreadsheet, and never written in a clear column. Nothing here is written in the rehearsal or the example, which keep everything in the tab's memory.",
   "where": {
     "app data": "The hidden app data folder of the person's Google Drive (scope drive.appdata). Only this site's sign-in (its OAuth client) can read it; the person can see its size and delete it in Drive's settings, under Manage apps.",
     "My Drive": "Files this site made in the person's Drive (scope drive.file). The person sees them, can open, rename, share or delete them. This site can reach only the files it made.",
@@ -49,7 +49,7 @@
       "kind": "app data file",
       "contents": "clear",
       "answers": "never",
-      "holds": "The person's own questions and changes (question-overrides.mjs): hidden questions, changed wording and ranges, added questions and their body areas. Never an answer, but wording the person writes can itself be health information. Replaced on each change.",
+      "holds": "The person's own questions and changes (question-overrides.mjs): hidden questions, changed wording and ranges, added questions (since v0.8 also of type text, with its most characters, placeholder and hint) and their body areas. Never an answer, but wording the person writes can itself be health information. Replaced on each change.",
       "created": "on a person's action",
       "turnedOnBy": "The first change in My data, Your questions."
     },
@@ -123,7 +123,7 @@
       "kind": "spreadsheet",
       "contents": "clear and sealed",
       "answers": "encrypted",
-      "holds": "One row per saved check: response_id, saved_at and label in clear (the label is config.visitLabel, or \"Synthetic test visit\": short, with no health content), then one column per question, each answer an enc2 cell bound to this spreadsheet, the row and the question. The Google visit encrypts every answer; the original check page encrypts only the confidential questions and writes the others in clear.",
+      "holds": "One row per saved check: response_id, saved_at and label in clear (the label is config.visitLabel, or \"Synthetic test visit\": short, with no health content), then one column per question, each answer an enc2 cell bound to this spreadsheet, the row and the question. The Google visit encrypts every answer; the original check page encrypts only the confidential questions and writes the others in clear. A free-text answer (v0.8, type text) is encrypted on both, an empty one too, padded so its length does not show.",
       "created": "first save",
       "turnedOnBy": "The first saved check."
     },
@@ -143,7 +143,7 @@
       "kind": "spreadsheet",
       "contents": "clear and sealed",
       "answers": "encrypted",
-      "holds": "The change log (entry-log.mjs), append only: response_id (the entry id), saved_at and label (\"Synthetic test entry\") in clear; kind, target, symptom, value, previous, source and check_id as enc3 cells.",
+      "holds": "The change log (entry-log.mjs), append only: response_id (the entry id), saved_at and label (\"Synthetic test entry\") in clear; kind, target, symptom, value, previous, source and check_id as enc3 cells. A value may be free text (v0.8, an answer to a text question): encrypted like the rest, padded so its length does not show.",
       "created": "first save",
       "turnedOnBy": "The first change saved to the change log."
     },
@@ -153,7 +153,7 @@
       "kind": "spreadsheet",
       "contents": "clear and sealed",
       "answers": "encrypted",
-      "holds": "A further sheet (drive.sheet(name, questions)): response_id, saved_at and label in clear, every answer an enc3 cell.",
+      "holds": "A further sheet (drive.sheet(name, questions)): response_id, saved_at and label in clear, every answer an enc3 cell, free text (v0.8) included, padded so its length does not show.",
       "created": "first save",
       "turnedOnBy": "Only a site that calls drive.sheet(name) for a name of its own."
     },
