@@ -2,6 +2,10 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T00:24Z
+- B5 left and right landed 2da6c1a (worker, merged over PR #15 by me). Review and scan asked.
+- Dinis: reusable code goes under a versioned /api/ now ("don't wait for maestro"): /api/latest/, /api/v0/v0.1/ (the current code, frozen and self-contained), then work in /api/v0/v0.2/ (a full copy of v0.1, coded on top), latest a copy of the version the site runs; later the code breaks into modules. Also follow coding.sgit.ai and nfrs.sgit.ai (summary: one idea per file, immutable versioned URLs; nothing on cache lifetimes or flicker). Conventions read at source: PKI lib/README, Storyboards code-immutability, Google Drive api-release, G17. Worker in a worktree building it (tools/api-release.mjs check/sync/release/start, manifests, index.json, /api/ page, modulepreload for speed, docs/api-guide.md for the maestro).
+
 ## 2026-12-14T00:15Z
 - ChatGPT T-8/T-10 review (PR #14 comment 7683169194): fixed now: the share picker and the doctor deck and article no longer promise "your history stays private" (earlier answers and where it hurts are included by default unless unticked); article footers' "the The" duplicate. Still to do (round 13 copy pass on decks and articles): "each answer updates the map, the colour may stay the same"; portrait gradient vs questionnaire bands; kinds depend on the area; visit opens on the portrait; base eight grows to nine with Knees, thirteen with Head; "finish all 18 and save before sharing" (until data points); the restricted report file vs the Digital Me link inside it (readable by anyone with a copy); earlier checks carry no pain trend yet (R9-02 decided: to build); banner "Use fictional answers. Rehearsal clears on reload. Google mode saves to your Drive."; label the dashboard as a view after saving.
 
