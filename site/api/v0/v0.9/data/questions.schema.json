@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "questions.schema.json",
+  "title": "Sovereign health check questions",
+  "description": "The shape of questions.json. Synthetic, general wellbeing questions only; typical ranges are the form's own, for reflection, not advice. Since v0.8 a question may be of type text: an optional free-text answer (maxLength, placeholder, hint), always stored encrypted.",
+  "type": "object",
+  "required": ["version", "title", "questions"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "about": { "type": "string" },
+    "questions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/question" } }
+  },
+  "$defs": {
+    "range": {
+      "type": "object",
+      "required": ["min", "max"],
+      "additionalProperties": false,
+      "properties": { "min": { "type": "number" }, "max": { "type": "number" } }
+    },
+    "question": {
+      "type": "object",
+      "required": ["id", "section", "text", "type", "unit", "confidential"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "section": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["number", "scale", "choice", "boolean", "text"] },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "type": "string" },
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "min": { "type": "string" }, "max": { "type": "string" } }
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["value", "label"],
+            "additionalProperties": false,
+            "properties": { "value": { "type": "string" }, "label": { "type": "string" } }
+          }
+        },
+        "typical": { "$ref": "#/$defs/range" },
+        "maxLength": { "type": "integer", "minimum": 1, "maximum": 500, "description": "type text only: the most characters (code points) an answer may hold, once trimmed; default 500." },
+        "placeholder": { "type": "string", "maxLength": 120, "description": "type text only: example words shown in the empty field." },
+        "hint": { "type": "string", "maxLength": 120, "description": "type text only: a line under the question; default: optional, up to maxLength characters." },
+        "confidential": { "type": "boolean" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "enum": ["number", "scale"] } } }, "then": { "required": ["min", "max", "step"] } },
+        { "if": { "properties": { "type": { "const": "choice" } } }, "then": { "required": ["options"] } }
+      ]
+    }
+  }
+}

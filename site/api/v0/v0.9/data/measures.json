@@ -1,0 +1,9 @@
+{"version":1,
+ "about":"The measures a person can import or record as dated entries (plan item B7). Fixed: a site that needs another measure adds it in a new API version.",
+ "measures":[
+  {"id":"weight_kg","label":"Weight","unit":"kg","min":20,"max":300,"step":0.1},
+  {"id":"resting_heart_rate_bpm","label":"Resting heart rate","unit":"bpm","min":30,"max":220,"step":1},
+  {"id":"sleep_hours","label":"Sleep","unit":"hours","min":0,"max":24,"step":0.25},
+  {"id":"steps_per_day","label":"Steps","unit":"steps a day","min":0,"max":100000,"step":1}
+ ]
+}

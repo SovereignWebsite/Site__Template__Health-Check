@@ -1,8 +1,8 @@
-# v0.8: in progress
+# v0.8, after v0.7
 
-Started 2026-12-14 as a byte copy of v0.7. Not released: no manifest.json yet, and its files may still change. The site runs it through /api/latest/. Pin v0.7 for code that must not change.
+Released 2026-12-14. Every file's bytes, sha256 and SRI hash are in ../manifest.json. This folder never changes: a fix is a new version.
 
-## Changes so far
+## What changed
 
 - A free-text answer type, `text` (Dinis, 14 Dec 2026, for the My Knee Score profile note): `maxLength` 1 to 500 (default 500), optional `placeholder` and `hint`. The answer is a string, tidied (CRLF to LF, trimmed), empty is no answer; longer than `maxLength` code points, control characters other than newline and tab, and lone surrogates are refused. Usable in further sheets (`sheet(name, questions)`), the main questionnaire (questions.schema.json) and the person's own questions. Always encrypted, the main sheet included whatever `confidential` says, and padded (`padJson`: to exactly 2048 bytes, an empty one too; see the HC74 entry below) so a cell does not show a note's length; never in a clear column; shown with `textContent` only. The visit renders it as a labelled textarea with a live count ("120 of 500"), saved through the entry log; Sharing leaves notes out of Select all and sends one only when ticked; the drive store's `questionCount` does not count text questions. docs/api-guide.md, Free-text answers, has the detail.
 - Older versions and a text answer (tested against the frozen v0.7 modules in tests/text-answers.test.mjs): v0.7 opens a padded cell as before. It cannot read a questions file that holds a text question: it shows the template's questions and writes nothing over the file (its Start again would replace the file without the text question; the note's entries stay in the log and v0.8 still reads them). Its change log leaves entries with a note out, listed in `skipped`, and reads the rest. Its `sheet(name, questions).list()` refuses the whole read with `invalid_response` when a text answer is empty and the site did not mark the question `optional: true`; with `optional: true`, every row reads, the note exactly.
@@ -11,3 +11,19 @@ Started 2026-12-14 as a byte copy of v0.7. Not released: no manifest.json yet, a
 - Typed results (decided by cl-1.decisions, 14 Dec 2026, for the My Knee Score site): a further sheet opened with `sheet(name, questions, { typedScore: { label, min, max, step, earliest } })` also takes a score typed in from an old paper test, through `saveTyped({ id, label, date, score, note })`. The declaration is checked when the sheet opens (finite numbers within a million, at most six decimal places, min below max, step above 0, whole ends when step is 1, earliest a real date, and a first question of type number, scale, boolean or choice, not optional). The date is a real YYYY-MM-DD date from `earliest` to today where the person is, and `saved_at` is that date at local noon; the score is within min to max and on a step; the note is optional free text (up to 500 characters, as type text). A row has its answers or a typed score, never both; `save()` and `append()` refuse a row marked typed. `list()` gives a typed row as `{ id, savedAt, label, answers (all null), typed: true, score, source: 'typed from paper', date, note }`; `remove(ids)` deletes it as any row, and a change is a remove, then a new save. No new column: the score, source, date and note are sealed together (enc3) in the first question's cell, the other answer cells hold sealed empty answers, and that first cell is padded to `TYPED_CELL` (2560) bytes in every row of such a sheet, so its size does not say which kind of row it is. In clear, a typed row shows what every row shows; its `saved_at` is a local noon on the test's date, which is itself a hint (see the guide). The main answers sheet does not take typed scores. New module typed-score.mjs; docs/api-guide.md, Typed results, has the detail.
 - Older versions and a typed row (tested against the frozen v0.7 modules in tests/typed-results.test.mjs): v0.7 ignores `typedScore` and reads such a sheet as before until a typed row is in it. Then its `list()` refuses the whole read (`invalid_response`), and so do its `save()` and `remove()`, which read first; nothing is written over or deleted. Its `append()`, which reads nothing first, still adds answered rows, and v0.8 reads them beside the typed ones. Sites: offer typed entry only once no page of the site runs v0.7, since one typed row makes the sheet unreadable to a v0.7 page.
 - Review HC75 on text answers and typed results: the first question of a sheet with `typedScore` (the carrier) is number, scale, boolean or choice, and not optional; a text one is refused, since v0.7 checks no text and would read a typed row as an answered one (v0.7 refuses an object as the answer to each of the four, tested against the frozen modules). A carrier cell that does not check against the declaration as it is now (a score outside a narrowed scale, a date before a later `earliest`) or holds no valid answer makes only its own row unreadable (`skipped`, `unreadable`), not the whole sheet. A text answer refuses every format character (`\p{Cf}`), U+2028, U+2029, U+034F and the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0); U+200D is allowed only between two emoji, and tag characters only in a subdivision flag (U+1F3F4, tags, U+E007F, such as England's). A text answer an older page wrote is read as v0.8 would write it (NFC, trimmed), so saving the same row again is no conflict. `drive.save()` on the main sheet refuses a row carrying `typed` or `score`.
+- Reviewed by cl-1.google.dev gen 6 (HC74, HC75 closed); attested by cl-1.security.semgrep, 1e5a136..6446179 (HC93-1, HC96-1 closed).
+
+## Files
+
+- changed: `crypto.mjs`
+- changed: `data/questions.schema.json`
+- changed: `data/storage.json`
+- changed: `doctor-link.mjs`
+- changed: `drive-store.mjs`
+- changed: `entry-log.mjs`
+- changed: `question-overrides.mjs`
+- changed: `questionnaire.mjs`
+- changed: `results.mjs`
+- changed: `store.mjs`
+- changed: `synthetic.mjs`
+- added: `typed-score.mjs`

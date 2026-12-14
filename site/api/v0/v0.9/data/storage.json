@@ -1,0 +1,292 @@
+{
+  "v": 1,
+  "kind": "health-check/storage/v1",
+  "version": "v0.5",
+  "about": "Everything this API writes in live mode (config.mode google, the person's own Google account), what it keeps in the person's browser, and what this site's own pages keep there (entries whose \"by\" names a file in js/). \"by\", for each entry in this browser, is the file under the site root that writes it. <prefix> is config.storePrefix (default health-check): storeFiles(prefix) in store.mjs gives every fixed app data name. Names in <angle brackets> are filled in by the site's configuration or the person's data. Since v0.8 answers may include free text (a question of type text, such as an optional note, in the person's own words): it is always encrypted, in every spreadsheet, and never written in a clear column. Since v0.8 a further sheet may also hold a score typed in from an old paper test (typed results): the score, its source and note are encrypted like answers, and nothing about them is written in a clear column. Nothing here is written in the rehearsal or the example, which keep everything in the tab's memory.",
+  "where": {
+    "app data": "The hidden app data folder of the person's Google Drive (scope drive.appdata). Only this site's sign-in (its OAuth client) can read it; the person can see its size and delete it in Drive's settings, under Manage apps.",
+    "My Drive": "Files this site made in the person's Drive (scope drive.file). The person sees them, can open, rename, share or delete them. This site can reach only the files it made.",
+    "this browser": "Kept by this browser for this site's origin (localStorage, sessionStorage or IndexedDB). Never sent to this site. Nothing in this browser is sent to Google either, with one exception: the access token inside G17's kept sign-in (g17.device.v1.<clientId>), which, once unsealed in the page, is sent to Google's API hosts (www.googleapis.com, sheets.googleapis.com, openidconnect.googleapis.com) as the bearer token of each request, as any signed-in request sends it. The sealed entry itself, and its sealing key, are never sent."
+  },
+  "files": [
+    {
+      "storeFiles": "dataKey",
+      "name": "<prefix>-data-key.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The data key (AES-GCM 256, its raw bytes as base64, and when it was made) that opens every encrypted cell. Kept in clear: anyone who can read this site's app data (Google, and any sign-in of this site with app data access) can read the answers.",
+      "created": "first save",
+      "turnedOnBy": "The Google visit: the first saved check. Written once, never replaced."
+    },
+    {
+      "storeFiles": "config",
+      "name": "<prefix>-config.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A pointer: { version, spreadsheetId, g17 }, the id of the answers spreadsheet.",
+      "created": "first save",
+      "turnedOnBy": "The first saved check (the answers spreadsheet is made with it)."
+    },
+    {
+      "storeFiles": "painConfig",
+      "name": "<prefix>-pains-config.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A pointer: { version, spreadsheetId, g17 }, the id of the pains spreadsheet.",
+      "created": "first save",
+      "turnedOnBy": "The first save that has entries for where it hurts (the body map)."
+    },
+    {
+      "storeFiles": "questions",
+      "name": "<prefix>.questions.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The person's own questions and changes (question-overrides.mjs): hidden questions, changed wording and ranges, added questions (since v0.8 also of type text, with its most characters, placeholder and hint) and their body areas. Never an answer, but wording the person writes can itself be health information. Replaced on each change.",
+      "created": "on a person's action",
+      "turnedOnBy": "The first change in My data, Your questions."
+    },
+    {
+      "storeFiles": "personKeys",
+      "name": "<prefix>.person-keys.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear and sealed",
+      "answers": "never",
+      "holds": "The person's key pairs (person-keys.mjs, ECDH and ECDSA P-256): the public halves and fingerprints in clear, the private halves sealed (enc3) with the data key. Written once, never replaced.",
+      "created": "first connection",
+      "turnedOnBy": "The first Drive connection once the account has a data key (after its first save)."
+    },
+    {
+      "storeFiles": "devices",
+      "name": "<prefix>.devices.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The person's device list (device-key.mjs), signed with the person's ECDSA key: each device's public key, fingerprint, name (such as \"Firefox on Linux\"), when it was added and, once forgotten, when it was removed. Replaced on each change.",
+      "created": "first connection",
+      "turnedOnBy": "Made with the person's keys; changed by Forget this device."
+    },
+    {
+      "storeFiles": "grants",
+      "name": "<prefix>.grants.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The grants list (agent-grants.mjs), signed with the person's ECDSA key: each agent's name, public key and fingerprint, when access was given and, once marked, when it was revoked. Never a wrapped key. Replaced on each change.",
+      "created": "on a person's action",
+      "turnedOnBy": "Created only with config.agentAccess true (default false), at Give an agent access in My data. Read and revocable when off: a grants file made while agent access was on (v0.4, or before a site turned it off) is still read, listed in My data with Mark revoked, and replaced when a grant is marked revoked; with agent access off it is never made, and when there is none only a search for it is made."
+    },
+    {
+      "storeFiles": "key",
+      "name": "<prefix>-key.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "sealed",
+      "answers": "never",
+      "holds": "An older passphrase-wrapped key (the user key wrapped with a key made from the person's passphrase). The Google visit never makes it: it only reads it, and deletes it after Remove older checks.",
+      "created": "first save",
+      "turnedOnBy": "Only the original check page (/check/) in Google mode, at its first save with a passphrase."
+    },
+    {
+      "name": "<prefix>.sheet.entries.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A pointer: { version, spreadsheetId, g17, sheet: \"entries\" }, the id of the change log's spreadsheet (sheetFile(\"entries\", prefix)).",
+      "created": "first save",
+      "turnedOnBy": "The first change saved to the change log (a saved check, a rating or an import)."
+    },
+    {
+      "name": "<prefix>.sheet.<name>.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A pointer to a further spreadsheet a site opens with drive.sheet(name, questions): { version, spreadsheetId, g17, sheet: <name> }.",
+      "created": "first save",
+      "turnedOnBy": "Only a site that calls drive.sheet(name) for a name of its own, at that sheet's first save. The template opens only entries."
+    },
+    {
+      "name": "<config.spreadsheetTitle> (default \"Health check responses\")",
+      "where": "My Drive",
+      "kind": "spreadsheet",
+      "contents": "clear and sealed",
+      "answers": "encrypted",
+      "holds": "One row per saved check: response_id, saved_at and label in clear (the label is config.visitLabel, or \"Synthetic test visit\": short, with no health content), then one column per question, each answer an enc2 cell bound to this spreadsheet, the row and the question. The Google visit encrypts every answer; the original check page encrypts only the confidential questions and writes the others in clear. A free-text answer (v0.8, type text) is encrypted on both, an empty one too, padded so its length does not show.",
+      "created": "first save",
+      "turnedOnBy": "The first saved check."
+    },
+    {
+      "name": "<config.painTitle> (default \"Health check pains\")",
+      "where": "My Drive",
+      "kind": "spreadsheet",
+      "contents": "clear and sealed",
+      "answers": "encrypted",
+      "holds": "One row per entry for where it hurts: check_id, saved_at and entry in clear; area, level and kind as enc2 cells.",
+      "created": "first save",
+      "turnedOnBy": "The first save that has entries for where it hurts."
+    },
+    {
+      "name": "<config.productName> entries (default \"Health check entries\")",
+      "where": "My Drive",
+      "kind": "spreadsheet",
+      "contents": "clear and sealed",
+      "answers": "encrypted",
+      "holds": "The change log (entry-log.mjs), append only: response_id (the entry id), saved_at and label (\"Synthetic test entry\") in clear; kind, target, symptom, value, previous, source and check_id as enc3 cells. A value may be free text (v0.8, an answer to a text question): encrypted like the rest, padded so its length does not show.",
+      "created": "first save",
+      "turnedOnBy": "The first change saved to the change log."
+    },
+    {
+      "name": "<config.productName> <name>, or the title the site gives",
+      "where": "My Drive",
+      "kind": "spreadsheet",
+      "contents": "clear and sealed",
+      "answers": "encrypted",
+      "holds": "A further sheet (drive.sheet(name, questions)): response_id, saved_at and label in clear, every answer an enc3 cell, free text (v0.8) included, padded so its length does not show. A sheet opened with typedScore (v0.8, typed results) may also hold rows typed in from a paper test: no new column; the score, its source (\"typed from paper\"), the test's date and an optional note are sealed together in the first question's enc3 cell, every other answer cell holds a sealed empty answer, and the first question's cell is padded to the same size in every row, answered or typed. In clear such a row shows only what every row shows: response_id, label and saved_at, which is the paper test's date at local noon.",
+      "created": "first save",
+      "turnedOnBy": "Only a site that calls drive.sheet(name) for a name of its own."
+    },
+    {
+      "name": "Synthetic Health Check <date>.txt",
+      "where": "My Drive",
+      "kind": "drive file",
+      "contents": "clear",
+      "answers": "clear",
+      "holds": "A shared report: exactly the text the person previewed (it must say synthetic or fictional, and may not hold a recovery phrase), readable, shared as reader with one Google account. No spreadsheet id, key or other answers are added.",
+      "created": "on a person's action",
+      "turnedOnBy": "config.sharing not false (a site sets false to offer no sharing), then Share in the visit."
+    },
+    {
+      "name": "IndexedDB \"health-check-device-keys\" (object store \"keys\": device, pending-removal, seen)",
+      "where": "this browser",
+      "kind": "browser database",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "This device's ECDSA P-256 key pair (private half non-extractable), device removals waiting to be seen in the person's list, and what this browser has seen of the person's signed device and grants lists (revisions, removal marks, the last trusted list: public keys and names). No token, email, answer or data key.",
+      "created": "first connection",
+      "turnedOnBy": "The Google visit, when the person's keys are made or read. Kept after End session; deleted by Forget this device.",
+      "by": "api/latest/device-key.mjs"
+    },
+    {
+      "name": "localStorage \"g17.device.v1.<clientId>\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "sealed",
+      "answers": "never",
+      "holds": "The sign-in kept by G17 (persist 'device'): the access token, its scopes, expiry and checked email, sealed with the key in g17-tabseal. Good for at most the token's hour. The sealed entry is never sent anywhere; the token inside it, once resume() unseals it in the page, is sent to Google's API hosts as the bearer token of each request, as with any sign-in. Never sent to this site.",
+      "created": "first connection",
+      "turnedOnBy": "config.staySignedIn true (the template's default), on the live Google visit only. Removed at End session.",
+      "by": "api/latest/g17/v0.11.0/token.mjs"
+    },
+    {
+      "name": "IndexedDB \"g17-tabseal\" (object store \"keys\", record \"g17.device.v1.<clientId>\")",
+      "where": "this browser",
+      "kind": "browser database",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The sign-in kept by G17 (persist 'device'): the access token, its scopes, expiry and checked email, sealed with the key in g17-tabseal. Good for at most the token's hour. The sealed entry is never sent anywhere; the token inside it, once resume() unseals it in the page, is sent to Google's API hosts as the bearer token of each request, as with any sign-in. Never sent to this site.",
+      "created": "first connection",
+      "turnedOnBy": "config.staySignedIn true, with the entry above. Deleted at End session.",
+      "by": "api/latest/g17/v0.11.0/tabseal.mjs"
+    },
+    {
+      "name": "localStorage \"health.signed-in.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A time only: when this browser last signed in to the Google visit, so a refresh offers to continue. Never an email, name, token, key or answer.",
+      "created": "first connection",
+      "turnedOnBy": "Each sign-in on the live Google visit. Removed at End session, or after seven days without a sign-in.",
+      "by": "api/latest/device.mjs"
+    },
+    {
+      "name": "localStorage \"health.balance.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The simulated credit bar's ledger (SG Meter, flat page mode): { spent, added }, two whole numbers of pence. No payment is made. Never a health value, answer, name, email, token or key.",
+      "created": "on opening a page",
+      "by": "js/meter.mjs",
+      "turnedOnBy": "Every page with the credit bar (#hc-credit), in every mode, the rehearsal and the example too. Kept until the browser's site data is cleared."
+    },
+    {
+      "name": "localStorage \"health.activity.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The credit activity shown on /activity/ (Dinis, 14 Dec 2026: \"should only store and show activity, never health values\"): { v: 1, items: [[event, time, cost]] }, oldest first, the newest 500 kept. event is an id from meter.mjs's fixed list (ACTIVITY_EVENTS: a page or visit screen opened, a check saved, a report shared, an import run, a simulated top-up); time is when, in milliseconds; cost is the simulated charge in pence (a top-up is negative). Anything not on the list is not kept. Never a health value, answer, rating, body area, question, name, email, token or key.",
+      "created": "on opening a page",
+      "by": "js/meter.mjs",
+      "turnedOnBy": "Every page with the credit bar (#hc-credit), in every mode, the rehearsal and the example too. Cleared by Clear activity on /activity/, or by clearing the browser's site data."
+    },
+    {
+      "name": "sessionStorage \"hc.view.<id>\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The value \"1\", one entry per page or visit screen already counted in this tab, so a reload is not charged twice. <id> is a page name (such as start or visit) or a visit screen (g-, r- or sample- and the route, such as g-history). Never a health value or answer: which screens were opened, nothing typed on them.",
+      "created": "on opening a page",
+      "by": "js/meter.mjs",
+      "turnedOnBy": "Every page with the credit bar. Gone when the tab closes."
+    },
+    {
+      "name": "localStorage \"health.layout.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The visit's left column layout: { collapsed (true or false), width (pixels, 192 to 448) }. Never a health value, answer or anything about the person.",
+      "created": "on a person's action",
+      "by": "js/visit-layout.mjs",
+      "turnedOnBy": "Collapsing or resizing the visit's left column, in any mode. Kept until the browser's site data is cleared."
+    },
+    {
+      "name": "localStorage \"health.mapping.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The Digital Me admin's mapping override (/admin/): { version: 1, questions: { <question id>: [{ area, weight, better }] }, and optionally areas, levels and aliases }: which body areas each question feeds, and how much. Template configuration, never an answer or a health value of the person.",
+      "created": "on a person's action",
+      "by": "js/admin-mapping.mjs",
+      "turnedOnBy": "A change on the Digital Me admin page. Its copy in Drive (app data, digital-me-mapping.json) is written only when the person chooses to save it there."
+    },
+    {
+      "name": "localStorage \"health.timeline.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The visit timeline shown on /admin/timeline/ (B20; Dinis, 14 Dec 2026: \"I want the timeline ... because we need to benchmark it\"): { v: 1, visits: [...] }, the newest 5 visits, the first 1000 events of each. Per request: method, host, path without its query string and with id-like parts replaced by {id}, status, start, duration and size; the page's navigation and resource timings; named marks with a short detail. Never a health value, answer, request or response body, header, token or email address.",
+      "created": "on opening a page",
+      "by": "js/timeline-recorder.mjs",
+      "turnedOnBy": "Opening a visit page (visit-page.mjs starts the recorder), in every mode, unless the person has turned the timeline off (health.timeline.off). Never sent anywhere. Cleared by Clear the timeline on /admin/timeline/, or by clearing the browser's site data."
+    },
+    {
+      "name": "localStorage \"health.timeline.off\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "'1' when the person has turned the visit timeline off on /admin/timeline/; absent otherwise. Never a health value or an answer.",
+      "created": "on a person's action",
+      "by": "js/timeline-recorder.mjs",
+      "turnedOnBy": "Stop recording on /admin/timeline/. Removed by Start recording there, or by clearing the browser's site data. Never sent anywhere."
+    }
+  ]
+}

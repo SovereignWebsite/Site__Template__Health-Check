@@ -232,7 +232,7 @@ test('HC74-3: v0.7 cannot use a main sheet that has a text column, and would wri
   await assert.rejects(told.save({ ...base, id: uuid(53), savedAt: '2026-12-14T13:00:00.000Z' }), e => e.code === 'invalid_response');
   // The docs say so plainly.
   const guide = readFileSync(new URL('../docs/api-guide.md', import.meta.url), 'utf8');
-  const notes = readFileSync(new URL('../site/api/latest/notes/release.md', import.meta.url), 'utf8');
+  const notes = readFileSync(new URL('../site/api/v0/v0.8/notes/release.md', import.meta.url), 'utf8');
   for (const text of [guide, notes]) {
     assert.match(text, /must run v0\.8 \(or later\) on every page/);
     assert.match(text, /v0\.7 must never write a sheet that has text questions/);

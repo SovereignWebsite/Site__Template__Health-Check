@@ -282,7 +282,7 @@ test('storage.json and the guide describe typed results', () => {
   assert.match(storage, /typed from paper/);
   const guide = readFileSync(new URL('../docs/api-guide.md', import.meta.url), 'utf8');
   assert.match(guide, /## Typed results \(v0\.8\)/);
-  assert.match(readFileSync(new URL('../site/api/latest/notes/release.md', import.meta.url), 'utf8'), /[Tt]yped results/);
+  assert.match(readFileSync(new URL('../site/api/v0/v0.8/notes/release.md', import.meta.url), 'utf8'), /[Tt]yped results/);
 });
 
 // What v0.7 (frozen) does with a sheet holding a typed row: it refuses to read it (whole), so it cannot save or delete
