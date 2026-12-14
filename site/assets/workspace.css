@@ -38,6 +38,7 @@ body[data-mode] .mast { padding:.6rem 0; margin-bottom:.9rem; gap:.4rem 1rem; al
 .review-entry { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) auto auto; border-bottom:1px solid var(--line); gap:.75rem; padding:.65rem 0 }
 .review-entry .hint { margin:0; font-size:.85rem }
 .review-entry strong { font-size:.87rem; color:#38595a }
+.review-entry > :last-child { max-width:none; white-space:nowrap } /* the flex rule .answer > :last-child { max-width:42% } squeezed the button to one letter per line in this grid */
 .review-ratings,.record-guide { background:var(--wash); border-radius:.85rem; padding:.75rem 1rem; margin:1rem 0 }
 .review-ratings :is(p,h3) { margin:.25rem 0 }
 .record-guide summary { display:list-item; cursor:pointer; padding:.6rem 0; color:var(--sea); font-weight:650 }

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Make this template your own: Health check template</title>
+<meta name="description" content="Adapt the open-source health check template: its questions, design, body areas and branding, with data kept in each person's own Google Drive.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://health-check.template.sovereignweb.site/customise/">
+<meta property="og:title" content="Make this template your own: Health check template">
+<meta property="og:description" content="Adapt the open-source health check template: its questions, design, body areas and branding, with data kept in each person's own Google Drive.">
+<meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Make this template your own: Health check template">
+<meta name="twitter:description" content="Adapt the open-source health check template: its questions, design, body areas and branding, with data kept in each person's own Google Drive.">
+<meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://health-check.template.sovereignweb.site/customise/">
+<link rel="stylesheet" href="../assets/visit.css">
+<link rel="stylesheet" href="../assets/home.css">
+<link rel="stylesheet" href="../assets/landing.css">
+<link rel="stylesheet" href="../assets/doc.css">
+<link rel="stylesheet" href="../assets/meter.css">
+<script type="module" src="../js/meter.mjs"></script>
+</head>
+<body class="landing doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast">
+  <a class="brand" href="../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../visit/?example=1">Try an example</a><a href="../designs/">Designs</a><a href="../admin/digital-me/">Admin</a><a href="../privacy/">Privacy</a></nav>
+  <div id="hc-credit" data-page="customise"></div>
+</header>
+<main id="main" class="doc">
+  <header class="doc-head">
+    <p class="eyebrow">Customise</p>
+    <h1>Make this template your own</h1>
+    <p class="lede">The health check is an open-source template of static files. You can take the code and adapt it yourself, or ask us about a version for your service.</p>
+    <p class="doc-note">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+  </header>
+  <div class="doc-body single">
+    <article class="prose">
+<h2 id="template">What the template is</h2>
+<p>The site is static files: no server code, no application database, no cookies and no tracking. The Google visit encrypts each person's answers in the browser and keeps them in that person's own Google Drive. The full source is on GitHub: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">SovereignWebsite/Site__Template__Health-Check</a>.</p>
+<h2 id="build">Build on it yourself</h2>
+<ul>
+<li><strong>Name, address and Google client.</strong> The reusable code is published as a <a href="../api/">versioned API</a>. A site sets its own name, origin and Google client with <code>configure()</code> from <code>site-config.mjs</code>, without editing the versioned folder. The repository's <code>docs/api-guide.md</code> explains how.</li>
+<li><strong>Questions.</strong> The questions live in <a href="../api/latest/data/questions.json">questions.json</a>. The <a href="../admin/questions/">questions page</a> shows each one in full.</li>
+<li><strong>Body areas.</strong> The areas of the Digital Me body map, and how strongly each question feeds them, live in <a href="../api/latest/data/body-map.json">body-map.json</a>. The <a href="../admin/digital-me/">Digital Me mapping</a> page lets you try changes.</li>
+<li><strong>Design.</strong> The designs are under <a href="../designs/">Designs</a>, with the Design lab's themes and packs.</li>
+<li><strong>Data.</strong> Whatever you change, each person's data stays in their own Google Drive.</li>
+</ul>
+<h2 id="cover">What a customisation can cover</h2>
+<ul>
+<li>the questions: their wording, their ranges and which ones the Quick check asks;</li>
+<li>the design and its theme;</li>
+<li>the body areas the check reads and how the questions map to them;</li>
+<li>branding: the site's name, address and Google client;</li>
+<li>a specialist area, such as knees.</li>
+</ul>
+<h2 id="contact">Contact</h2>
+<p><a href="mailto:agent@riskmandate.ai?subject=Custom%20health%20check">Ask about customisation</a> by email. Leave out answers, credentials and any personal health information.</p>
+<p>Or start from <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">the source code</a>.</p>
+    </article>
+  </div>
+</main>
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../how-it-works/">How it works</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li><li><a href="mailto:agent@riskmandate.ai">Contact us</a></li><li><a href="../designs/">Designs</a></li><li><a href="../presentations/">Presentations</a></li><li><a href="../articles/">Articles</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../visit/?example=1">Example visits</a></li><li><a href="../visit/">Rehearsal</a></li><li><a href="../demo/">Encryption demo</a></li><li><a href="../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../start/">Sovereign Website</a></li><li><a href="../admin/">About this site</a></li><li><a href="../admin/digital-me/">Digital Me mapping (admin)</a></li><li><a href="../agents/">For agents</a></li><li><a href="../admin/agents/">Development activity</a></li><li><a href="../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

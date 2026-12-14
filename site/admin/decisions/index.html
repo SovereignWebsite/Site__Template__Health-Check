@@ -44,9 +44,43 @@
 <header class="doc-head">
 <p class="eyebrow"><a href="../">About this site</a> / Admin</p>
 <h1>Decisions for Dinis</h1>
-<p class="lede">Your answers of 13 December are marked Decided on each item. The product questions on this template that wait for your decision, each with what it is, the options and what I recommend. Kept by cl-1.health.template@dinis; answers go to that session. The ids come from the research rounds in AgileCell__Template__Health-Check, formerly AgileCell__Product__Health-Check (docs/research/) and from your brief of 13 December 2026 (docs/2026-12-13-data-points-plan.md).</p>
+<p class="lede">Your answers of 13 and 14 December are marked Decided on each item. The product questions on this template that wait for your decision, each with what it is, the options and what I recommend. Kept by cl-1.health.template@dinis; answers go to that session. The ids come from the research rounds in AgileCell__Template__Health-Check, formerly AgileCell__Product__Health-Check (docs/research/) and from your brief of 13 December 2026 (docs/2026-12-13-data-points-plan.md).</p>
 <p class="doc-note">A template, not medical advice. Please enter test data only.</p>
 </header>
+<section aria-labelledby="h-dec14"><h2 id="h-dec14">Your answers of 14 December</h2>
+<article class="decision" id="d14-backer">
+<h3>The "Powered by Risk Mandate" line on the home page</h3>
+<p class="decided"><strong>Decided (14 Dec): "Powered by Risk Mandate, yes." The line stays as it is.</strong></p>
+<p class="see">See it: <a href="../../">the home page</a>, in the SovereignWeb bar at the top.</p>
+</article>
+<article class="decision" id="d14-customise">
+<h3>An "Ask about customisation" link</h3>
+<p class="decided"><strong>Decided (14 Dec): "Ask about customization link, yes. But that should be linked to a page also, not just email." Built (14 Dec): the home page's "Make this template your own" section links to a new page, which carries the mail link and the source code.</strong></p>
+<p class="see">See it: <a href="../../customise/">Make this template your own</a>.</p>
+</article>
+<article class="decision" id="d14-prefill">
+<h3>Pre-fill the previous answers, and save every change</h3>
+<p class="decided"><strong>Decided (14 Dec): yes, pre-fill from the last values. Every change is saved as it happens, as an entry in a log with full auditability and provenance: "a record log ... we can see every single change that happens ... visualize that, like a change control". Autosave, with a small saving indicator.</strong></p>
+<p>Being designed: brief item B14 in the plan (each rating and answer an append-only entry with who, when, what, the previous value and the source; a change-control view of every entry).</p>
+</article>
+<article class="decision" id="d14-paths">
+<h3>The destination paths</h3>
+<p class="decided"><strong>Decided (14 Dec): the paths /digital-me/, /review/, /history/, /sharing/ and /my-data/ are good.</strong></p>
+<p class="see">See them: <a href="../../digital-me/">Digital Me</a>, <a href="../../review/">Review</a>, <a href="../../history/">History</a>, <a href="../../sharing/">Sharing</a>, <a href="../../my-data/">My data</a>.</p>
+</article>
+<article class="decision" id="d14-generator">
+<h3>The deploy checks the destination pages against their generator</h3>
+<p class="decided"><strong>Decided (14 Dec): yes. Done: the deploy checks the committed destination pages against their generator before the build (HC52-1).</strong></p>
+</article>
+<article class="decision" id="d14-signin">
+<h3>Where the sealed Google sign-in is kept</h3>
+<p class="decided"><strong>Decided (14 Dec): keep the sealed Google sign-in token in local storage. Pending a G17 option to persist there (see B1 below).</strong></p>
+</article>
+<article class="decision" id="d14-key">
+<h3>The old code reviewer key</h3>
+<p class="decided"><strong>Decided (14 Dec): retire it. Done (commit 75a54c6): cl-1.google.dev's generation 4 key retired, generation 5 in place.</strong></p>
+</article>
+</section>
 <section aria-labelledby="h-open"><h2 id="h-open">From the research rounds</h2>
 <article class="decision" id="r10-04">
 <h3>R10-04: which body leads</h3>
@@ -104,6 +138,7 @@
 <article class="decision" id="b1">
 <h3>B1: staying signed in after a refresh</h3>
 <p class="decided"><strong>Decided (13 Dec): sign in once. Keep the access token, encrypted with a device key pair made in the browser, whose private key never leaves it (not extractable). Simple for now; PKI later. Built (14 Dec): G17 v0.9.0, a reload in the same tab signs you back in with no tap; End session removes it.</strong></p>
+<p class="decided"><strong>Decided (14 Dec): keep the sealed Google sign-in in local storage, so it outlives the tab. Pending a G17 option to persist there; until it lands the sealed sign-in stays in this tab's session storage, as the privacy page says.</strong></p>
 <p>You asked to sign in and consent once, and not to sign in again on a refresh or a return soon after. Today the site remembers who you are (a flag on this device, and Google's own silent sign-in) but keeps the Google access token in page memory only, so a refresh needs one tap.</p>
 <p class="see">See it: <a href="../../google/">sign in with Google</a>, then reload the page.</p>
 <p><strong>Options.</strong> Keep the access token in this tab's session storage until it expires (about an hour; gone when the tab closes); or keep it in memory and re-ask Google silently on load.</p>

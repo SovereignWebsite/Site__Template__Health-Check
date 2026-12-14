@@ -21,7 +21,7 @@ const CHANGES = 'changes/index.html';
 const DOCTOR_NOTICE = 'A template, not medical advice. Test data only: the answers in this link should be fictional.';
 const LAB_NOTICE = 'Fictional demo only. No medical advice. Nothing is sent to Google.';
 const LAB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const TEST_NOTICE_PAGES = new Set(['index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES, 'admin/digital-me/index.html', 'admin/questions/index.html', 'admin/decisions/index.html', 'articles/index.html', 'articles/sovereign-health-check/index.html', 'articles/patient-journey/index.html', 'articles/doctor-and-data/index.html'].map(p => join(site, p)));
+const TEST_NOTICE_PAGES = new Set(['index.html', 'customise/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', GOOGLE, REHEARSAL, CHANGES, 'admin/digital-me/index.html', 'admin/questions/index.html', 'admin/decisions/index.html', 'articles/index.html', 'articles/sovereign-health-check/index.html', 'articles/patient-journey/index.html', 'articles/doctor-and-data/index.html'].map(p => join(site, p)));
 const GIS = 'https://accounts.google.com/gsi/client';
 const GIS_STYLE = 'https://accounts.google.com/gsi/style';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'";
@@ -44,7 +44,7 @@ ROUTE_POLICIES.set(CHANGES, REHEARSAL_CSP);
 ROUTE_POLICIES.set(DOCTOR, REHEARSAL_CSP);
 ROUTE_POLICIES.set('admin/questions/index.html', REHEARSAL_CSP);
 ROUTE_POLICIES.set('admin/decisions/index.html', REHEARSAL_CSP);
-const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html'];
+const NEW_PAGES = ['index.html', CHECK, 'demo/index.html', 'how-it-works/index.html', 'privacy/index.html', 'terms/index.html', 'customise/index.html'];
 const SEEDED_PAGES = ['start/index.html', 'agents/index.html', 'admin/index.html', 'policy/index.html'];
 // The slide decks (site/presentations/): plain pages with the meter and no Google calls.
 const PRESENTATIONS = ['presentations/index.html', 'presentations/sovereign-health-check/index.html', 'presentations/patient-journey/index.html', 'presentations/doctor-and-data/index.html'];
@@ -411,4 +411,18 @@ test('R5-01: the visit pages print as a document: no step bar, session or button
   // Scoped to the two visit pages, which mark their mode on the body; the original check and the document pages are not.
   for (const p of ['visit/index.html', 'google/index.html']) assert.match(read(p), /<body data-mode="(rehearsal|google)">/, p);
   for (const p of ['check/index.html', 'privacy/index.html', 'index.html']) assert.doesNotMatch(read(p), /<body[^>]*data-mode/, p);
+});
+
+// Dinis, 14 Dec 2026: "Ask about customization link, yes. But that should be linked to a page also, not just email."
+test('the home page asks about customisation through its own page, which carries the mail link and the source code', () => {
+  const home = readFileSync(join(site, 'index.html'), 'utf8');
+  const cta = home.slice(home.indexOf('<section class="cta"'), home.indexOf('</section>', home.indexOf('<section class="cta"')));
+  assert.ok(cta.includes('<a class="ghost" href="customise/">Ask about customisation</a>'));
+  assert.ok(cta.includes('<a class="ghost" href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Get the source code</a>'));
+  assert.doesNotMatch(cta, /mailto:/);
+  const page = readFileSync(join(site, 'customise/index.html'), 'utf8');
+  assert.ok(page.includes('<h1>Make this template your own</h1>'));
+  assert.ok(page.includes('href="mailto:agent@riskmandate.ai?subject=Custom%20health%20check"'));
+  assert.ok(page.includes('href="https://github.com/SovereignWebsite/Site__Template__Health-Check"'));
+  for (const href of ['../api/', '../api/latest/data/questions.json', '../api/latest/data/body-map.json', '../designs/']) assert.ok(page.includes(`href="${href}"`), href);
 });
