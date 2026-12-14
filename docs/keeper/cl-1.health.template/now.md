@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T03:12Z (hourly wake)
+- Landed since 02:08Z: B14 autosave entry log 7e4354a; family bar on every page, home opens Digital Me when signed in d6da433; admin agent observatory cea8870 (+ HC55 8c14b1b); HC53/HC54 store fixes 5241cf0 (enc3 cells); Review inline, delete one check, sharing wording, loading, save on close 0aa0178; HC58-1 enc3 only 88ec889; HC56 9faf0c7; G17 v0.10.0 persist 'device' (Dinis: localStorage) 5d7f074; HC57 tests 272de13. cl-1.google.dev passes all to 272de13 and clears v0.3 to freeze after Semgrep; Semgrep hand reviews clean, attestations landing; freeze on the last one.
+- Live 272de13 checked in Chromium (home, example visit, history, agents, customise, google): all load with the family bar; one CSP console warning on /google/ (inline style) under investigation.
+- ChatGPT PRs #21 (rotating Digital Me, linked questions, agent activity), #22 (home action follows sign-in), #23 (pain, stiffness, weakness together) being rebased by a worker for landing.
+- Waiting on Dinis: sharing wording, 28-day stale rule, "select all" reading, privacy sentences (entries, closing tab, device sign-in), credit activity page limited to UI actions in localStorage.
+
 ## 2026-12-14T02:08Z
 - Dinis's feedback of 14 Dec (Digital Me signed in, screenshots). In flight: B14 autosave log worker (plus undo, deselect, no layout jump, Record in this tab removed); top-bar worker (SovereignWeb / Powered by Risk Mandate / Use this template / sign-in state on every page, logo to Digital Me when signed in, version and GitHub in the bar, /customise/ explains the flow); admin agents observatory worker (every agent past and present, from public records). ChatGPT Note-HT-4: T-15 rotatable Digital Me, T-16 pain and stiffness shown together, T-17 semantic graph visualisation.
 - Queued after B14 (same files): review asks only unanswered or changed questions, inline, its body shows the latest values; delete one check in My data; sharing select-all and clearer wording; credit chip opens an activity page (UI actions only in localStorage, never health values: to confirm with Dinis); loading screen less flat. HC53-1..4 before freezing v0.3; G17 v0.10.0 persist 'device' when landed.
