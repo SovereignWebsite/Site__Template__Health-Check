@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T17:11Z (hourly wake)
+- API v0.8 frozen 839004d (manifest ae281117...347e, 49 files): free-text answers and typed results; review passes (HC74, HC75), Semgrep e7ad835, freeze check 13374cc; conductor and cl-1.health.mykneescore told. v0.9 in progress, empty.
+- No open PRs. Live: six pages load; /google/ console error is Google's GIS inline style.
+- Waiting: ChatGPT T-19 to T-21 designs; Dinis: attach Site__Agent__Conductor (push), old ratings on the single scale, encrypted browser copy, logo, sovereignweb.org.
+
 ## 2026-12-14T16:12Z (hourly wake)
 - v0.8 in progress: free text c31ff99 with review fixes 1b7f151 (HC74 closed, HC93-1 closed); typed results 27a4e3b; HC75 fixes (carrier rule, invisible characters, row-level errors) with a worker. Then review, Semgrep, freeze v0.8, tell the conductor and cl-1.health.mykneescore.
 - ChatGPT PR #26 (nine adult shapes, smoother 3D) landed 134706e and closed.
