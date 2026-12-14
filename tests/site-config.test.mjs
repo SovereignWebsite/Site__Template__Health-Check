@@ -96,7 +96,7 @@ test('bad overrides are refused, with the key named, and the last good configura
     [{ productName: 'x'.repeat(61) }, /productName/], [{ productName: 'a\nb' }, /productName/], [{ painTitle: 7 }, /painTitle/],
     [{ storePrefix: 'Health' }, /storePrefix/], [{ storePrefix: 'health-data' }, /storePrefix/], [{ storePrefix: 'a--b' }, /storePrefix/],
     [{ clientId: 'not-a-client' }, /clientId/], [{ clientProject: 374618197906 }, /clientProject/],
-    [{ staySignedIn: 'yes' }, /staySignedIn/], [{ sharing: 0 }, /sharing/],
+    [{ staySignedIn: 'yes' }, /staySignedIn/], [{ sharing: 0 }, /sharing/], [{ agentAccess: 'yes' }, /agentAccess/], [{ agentAccess: 1 }, /agentAccess/],
     [{ labelRule: /x/g }, /labelRule/], [{ responseLabel: 'test' }, /responseLabel/], [{ visitLabel: 'x'.repeat(121) }, /visitLabel/],
   ];
   for (const [overrides, why] of bad) assert.throws(() => configure(overrides), why, JSON.stringify(overrides) ?? String(overrides));
@@ -104,7 +104,7 @@ test('bad overrides are refused, with the key named, and the last good configura
   // Every key the API reads is accepted with a good value.
   const good = { mode: 'google', origin: 'https://knee.example.site', clientId: '123456789-abc.apps.googleusercontent.com', clientProject: '123456789',
     spreadsheetTitle: 'Knee responses', painTitle: 'Knee pains', productName: 'My Knee Score', visitLabel: 'Knee check', storePrefix: 'mykneescore',
-    responseLabel: null, labelRule: null, staySignedIn: false, sharing: false };
+    responseLabel: null, labelRule: null, staySignedIn: false, sharing: false, agentAccess: true };
   assert.deepEqual(Object.keys(good).sort(), [...CONFIG_KEYS].sort());
   assert.deepEqual({ ...configure(good) }, good);
 });

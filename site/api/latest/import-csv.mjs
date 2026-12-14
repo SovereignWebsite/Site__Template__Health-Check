@@ -157,8 +157,11 @@ function readNumber(cell, sep, whole) {
 }
 const UNIT_WORDS = { kg: 'kg', kgs: 'kg', lb: 'lb', lbs: 'lb', bpm: 'bpm', h: 'hours', hr: 'hours', hrs: 'hours', hours: 'hours', min: 'min', mins: 'min', steps: 'steps' };
 
-// The local day of a time, for de-duplication: "2026-01-03".
+// The local day of a time, for de-duplication against entries already in the person's data: "2026-1-3".
 const dayOf = iso => { const t = new Date(iso); return `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`; };
+// The day as written in the file (v0.5): its own year, month and day, never a round trip through a local Date, so no
+// time zone can merge two written dates (in Pacific/Apia, 2011-12-30 was skipped: a local Date of that day is the 31st).
+const writtenDay = r => `${r.y}-${r.m}-${r.d}`;
 const short = c => (c.length > 24 ? c.slice(0, 24) + '…' : c);
 
 export function planImport(text, { mapping = {}, dateFormat = null, existing = [], maxRows = MAX_IMPORT_ROWS, now = new Date(), measures = MEASURES } = {}) {
@@ -211,9 +214,13 @@ export function planImport(text, { mapping = {}, dateFormat = null, existing = [
   if (out.ambiguous) return stop('The dates could be day/month or month/day (for example 03/04/2026). Choose the date format.');
   if (!out.dateFormat) return stop('The dates could not be read. Use dates such as 2026-01-03, 03/01/2026 or 2026-01-03 07:30.');
   // Already in the person's data: a measure, a day and a value.
+  // Rows of this file are compared with each other by the day written in the file (writtenDay); with entries already
+  // saved, which have only a time, by that time's local day. Limit: in a zone that skipped a day, a written date of
+  // the skipped day still matches a saved entry of the next local day with the same value.
   const key = (measure, at, v) => measure + '|' + dayOf(at) + '|' + v;
   const have = new Set(existing.filter(e => e?.kind === 'measure' && e.value !== null && e.value !== undefined)
     .map(e => key(e.target, e.observedAt || e.savedAt, e.value)));
+  const inFile = new Set();
   const latest = now.getTime() + 36 * 3600 * 1000;
   data.forEach((r, n) => {
     const line = n + 2; // the header is line 1
@@ -249,9 +256,9 @@ export function planImport(text, { mapping = {}, dateFormat = null, existing = [
         continue;
       }
       if (Math.abs(value - exact) > 1e-9) out.rounded++;
-      const k = key(c.measure, observedAt, value);
-      if (have.has(k)) { out.duplicates++; values.push({ measure: c.measure, value, duplicate: true }); continue; }
-      have.add(k);
+      const k = c.measure + '|' + writtenDay(read) + '|' + value;
+      if (inFile.has(k) || have.has(key(c.measure, observedAt, value))) { out.duplicates++; values.push({ measure: c.measure, value, duplicate: true }); continue; }
+      inFile.add(k);
       out.entries.push(Object.freeze({ kind: 'measure', target: c.measure, value, previous: null, source: 'import', observedAt }));
       values.push({ measure: c.measure, value });
     }

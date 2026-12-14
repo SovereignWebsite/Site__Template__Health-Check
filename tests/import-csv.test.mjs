@@ -177,3 +177,22 @@ test('the fictional sample file imports cleanly and says it is fictional', () =>
   assert.equal(p.skipped.length, 0);
   assert.deepEqual([...new Set(p.entries.map(e => e.target))].sort(), ['resting_heart_rate_bpm', 'sleep_hours', 'steps_per_day', 'weight_kg']);
 });
+
+// v0.5 (cl-1.health.metrics): rows are de-duplicated by the date as written in the file, not by a local Date's day,
+// so no time zone merges two written dates. Pacific/Apia skipped 2011-12-30: a local Date of that day is the 31st.
+test('import: two written dates are never merged by the time zone (Pacific/Apia skipped 2011-12-30)', async () => {
+  const csv = 'date,weight\n2011-12-29,80\n2011-12-30,80\n2011-12-31,80\n2011-12-31,80\n';
+  const check = (plan) => {
+    assert.equal(plan.entries.length, 3, 'one entry per written date');
+    assert.equal(plan.duplicates, 1, 'only the repeated 31st is a duplicate');
+  };
+  check(planImport(csv, { now: new Date('2026-12-14T12:00:00Z') }));
+  // The same plan in that zone, in a child process (the zone is fixed when a process starts).
+  const { execFileSync } = await import('node:child_process');
+  const url = new URL('../site/api/latest/import-csv.mjs', import.meta.url).href;
+  const code = `const { planImport } = await import(${JSON.stringify(url)}); const p = planImport(${JSON.stringify(csv)}, { now: new Date('2026-12-14T12:00:00Z') });` +
+    ` console.log(JSON.stringify({ n: p.entries.length, d: p.duplicates, skipped: new Date(2011, 11, 30, 12).getDate() }));`;
+  const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ: 'Pacific/Apia' } }).toString());
+  if (out.skipped === 31) check({ entries: { length: out.n }, duplicates: out.d });
+  else assert.equal(out.n, 3, 'this Node has no zone data for Apia; the written dates still stay apart');
+});

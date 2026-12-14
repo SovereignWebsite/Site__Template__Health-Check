@@ -21,4 +21,10 @@ export const config = Object.freeze({
   // false (or left out): the token stays in page memory only and every reload asks for a tap. The check page, the
   // rehearsal and the example never keep it. Say which in the site's privacy page.
   staySignedIn: true,
+  // Agent access (v0.5; cl-1.health.conductor, 14 Dec 2026): whether a person may give an AI agent the key to their data
+  // (agent-grants.mjs). false (the default): the drive store refuses to grant or revoke (code 'agent_access_off'),
+  // grants() reads and writes nothing, the grants file is never made, and the pages never load agent-grants.mjs or
+  // qr.mjs. Handing the data key to an AI provider waits for the owner's decision after a security review. The
+  // rehearsal turns it on for itself, in memory only, with a fictional agent.
+  agentAccess: false,
 });

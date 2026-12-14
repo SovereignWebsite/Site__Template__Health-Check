@@ -26,7 +26,7 @@ beforeEach(() => { realFetch = globalThis.fetch; globalThis.fetch = () => { thro
 afterEach(() => { globalThis.fetch = realFetch; });
 
 async function signedDrive(fake, deviceKeys = memoryDeviceStore(), deviceName = 'Firefox on Linux') {
-  const drive = createDriveStore({ clientId: config.clientId, questions, env: fake.env, deviceKeys, deviceName });
+  const drive = createDriveStore({ clientId: config.clientId, questions, env: fake.env, config: { ...config, agentAccess: true }, deviceKeys, deviceName });
   await drive.signIn();
   await drive.grantDrive();
   return drive;

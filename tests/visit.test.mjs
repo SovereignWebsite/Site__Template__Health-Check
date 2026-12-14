@@ -1770,15 +1770,20 @@ test('My data: give an Example agent access, check its fingerprint, see the gran
   assert.ok(openGrant && verifyGrant);
 });
 
-test('agent access is off on the live Google visit for now; the rehearsal keeps it (cell rule, 14 Dec)', async t => {
-  mockGoogle(t);
+test('agent access is off on the live Google visit unless config.agentAccess is true: one line, no buttons, no grants file (v0.5)', async t => {
+  const google = mockGoogle(t);
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
   await ui.click('Fill with sample answers');
   await ui.click('Save encrypted check');
   await ui.click('My data');
-  assert.match(ui.screen.textContent, /Agent access is off on this site for now/);
-  assert.ok(!ui.find('Give an agent access'), 'no button to start a grant on the live visit');
+  assert.match(ui.screen.textContent, /Agent access is off on this site\./);
+  for (const label of ['Give an agent access', 'Example agent', 'Check this key', 'Give access', 'Mark revoked']) assert.ok(!ui.find(label), `no ${label} button on the live visit`);
+  assert.doesNotMatch(ui.screen.textContent, /An AI agent you use/, 'only the one line');
+  assert.ok(!google.urls.some(u => decodeURIComponent(u).includes('grants.json')), 'no request names the grants file');
   const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const AGENT_ACCESS_LIVE = false;/);
+  assert.doesNotMatch(src, /AGENT_ACCESS_LIVE/, 'the page follows the configuration, not a constant of its own');
+  assert.match(src, /getConfig\(\)\.agentAccess === true/);
+  // The rehearsal turns it on for its own in-memory store only, beside the rehearsal's in-memory Google.
+  assert.match(src, /env: sim\.driveEnv, [^\n]*\n\s*config: \{ \.\.\.getConfig\(\), agentAccess: true \}/);
 });

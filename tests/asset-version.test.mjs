@@ -92,6 +92,8 @@ test('every page with a module script preloads its static module graph, at the e
     const preloads = [...s.matchAll(/<link rel="modulepreload" href="([^"]+)"(?: integrity="([^"]+)")?>/g)];
     if (!/<script\b[^>]*type="module"/.test(s)) { assert.equal(preloads.length, 0, rel(site, f)); continue; }
     pages++;
+    // Agent access (v0.5, config.agentAccess): agent-grants.mjs and qr.mjs load only by a plain dynamic import, when used.
+    for (const [, href] of preloads) assert.doesNotMatch(href, /(?:agent-grants|qr)\.mjs/, `${rel(site, f)} preloads ${href}`);
     for (const [tag, href, integrity] of preloads) {
       assert.ok(!/^\/|^[a-z]+:/i.test(href), `${rel(site, f)}: ${tag} is relative`);
       const [path, query] = href.split('?');

@@ -1,0 +1,211 @@
+{
+  "v": 1,
+  "kind": "health-check/storage/v1",
+  "version": "v0.5",
+  "about": "Everything this API writes in live mode (config.mode google, the person's own Google account), and what it keeps in the person's browser. <prefix> is config.storePrefix (default health-check): storeFiles(prefix) in store.mjs gives every fixed app data name. Names in <angle brackets> are filled in by the site's configuration or the person's data. Nothing here is written in the rehearsal or the example, which keep everything in the tab's memory.",
+  "where": {
+    "app data": "The hidden app data folder of the person's Google Drive (scope drive.appdata). Only this site's sign-in (its OAuth client) can read it; the person can see its size and delete it in Drive's settings, under Manage apps.",
+    "My Drive": "Files this site made in the person's Drive (scope drive.file). The person sees them, can open, rename, share or delete them. This site can reach only the files it made.",
+    "this browser": "Kept by this browser for this site's origin (localStorage or IndexedDB). Never sent to Google or to this site."
+  },
+  "files": [
+    {
+      "storeFiles": "dataKey",
+      "name": "<prefix>-data-key.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The data key (AES-GCM 256, its raw bytes as base64, and when it was made) that opens every encrypted cell. Kept in clear: anyone who can read this site's app data (Google, and any sign-in of this site with app data access) can read the answers.",
+      "created": "first save",
+      "turnedOnBy": "The Google visit: the first saved check. Written once, never replaced."
+    },
+    {
+      "storeFiles": "config",
+      "name": "<prefix>-config.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A pointer: { version, spreadsheetId, g17 }, the id of the answers spreadsheet.",
+      "created": "first save",
+      "turnedOnBy": "The first saved check (the answers spreadsheet is made with it)."
+    },
+    {
+      "storeFiles": "painConfig",
+      "name": "<prefix>-pains-config.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A pointer: { version, spreadsheetId, g17 }, the id of the pains spreadsheet.",
+      "created": "first save",
+      "turnedOnBy": "The first save that has entries for where it hurts (the body map)."
+    },
+    {
+      "storeFiles": "questions",
+      "name": "<prefix>.questions.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The person's own questions and changes (question-overrides.mjs): hidden questions, changed wording and ranges, added questions and their body areas. Never an answer, but wording the person writes can itself be health information. Replaced on each change.",
+      "created": "on a person's action",
+      "turnedOnBy": "The first change in My data, Your questions."
+    },
+    {
+      "storeFiles": "personKeys",
+      "name": "<prefix>.person-keys.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear and sealed",
+      "answers": "never",
+      "holds": "The person's key pairs (person-keys.mjs, ECDH and ECDSA P-256): the public halves and fingerprints in clear, the private halves sealed (enc3) with the data key. Written once, never replaced.",
+      "created": "first connection",
+      "turnedOnBy": "The first Drive connection once the account has a data key (after its first save)."
+    },
+    {
+      "storeFiles": "devices",
+      "name": "<prefix>.devices.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The person's device list (device-key.mjs), signed with the person's ECDSA key: each device's public key, fingerprint, name (such as \"Firefox on Linux\"), when it was added and, once forgotten, when it was removed. Replaced on each change.",
+      "created": "first connection",
+      "turnedOnBy": "Made with the person's keys; changed by Forget this device."
+    },
+    {
+      "storeFiles": "grants",
+      "name": "<prefix>.grants.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The grants list (agent-grants.mjs), signed with the person's ECDSA key: each agent's name, public key and fingerprint, when access was given and, once marked, when it was revoked. Never a wrapped key. Replaced on each change.",
+      "created": "on a person's action",
+      "turnedOnBy": "config.agentAccess true (default false), then Give an agent access in My data. Off: never read and never made."
+    },
+    {
+      "storeFiles": "key",
+      "name": "<prefix>-key.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "sealed",
+      "answers": "never",
+      "holds": "An older passphrase-wrapped key (the user key wrapped with a key made from the person's passphrase). The Google visit never makes it: it only reads it, and deletes it after Remove older checks.",
+      "created": "first save",
+      "turnedOnBy": "Only the original check page (/check/) in Google mode, at its first save with a passphrase."
+    },
+    {
+      "name": "<prefix>.sheet.entries.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A pointer: { version, spreadsheetId, g17, sheet: \"entries\" }, the id of the change log's spreadsheet (sheetFile(\"entries\", prefix)).",
+      "created": "first save",
+      "turnedOnBy": "The first change saved to the change log (a saved check, a rating or an import)."
+    },
+    {
+      "name": "<prefix>.sheet.<name>.json",
+      "where": "app data",
+      "kind": "app data file",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A pointer to a further spreadsheet a site opens with drive.sheet(name, questions): { version, spreadsheetId, g17, sheet: <name> }.",
+      "created": "first save",
+      "turnedOnBy": "Only a site that calls drive.sheet(name) for a name of its own, at that sheet's first save. The template opens only entries."
+    },
+    {
+      "name": "<config.spreadsheetTitle> (default \"Health check responses\")",
+      "where": "My Drive",
+      "kind": "spreadsheet",
+      "contents": "clear and sealed",
+      "answers": "encrypted",
+      "holds": "One row per saved check: response_id, saved_at and label in clear (the label is config.visitLabel, or \"Synthetic test visit\": short, with no health content), then one column per question, each answer an enc2 cell bound to this spreadsheet, the row and the question. The Google visit encrypts every answer; the original check page encrypts only the confidential questions and writes the others in clear.",
+      "created": "first save",
+      "turnedOnBy": "The first saved check."
+    },
+    {
+      "name": "<config.painTitle> (default \"Health check pains\")",
+      "where": "My Drive",
+      "kind": "spreadsheet",
+      "contents": "clear and sealed",
+      "answers": "encrypted",
+      "holds": "One row per entry for where it hurts: check_id, saved_at and entry in clear; area, level and kind as enc2 cells.",
+      "created": "first save",
+      "turnedOnBy": "The first save that has entries for where it hurts."
+    },
+    {
+      "name": "<config.productName> entries (default \"Health check entries\")",
+      "where": "My Drive",
+      "kind": "spreadsheet",
+      "contents": "clear and sealed",
+      "answers": "encrypted",
+      "holds": "The change log (entry-log.mjs), append only: response_id (the entry id), saved_at and label (\"Synthetic test entry\") in clear; kind, target, symptom, value, previous, source and check_id as enc3 cells.",
+      "created": "first save",
+      "turnedOnBy": "The first change saved to the change log."
+    },
+    {
+      "name": "<config.productName> <name>, or the title the site gives",
+      "where": "My Drive",
+      "kind": "spreadsheet",
+      "contents": "clear and sealed",
+      "answers": "encrypted",
+      "holds": "A further sheet (drive.sheet(name, questions)): response_id, saved_at and label in clear, every answer an enc3 cell.",
+      "created": "first save",
+      "turnedOnBy": "Only a site that calls drive.sheet(name) for a name of its own."
+    },
+    {
+      "name": "Synthetic Health Check <date>.txt",
+      "where": "My Drive",
+      "kind": "drive file",
+      "contents": "clear",
+      "answers": "clear",
+      "holds": "A shared report: exactly the text the person previewed (it must say synthetic or fictional, and may not hold a recovery phrase), readable, shared as reader with one Google account. No spreadsheet id, key or other answers are added.",
+      "created": "on a person's action",
+      "turnedOnBy": "config.sharing not false (a site sets false to offer no sharing), then Share in the visit."
+    },
+    {
+      "name": "IndexedDB \"health-check-device-keys\" (object store \"keys\": device, pending-removal, seen)",
+      "where": "this browser",
+      "kind": "browser database",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "This device's ECDSA P-256 key pair (private half non-extractable), device removals waiting to be seen in the person's list, and what this browser has seen of the person's signed device and grants lists (revisions, removal marks, the last trusted list: public keys and names). No token, email, answer or data key.",
+      "created": "first connection",
+      "turnedOnBy": "The Google visit, when the person's keys are made or read. Kept after End session; deleted by Forget this device."
+    },
+    {
+      "name": "localStorage \"g17.device.v1.<clientId>\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "sealed",
+      "answers": "never",
+      "holds": "The sign-in kept by G17 (persist 'device'): the access token, its scopes, expiry and checked email, sealed with the key in g17-tabseal. Good for at most the token's hour.",
+      "created": "first connection",
+      "turnedOnBy": "config.staySignedIn true (the template's default), on the live Google visit only. Removed at End session."
+    },
+    {
+      "name": "IndexedDB \"g17-tabseal\" (object store \"keys\", record \"g17.device.v1.<clientId>\")",
+      "where": "this browser",
+      "kind": "browser database",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "G17's key pair that seals the kept sign-in (private half non-extractable). Never a token, email or answer.",
+      "created": "first connection",
+      "turnedOnBy": "config.staySignedIn true, with the entry above. Deleted at End session."
+    },
+    {
+      "name": "localStorage \"health.signed-in.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "A time only: when this browser last signed in to the Google visit, so a refresh offers to continue. Never an email, name, token, key or answer.",
+      "created": "first connection",
+      "turnedOnBy": "Each sign-in on the live Google visit. Removed at End session, or after seven days without a sign-in."
+    }
+  ]
+}

@@ -9,7 +9,6 @@
 // (site-config.mjs lists every key and refuses a bad value or an unknown key).
 export * from '../api/latest/site-config.mjs';
 export * from '../api/latest/site-origin.mjs';
-export * from '../api/latest/agent-grants.mjs';
 export * from '../api/latest/body-score.mjs';
 export * from '../api/latest/crypto.mjs';
 export * from '../api/latest/device.mjs';
@@ -22,7 +21,6 @@ export * from '../api/latest/import-csv.mjs';
 export * from '../api/latest/measures.mjs';
 export * from '../api/latest/person-keys.mjs';
 export * from '../api/latest/question-overrides.mjs';
-export * from '../api/latest/qr.mjs';
 export * from '../api/latest/questionnaire.mjs';
 export * from '../api/latest/rehearsal.mjs';
 export * from '../api/latest/results.mjs';
@@ -42,3 +40,9 @@ export const MEASURES_URL = new URL('../api/latest/data/measures.json', import.m
 export const loadStore = () => import(/* preload if imported */ '../api/latest/store.mjs');
 export const loadDriveStore = () => import(/* preload if imported */ '../api/latest/drive-store.mjs');
 export const loadG17 = () => import(/* preload if imported */ '../api/latest/g17/v0.10.0/index.mjs');
+
+// Agent access (agent-grants.mjs and its QR encoder, qr.mjs): never imported statically, and never preloaded (no
+// preload marker), so a page loads them only when it calls these: the visit does so only when config.agentAccess is
+// true, or in the rehearsal's own in-memory flow. A site with agent access off never fetches either file.
+export const loadAgentGrants = () => import('../api/latest/agent-grants.mjs');
+export const loadQr = () => import('../api/latest/qr.mjs');

@@ -28,7 +28,8 @@ import { loadingCard } from './visit-loading.mjs';
 import { createQuestionOverrides, memoryOverrides, overridesWords } from './api.mjs';
 import { questionsPanel } from './question-editor.mjs';
 import { memoryDeviceStore, showFingerprint } from './api.mjs';
-import { parseAgentKey, createAgentKey, openGrant } from './api.mjs';
+// Agent access (agent-grants.mjs) is loaded only when it is on: config.agentAccess, or the rehearsal (agentsOn() below).
+import { loadAgentGrants } from './api.mjs';
 import { qrFigure, fullFingerprint, canScan, scanQr } from './agent-access.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
 // check (api.mjs never imports G17 statically).
@@ -1189,12 +1190,15 @@ export function mountVisit(doc, questions, live = false) {
   // its fingerprint against what the agent shows, reads what it means, ticks to confirm, and gets the grant as text and
   // a QR code for the agent. One key for all data for now. Marking a grant revoked does not take back the key.
   const AGENT_WARNING = 'This gives that agent the key to all your health data in this site. Anything it decrypts is sent to that agent\'s provider (for example Anthropic or OpenAI). You cannot take a key back once given; marking it revoked stops this site listing it, and only a key rotation (coming later) shuts it out.';
-  // Off on the live Google visit for now (cl-1.health.conductor, 14 Dec 09:19Z, the cell's phase-one rule: health data
-  // stays in the person's browser and Drive; handing the data key to an AI provider waits for Dinis's decision after a
-  // security review). The rehearsal keeps the whole flow, with a fictional agent.
-  const AGENT_ACCESS_LIVE = false;
-  const agentsOff = () => live && !AGENT_ACCESS_LIVE;
+  // The live Google visit follows the site's configuration, config.agentAccess (v0.5; off by default: cl-1.health.conductor,
+  // 14 Dec 09:19Z, the cell's phase-one rule: health data stays in the person's browser and Drive; handing the data key
+  // to an AI provider waits for Dinis's decision after a security review). The rehearsal keeps the whole flow, with a
+  // fictional agent: its drive store is given agentAccess true in this tab's memory and talks only to the rehearsal's
+  // in-memory Google (connectDrive), never to Drive. agent-grants.mjs and qr.mjs load only when agentsOn().
+  const agentsOn = () => !live || getConfig().agentAccess === true;
   function agentsSection() {
+    // Off: one line, no buttons, and nothing of agent access is loaded or read.
+    if (!agentsOn()) return p('Agent access is off on this site.', 'note data-agents');
     const g = grantsState;
     const list = g?.grants || [];
     return h('section', { class: 'data-agents', 'aria-labelledby': 'data-agents' },
@@ -1212,12 +1216,12 @@ export function mountVisit(doc, questions, live = false) {
         h('span', {}, 'given ' + checkDate(x.granted) + (x.revoked ? '; marked revoked ' + checkDate(x.revoked) : '')),
         !x.revoked && g.trusted && ' ', !x.revoked && g.trusted && quiet('Mark revoked', () => confirmRevoke(x))))),
       g && !g.waiting && list.length === 0 && p('No agent has been given access.'),
-      agentsOff() && p('Agent access is off on this site for now: handing your data key to an AI provider waits for a decision after a security review. You can try the whole flow in the rehearsal, with a fictional agent.', 'note'),
-      actions(!agentsOff() && g && !g.waiting && alt('Give an agent access', () => agentStart())),
+      actions(g && !g.waiting && alt('Give an agent access', () => agentStart())),
       p('Marking a grant revoked stops this site listing it as current. It does not take back a key already given: only rotating your data key does, and that comes later.', 'hint'));
   }
   async function agentStart(text = '') {
-    if (agentsOff()) return;
+    if (!agentsOn()) return;
+    const { createAgentKey } = await loadAgentGrants();
     const area = h('textarea', { id: 'agent-key', rows: 4, spellcheck: 'false', autocomplete: 'off', class: 'agent-key-text' });
     area.value = text;
     const video = h('video', { class: 'agent-scan', muted: true, playsinline: true, hidden: true, 'aria-label': 'Camera view for scanning the agent\'s QR code' });
@@ -1249,6 +1253,8 @@ export function mountVisit(doc, questions, live = false) {
       actions(btn('Check this key', () => { stopScan(); return agentCheck(area.value); }), alt('Cancel', () => { stopScan(); return inspect(); })));
   }
   async function agentCheck(text) {
+    if (!agentsOn()) return;
+    const { parseAgentKey } = await loadAgentGrants();
     let agent;
     try { agent = await parseAgentKey(text); }
     catch { return alertUser('This is not an agent key this site can read. Copy the whole key text the agent shows, or scan its QR code again.'); }
@@ -1266,7 +1272,7 @@ export function mountVisit(doc, questions, live = false) {
       actions(btn('Give access', async () => {
         if (!confirm.checked) return alertUser('Tick the box to confirm first.');
         confirm.checked = false;
-        if (agentsOff()) return alertUser('Agent access is off on this site for now.');
+        if (!agentsOn()) return alertUser('Agent access is off on this site.');
         const made = await drive.grantAgent(text);
         record('Gave an agent access: the data key wrapped to its key, signed with your key, and listed.');
         try { grantsState = await drive.grants(); grantsFailed = false; } catch { grantsFailed = true; }
@@ -1277,10 +1283,11 @@ export function mountVisit(doc, questions, live = false) {
     const area = h('textarea', { id: 'agent-grant', rows: 6, readonly: true, spellcheck: 'false', class: 'agent-key-text' });
     area.value = text;
     let figure = null;
-    try { figure = qrFigure(doc, text, 'QR code of the grant for ' + agent.name); } catch { figure = null; }
+    try { figure = await qrFigure(doc, text, 'QR code of the grant for ' + agent.name); } catch { figure = null; }
     const example = exampleAgents.get(agent.fingerprint);
     let opened = null;
     if (example) {
+      const { openGrant } = await loadAgentGrants();
       try { opened = (await openGrant(text, example.privateJwk)).length; } catch { opened = 0; }
     }
     show(4, 'My data  /  Give an agent access', 'Hand this grant to ' + agent.name,
@@ -1328,7 +1335,10 @@ export function mountVisit(doc, questions, live = false) {
   async function connectDrive(next) {
     if (granted) return next();
     if (sim) {
-      drive = createDriveStore({ clientId: sim.driveClientId, env: sim.driveEnv, questions, deviceKeys: simDeviceKeys, deviceName: 'Rehearsal browser' });
+      // Agent access on for the rehearsal only, in this tab's memory: this store talks to the rehearsal's in-memory
+      // Google (sim.driveEnv), never to Drive, and the site's own configuration is not changed.
+      drive = createDriveStore({ clientId: sim.driveClientId, env: sim.driveEnv, questions, deviceKeys: simDeviceKeys, deviceName: 'Rehearsal browser',
+        config: { ...getConfig(), agentAccess: true } });
       owner = await drive.signIn();
       ({ exists } = await drive.grantDrive());
       granted = true;
@@ -1506,7 +1516,7 @@ export function mountVisit(doc, questions, live = false) {
     if (!drive?.keys || (!force && keysState?.person && keysState.device)) return;
     try { keysState = await drive.keys(); keysFailed = false; }
     catch { keysFailed = true; }
-    if (!force || !drive.grants) return;
+    if (!force || !drive.grants || !agentsOn()) return;
     try { grantsState = await drive.grants(); grantsFailed = false; }
     catch { grantsFailed = true; }
   }

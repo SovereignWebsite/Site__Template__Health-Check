@@ -1205,7 +1205,11 @@ export class GoogleStore {
   }
   // The person's grants list (B6, agent-grants.mjs): one plain JSON file, this.files.grants (<prefix>.grants.json),
   // public keys and names only, replaced on each change with the device list's version check (code 'changed').
+  // Only with config.agentAccess true (v0.5): otherwise readGrants and writeGrants refuse (code 'agent_access_off')
+  // before any request, so a site with agent access off never reads or makes the file. drive-store.mjs checks first;
+  // this is the second check.
   #grantsData() {
+    if (this.config.agentAccess !== true) throw new StoreError('agent access is off on this site', { code: 'agent_access_off' });
     const name = this.files.grants;
     return guardedData(this.#guarded, { update: true, pointer: (n) => n === name });
   }

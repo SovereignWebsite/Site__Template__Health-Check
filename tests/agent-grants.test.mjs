@@ -150,7 +150,7 @@ test('grants list: signed with a revision, strict, merged, revocations kept', as
 });
 
 async function signedDrive(fake, deviceKeys = memoryDeviceStore()) {
-  const drive = createDriveStore({ clientId: config.clientId, questions, env: fake.env, deviceKeys, deviceName: 'Firefox on Linux' });
+  const drive = createDriveStore({ clientId: config.clientId, questions, env: fake.env, config: { ...config, agentAccess: true }, deviceKeys, deviceName: 'Firefox on Linux' });
   await drive.signIn();
   await drive.grantDrive();
   return drive;

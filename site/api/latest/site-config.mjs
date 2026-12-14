@@ -35,6 +35,10 @@ const CHECKS = {
   labelRule: [rule, 'must be null or a regular expression without the g or y flag'],
   staySignedIn: [bool, 'must be true or false'],
   sharing: [bool, 'must be true or false'],
+  // agentAccess (v0.5): giving an AI agent the data key (agent-grants.mjs, drive-store.mjs grantAgent). Off unless true:
+  // the store refuses grantAgent and revokeGrant (code 'agent_access_off'), grants() reads nothing, no grants file is
+  // made, and api.mjs never loads agent-grants.mjs or qr.mjs. Default false (./config.js).
+  agentAccess: [bool, 'must be true or false'],
 };
 export const CONFIG_KEYS = Object.freeze(Object.keys(CHECKS));
 

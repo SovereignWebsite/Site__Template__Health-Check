@@ -12,7 +12,7 @@ import { validateAnswers } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
 import { savePains, listPains } from './pain-store.mjs';
 import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
-import { parseAgentKey, grantTo, grantEntry, checkGrants, trustedGrants, grantsRevision, withRevocations, mergeGrants, signGrants } from './agent-grants.mjs';
+// agent-grants.mjs is loaded only when agent access is on (config.agentAccess, v0.5): see agentGrants() below.
 import { deviceKey, forgetDeviceKey, defaultDeviceStore, checkDevices, mergeDevices, deviceEntry, deviceLabel, signDevices, trustedDevices, devicesRevision, withRemovals, cleanSeen, mergeSeen } from './device-key.mjs';
 
 export { DriveStoreError };
@@ -27,6 +27,7 @@ export const CANCELLED = 'Sign-in was cancelled.';
 // reopen() follows the new one (review HC56-2); the entry log does so by itself, so its Retry is enough there.
 const SHEET_CHANGED = 'This sheet was set up again in another tab or on another device. Reload the page, then try again.';
 const UNAVAILABLE = 'Google sign-in did not load. Check the connection, then reload the page.';
+export const AGENT_ACCESS_OFF = 'Agent access is off on this site.';
 const invalidRecord = () => fail('invalid_record', 'The saved Health Check data is incomplete or has changed. Inspect Drive before retrying.');
 
 function checkResponse(item, questions, labelRule) {
@@ -46,7 +47,10 @@ function checkResponse(item, questions, labelRule) {
 //                  cl-1.health.conductor's decisions.md); set config.responseLabel to null with it.
 //   config         the site's config (default getConfig() from ./site-config.mjs, when called): storePrefix, spreadsheetTitle, painTitle, responseLabel,
 //                  clientProject (the Google Cloud project number its client ID must start with), sharing (false: no
-//                  report sharing; phase one of the live health sites has none, Dinis 13 Dec 2026 ~18:46Z).
+//                  report sharing; phase one of the live health sites has none, Dinis 13 Dec 2026 ~18:46Z),
+//                  agentAccess (v0.5; anything but true: off. grantAgent and revokeGrant refuse with code
+//                  'agent_access_off', grants() answers { off: true, grants: [] } with no request, the grants file is
+//                  never read or made, and agent-grants.mjs is never loaded).
 //   painStore      { savePains, listPains } (default ./pain-store.mjs).
 //   staySignedIn   true for the live Google visit only: keep the sign-in in this browser for the token's hour, across a
 //                  reload or a browser restart (resume()), if config.staySignedIn is also true. Default false: the rehearsal and the example never keep it.
@@ -63,6 +67,15 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
   const clientOk = new RegExp(`^${project}-[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com$`);
   if (typeof painStore?.savePains !== 'function' || typeof painStore?.listPains !== 'function') fail('configuration', 'The pain store needs savePains and listPains.');
   const store = new GoogleStore({ ...config, clientId }, { questions, env, persist: staySignedIn === true });
+  // Agent access (v0.5), fixed when the store is made: only an explicit true turns it on.
+  const agentsOn = config.agentAccess === true;
+  const agentsOff = () => Promise.reject(new DriveStoreError('agent_access_off', AGENT_ACCESS_OFF));
+  let grantsModule = null;
+  const agentGrants = async () => {
+    if (!agentsOn) fail('agent_access_off', AGENT_ACCESS_OFF);
+    grantsModule ??= await import('./agent-grants.mjs');
+    return grantsModule;
+  };
   let user, busy = false, opened = false;
   // older: this account still has a passphrase-wrapped key.
   let older = false;
@@ -99,6 +112,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         fail('account_changed', 'Account changed. Sign in with the same account at both prompts.');
       }
       if (err.code === 'popup_blocked') fail('popup_blocked', BLOCKED);
+      if (err.code === 'agent_access_off') fail('agent_access_off', AGENT_ACCESS_OFF);
       if (err.code === 'gis_missing') fail('unavailable', UNAVAILABLE);
       if (err.code === 'sign_in_cancelled') fail('consent', 'Google access was cancelled.');
       if (['scope_missing', 'scope_refused', 'sign_in_refused'].includes(err.code)) {
@@ -235,15 +249,23 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
   });
   // The grants list (B6, agent-grants.mjs): the same code, its own note in the 'seen' record ("grants:" and the person's
   // ECDSA fingerprint), revocations permanent as device removals are.
-  const grantList = signedList({
-    name: 'grants list', seenKey: person => `grants:${person.ecdsa.fingerprint}`, field: 'grants', mark: 'revoked',
-    read: options => store.readGrants(options), write: (doc, options) => store.writeGrants(doc, options),
-    check: checkGrants, verify: trustedGrants, revision: grantsRevision, marked: withRevocations, merge: mergeGrants, sign: signGrants,
-  });
+  // Made on first use, and only with agent access on (agentGrants() refuses otherwise).
+  let grantListMade = null;
+  async function grantList() {
+    if (grantListMade) return grantListMade;
+    const { checkGrants, trustedGrants, grantsRevision, withRevocations, mergeGrants, signGrants } = await agentGrants();
+    grantListMade ??= signedList({
+      name: 'grants list', seenKey: person => `grants:${person.ecdsa.fingerprint}`, field: 'grants', mark: 'revoked',
+      read: options => store.readGrants(options), write: (doc, options) => store.writeGrants(doc, options),
+      check: checkGrants, verify: trustedGrants, revision: grantsRevision, marked: withRevocations, merge: mergeGrants, sign: signGrants,
+    });
+    return grantListMade;
+  }
   // The grants list as shown: a trusted list with every revocation this browser has seen; an untrusted one as it is.
   async function grantsNow(person) {
     if (!person) return { grants: [], trusted: false, stale: false, unknown: false };
-    const { list, trusted, stale, unknown, seen } = await grantList.readNow(person);
+    const { withRevocations } = await agentGrants();
+    const { list, trusted, stale, unknown, seen } = await (await grantList()).readNow(person);
     const shown = trusted ? withRevocations(list, seen.removed) : list;
     return { grants: shown?.grants || [], trusted: Boolean(list && trusted), stale: Boolean(list && stale), unknown };
   }
@@ -610,7 +632,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // Agent access (B6, agent-grants.mjs). grants() -> { waiting, person (the ECDSA fingerprint that signs grants),
     // grants: [{ fingerprint, publicJwk, name, granted, revoked? }], trusted, stale, unknown }: the list as kept in app
     // data, signed with the person's key and checked as the device list is (an untrusted list is for showing only).
-    grants: () => exclusive(async () => {
+    // With agent access off (config.agentAccess not true): { off: true, waiting: false, person: null, grants: [], ... }
+    // at once, with no request to Google and nothing read or written.
+    grants: () => !agentsOn ? Promise.resolve({ off: true, waiting: false, person: null, grants: [], trusted: false, stale: false, unknown: false }) : exclusive(async () => {
       requireAccess();
       await store.refreshSpreadsheet();
       const key = store.hasSheet ? await store.loadDataKey() : null;
@@ -623,9 +647,11 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // agent is added to the signed grants list, read back, and only then is the grant returned, so a grant the person is
     // shown is always listed. A key once revoked is refused (code 'revoked': the agent must make a new key); with no
     // data key yet, code 'waiting'. -> { grant, text, agent: { name, fingerprint } }. The data key's bytes never leave
-    // here except inside the wrap.
-    grantAgent: (agentKey) => exclusive(async () => {
+    // here except inside the wrap. With agent access off: refused, code 'agent_access_off', before anything else.
+    grantAgent: (agentKey) => !agentsOn ? agentsOff() : exclusive(async () => {
       requireAccess();
+      const { parseAgentKey, grantTo, grantEntry } = await agentGrants();
+      const grants = await grantList();
       let agent;
       try { agent = await parseAgentKey(agentKey); }
       catch { fail('agent_key', 'This is not an agent key this site can read. Copy the whole key text the agent shows, or scan its QR code again.'); }
@@ -635,7 +661,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       await keysNow(true);
       const person = await openedPerson(key);
       if (!person) invalidRecord();
-      const { list, trusted, unknown, seen } = await grantList.readNow(person);
+      const { list, trusted, unknown, seen } = await grants.readNow(person);
       if (unknown) fail('seen_unknown', 'This browser could not read what it has seen of your grants list, so it will not change it now. Reload the page and try again.');
       if (seen.removed[agent.fingerprint] || (trusted && list.grants.some(g => g.fingerprint === agent.fingerprint && g.revoked))) {
         fail('revoked', 'You revoked this agent key before. Ask the agent to make a new key.');
@@ -645,10 +671,10 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       let made;
       try { made = await grantTo(agent, bytes, { personKeys: person }); }
       finally { bytes.fill(0); }
-      const listed = await grantList.change(() => ({ grants: [grantEntry(agent, made.grant.granted)] }), person);
+      const listed = await grants.change(() => ({ grants: [grantEntry(agent, made.grant.granted)] }), person);
       // Revoked on another device between the check above and the write (review HC67-3): the merge kept the revocation,
       // so the grant is not given. The grant made here is dropped, never shown.
-      const after = await grantList.seenFor(person);
+      const after = await grants.seenFor(person);
       if (after.removed[agent.fingerprint] || listed.grants.some(g => g.fingerprint === agent.fingerprint && g.revoked)) {
         made = null;
         fail('revoked', 'You revoked this agent key on another device while access was being given, so it was not given. Ask the agent to make a new key.');
@@ -656,14 +682,15 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       return { ...made, agent: { name: agent.name, fingerprint: agent.fingerprint } };
     }),
     // Mark a grant revoked in the signed list (permanent). It does NOT take back the key already given: only a data key
-    // rotation (later) does. -> the list as shown after it.
-    revokeGrant: (fingerprint) => exclusive(async () => {
+    // rotation (later) does. -> the list as shown after it. With agent access off: refused, code 'agent_access_off'.
+    revokeGrant: (fingerprint) => !agentsOn ? agentsOff() : exclusive(async () => {
       requireAccess();
+      const grants = await grantList();
       await store.refreshSpreadsheet();
       const person = await openedPerson(store.hasSheet ? await store.loadDataKey() : null);
       if (!person) fail('waiting', 'No grants yet.');
       const at = new Date().toISOString();
-      await grantList.change((base) => {
+      await grants.change((base) => {
         const entry = base?.grants.find(g => g.fingerprint === fingerprint);
         if (!entry) fail('unknown_grant', 'Choose a grant from your list.');
         return { grants: [{ ...entry, revoked: entry.revoked ?? at }] };

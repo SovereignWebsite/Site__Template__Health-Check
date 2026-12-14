@@ -1,15 +1,17 @@
 // Agent access (plan item B6) on My data: the parts of the page that are not the visit's flow. A grant drawn as a QR
 // code (the API's own encoder, nothing from another host), the full fingerprint in groups of four for the person to
 // compare with what the agent shows, and a camera scan where the browser has BarcodeDetector (otherwise paste only).
-import { qrEncode, qrSvgPath } from './api.mjs';
+import { loadQr } from './api.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
 // The whole 64-character fingerprint in sixteen groups of four.
 export const fullFingerprint = (fp) => (typeof fp === 'string' && /^[0-9a-f]{64}$/.test(fp) ? fp.match(/.{4}/g).join(' ') : '');
 
-// An SVG of the QR code for text, with a four module quiet zone, drawn dark on light whatever the page's theme.
-export function qrFigure(doc, text, label) {
+// An SVG of the QR code for text, with a four module quiet zone, drawn dark on light whatever the page's theme. The
+// encoder (qr.mjs) is loaded here, on first use, never at page load (config.agentAccess, v0.5).
+export async function qrFigure(doc, text, label) {
+  const { qrEncode, qrSvgPath } = await loadQr();
   const qr = qrEncode(text);
   const n = qr.size + 8;
   const svg = doc.createElementNS(SVG, 'svg');
