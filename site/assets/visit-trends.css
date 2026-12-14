@@ -1,0 +1,49 @@
+.visit-trends {
+  min-width: 0;
+  padding: clamp(.75rem, 1.6vw, 1.3rem);
+  margin-block: 1rem;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--deep);
+}
+.vt-header, .vt-pages, .vt-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.vt-header h3 { font-size: 1.125rem; margin: 0 }
+.vt-header select { width: auto; min-height: 44px; margin: 0; font-weight: 600 }
+.vt-result { justify-content: flex-start; margin-block: .75rem; line-height: 1.45 }
+.vt-result strong { font-size: 1.5rem; letter-spacing: -.03em }
+.vt-result div { flex: 1 1 12rem; color: var(--muted); font-size: .86rem }
+.vt-result b { display: block; color: var(--deep) }
+.vt-plot { display: flex; gap: .25rem; overflow-x: auto; padding: 6px }
+.vt-plot button {
+  flex: 1 0 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  gap: .1rem;
+  padding: .35rem .1rem;
+  color: var(--deep);
+  background: #f5f9f8;
+  font-size: .8rem;
+}
+.vt-plot button:enabled:hover { background: var(--wash); border-color: var(--sea) }
+.vt-plot button[aria-pressed=true] { background: #dbf5ea; border-color: var(--sea) }
+.vt-plot b { font-size: .95rem }
+.vt-plot small { font-size: .75rem; color: var(--muted) }
+.vt-plot svg { display: block; width: 2rem; height: 5.375rem; fill: #539286 }
+.vt-plot [aria-pressed=true] svg { fill: var(--deep) }
+.vt-pages { margin-top: .3rem; color: var(--muted); font-size: .8rem; gap: .35rem }
+.visit-trends .secondary { font-size: .875rem; min-height: 44px; padding: .45rem .75rem }
+.vt-action:not(:empty) { margin-top: .6rem }
+@media (forced-colors: active) {
+  .vt-plot svg { fill: ButtonText }
+  .vt-plot [aria-pressed=true] svg { fill: Highlight }
+}

@@ -783,3 +783,82 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .me-desk .me-prior { display:block; margin:0 0 .65rem auto; background:var(--wash); color:var(--deep); border-color:#a1ccbf; font-size:.86rem; text-align:left; font-variant-numeric:tabular-nums }
 .me-desk .me-prior:enabled:hover { background:#dcf5eb; border-color:var(--sea) }
 .me-desk .me-prior[hidden] { display:none }
+/* The map and editor stay together, including inside the scrolling question rail. */
+.body-panel { container: body-rail / inline-size }
+.body-studio { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:.35rem }
+.body-tools { min-width:0 }
+.body-svg .region[aria-pressed=true] > :not(title,.hit) {
+  stroke:#142c62; stroke-width:3.5; paint-order:stroke fill;
+  filter:drop-shadow(0 0 1px white) drop-shadow(0 0 2px #285ac9)
+}
+.body-svg .region[aria-disabled=true] { cursor:default }
+.body-svg .region[aria-pressed=true]:focus-visible > .hit { stroke:#0c2473 }
+.body-tools .pain-box[open] { border-top:1px solid var(--line) }
+.body-tools .pain-box > summary,.area-questions > summary {
+  min-height:2.75rem; padding:.35rem .1rem; color:var(--sea); cursor:pointer;
+  font-size:.88rem; line-height:1.35; font-weight:650; display:flex; gap:.5rem; align-items:center
+}
+.body-tools .pain-box > summary::before,.area-questions > summary::before { content:'+'; font-size:1.15rem }
+.body-tools .pain-box[open] > summary::before,.area-questions[open] > summary::before { content:'−' }
+.body-tools .pain-grid { grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:.25rem .35rem; scroll-margin-block:1rem }
+.body-tools .pain-where { grid-column:auto }
+.body-tools .pain-how { grid-column:1/-1 }
+.body-tools .pain-cell select { min-width:0; margin:0; font-size:.85rem; padding:.3rem .25rem }
+.body-tools .pain-range output { font-size:1.25rem; color:var(--deep); min-width:1.7em; text-align:center; font-variant-numeric:tabular-nums }
+.body-tools .pain-add { margin:0 0 .35rem }
+.body-tools .pain-add button { width:100% }
+.area-questions { border-top:1px solid var(--line); margin:.5rem 0 }
+.area-questions .hint { margin:.2rem 0 .5rem; color:var(--muted); font-size:.82rem; line-height:1.4 }
+.area-answers { display:grid; gap:.35rem; margin-bottom:.6rem }
+.area-answers button {
+  display:grid; gap:.2rem; background:white; border:1px solid #b6cfca; border-radius:.6rem; padding:.65rem;
+  line-height:1.4; text-align:left; color:var(--ink); min-height:44px; font-size:.875rem; font-weight:500
+}
+.area-answers button:enabled:hover { background:#e4f4ee; color:var(--deep) }
+.area-answers strong { color:var(--sea); font-size:.8rem; text-decoration:underline; text-underline-offset:.18em }
+.area-answers small { font-size:.8rem; font-weight:600; color:var(--muted) }
+@container body-rail (width >= 35rem) {
+  .body-studio:has(.pain-box:not([hidden])) { grid-template-columns:minmax(15rem,1fr) minmax(0,1.1fr); gap:1rem }
+}
+@media (forced-colors:active) {
+  .body-svg .region[aria-pressed=true] > :not(title,.hit) { stroke:Highlight; filter:none; stroke-width:5 }
+}
+
+/* Google entry is one compact step. The body map may mount while Google replies.
+   Keep its spare column out of the welcome screen, including on wide displays. */
+.layout.welcome .paper.with-body { display: block }
+.layout.welcome .paper { max-width: 35rem; margin: clamp(1rem, 5vh, 4rem) auto }
+.account-entry, .layout.welcome #status:has(.visit-progress) {
+  padding: clamp(1rem, 4vw, 2.1rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: white;
+  box-shadow: 0 12px 34px -18px #104f4540;
+}
+.account-entry h2 { font: 500 clamp(1.85rem, 4vw, 2.45rem)/1.15 Georgia, serif; letter-spacing: -.035em; margin: .4rem 0 1rem }
+.account-entry .actions { margin: 1.2rem 0; gap: .6rem 1.25rem }
+.account-entry a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .92rem; font-weight: 600 }
+.account-entry .fine { padding-top: 1rem; border-top: 1px solid var(--line) }
+.layout.welcome #status:has(.visit-progress) + #screen { display: none }
+.visit-progress { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .3rem .9rem }
+.visit-progress > span { grid-column: 2; font-weight: 400; font-size: .93rem }
+.visit-progress::before {
+  content: ""; width: 1.3rem; height: 1.3rem; border: .2rem solid var(--mint);
+  border-top-color: var(--sea); border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .visit-progress::before { animation: visit-wait .9s linear infinite }
+}
+@keyframes visit-wait { to { transform: rotate(1turn) } }
+/* The compact visit rail uses the same portrait, with calculated colours. */
+.rail-portrait { padding:.4rem; gap:.3rem; line-height:1.3; border-radius:.85rem }
+.rail-portrait .me-views { width:100% }
+.rail-portrait .me-views button { min-width:0; flex:1; padding:.2rem; font-size:.8rem; min-height:44px; background:transparent; border:0; color:white }
+.rail-portrait .me-views button[aria-pressed=true] { background:var(--mint); color:var(--deep) }
+.rail-portrait button:focus-visible { outline-color:var(--amber) }
+.rail-portrait .me-art { max-height:21rem }
+.rail-portrait .region:focus-visible { outline:2px dashed white; outline-offset:2px }
+.rail-portrait .region[aria-pressed=true] [data-part] { filter:drop-shadow(0 0 3px white) }
+.rail-portrait .region[aria-disabled=true] [data-part] { cursor:default }
+.rail-cue { color:white; font-size:.8rem; font-weight:600; text-align:center }
+.rail-prior { grid-column:1/-1; color:var(--sea); font-weight:600; font-size:.82rem }

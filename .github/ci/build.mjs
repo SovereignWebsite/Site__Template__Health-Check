@@ -8,6 +8,7 @@ import { join, dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { stampAssets } from '../../tools/stamp-assets.mjs';
+import { writeVisitPages } from '../../tools/visit-pages.mjs';
 const e = process.env;
 const version = e.SITE_VERSION || 'v0.0.0';
 const commit = (e.GITHUB_SHA || 'local').slice(0, 7);
@@ -17,6 +18,7 @@ const date = new Date().toISOString().slice(0, 10);
 const run = e.GITHUB_RUN_ID && e.SWS_GATE !== '1' ? `${e.GITHUB_SERVER_URL}/${e.GITHUB_REPOSITORY}/actions/runs/${e.GITHUB_RUN_ID}` : '';
 rmSync('_site', { recursive: true, force: true });
 cpSync('site', '_site', { recursive: true });
+writeVisitPages('_site');
 writeFileSync('_site/version.json', JSON.stringify({ version, commit, date, run, built_at: new Date().toISOString() }, null, 1) + '\n');
 // What changed, from the git history (Dinis, 27 Nov 2026, relayed by conductor.c: "they should always have the version
 // number at the top of the website and a link to the JSON file with a description of what changed ... the top level,

@@ -30,6 +30,8 @@
 <script src="../js/load-guard.js"></script>
 <script type="module" src="../js/visit-page.mjs"></script>
 <link rel="stylesheet" href="../assets/meter.css">
+<link rel="stylesheet" href="../assets/visit-trends.css">
+<link rel="stylesheet" href="../assets/workspace.css">
 <script type="module" src="../js/meter.mjs"></script>
 </head>
 <body data-mode="rehearsal">
@@ -39,17 +41,28 @@
     <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
     Health check
   </a>
-  <nav aria-label="Health check"><a href="../google/">Test with Google</a><a href="../designs/">Designs</a><a href="../privacy/">Privacy</a></nav>
+  <nav aria-label="Choose data" class="mode-switch">
+    <a href="../visit/?example=sam" aria-current="page">Synthetic data</a>
+    <a href="../google/">Use Google</a>
+  </nav>
+  <div id="session"></div>
+  <nav aria-label="Health check"><a href="../how-it-works/">How it works</a><a href="../privacy/">Privacy</a></nav>
   <div id="hc-credit" data-page="visit"></div>
 </header>
 <main id="main">
-  <div class="banner"><strong>Rehearsal</strong><span>Drive and the test doctor’s view are simulated. Reloading clears the visit.</span></div>
+  <div class="banner samples"><strong>Rehearsal</strong><span>Simulated in this tab. Switching examples or reloading clears changes.</span>
+    <nav aria-label="Synthetic profiles">
+      <a data-example="sam" href="../visit/?example=sam">Sam · Knee</a>
+      <a data-example="alex" href="../visit/?example=alex">Alex · Sleep</a>
+      <a data-example="jo" href="../visit/?example=jo">Jo · Back</a>
+      <a data-example="" href="../visit/">Blank</a>
+    </nav>
+  </div>
   <h1 class="sr">Health check visit</h1>
   <div class="layout">
     <aside>
-      <p class="eyebrow">Your visit</p>
+      <p class="eyebrow">Your health</p>
       <nav aria-label="Visit steps" id="steps"></nav>
-      <div id="session"></div>
     </aside>
     <div class="paper">
       <p role="status" aria-live="polite" id="status"></p>
@@ -58,6 +71,6 @@
   </div>
   <p class="footnote">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
 </main>
-<footer><a href="../how-it-works/">How it works</a><a href="../terms/">Terms</a><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></footer>
+<footer><a href="../designs/">Designs</a><a href="../how-it-works/">How it works</a><a href="../terms/">Terms</a><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></footer>
 </body>
 </html>

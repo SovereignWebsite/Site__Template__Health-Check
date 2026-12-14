@@ -53,6 +53,7 @@
       <details class="toc-fold">
       <summary class="toc-title" id="toc-title">On this page</summary>
       <ol>
+        <li><a href="#map">Read Digital Me</a></li>
         <li><a href="#save">Save a visit in Drive</a></li>
         <li><a href="#pages">The original check and the Google visit</a></li>
         <li><a href="#share">Choose whether to share</a></li>
@@ -62,19 +63,24 @@
       </details>
     </nav>
     <article class="prose">
+<h2 id="map">Read Digital Me</h2>
+<p>Try <a href="../visit/?example=sam">Sam’s two knees</a>. Tap Right knee and choose a number. The person faces you, so their right knee is on your left in Front view. The label follows the person when you turn the map around. Zero is a recorded answer. A dash means there is no rating.</p>
+<p><strong>What changed?</strong> The dashboard compares your rating with the last available value for that area and symptom. Select an earlier bar to inspect its date. Dashed rings show the last saved ratings. In a questionnaire, calculated colours combine your answers using the template’s rules. Open linked questions to see the contributing answers. Colours may stay in the same band when a value changes. These associations do not identify an injury or explain its cause.</p>
+<p><strong>Update or add?</strong> Review works with an unfinished draft. Choose a missing answer or edit a previous one. “Update from last check” fills blank questionnaire fields and keeps the answers you have already entered. It never repeats earlier pain ratings. Check the result before saving. “Record in this tab” lasts only until you reload or leave.</p>
+<p>Explore <a href="../visit/?example=alex">Alex’s sleep</a> or <a href="../visit/?example=jo">Jo’s back ratings</a>. All three examples are fictional. You can also <a href="../visit/#graph">explore the question graph in a separate rehearsal</a>.</p>
 <h2 id="save">Save a visit in Drive</h2>
 <ol class="steps">
-<li><strong>Sign in with Google.</strong> Choose your account. Sign-in asks once for who you are and access to the files this site creates in your Drive and its app data, so Save and History need no second Google window. History then opens straight away, with no passphrase.</li>
+<li><strong>Sign in with Google.</strong> Choose your account. Sign-in asks once for who you are and access to the files this site creates in your Drive and its app data, so Save and History need no second Google window. Digital Me opens with your latest available values. History reuses the checks opened in this tab. Choose Refresh history for changes made elsewhere.</li>
 <li><strong>Check in.</strong> Choose a new check or try sample answers. Review all 18 answers before saving. They are encrypted before the site adds a row and verifies it.</li>
 <li><strong>Know who can read your checks.</strong> Your answers are encrypted in your sheet. The key is kept in your Google Drive app data, so anyone who can sign in to your Google account can read your checks, and so can Google. There is no separate passphrase. Checks saved with a passphrase before this change do not stop you saving; they show as locked, and “Remove older checks” in History deletes them and the old passphrase key for good.</li>
-<li><strong>Explore your spreadsheet.</strong> Compare visits, select a cell or open a single row. “As saved” shows every column as it is stored; select a cell to see its exact value. Under Advanced you can choose to apply header colours, notes and column widths to an existing Google Sheet. Saving and opening never format it.</li>
+<li><strong>Explore your spreadsheet.</strong> Compare visits, select a cell or open a single row. “As saved” shows every column as it is stored; select a cell to see its exact value. Under My data you can choose to apply header colours, notes and column widths to an existing Google Sheet. Saving and opening never format it.</li>
 </ol>
 <h2 id="pages">The original check and the Google visit</h2>
 <p>The <a href="../check/">original check</a> starts in demo mode. It loads the Google sign-in script only when you choose “My Google account”. In Google mode, both pages use the same spreadsheet and key. You can open history from either page without saving a new response. The original check encrypts four answers when saving. The visit encrypts all 18. Opening history leaves earlier rows as they were. See <a href="../privacy/">which fields remain visible</a>.</p>
 <p>GitHub Pages serves the site. The app has no database of its own. A shared library included with the site handles sign-in, Drive app data and Sheets. Your browser encrypts each protected value with a key kept in your Drive app data, beside a reference to the sheet. Each encrypted value belongs to a particular sheet, response and question. Encryption protects the answers if the sheet alone leaks or is shared, and from other apps; it does not hide them from Google or from anyone who can sign in to your account. The original check still uses a passphrase-protected key for accounts that have not unlocked their checks in the visit.</p>
 <h2 id="share">Choose whether to share</h2>
-<p>From a saved visit, select just the answers to include. Review the exact text and confirm a test account you control. Only then does the app create a separate readable report and grant that account reader access. It leaves your spreadsheet private and sends no automatic notification.</p>
-<p>Copy the report link and give it to your test reader yourself. Open the link in a second browser profile signed in to that reader’s account. Confirm the reader can see just the selected answers.</p>
+<p>Choose a saved visit in Sharing. Select the answers to include. Preview also includes earlier values of those answers and any body ratings from the chosen check by default. Untick those options to exclude them. Review the exact text and confirm a test account you control. Only then does the app create a separate readable report and grant that account reader access. It leaves your spreadsheet private and sends no automatic notification.</p>
+<p>Copy the report link and give it to your test reader yourself. Open the link in a second browser profile signed in to that reader’s account. Confirm the reader sees exactly what was in the preview. Anyone who receives a copy of the Digital Me link inside the report can open that copy. Keep the link private.</p>
 <p>Remove the reader’s access when you finish. If the tab has closed, manage the report in Drive. Removing access cannot recall copies.</p>
 <h2 id="limits">Test limits</h2>
 <p>Only use fictional data and accounts you control. A successful <a href="../visit/">rehearsal</a> or <a href="../demo/">encryption demo</a> leaves live Google consent, sharing and cross-browser recovery to be checked separately.</p>

@@ -23,6 +23,7 @@ before(() => {
   mkdirSync(join(work, 'tools'));
   copyFileSync(join(repo, '.github/ci/build.mjs'), join(work, '.github/ci/build.mjs'));
   copyFileSync(join(repo, 'tools/stamp-assets.mjs'), join(work, 'tools/stamp-assets.mjs'));
+  copyFileSync(join(repo, 'tools/visit-pages.mjs'), join(work, 'tools/visit-pages.mjs'));
   const out = execFileSync('node', ['.github/ci/build.mjs'], { cwd: work, encoding: 'utf8', env: { ...process.env, SITE_VERSION: 'v0.0.0-test' } });
   id = out.match(/assets \?v=([0-9a-f]{12})/)?.[1];
   site = join(work, '_site');
