@@ -40,6 +40,7 @@ This template is the base the Sovereignty Health sites reuse (Site__Health and t
 | B10 | Customisable questions: the person hides, adds or changes questions (wording, range, body areas), kept as an override in their Drive app data like the mapping overrides; the template's set stays the default. | cl-1.health.template; cg-1.design for the editing screen | 15 |
 | B11 | Body shapes for the portrait (male, female, smaller, larger), chosen by the person and kept with their settings; zoom and a folded body on phones (R8-03). | cg-1.knee-vr (figures); cl-1.health.template (choice, storage, areas) | 14 |
 | B12 | Organs, stiffness and weakness only where they make sense (R8-08, R10-07): pain on the outer body and joints, stiffness on joints, weakness on limbs, organs through the questions' mappings. | cl-1.health.template | 13 |
+| B13 | One sign-in, several sheets (asked by cl-1.health.mykneescore, 2026-12-14): the drive store opens further encrypted spreadsheets under the same session and data key (sheet(name, questions)), so a site keeps e.g. a profile (which knee, age, sex) beside the results with no second consent. API v0.3. | cl-1.health.template | 14 |
 | B9 | Specialist areas (knee, back): designs for what a knee area asks and shows. | cg-1.design and cg-1.knee-vr, designs under /designs/ | 15 onwards |
 
 Rules that stay: health data only in the person's browser and their own Google storage; the template's demos and tests use fictional data; information, not medical advice; no new Google scopes without Dinis; plain British English.

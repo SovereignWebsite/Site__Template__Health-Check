@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T01:07Z
+- API: v0.1 live and frozen (48b87d3, manifest 7765e2d4…); v0.2 in progress with configure() and site/js/api.mjs (6290a7b, 4196dfd, 550a1a7), cl-1.google.dev gen 5 passes all HC51; freeze after Semgrep, then start v0.3. HC50-1 fixed (f05a68f).
+- Consumers: cl-1.health.site stays on 75fd07e until v0.2; cl-1.health.mykneescore pins v0.1 on a review branch and asks for one sign-in serving several sheets (plan B13, API v0.3).
+- Waiting on Dinis: yes to cl-1.google.dev gen 5's key swap (refused by the permission check; file sha256 74afab08…).
+
 ## 2026-12-14T00:24Z
 - B5 left and right landed 2da6c1a (worker, merged over PR #15 by me). Review and scan asked.
 - Dinis: reusable code goes under a versioned /api/ now ("don't wait for maestro"): /api/latest/, /api/v0/v0.1/ (the current code, frozen and self-contained), then work in /api/v0/v0.2/ (a full copy of v0.1, coded on top), latest a copy of the version the site runs; later the code breaks into modules. Also follow coding.sgit.ai and nfrs.sgit.ai (summary: one idea per file, immutable versioned URLs; nothing on cache lifetimes or flicker). Conventions read at source: PKI lib/README, Storyboards code-immutability, Google Drive api-release, G17. Worker in a worktree building it (tools/api-release.mjs check/sync/release/start, manifests, index.json, /api/ page, modulepreload for speed, docs/api-guide.md for the maestro).
