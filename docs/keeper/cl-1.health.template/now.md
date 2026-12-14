@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T13:10Z (hourly wake)
+- Since 12:12Z: HC70/HC71 fixes 8350938 (review and Semgrep pass); sign-in "Checking your sign-in", resumeWithin and the v0.5.1 page patch d0753a8 (review pass, HC72-1 low noted 8160fa8; Semgrep attested the patch by hash 4b10005d...c1e2; conductor told). Dinis's feedback of ~12:45Z: notes for ChatGPT Note-HT-5 and plan B15 to B20 (9285ab4); sign-in first, the chosen page opens while loading, Add information, history on Digital Me, one ring per area 922fea5; admin visit timeline 92fd50e and its review fixes 39fad75. Logo links to sovereignwebsite.org; sovereignweb.site certificate fixed by cl-1.infra.
+- Live v0.1.171, six pages load; one console error on /google/ is Google's GIS script applying an inline style (blocked by our CSP), not ours.
+- Waiting: review and Semgrep on 8160fa8..39fad75, then freeze v0.6. ChatGPT: T-18 to T-21. Dinis: old ratings on the single scale, encrypted browser copy, free-text note (My Knee Score), logo back to sovereignweb.site, sovereignweb.org ownership.
+- Now: timeline marks in visit.mjs (worker).
+
 ## 2026-12-14T12:18Z
 - Context compacted at about 783k of 1M tokens (window threshold 784k); reloaded notes. cl-1.google.dev gen 6 passed 71e6635 with HC71-1 (medium: the confirm screen does not show what earlier checks carry) to HC71-4; one worker is fixing HC70-1..4 and HC71-1..4 with the mutant and value tests in a single commit.
 
