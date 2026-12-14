@@ -45,6 +45,8 @@ jobs:
           if [ -z "$last" ]; then next=0; else next=$((last + 1)); fi
           echo "version=v${VERSION_BASE}.${next}" >> "$GITHUB_OUTPUT"
           echo "Version: v${VERSION_BASE}.${next}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Committed visit destination pages match their generator (review HC52-1)
+        run: node tools/visit-pages.mjs --check
       - name: Build (version.json and the version chip)
         run: node .github/ci/build.mjs
         env:
