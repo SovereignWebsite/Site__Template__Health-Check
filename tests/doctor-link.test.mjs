@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildPayload, encodePayload, decodePayload, doctorLink, fromHash, validatePayload, DOCTOR_URL } from '../site/js/doctor-link.mjs';
+import { buildPayload, encodePayload, decodePayload, doctorLink, fromHash, validatePayload, DOCTOR_URL } from '../site/api/latest/doctor-link.mjs';
 import { areaChanges, answerChanges, checkLabels, DOCTOR_HINT } from '../site/js/doctor-page.mjs';
 import { reportText } from '../site/js/visit-model.mjs';
-import { shareSnapshot } from '../site/js/report-file.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
+import { shareSnapshot } from '../site/api/latest/report-file.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
 import { questions } from './helpers.mjs';
 
-const map = JSON.parse(readFileSync(new URL('../site/data/body-map.json', import.meta.url), 'utf8'));
+const map = JSON.parse(readFileSync(new URL('../site/api/latest/data/body-map.json', import.meta.url), 'utf8'));
 const users = syntheticUsers(questions, 3, 7);
 const rows = users.map((u, i) => ({ ...u.response, id: 'c' + i, savedAt: `2026-1${i}-0${i + 1}T10:00:00Z` }));
 const selected = new Set(['sleep_hours', 'sleep_quality', 'wake_rested']);
@@ -80,7 +80,7 @@ test('doctor view: per-area change between two checks', () => {
 });
 
 test('doctor link: the two review ticks leave out earlier checks or where it hurts, and the words match the payload', async () => {
-  const { describePayload } = await import('../site/js/doctor-link.mjs');
+  const { describePayload } = await import('../site/api/latest/doctor-link.mjs');
   const labels = Object.fromEntries(map.areas.map(a => [a.id, a.label]));
   const full = buildPayload(questions, rows, rows[2], selected, pains);
   assert.equal(describePayload(full, labels), 'The "Open in Digital Me" link carries your 3 ticked answers from this check (3 Dec 2026), ' +
@@ -102,12 +102,12 @@ test('doctor link: the two review ticks leave out earlier checks or where it hur
 });
 
 test('doctor link: its area labels match body-map.json', async () => {
-  const { AREA_LABELS } = await import('../site/js/doctor-link.mjs');
+  const { AREA_LABELS } = await import('../site/api/latest/doctor-link.mjs');
   assert.deepEqual(AREA_LABELS, Object.fromEntries(map.areas.map(a => [a.id, a.label])));
 });
 
 test('Left and right (B5): a link made before the split, with the old "knees" code, still decodes and says "Knees (both)"', async () => {
-  const { describePayload, AREA_MAP } = await import('../site/js/doctor-link.mjs');
+  const { describePayload, AREA_MAP } = await import('../site/api/latest/doctor-link.mjs');
   assert.deepEqual(AREA_MAP.aliases, map.aliases, 'the visit\'s copy of the old codes matches body-map.json');
   // Encoded as an older build wrote it: the payload format is unchanged, only the area code is the old one.
   const before = { v: 1, c: [{ t: '2026-12-12', a: { sleep_hours: 6 }, p: [['knees', 7, 'pain'], ['hips', 2, 'stiff']] }] };
@@ -122,7 +122,7 @@ test('Left and right (B5): a link made before the split, with the old "knees" co
 });
 
 test('R9-07: one earlier check reads "date", more read "dates"', async () => {
-  const { describePayload } = await import('../site/js/doctor-link.mjs');
+  const { describePayload } = await import('../site/api/latest/doctor-link.mjs');
   const one = { v: 1, c: [{ t: '2026-12-13', a: { sleep_hours: 5 }, p: [] }, { t: '2026-12-13', a: { sleep_hours: 6 }, p: [] }] };
   assert.match(describePayload(one), /from your 1 earlier check \(date: 13 Dec 2026\)/);
   const two = { v: 1, c: [one.c[0], one.c[0], one.c[1]] };

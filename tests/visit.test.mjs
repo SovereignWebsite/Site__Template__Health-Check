@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
 import { driveClientId, liveOrigin } from '../site/js/visit-config.mjs';
 import { questions, installDeviceStorage, readJSON } from './helpers.mjs';
-import { SIGNED_IN_FLAG } from '../site/js/device.mjs';
+import { SIGNED_IN_FLAG } from '../site/api/latest/device.mjs';
 import { mountVisit } from '../site/js/visit.mjs';
-import { sections } from '../site/js/questionnaire.mjs';
-import { GoogleStore } from '../site/js/store.mjs';
-import { createDriveStore } from '../site/js/drive-store.mjs';
-import { createUserKey } from '../site/js/crypto.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
+import { sections } from '../site/api/latest/questionnaire.mjs';
+import { GoogleStore } from '../site/api/latest/store.mjs';
+import { createDriveStore } from '../site/api/latest/drive-store.mjs';
+import { createUserKey } from '../site/api/latest/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
 // What sign-in asks for, in one consent (Dinis, 13 Dec 2026): who you are, drive.appdata and drive.file.
 const ONE_CONSENT = 'openid email profile https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
 
@@ -146,7 +146,7 @@ test('Example: opens with the same eight fictional checks the homepage card draw
   assert.match(ui.screen.textContent, /8 checks/);
   assert.match(ui.session.textContent, /Example visit/);
   await ui.click('Open check 1');
-  const { checkDate } = await import('../site/js/results.mjs');
+  const { checkDate } = await import('../site/api/latest/results.mjs');
   assert.ok(ui.screen.textContent.includes('Saved · ' + checkDate(samples[0].savedAt)));
   assert.doesNotMatch(ui.screen.textContent, /\d\d\/\d\d\/\d{4}, \d\d:\d\d:\d\d/, 'no numeric date with seconds (R3-02)');
 });
@@ -821,7 +821,7 @@ test('Dashboard: the rehearsal draws its stats from the checks in this tab', asy
 });
 
 test('Rehearsal shortcuts take precedence over a loaded quick check, ordinary starts keep it', async () => {
-  const map = readJSON('site/data/body-map.json');
+  const map = readJSON('site/api/latest/data/body-map.json');
   async function open(hash, search = '', loaded = true) {
     const boxes = Object.fromEntries(['screen', 'steps', 'session', 'status'].map(id => [id, new Element('div')]));
     const paper = { prepend() {}, classList: { add() {} } };
@@ -854,7 +854,7 @@ test('Rehearsal shortcuts take precedence over a loaded quick check, ordinary st
 
 test('Digital Me opens with no rating, distinguishes two adjacent targets, updates now, inspects earlier readings and carries into the quick check', async t => {
   const noCalls=t.mock.method(globalThis,'fetch',()=>{ throw Error('Unexpected network call'); });
-  const map=readJSON('site/data/body-map.json');
+  const map=readJSON('site/api/latest/data/body-map.json');
   class MapNode extends Element {
     querySelectorAll() { return []; }
     querySelector() { return null; }
@@ -934,7 +934,7 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
 async function deskVisit(t) {
   const noCalls=t.mock.method(globalThis,'fetch',()=>{ throw Error('Unexpected network call'); });
   t.after(()=>assert.equal(noCalls.mock.callCount(),0));
-  const map=readJSON('site/data/body-map.json');
+  const map=readJSON('site/api/latest/data/body-map.json');
   class MapNode extends Element {
     querySelectorAll() { return []; }
     querySelector() { return null; }

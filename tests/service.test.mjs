@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balance, charge, money, readAccount, tariff } from '../site/js/meter.mjs';
-import { GoogleStore } from '../site/js/store.mjs';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
+import { GoogleStore } from '../site/api/latest/store.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
 import { questions } from './helpers.mjs';
 
 test('credit counts one charge per view per tab and allows debt', () => {

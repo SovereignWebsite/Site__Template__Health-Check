@@ -46,7 +46,7 @@ test('a visit-page.mjs that does not arrive (or a static import of it) replaces 
 
 test('an error before the page is parsed still shows the message once the screen exists', () => {
   const p = page();
-  p.listeners.win.error.forEach(f => f({ filename: 'https://x.test/js/questionnaire.mjs?v=abc' }));
+  p.listeners.win.error.forEach(f => f({ filename: 'https://x.test/api/latest/questionnaire.mjs?v=abc' }));
   p.ready();
   assert.match(p.screen.textContent, /could not load/);
 });

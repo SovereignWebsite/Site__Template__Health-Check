@@ -1,5 +1,5 @@
-import { config } from './config.js';
-import { siteOrigin } from './site-origin.mjs';
+import { config } from '../api/latest/config.js';
+import { siteOrigin } from '../api/latest/site-origin.mjs';
 
 export const liveOrigin = siteOrigin(config);
 export const driveClientId = config.clientId;

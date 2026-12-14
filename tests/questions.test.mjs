@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questionsDoc, questions, readJSON } from './helpers.mjs';
-import { validateAnswers } from '../site/js/questionnaire.mjs';
+import { validateAnswers } from '../site/api/latest/questionnaire.mjs';
 
-const schema = readJSON('site/data/questions.schema.json');
+const schema = readJSON('site/api/latest/data/questions.schema.json');
 
 // A small validator for the subset of JSON Schema that questions.schema.json uses (no dependencies).
 function validate(node, value, path, errors) {
@@ -82,8 +82,8 @@ test('validateAnswers accepts good answers and names the bad ones', () => {
 });
 
 test('R3-02: number hints and step errors read without "steps of", with an example on the step', async () => {
-  const { rangeHint, stepHint } = await import('../site/js/questionnaire.mjs');
-  const { checkDate } = await import('../site/js/results.mjs');
+  const { rangeHint, stepHint } = await import('../site/api/latest/questionnaire.mjs');
+  const { checkDate } = await import('../site/api/latest/results.mjs');
   const by = Object.fromEntries(questions.map((q) => [q.id, q]));
   assert.equal(rangeHint(by.sleep_hours), '0 to 16 hours · whole or half numbers, for example 8.5');
   assert.equal(rangeHint(by.steps_estimate), '0 to 40,000 steps a day · a multiple of 500, for example 10,000');

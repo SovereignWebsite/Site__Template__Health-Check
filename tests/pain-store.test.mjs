@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
-import { createDriveStore } from '../site/js/drive-store.mjs';
-import { headerRow, PAIN_COLUMNS, PAIN_CONFIG_FILE } from '../site/js/store.mjs';
-import { isEncrypted, createDataKey, importDataKey } from '../site/js/crypto.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
-import { cleanPains, toPainRows, fromPainRows, PAIR_IDS } from '../site/js/pain-store.mjs';
-import { scores } from '../site/js/body-score.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
+import { createDriveStore } from '../site/api/latest/drive-store.mjs';
+import { headerRow, PAIN_COLUMNS, PAIN_CONFIG_FILE } from '../site/api/latest/store.mjs';
+import { isEncrypted, createDataKey, importDataKey } from '../site/api/latest/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
+import { cleanPains, toPainRows, fromPainRows, PAIR_IDS } from '../site/api/latest/pain-store.mjs';
+import { scores } from '../site/api/latest/body-score.mjs';
 import { questions, readJSON } from './helpers.mjs';
 
-const areaIds = readJSON('site/data/body-map.json').areas.map(a => a.id);
+const areaIds = readJSON('site/api/latest/data/body-map.json').areas.map(a => a.id);
 const [{ response }, { response: other }] = syntheticUsers(questions, 2, 2026);
 
 // Record every write the rehearsal's simulated Google receives, by spreadsheet.
@@ -118,7 +118,7 @@ test('Pains: a cell moved to another row, column or file does not open', async (
 
 test('Left and right (B5): an entry saved under the old "knees" id still reads, and colours both knees', async t => {
   const key = await importDataKey((await createDataKey()).record);
-  const map = readJSON('site/data/body-map.json');
+  const map = readJSON('site/api/latest/data/body-map.json');
   // Written as a build before the split wrote it.
   const rows = await toPainRows(key, 'sheetA', 'check1', '2026-12-12T10:00:00.000Z', [{ area: 'knees', level: 7, kind: 'pain' }]);
   for (const ids of [undefined, areaIds]) {

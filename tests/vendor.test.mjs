@@ -53,8 +53,9 @@ test('one changed byte in a vendored file is caught', () => {
 });
 
 test('the site imports G17 only from the pinned version', async () => {
-  const store = readFileSync(fileURLToPath(new URL('../site/js/store.mjs', import.meta.url)), 'utf8');
-  assert.match(store, /from '\.\.\/vendor\/g17\/v0\.9\.0\/index\.mjs'/);
-  const g17 = await import('../site/vendor/g17/v0.9.0/index.mjs');
+  const store = readFileSync(fileURLToPath(new URL('../site/api/latest/store.mjs', import.meta.url)), 'utf8');
+  // The API version's own byte copy of the vendored release (tests/g17-pin.test.mjs checks each copy).
+  assert.match(store, /from '\.\/g17\/v0\.9\.0\/index\.mjs'/);
+  const g17 = await import('../site/api/latest/g17/v0.9.0/index.mjs');
   assert.equal(g17.VERSION, 'v0.9.0');
 });

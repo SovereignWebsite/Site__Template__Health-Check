@@ -50,19 +50,24 @@ for (const p of PRESENTATIONS) ROUTE_POLICIES.set(p, REHEARSAL_CSP);
 // The articles (site/articles/): the decks written out as prose, document pages with no Google calls.
 const ARTICLES = ['articles/index.html', 'articles/sovereign-health-check/index.html', 'articles/patient-journey/index.html', 'articles/doctor-and-data/index.html'];
 for (const p of ARTICLES) ROUTE_POLICIES.set(p, REHEARSAL_CSP);
+// /api/: the human page about the API (site/api/index.html); static, like the articles.
+const API_PAGE = 'api/index.html';
+ROUTE_POLICIES.set(API_PAGE, REHEARSAL_CSP);
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
 
 test('only the meter, trusted device and layout preference modules use browser storage, no cookies or eval and only gis.mjs can create a script', () => {
   const banned = [/\blocalStorage\b/, /\bsessionStorage\b/, /\bindexedDB\b/i, /document\s*\.\s*cookie/, /\bcookieStore\b/, /\beval\s*\(/, /\bnew\s+Function\s*\(/,
     /import\s*\(\s*['"`]https?:/, /from\s+['"]https?:/, /\.src\s*=\s*['"`]https?:/, /<script[^>]+src=["']?https?:/i];
-  const files = walk(join(site, 'js'));
-  const loader = join(site, 'js/gis.mjs');
+  // The site's page code and the API version it runs (its modules; G17 and the data files have their own tests).
+  const api = join(site, 'api/latest');
+  const files = [...walk(join(site, 'js')), ...walk(api).filter((f) => /\.m?js$/.test(f) && !f.includes('/g17/'))];
+  const loader = join(api, 'gis.mjs');
   const canUseGis = new Set([loader, join(site, 'js/check-page.mjs'), join(site, 'js/visit-page.mjs'), join(site, 'js/admin-mapping.mjs')]);
   assert.ok(files.length >= 6);
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
     const rules = f === join(site, 'js/meter.mjs') ? banned.slice(2) :
-      f === join(site, 'js/device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) :
+      f === join(api, 'device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) :
       f === join(site, 'js/visit-layout.mjs') || f === join(site, 'js/admin-mapping.mjs') ? banned.slice(1) : banned;
     for (const re of rules) assert.ok(!re.test(s), `${f}: ${re}`);
     const scripts = s.match(/createElement\s*\(\s*['"`]script['"`]\s*\)/gi) ?? [];
@@ -99,7 +104,7 @@ test('the visit entry loads GIS only on the Google route at the registered origi
   const config = readFileSync(join(site, 'js/visit-config.mjs'), 'utf8');
   // The registered origin is config.origin (config.js), so a site reusing this code sets it once.
   assert.match(config, /export const liveOrigin = siteOrigin\(config\);/);
-  assert.match(readFileSync(join(site, 'js/config.js'), 'utf8'), /origin: 'https:\/\/health-check\.template\.sovereignweb\.site',/);
+  assert.match(readFileSync(join(site, 'api/latest/config.js'), 'utf8'), /origin: 'https:\/\/health-check\.template\.sovereignweb\.site',/);
   assert.match(entry, /if \(document\.body\.dataset\.mode === 'google' && location\.origin === liveOrigin\)\s*(?:\{\s*)?await loadGis\(\)/);
   assert.equal(entry.match(/\bloadGis\(/g)?.length, 1);
 });
@@ -120,7 +125,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', LAB, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', LAB, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES, API_PAGE];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
@@ -189,7 +194,7 @@ test('HC-3 / H7: no page allows unsafe-inline, has a style element or a style at
       assert.match(s, /<meta http-equiv="Content-Security-Policy" content="[^"]*style-src 'self';/, `${f}: CSP style-src 'self'`);
     }
   }
-  for (const f of walk(join(site, 'js'))) assert.ok(!/setAttribute\(\s*['"]style['"]|\.style\.cssText|innerHTML/.test(readFileSync(f, 'utf8')), f);
+  for (const f of [...walk(join(site, 'js')), ...walk(join(site, 'api/latest')).filter((x) => /\.m?js$/.test(x) && !x.includes('/g17/'))]) assert.ok(!/setAttribute\(\s*['"]style['"]|\.style\.cssText|innerHTML/.test(readFileSync(f, 'utf8')), f);
 });
 
 test('the family credit styles live in a stylesheet every seeded page links', () => {
@@ -343,7 +348,7 @@ test('R3-09: plain words on screen in place of jargon; question wording unchange
   assert.doesNotMatch(adaptive, /'Sample rules|adaptive check-in|v===undefined\?'Open'/);
   assert.match(read('js/inspector.mjs'), /\['Spreadsheet','Compare','As saved','Row details'\]/);
   // The questions themselves, and so what is written to Drive, are not touched.
-  assert.ok(read('data/questions.json').includes('"text": "How many units of alcohol do you drink in a usual week?"'));
+  assert.ok(read('api/latest/data/questions.json').includes('"text": "How many units of alcohol do you drink in a usual week?"'));
 });
 
 test('R4-01: the "On this page" list folds: a native details element, closed in the HTML, opened beside the text', async () => {

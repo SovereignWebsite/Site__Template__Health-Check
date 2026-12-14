@@ -2,10 +2,10 @@
 import { readFileSync } from 'node:fs';
 export const root = new URL('../', import.meta.url);
 export const readJSON = (rel) => JSON.parse(readFileSync(new URL(rel, root), 'utf8'));
-export const questionsDoc = readJSON('site/data/questions.json');
+export const questionsDoc = readJSON('site/api/latest/data/questions.json');
 export const questions = questionsDoc.questions;
 
-// A minimal in-memory stand-in for the browser storage that site/js/device.mjs uses (Node has neither):
+// A minimal in-memory stand-in for the browser storage that site/api/latest/device.mjs uses (Node has neither):
 // localStorage, and indexedDB.open / deleteDatabase with one object store, get, put and delete. Also sessionStorage
 // (`tab`), where G17 v0.9.0 keeps the sealed sign-in of this tab (config.staySignedIn); a new visit() in the same test
 // is a reload in the same tab.

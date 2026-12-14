@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions } from './helpers.mjs';
-import { validateAnswers } from '../site/js/questionnaire.mjs';
+import { validateAnswers } from '../site/api/latest/questionnaire.mjs';
 import {
   PROFILES, DIRECTION, CHOICE_ORDER, profileAnswers, backdate, generateSeries, sampleScore,
 } from '../site/js/sample-profiles.mjs';

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dashboard, samples, checkSummary, cellSummary } from '../site/js/dashboard.mjs';
-import { isEncrypted } from '../site/js/crypto.mjs';
+import { isEncrypted } from '../site/api/latest/crypto.mjs';
 
 class Node {
   constructor(tag) { this.tag = tag; this.attributes = new Map(); this.children = []; this.text = ''; }

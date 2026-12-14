@@ -34,7 +34,7 @@ function build(rev, builder, label) {
   const dir = join(work, `${++builds}-${label}`);
   mkdirSync(dir);
   if (rev === 'working') for (const p of ['site', '.github/ci', 'tools']) cpSync(join(repo, p), join(dir, p), { recursive: true });
-  else execFileSync('sh', ['-c', `git -C "$1" archive "$2" site .github/ci | tar -x -C "$3"`, 'sh', repo, rev, dir]);
+  else execFileSync('sh', ['-c', `git -C "$1" archive "$2" site .github/ci tools | tar -x -C "$3"`, 'sh', repo, rev, dir]);
   if (builder === 'current') {
     mkdirSync(join(dir, 'tools'), { recursive: true });
     copyFileSync(join(repo, '.github/ci/build.mjs'), join(dir, '.github/ci/build.mjs'));

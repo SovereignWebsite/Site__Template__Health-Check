@@ -1,4 +1,4 @@
-import { kindsFor, areasFor } from './body-score.mjs';
+import { kindsFor, areasFor } from '../api/latest/body-score.mjs';
 import { portrait, intensity } from './me-portrait.mjs';
 
 const kinds = { pain: 'Pain', stiff: 'Stiffness', weak: 'Weakness' };

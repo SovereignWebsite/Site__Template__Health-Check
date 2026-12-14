@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions } from './helpers.mjs';
-import { DemoStore, GoogleStore, SCOPES, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, NOT_CONFIGURED, createStore, KEY_FILE, checkGrantedScopes, assertApiUrl, googleFetch, StoreError, GoogleApiError } from '../site/js/store.mjs';
-import { createUserKey, unwrapUserKey, isEncrypted } from '../site/js/crypto.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
-import { toCSV, summarise } from '../site/js/results.mjs';
-import { config } from '../site/js/config.js';
+import { DemoStore, GoogleStore, SCOPES, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, NOT_CONFIGURED, createStore, KEY_FILE, checkGrantedScopes, assertApiUrl, googleFetch, StoreError, GoogleApiError } from '../site/api/latest/store.mjs';
+import { createUserKey, unwrapUserKey, isEncrypted } from '../site/api/latest/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
+import { toCSV, summarise } from '../site/api/latest/results.mjs';
+import { config } from '../site/api/latest/config.js';
 
 const PASS = 'test passphrase (synthetic)';
 

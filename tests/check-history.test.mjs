@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { main, openHistory } from '../site/js/check-page.mjs';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
-import { GoogleStore } from '../site/js/store.mjs';
-import { createUserKey } from '../site/js/crypto.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
+import { GoogleStore } from '../site/api/latest/store.mjs';
+import { createUserKey } from '../site/api/latest/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
 import { questions } from './helpers.mjs';
 
 const passphrase = 'synthetic check history test';
@@ -120,7 +120,7 @@ test('Check: a pending sign-in blocks switches and the next mode clears all answ
 });
 
 test('R6-04: the original check lists saved dates in words, as the rest of the site does; what is stored is unchanged', async () => {
-  const { renderHistory, checkDate, checkDay, toCSV } = await import('../site/js/results.mjs');
+  const { renderHistory, checkDate, checkDay, toCSV } = await import('../site/api/latest/results.mjs');
   class El {
     children = [];
     constructor(tag, doc) { this.tag = tag; this.ownerDocument = doc; }

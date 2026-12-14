@@ -1,0 +1,136 @@
+# The API layout: versioned code other sites can use
+
+A guide to how this site publishes its reusable code at `/api/`, written so that any static site can follow the same layout. It follows the conventions of pki.sgit.ai's `lib/` (one rule, a manifest per version, an index of versions) and the storyboards API's code immutability policy (a released folder is never edited; a change is a new version).
+
+## The one rule
+
+**Anything named `latest` moves; everything else is written once and never changed.**
+
+## The folders
+
+```
+site/api/
+  index.html            a short page for people: what is here, how to pin, latest moves
+  index.json            every version, its status, and the sha256 of each released manifest
+  latest/               a byte copy of the newest version folder (this site's pages import from here)
+  v0/
+    v0.1/               released: frozen for ever
+      manifest.json     every file's bytes, sha256 and SRI hash, and an import map with integrity
+      notes/release.md  what is in this version, and what changed since the last one
+      notes/security.md what to know about its security
+      store.mjs, drive-store.mjs, crypto.mjs, ...   the modules
+      config.js         the template's default configuration
+      data/             questions.json, questions.schema.json, body-map.json
+      g17/v0.9.0/       the version's own copy of the G17 Google library, byte for byte
+    v0.2/               in progress: started as a byte copy of v0.1, edited since; no manifest.json yet
+```
+
+The levels are the owner's: `/api/v0/` is the release line (breaking changes between lines), `/api/v0/v0.1/` an exact version. Only one version, the newest, may be in progress at a time.
+
+### Self-contained versions
+
+Every version folder holds everything it imports: its modules, its data files and its own copy of each library it uses (here G17, at `g17/v0.9.0/`). Every import and `new URL('./data/...', import.meta.url)` is relative and stays inside the folder; `node tools/api-release.mjs check` fails if one climbs out. So a pinned folder works from a page at any depth on this site, and from another site, and two versions never share a file.
+
+A version is independent of every other: v0.2 is a copy of v0.1's files, not an import of them. When v0.2 is released, a page pinned to v0.1 still gets v0.1's bytes.
+
+## The flow
+
+1. **Release.** `node tools/api-release.mjs release v0.2 --notes "what changed"` writes `notes/release.md` (your words, and the list of files changed since the last release), `notes/security.md` (optional `--security "..."`), then `manifest.json`. From that moment the folder is frozen.
+2. **Start the next one.** `node tools/api-release.mjs start v0.3` copies the newest release to the next folder, drops its manifest, writes `notes/release.md` saying it is in progress, and copies it to `latest/`. New work on the reusable code happens there.
+3. **Edit, then sync.** After every edit to the version in progress, `node tools/api-release.mjs sync` copies it to `latest/` and rewrites `index.json`. Never edit `latest/` itself.
+4. **Check.** `node tools/api-release.mjs check` (run by `tools/check.sh` before every push, and by `tests/api-release.test.mjs`):
+   - every file in every released folder matches its manifest (bytes, sha256, SRI); a changed, added or removed file fails, with "released versions never change, make a new version";
+   - a released manifest still hashes to the sha256 recorded in `index.json`;
+   - `latest/` equals the newest version folder byte for byte (so `latest/` and the version in progress never drift);
+   - `index.json` is what the tool would write;
+   - no module imports from outside its version folder;
+   - the version in progress is reported, with how many files changed since the last release.
+
+All commands take `--api <dir>` to work on a copy (the tests do).
+
+## manifest.json
+
+```json
+{
+ "v": 1,
+ "kind": "health-check/api/v1",
+ "version": "v0.1",
+ "immutable": true,
+ "released": "2026-12-14",
+ "base": "/api/v0/v0.1/",
+ "rule": "anything named latest moves; everything else is written once and never changed",
+ "files": [
+  {
+   "path": "body-score.mjs",
+   "bytes": 9703,
+   "sha256": "c83bc0cdb928a0fda64d7a5357d0d4c317f33b3b1fea437499d9e085324786ef",
+   "sri": "sha384-tWFVl6Rzs8APabY456Ej23CFK0bBWeFQ+TRbL7aAPbvKHROKgHQ4hy3gtu5gCqBI"
+  }
+ ],
+ "importmap": {
+  "imports": { "health-check/": "/api/v0/v0.1/" },
+  "integrity": { "/api/v0/v0.1/body-score.mjs": "sha384-tWFVl6Rzs8APabY456Ej23CFK0bBWeFQ+TRbL7aAPbvKHROKgHQ4hy3gtu5gCqBI" }
+ }
+}
+```
+
+`files` lists every file in the folder but the manifest itself, notes and data included. `importmap.integrity` covers every script.
+
+## index.json
+
+```json
+{
+ "v": 1,
+ "rule": "anything named latest moves; everything else is written once and never changed",
+ "latest": { "path": "/api/latest/", "version": "v0.2", "status": "in progress" },
+ "newest_release": "v0.1",
+ "versions": [
+  { "version": "v0.2", "path": "/api/v0/v0.2/", "status": "in progress" },
+  { "version": "v0.1", "path": "/api/v0/v0.1/", "status": "released", "released": "2026-12-14",
+    "manifest": "/api/v0/v0.1/manifest.json", "manifest_sha256": "..." }
+ ]
+}
+```
+
+## Using it from a page
+
+**Pin an exact version** when the code must not change under you. Import from the exact folder, and give the browser the integrity of each file, from that version's manifest, in an import map:
+
+```html
+<script type="importmap">
+{ "imports": { "health-check/": "https://health-check.template.sovereignweb.site/api/v0/v0.1/" },
+  "integrity": { "https://health-check.template.sovereignweb.site/api/v0/v0.1/store.mjs": "sha384-..." } }
+</script>
+<script type="module">
+  import { createDriveStore } from 'health-check/drive-store.mjs';
+</script>
+```
+
+An inline import map needs a CSP that allows it (a hash in `script-src`); without one, import by the full URL and check the files against the manifest in a test, as this site does for G17 (`verify-release.mjs` checks G17's manifest and each file's SHA-384 before anything imports it, then binds the module map with `<link rel="modulepreload" integrity>`). Another origin also needs the files served with CORS (GitHub Pages sends `Access-Control-Allow-Origin: *`) and that origin in your `script-src` and `connect-src`.
+
+**Take latest** (`/api/latest/`) when you want every change, including the version in progress. This site does that for its own pages: page code in `site/js/` imports `../api/latest/store.mjs` and so on.
+
+## Caching on GitHub Pages
+
+GitHub Pages sends `Cache-Control: max-age=600` for every file, and a browser caches each URL on its own.
+
+- A version folder never changes, so a cached copy is always right, for as long as anyone keeps it. The build (`tools/stamp-assets.mjs`) leaves a released folder byte for byte: a `?v=` inside it would break its manifest's hashes.
+- `latest/` and the version in progress do change. The build versions every reference to them, and every import inside them, with one id per deploy (`?v=<id>`), so a returning browser asks for new URLs all the way down the import graph and never mixes a module from the last deploy with this one. A G17 folder (`g17/vX/`) is never stamped: its URL must stay the one preloaded with integrity.
+- The ten minutes is short enough that a page itself (always revalidated on reload) picks up a deploy quickly; the version stamp does the rest.
+
+## Speed: no waterfall, no flicker
+
+A module graph is discovered one level at a time: the browser learns of `store.mjs` only after parsing `drive-store.mjs`, and so on. The build adds a `<link rel="modulepreload">` to each page for every module its module scripts reach through static imports (same origin only; `import()` is left out unless marked `import(/* preload */ './x.mjs')`, as the visit's entry does for the visit). Each preload has the exact URL the import asks for, `?v=` included, so the module map reuses the download; files in a pinned folder carry their manifest's integrity. `script-src 'self'` already allows it. The visit also starts fetching its questions while G17 is checked, not after.
+
+Measured with Playwright against a local copy of the built site, each response held for 60 ms (median of five loads, time from navigation to the visit's first screen):
+
+| Page | Before | After |
+|---|---|---|
+| /visit/ (rehearsal) | 1,796 ms (about 30 round trips) | 879 ms (about 15) |
+| /google/ | 1,570 ms (about 26) | 690 ms (about 11) |
+
+## What needs a new version
+
+Any change to a file in a released folder: code, data (a question's wording, the body map), notes, a library copy, even a comment or a typo. Make it in the version in progress, sync, and release when ready. Things outside `site/api/` (pages, page code in `site/js/`, styles, documentation, the tools) change freely, without a version.
+
+A breaking change (a renamed export, a changed data format) should start a new release line (`v1/v1.0/`) rather than a new minor version; within a line, keep exports and data formats compatible.

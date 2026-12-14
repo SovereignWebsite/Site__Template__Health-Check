@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run every check the deploy runs (.github/workflows/pages.yml), here, before you push:
-# build, link previews (share-check), quality, HTML validity and accessibility (axe-core).
+# the API's releases (tools/api-release.mjs check), build, link previews (share-check), quality, HTML validity and
+# accessibility (axe-core).
 #   bash tools/check.sh          all checks
 #   bash tools/check.sh --fast   skip accessibility (no browser)
 # Every new page needs its 14 Open Graph and Twitter tags (copy the <head> of an existing page), or share-check fails.
@@ -11,6 +12,7 @@ wf=.github/workflows/pages.yml
 grep -q "SWS_GATE: '1'" "$wf" && export SWS_GATE=1
 grep -q "SWS_OWN_SITE: '1'" "$wf" && export SWS_OWN_SITE=1
 step() { printf '\n== %s\n' "$1"; }
+step api;              node tools/api-release.mjs check   # released versions unchanged, latest = the newest version
 step build;            node .github/ci/build.mjs
 step "link previews";  node .github/ci/share-check.mjs _site
 step quality;          node .github/ci/quality.mjs _site

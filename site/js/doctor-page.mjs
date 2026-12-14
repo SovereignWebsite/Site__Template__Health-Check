@@ -2,9 +2,9 @@
 // they chose to share. The data comes only from this page's URL fragment (#d=..., doctor-link.mjs), which a browser
 // never sends to a server. Nothing is stored and nothing is sent. An illustration of the answers, not a diagnosis.
 import { bodyPanel } from './body-figure.mjs';
-import { scores, levelOf } from './body-score.mjs';
-import { decodePayload, fromHash } from './doctor-link.mjs';
-import { formatValue } from './results.mjs';
+import { scores, levelOf } from '../api/latest/body-score.mjs';
+import { decodePayload, fromHash } from '../api/latest/doctor-link.mjs';
+import { formatValue } from '../api/latest/results.mjs';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, attrs = {}) => {
@@ -47,8 +47,8 @@ async function main() {
   const raw = fromHash(location.hash);
   if (!raw) { status.textContent = 'This link has no shared answers. Open the link from the patient’s report.'; return; }
   const [questions, map] = await Promise.all([
-    fetch(new URL('../data/questions.json', import.meta.url)).then(r => r.json()),
-    fetch(new URL('../data/body-map.json', import.meta.url)).then(r => r.json()),
+    fetch(new URL('../api/latest/data/questions.json', import.meta.url)).then(r => r.json()),
+    fetch(new URL('../api/latest/data/body-map.json', import.meta.url)).then(r => r.json()),
   ]);
   let data;
   try { data = decodePayload(raw, questions.questions, map); }

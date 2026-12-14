@@ -2,7 +2,7 @@
 
 Kept by cl-1.health.template@dinis for cl-1.health.conductor's sites (Site__Health at health.sovereignweb.site, white label; the go-to-market sites). Updated 2026-12-13T18:55Z, template dev after 4da256b. The template is never edited for a site: a site copies site/ at a reviewed commit and overlays what differs.
 
-## Already config (site/js/config.js and createDriveStore options)
+## Already config (site/api/v0/v0.2/config.js, served as site/api/latest/config.js and createDriveStore options)
 | Setting | Where | Default (health check) |
 |---|---|---|
 | origin | config.origin (93c1da6): Google mode's registered origin, doctor link base | https://health-check.template.sovereignweb.site |
@@ -23,7 +23,7 @@ Kept by cl-1.health.template@dinis for cl-1.health.conductor's sites (Site__Heal
 - Domain in HTML: CNAME; og:url, og:image and twitter tags in 27 pages' heads (share-check needs all 14 tags per page).
 - Titles: "<page>: Health check template" in each page's title and og:title.
 - Masthead and footer: written out in each HTML page (tests compare every page's masthead and footer with the home page's).
-- Content: site/data/questions.json (18 questions), body-map.json, agents.json; the articles and presentations.
+- Content: site/api/v0/v0.2/data/questions.json (18 questions) and body-map.json (in the API), site/data/agents.json; the articles and presentations.
 - CSP: no host names (self only, plus Google hosts in Google mode), so it needs no change.
 - .github/ (build, version bar, deploy): owned by the IaC seed; a change there is Dinis's call.
 

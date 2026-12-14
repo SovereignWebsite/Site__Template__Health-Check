@@ -5,7 +5,7 @@ import { mountVisit } from '../site/js/visit.mjs';
 import { samplePanel } from '../site/js/sample-panel.mjs';
 import { profileAnswers } from '../site/js/sample-profiles.mjs';
 import { byVisitDate } from '../site/js/visit-model.mjs';
-import { checkDate } from '../site/js/results.mjs';
+import { checkDate } from '../site/api/latest/results.mjs';
 
 // Dates on screen read "13 Sept 2026, 04:23" (checkDate, R3-02); read day, month (1 to 12) and year back.
 const MONTHS = Array.from({ length: 12 }, (_, m) => checkDate(new Date(2026, m, 15, 12).toISOString()).split(' ')[1]);

@@ -1,7 +1,7 @@
 // Read-only view of inspectStorage(). No storage or key access here. Only the caller can unlock rows.
-import { groupIndex } from './sheet-format.mjs';
-import { isEncrypted } from './crypto.mjs';
-import { download, toCSV, toJSON, checkDate } from './results.mjs';
+import { groupIndex } from '../api/latest/sheet-format.mjs';
+import { isEncrypted } from '../api/latest/crypto.mjs';
+import { download, toCSV, toJSON, checkDate } from '../api/latest/results.mjs';
 
 export function renderInspector(doc, snapshot, { questions, responses = [], live = false, events = [], selectedIndex = null }) {
   const { sheetId, tab, headers, rows, configFile, keyFile, hasKey } = snapshot;

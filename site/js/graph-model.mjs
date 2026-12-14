@@ -1,5 +1,5 @@
 // Local graph of question definitions and conditional edges. The host owns the observations.
-import {validateAnswers} from './questionnaire.mjs'
+import {validateAnswers} from '../api/latest/questionnaire.mjs'
 export const version='sample/2'
 export const labels={sleep_hours:'Duration',sleep_quality:'Sleep quality',wake_rested:'Rested',exercise_days:'Exercise',steps_estimate:'Steps',sitting_hours:'Sitting',fruit_veg_portions:'Fruit & veg',water_glasses:'Water',caffeine_drinks:'Caffeine',meal_pattern:'Meals',alcohol_units:'Alcohol',smoking:'Smoking',screen_time_hours:'Screen time',stress:'Stress',mood:'Mood',energy:'Energy',social_contact:'Contact',outdoor_minutes:'Outdoors'}
 export const regions={'Sleep':'Head','Activity':'Legs','Food and drink':'Centre','Habits':'Hands','Wellbeing':'Chest'}

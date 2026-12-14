@@ -1,5 +1,5 @@
 // Host only. No selection is shared with the report flow or remembered on re-entry.
-import { sections } from './questionnaire.mjs';
+import { sections } from '../api/latest/questionnaire.mjs';
 
 // Opening Digital Me shows every visit and every question at once (Dinis, 13 Dec 2026 ~01:30Z: "pic2 should be the
 // default [all visits and all questions ticked] and in fact why do we need these screens? since it will be much better

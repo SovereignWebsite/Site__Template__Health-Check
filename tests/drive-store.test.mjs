@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions } from './helpers.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
-import { createDriveStore } from '../site/js/drive-store.mjs';
-import { isEncrypted } from '../site/js/crypto.mjs';
-import { CONFIG_FILE, DATA_KEY_FILE, KEY_FILE } from '../site/js/store.mjs';
-import { createUserKey } from '../site/js/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
+import { createDriveStore } from '../site/api/latest/drive-store.mjs';
+import { isEncrypted } from '../site/api/latest/crypto.mjs';
+import { CONFIG_FILE, DATA_KEY_FILE, KEY_FILE } from '../site/api/latest/store.mjs';
+import { createUserKey } from '../site/api/latest/crypto.mjs';
 import { SCOPES, SIGN_IN_SCOPES, generateRecoveryPhrase } from '../site/vendor/g17/v0.9.0/index.mjs';
 
 const [{ response }, { response: another }] = syntheticUsers(questions, 2, 2026);
@@ -262,7 +262,7 @@ test('Drive: Remove older checks in an account with only a wrapped key: a data k
   await first.save(response);
   const data = accounts.get('A');
   const older = await createUserKey(generateRecoveryPhrase(), 'A');
-  const { toRow } = await import('../site/js/store.mjs');
+  const { toRow } = await import('../site/api/latest/store.mjs');
   data.rows[1] = [data.rows[1][0], ...await toRow(questions, response, older.key, data.sheet, { encryptAll: true })];
   delete data.appData[DATA_KEY_FILE];
   data.appData[KEY_FILE] = older.wrapped;
@@ -298,7 +298,7 @@ test('Drive: an older passphrase-wrapped account saves with no passphrase: a new
   const data = accounts.get('A');
   const phrase = generateRecoveryPhrase();
   const older = await createUserKey(phrase, 'A');
-  const { toRow } = await import('../site/js/store.mjs');
+  const { toRow } = await import('../site/api/latest/store.mjs');
   const cells = await toRow(questions, response, older.key, data.sheet, { encryptAll: true });
   data.rows[1] = [data.rows[1][0], ...cells];
   delete data.appData[DATA_KEY_FILE];
@@ -359,7 +359,7 @@ async function freshStart() {
   const data = t.accounts.get('A');
   const phrase = generateRecoveryPhrase();
   const older = await createUserKey(phrase, 'A');
-  const { toRow } = await import('../site/js/store.mjs');
+  const { toRow } = await import('../site/api/latest/store.mjs');
   data.rows[1] = [data.rows[1][0], ...await toRow(questions, response, older.key, data.sheet, { encryptAll: true })];
   delete data.appData[DATA_KEY_FILE];
   data.appData[KEY_FILE] = older.wrapped;
@@ -430,7 +430,7 @@ test('Drive L1: Remove older checks deletes nothing when a later row will not op
 
 test('Drive L1: Remove older checks, several older rows, deleted bottom up and the newer rows kept byte for byte', async () => {
   const { page, data, calls } = await freshStart();
-  const { toRow } = await import('../site/js/store.mjs');
+  const { toRow } = await import('../site/api/latest/store.mjs');
   const older = await createUserKey(generateRecoveryPhrase(), 'A');
   // Older rows at 1, 3 and 4; newer rows at 2 and 5.
   const extra = id => ({ ...response, id });
@@ -448,7 +448,7 @@ test('Drive L1: Remove older checks, several older rows, deleted bottom up and t
 
 test('Drive HC25-1: rows appended or inserted between the first read and the delete leave the indexes right', async () => {
   const { page, data, state, calls } = await freshStart();
-  const { toRow } = await import('../site/js/store.mjs');
+  const { toRow } = await import('../site/api/latest/store.mjs');
   const older = await createUserKey(generateRecoveryPhrase(), 'A');
   // Two checks saved from another tab or device, held back until the delete is about to run.
   const later = [{ ...another, id: crypto.randomUUID() }, { ...another, id: crypto.randomUUID() }];

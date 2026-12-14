@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderInspector } from '../site/js/inspector.mjs';
-import { toCSV, checkDate } from '../site/js/results.mjs';
+import { toCSV, checkDate } from '../site/api/latest/results.mjs';
 import { questions } from './helpers.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
-import { GoogleStore } from '../site/js/store.mjs';
-import { createUserKey } from '../site/js/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
+import { GoogleStore } from '../site/api/latest/store.mjs';
+import { createUserKey } from '../site/api/latest/crypto.mjs';
 
 class Element {
   children = [];

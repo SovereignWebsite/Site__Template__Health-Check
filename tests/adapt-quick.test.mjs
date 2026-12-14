@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions, readJSON } from './helpers.mjs';
-import { quickSet, adaptQuick } from '../site/js/body-score.mjs';
+import { quickSet, adaptQuick } from '../site/api/latest/body-score.mjs';
 
-const map = readJSON('site/data/body-map.json');
+const map = readJSON('site/api/latest/data/body-map.json');
 const base = quickSet(questions, map, 8);
 const ids = list => list.map(e => e.q.id);
 const linked = area => questions.filter(q => (map.questions[q.id] ?? []).some(l => l.area === area)).map(q => q.id);

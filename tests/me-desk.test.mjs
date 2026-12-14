@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readJSON } from './helpers.mjs';
 import { meDesk, changeText, readingsFor } from '../site/js/me-desk.mjs';
 
-const map = readJSON('site/data/body-map.json');
+const map = readJSON('site/api/latest/data/body-map.json');
 
 // A small DOM, enough for the Digital Me desk to build, paint and take clicks; it tracks which element has focus.
 class El {

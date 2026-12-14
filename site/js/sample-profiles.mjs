@@ -2,7 +2,7 @@
 // Pure and deterministic (no DOM, no network, no clock unless one is passed in). Every answer is fictional
 // test data. The profiles describe habits on a simple scale for testing the interface; they are not a health
 // assessment and carry no clinical meaning.
-import { seededRandom, snap } from './synthetic.mjs';
+import { seededRandom, snap } from '../api/latest/synthetic.mjs';
 
 // Which way is "better" for each question, for ordering the sample profiles only (+1 higher, -1 lower).
 export const DIRECTION = {

@@ -1,7 +1,7 @@
 // The questionnaire: build the form from questions.json, check the answers, read them back.
 // validateAnswers is pure (no DOM) so it can be tested in Node; the rest needs a document.
 
-export async function loadQuestions(url = new URL('../data/questions.json', import.meta.url)) {
+export async function loadQuestions(url = new URL('./data/questions.json', import.meta.url)) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`could not load the questions (${r.status})`);
   const data = await r.json();

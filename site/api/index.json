@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "about": "The health check API: reusable modules and data, one folder per version.",
+ "rule": "anything named latest moves; everything else is written once and never changed",
+ "latest": {
+  "path": "/api/latest/",
+  "version": "v0.2",
+  "status": "in progress"
+ },
+ "newest_release": "v0.1",
+ "versions": [
+  {
+   "version": "v0.2",
+   "path": "/api/v0/v0.2/",
+   "status": "in progress"
+  },
+  {
+   "version": "v0.1",
+   "path": "/api/v0/v0.1/",
+   "status": "released",
+   "released": "2026-12-14",
+   "manifest": "/api/v0/v0.1/manifest.json",
+   "manifest_sha256": "7765e2d4f9c994ae77d2e2f10fa7b7354859c74321d07337ea5e9c3539335e3a"
+  }
+ ]
+}

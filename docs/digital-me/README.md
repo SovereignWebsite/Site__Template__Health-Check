@@ -2,7 +2,7 @@
 
 [Schema](schema.json) · [Four complete fictional visits](examples/four-visits.json) · [Fictional visits with gaps](examples/gaps.json) · [Coordination](https://github.com/SovereignWebsite/AgileCell__Platform__ChatGPT/issues/3)
 
-Health Check owns selection. The viewer receives a read-only copy of the confirmed answers for this view. Both fixtures cover all [18 questions](../../site/data/questions.json) across five topics. Fixtures are for development only and the website never loads them.
+Health Check owns selection. The viewer receives a read-only copy of the confirmed answers for this view. Both fixtures cover all [18 questions](../../site/api/latest/data/questions.json) across five topics. Fixtures are for development only and the website never loads them.
 
 ## Host
 

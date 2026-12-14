@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { questions, readJSON } from './helpers.mjs';
 import { bodyPanel, hitShape, regionName, KEY_ORDER, HINT } from '../site/js/body-figure.mjs';
 import { adaptNote, mountBody } from '../site/js/visit-body.mjs';
-import { quickSet, adaptQuick } from '../site/js/body-score.mjs';
+import { quickSet, adaptQuick } from '../site/api/latest/body-score.mjs';
 
-const map = readJSON('site/data/body-map.json');
+const map = readJSON('site/api/latest/data/body-map.json');
 
 // A small DOM: enough for bodyPanel to build, draw and take keys and clicks.
 class El {

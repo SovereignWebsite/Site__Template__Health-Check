@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions } from './helpers.mjs';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
-import { createDriveStore } from '../site/js/drive-store.mjs';
-import { GoogleStore, DemoStore, KEY_FILE, CONFIG_FILE, headerRow } from '../site/js/store.mjs';
-import { createUserKey, isEncrypted } from '../site/js/crypto.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
+import { createDriveStore } from '../site/api/latest/drive-store.mjs';
+import { GoogleStore, DemoStore, KEY_FILE, CONFIG_FILE, headerRow } from '../site/api/latest/store.mjs';
+import { createUserKey, isEncrypted } from '../site/api/latest/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
 
 const [{ person, response }, { response: second }] = syntheticUsers(questions, 2, 2026);
 

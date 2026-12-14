@@ -1,11 +1,11 @@
 import {samples} from './dashboard.mjs'
-import {syntheticUsers} from './synthetic.mjs'
+import {syntheticUsers} from '../api/latest/synthetic.mjs'
 import {reflection} from './reflection.mjs'
 import {initial,revise,template,restore,graphOf,decide,stateLabel,valid,regions} from './graph-model.mjs'
 import {canvas} from './graph-canvas.mjs'
 import {selection,project,portrait} from './digital-me.mjs'
-import {formatValue} from './results.mjs'
-import {rangeHint} from './questionnaire.mjs'
+import {formatValue} from '../api/latest/results.mjs'
+import {rangeHint} from '../api/latest/questionnaire.mjs'
 
 export function adaptive({doc,h,questions,answers,previous={},change,fixed,sample,tools,entry=doc.location?.hash}){
  const box=(cls,...xs)=>h('div',{class:cls},...xs)

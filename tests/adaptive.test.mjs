@@ -110,7 +110,7 @@ test('editor adds a question, connects it, replays it and reverts the graph with
 })
 test('the three example visits distinguish sleep quality from waking rested without adding hidden observations',async()=>{
  const {samples}=await import('../site/js/dashboard.mjs')
- const {syntheticUsers}=await import('../site/js/synthetic.mjs')
+ const {syntheticUsers}=await import('../site/api/latest/synthetic.mjs')
  const series=samples.slice(-3).map((p,i)=>({
   answers:{...syntheticUsers(questions,1,2026+i)[0].response.answers,...p.answers},
   ids:['sleep_hours','sleep_quality','wake_rested','energy','exercise_days','water_glasses','screen_time_hours']

@@ -28,7 +28,7 @@
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, decryptField, isEncrypted, importDataKey } from './crypto.mjs';
-import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from '../vendor/g17/v0.9.0/index.mjs';
+import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.9.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
@@ -234,7 +234,7 @@ export class DemoStore {
 }
 
 // GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.9.0,
-// vendored byte for byte in ../vendor/g17/v0.9.0/ (its manifest.json is checked by tests/vendor.test.mjs).
+// vendored byte for byte in ./g17/v0.9.0/ (its manifest.json is checked by tests/vendor.test.mjs).
 //
 // What G17 does here:
 // - token.mjs createSession: the GIS token model, the token inside G17's closure (never on this object), sign-in

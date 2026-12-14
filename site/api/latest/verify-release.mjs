@@ -8,7 +8,7 @@
 // verifying only the modules the site calls would let an unpinned file into the module graph. The files come from
 // this site, not from Google, and the rehearsal makes no Google calls. Loading gmail.mjs sends nothing: no page
 // calls createGmail or asks for a Gmail scope.
-const root = new URL('../vendor/g17/v0.9.0/', import.meta.url);
+const root = new URL('./g17/v0.9.0/', import.meta.url);
 const pin = '4ba2a6798bfc194e69150b4f7b13c29fddfc796bd2551621ee10440f035c8bde';
 const failure = () => { throw Error('Could not verify the Google library.'); };
 

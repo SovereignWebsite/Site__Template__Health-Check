@@ -1,15 +1,15 @@
 // The visit lives in one tab. Network operations always start from a button.
-import { config as siteConfig } from './config.js';
+import { config as siteConfig } from '../api/latest/config.js';
 import { dashboard, heroOrder, samples, checkSummary } from './dashboard.mjs';
-import { forgetDevice, rememberSignIn, signInRemembered } from './device.mjs';
+import { forgetDevice, rememberSignIn, signInRemembered } from '../api/latest/device.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
-import { sections, validateAnswers, rangeHint } from './questionnaire.mjs';
-import { formatValue, download, toJSON, checkDate } from './results.mjs';
-import { syntheticUsers } from './synthetic.mjs';
-import { createDriveStore, DriveStoreError } from './drive-store.mjs';
-import { createRehearsal } from './rehearsal.mjs';
+import { sections, validateAnswers, rangeHint } from '../api/latest/questionnaire.mjs';
+import { formatValue, download, toJSON, checkDate } from '../api/latest/results.mjs';
+import { syntheticUsers } from '../api/latest/synthetic.mjs';
+import { createDriveStore, DriveStoreError } from '../api/latest/drive-store.mjs';
+import { createRehearsal } from '../api/latest/rehearsal.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
-import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL, KINDS } from './doctor-link.mjs';
+import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL, KINDS } from '../api/latest/doctor-link.mjs';
 import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions, realData } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
@@ -18,7 +18,7 @@ import { samplePanel } from './sample-panel.mjs';
 import { mountLayout } from './visit-layout.mjs';
 import { meDesk } from './me-desk.mjs';
 import { mountBody } from './visit-body.mjs';
-import { kindsFor } from './body-score.mjs';
+import { kindsFor } from '../api/latest/body-score.mjs';
 const PRODUCT = siteConfig.productName || 'Health check'; // config.productName: a site's own name in UI strings
 
 // Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay

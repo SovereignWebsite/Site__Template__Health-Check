@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { main } from '../site/js/check-page.mjs';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
 import { questions } from './helpers.mjs';
 
 test('Check exposes read-only access and unlocking before the form', () => {

@@ -1,6 +1,6 @@
 // All statements use only the selected projection. No extra reads or diagnosis.
 import {labels,stateLabel} from './graph-model.mjs'
-import {formatValue} from './results.mjs'
+import {formatValue} from '../api/latest/results.mjs'
 const companions={
  sleep_hours:['sleep_quality','wake_rested','energy'],sleep_quality:['wake_rested','sleep_hours'],wake_rested:['sleep_quality','energy'],
  exercise_days:['steps_estimate','energy'],steps_estimate:['exercise_days','energy'],sitting_hours:['exercise_days','screen_time_hours'],

@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
-import { createDriveStore } from '../site/js/drive-store.mjs';
-import { GoogleStore } from '../site/js/store.mjs';
-import { createUserKey, isEncrypted } from '../site/js/crypto.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
+import { createDriveStore } from '../site/api/latest/drive-store.mjs';
+import { GoogleStore } from '../site/api/latest/store.mjs';
+import { createUserKey, isEncrypted } from '../site/api/latest/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
 import { reportText } from '../site/js/visit-model.mjs';
-import { formatValue } from '../site/js/results.mjs';
+import { formatValue } from '../site/api/latest/results.mjs';
 import { questions } from './helpers.mjs';
 
 const driveStore = demo => createDriveStore({ clientId: demo.driveClientId, questions, env: demo.driveEnv });
@@ -138,7 +138,7 @@ test('Rehearsal: a generated series can be inspected under Advanced, alongside a
 // Round 1, R1-02 (screen only): ratings read "3 out of 5" in the visit, while the text written to the shared report
 // in Drive stays byte for byte as it was, until Dinis decides what that file says.
 test('Report: ratings read "out of 5" on screen; the Drive report text is unchanged', async () => {
-  const { formatValue } = await import('../site/js/results.mjs');
+  const { formatValue } = await import('../site/api/latest/results.mjs');
   const q = id => questions.find(x => x.id === id);
   assert.equal(formatValue(q('sleep_quality'), 3), '3 out of 5');
   assert.equal(formatValue(q('sleep_hours'), 8), '8 hours');

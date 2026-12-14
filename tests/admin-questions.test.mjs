@@ -4,11 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderQuestions } from '../site/js/admin-questions.mjs';
-import { quickSet } from '../site/js/body-score.mjs';
+import { quickSet } from '../site/api/latest/body-score.mjs';
 
 const read = p => readFileSync(new URL(`../site/${p}`, import.meta.url), 'utf8');
-const { questions } = JSON.parse(read('data/questions.json'));
-const map = JSON.parse(read('data/body-map.json'));
+const { questions } = JSON.parse(read('api/latest/data/questions.json'));
+const map = JSON.parse(read('api/latest/data/body-map.json'));
 
 function fakeDoc() {
   const byId = new Map();

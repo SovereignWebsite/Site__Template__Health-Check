@@ -4,11 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDeviceStorage, questions } from './helpers.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
-import { createRehearsal } from '../site/js/rehearsal.mjs';
-import { createDriveStore } from '../site/js/drive-store.mjs';
-import { config } from '../site/js/config.js';
-import { forgetDevice, rememberSignIn, signInRemembered, SIGNED_IN_FLAG, IDLE_DAYS } from '../site/js/device.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
+import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
+import { createDriveStore } from '../site/api/latest/drive-store.mjs';
+import { config } from '../site/api/latest/config.js';
+import { forgetDevice, rememberSignIn, signInRemembered, SIGNED_IN_FLAG, IDLE_DAYS } from '../site/api/latest/device.mjs';
 
 const [{ response }] = syntheticUsers(questions, 1, 2026);
 const error = code => e => e.code === code;

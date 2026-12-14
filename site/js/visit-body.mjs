@@ -4,7 +4,7 @@
 // Entries for where it hurts are held here for the draft; a confirmed save writes them to their own spreadsheet
 // (pain-store.mjs, Dinis 13 Dec 2026), never into the answers sheet, which keeps exactly its 18 answer columns.
 import { bodyPanel } from './body-figure.mjs';
-import { quickSet, adaptQuick } from './body-score.mjs';
+import { quickSet, adaptQuick } from '../api/latest/body-score.mjs';
 
 // The line under the pain form after a change (R8-02): what the change did to the quick check, in words that are true
 // for that entry. Nothing added: say what already asks about the area, or that nothing does.
@@ -71,7 +71,7 @@ export function mountBody(doc, questions, opts = {}) {
   };
   if (!paper || !fetcher) return api;
   doc.getElementById('digital-me-body')?.remove();
-  fetcher.call(doc.defaultView, new URL('../data/body-map.json', import.meta.url), { credentials: 'omit' })
+  fetcher.call(doc.defaultView, new URL('../api/latest/data/body-map.json', import.meta.url), { credentials: 'omit' })
     .then(r => r.ok ? r.json() : Promise.reject(Error('body map'))).then(loaded => {
       map = loaded;
       areaIds = map.areas.map(a => a.id);

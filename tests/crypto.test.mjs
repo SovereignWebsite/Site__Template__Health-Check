@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createUserKey, unwrapUserKey, createDataKey, importDataKey, migrateUserKey, encryptField, decryptField, isEncrypted, checkPassphrase, keyWrapData, cellData,
   PBKDF2_ITERATIONS, PBKDF2_MIN_ITERATIONS, PBKDF2_MAX_ITERATIONS, MIN_PASSPHRASE_LENGTH, KEY_WRAP_CONTEXT,
-} from '../site/js/crypto.mjs';
+} from '../site/api/latest/crypto.mjs';
 
 const PASS = 'test passphrase (synthetic)';
 const OWNER = 'demo';

@@ -6,11 +6,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { questions } from './helpers.mjs';
-import { GoogleStore, StoreError, profilePhoto, PHOTO_HOST, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE, DATA_KEY_FILE, storeFiles } from '../site/js/store.mjs';
-import { createUserKey, unwrapUserKey, createDataKey, isEncrypted } from '../site/js/crypto.mjs';
-import { syntheticUsers } from '../site/js/synthetic.mjs';
-import { config } from '../site/js/config.js';
-import { createDriveStore } from '../site/js/drive-store.mjs';
+import { GoogleStore, StoreError, profilePhoto, PHOTO_HOST, SIGN_IN_SCOPES, DRIVE_SCOPES, API_HOSTS, KEY_FILE, CONFIG_FILE, DATA_KEY_FILE, storeFiles } from '../site/api/latest/store.mjs';
+import { createUserKey, unwrapUserKey, createDataKey, isEncrypted } from '../site/api/latest/crypto.mjs';
+import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
+import { config } from '../site/api/latest/config.js';
+import { createDriveStore } from '../site/api/latest/drive-store.mjs';
 
 const PASS = 'test passphrase (synthetic)';
 const APPDATA = DRIVE_SCOPES[0], FILE = DRIVE_SCOPES[1];
@@ -176,7 +176,7 @@ test('the token goes only to the two API hosts, over https, and is held in memor
     const lines = readFileSync(join(dir, f), 'utf8').split('\n').filter((line) => storage.test(line));
     assert.deepEqual(lines, uses[f] ?? [], f);
   }
-  const site = readFileSync(fileURLToPath(new URL('../site/js/store.mjs', import.meta.url)), 'utf8');
+  const site = readFileSync(fileURLToPath(new URL('../site/api/latest/store.mjs', import.meta.url)), 'utf8');
   const calls = site.split('\n').filter((line) => line.includes('createSession('));
   assert.equal(calls.length, 1);
   assert.doesNotMatch(calls[0], /remember/, 'the health check never turns on remember');
@@ -197,11 +197,11 @@ test('the site refuses a port or user info on an API host, and so does G17 itsel
   assert.equal(fake.log.fetches.length, 0);
   // The site checks every address GoogleStore and G17's modules send the token to (assertApiUrl, wired as the
   // session's fetch for createAppData and createSheets).
-  const { assertApiUrl } = await import('../site/js/store.mjs');
+  const { assertApiUrl } = await import('../site/api/latest/store.mjs');
   for (const bad of ['https://www.googleapis.com:8443/x', 'https://user@sheets.googleapis.com/x', 'https://oauth2.googleapis.com/token', 'https://accounts.google.com/gsi/x', 'http://www.googleapis.com/x']) {
     assert.throws(() => assertApiUrl(bad), (e) => e.code === 'host_refused', bad);
   }
-  const store = readFileSync(fileURLToPath(new URL('../site/js/store.mjs', import.meta.url)), 'utf8');
+  const store = readFileSync(fileURLToPath(new URL('../site/api/latest/store.mjs', import.meta.url)), 'utf8');
   assert.match(store, /fetch: \(url, init\) => \{ assertApiUrl\(url\); return s\.fetch\(url, init\); \}/);
 });
 
@@ -512,14 +512,14 @@ test('the reuse options refuse what would mix sites or loosen checks by mistake'
 
 test('the site origin is one setting: Google mode and the doctor link both follow config.origin', async () => {
   const { liveOrigin } = await import('../site/js/visit-config.mjs');
-  const { DOCTOR_URL } = await import('../site/js/doctor-link.mjs');
+  const { DOCTOR_URL } = await import('../site/api/latest/doctor-link.mjs');
   assert.equal(config.origin, 'https://health-check.template.sovereignweb.site');
   assert.equal(liveOrigin, config.origin);
   assert.equal(DOCTOR_URL, `${config.origin}/doctor/`);
 });
 
 test('config.origin is checked once: https and a host name only', async () => {
-  const { siteOrigin } = await import('../site/js/site-origin.mjs');
+  const { siteOrigin } = await import('../site/api/latest/site-origin.mjs');
   assert.equal(siteOrigin(config), 'https://health-check.template.sovereignweb.site');
   for (const bad of ['https://health.sovereignweb.site/', 'http://health.sovereignweb.site', 'https://health.sovereignweb.site:8443', 'https://health.sovereignweb.site/x', 'https://localhost', '', undefined])
     assert.throws(() => siteOrigin({ origin: bad }), String(bad));
@@ -572,13 +572,13 @@ test('a site without sharing (config.sharing false) refuses to share; the templa
   await g.signIn(); await g.grantDrive({ create: false });
   await assert.rejects(g.shareSnapshot({ recipient: 'x@example.invalid', text: 't' }), (e) => e.code === 'disabled');
   // The module graph: store.mjs and drive-store.mjs no longer import report-file.mjs statically.
-  for (const f of ['store.mjs', 'drive-store.mjs']) assert.doesNotMatch(readFileSync(new URL(`../site/js/${f}`, import.meta.url), 'utf8'), /^import[^;]*report-file/m, f);
+  for (const f of ['store.mjs', 'drive-store.mjs']) assert.doesNotMatch(readFileSync(new URL(`../site/api/latest/${f}`, import.meta.url), 'utf8'), /^import[^;]*report-file/m, f);
 });
 
 test('config.productName names the product in UI strings; the health check is the default', () => {
   assert.equal(config.productName, 'Health check');
-  for (const f of ['meter.mjs', 'sheet-format.mjs', 'visit-model.mjs', 'visit.mjs']) {
-    const src = readFileSync(new URL(`../site/js/${f}`, import.meta.url), 'utf8');
+  for (const f of ['js/meter.mjs', 'api/latest/sheet-format.mjs', 'js/visit-model.mjs', 'js/visit.mjs']) {
+    const src = readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8');
     assert.match(src, /const PRODUCT = (?:config|siteConfig)\.productName \|\| 'Health check';/, f);
     assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ''), /'[^']*\bHealth check\b(?! pains)[^']*'(?<!'Health check')/, `${f}: no product name left in a string`);
   }

@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions, readJSON } from './helpers.mjs';
-import { scores, badness, levelOf, mergeMap, quickSet, kindsFor, areasFor, areaLabel, readableIds } from '../site/js/body-score.mjs';
-import { PAIR_IDS } from '../site/js/pain-store.mjs';
+import { scores, badness, levelOf, mergeMap, quickSet, kindsFor, areasFor, areaLabel, readableIds } from '../site/api/latest/body-score.mjs';
+import { PAIR_IDS } from '../site/api/latest/pain-store.mjs';
 
 const PAIRS = ['shoulders', 'arms', 'elbows', 'wrists_hands', 'hips', 'knees', 'ankles_feet'];
 const SIDES = ['left_shoulder', 'right_shoulder', 'left_arm', 'right_arm', 'left_elbow', 'right_elbow', 'left_wrist_hand',
     'right_wrist_hand', 'left_hip', 'right_hip', 'left_knee', 'right_knee', 'left_ankle_foot', 'right_ankle_foot'];
 
-const map = readJSON('site/data/body-map.json');
+const map = readJSON('site/api/latest/data/body-map.json');
 const q = id => questions.find(x => x.id === id);
 
 test('Body map: the exact shape, every question linked to known areas, every area reachable', () => {

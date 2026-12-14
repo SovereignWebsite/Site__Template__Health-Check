@@ -1,0 +1,970 @@
+// Where a person's answers live. One interface, two back ends:
+//
+//   signIn()            -> { email, name, picture }   one consent: who you are and Drive (openid email profile,
+//                       drive.appdata, drive.file), so the first Save needs no second pop-up (Dinis, 13 Dec 2026)
+//   grantDrive()        sets up Drive with the access sign-in granted; asks Google only when it is not held yet (after
+//                       an automatic sign-in, or when Drive was declined); call it from a user action, such as Save
+//   signOut()
+//   keyOwner            what the wrapped key is bound to: the Google account's sub, or "demo"
+//   sheetId             what each encrypted cell is bound to: the spreadsheet id, or "demo"
+//   useKey(cryptoKey)   the person's unwrapped user key, kept in memory only
+//   saveResponse(resp)  resp = { id, savedAt, label, answers: { <question id>: value } }
+//   listResponses()     -> [resp], confidential answers decrypted when the key is in memory
+//   inspectStorage()    the stored table and file names, without unlocking answers or returning key material
+//   saveKey(blob)       the WRAPPED user key (from crypto.mjs), never the clear key (the original check and demo)
+//   loadKey()           -> blob or null
+//   GoogleStore only, for the Google visit (no passphrase): loadDataKey() -> non-extractable key or null,
+//   saveDataKey(record) writes the data key record once, retireWrappedKey() removes the older wrapped key after migration
+//
+// DemoStore is an in-memory twin of what GoogleStore will write: a spreadsheet (a header row, then one row per
+// response) and the Drive app data folder (named files). It uses no browser storage of any kind: everything lives
+// in this page's memory and is gone when the page is closed or reloaded.
+//
+// GoogleStore writes the same sheet and app data files to the person's own Google account, through the vendored G17
+// library (below). It throws "not configured" while config.clientId is empty.
+//
+// Every error here is a StoreError with a short `code` (and, for an answer from Google, its HTTP `status`).
+
+import { formatting } from './sheet-format.mjs';
+import { validateAnswers } from './questionnaire.mjs';
+import { encryptField, decryptField, isEncrypted, importDataKey } from './crypto.mjs';
+import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.9.0/index.mjs';
+
+const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
+const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
+// The only five scopes this site may ever hold.
+export const SCOPES = Object.freeze(['openid', 'email', 'profile', DRIVE_APPDATA, DRIVE_FILE]);
+// Who you are.
+export const IDENTITY_SCOPES = Object.freeze(['openid', 'email', 'profile']);
+// The app data folder and the files this app makes.
+export const DRIVE_SCOPES = Object.freeze([DRIVE_APPDATA, DRIVE_FILE]);
+// Asked for at sign-in, in one consent (Dinis, 13 Dec 2026 ~10:44Z: "let's just ask what is needed once"): who you
+// are and Drive, exactly the five scopes above and no other.
+export const SIGN_IN_SCOPES = Object.freeze([...IDENTITY_SCOPES, ...DRIVE_SCOPES]);
+// The only hosts the access token is ever sent to.
+export const API_HOSTS = Object.freeze(['www.googleapis.com', 'sheets.googleapis.com']);
+export const NOT_CONFIGURED = "not configured: needs the site's own OAuth client";
+
+export class StoreError extends Error {
+  constructor(message, { code = 'store_error', status } = {}) {
+    super(message);
+    this.name = 'StoreError';
+    this.code = code;
+    if (status !== undefined) this.status = status;
+  }
+}
+// An error answer from a Google API: keeps the HTTP status and Google's own message.
+export class GoogleApiError extends StoreError {
+  constructor(status, googleMessage, path) {
+    super(`Google answered ${status} for ${path}${googleMessage ? `: ${googleMessage}` : ''}`, { code: 'google_api', status });
+    this.name = 'GoogleApiError';
+    this.googleMessage = googleMessage || '';
+    this.path = path;
+  }
+}
+
+// Google may name the email and profile scopes by their long form in a token response.
+const SCOPE_ALIASES = Object.freeze({
+  'https://www.googleapis.com/auth/userinfo.email': 'email',
+  'https://www.googleapis.com/auth/userinfo.profile': 'profile',
+});
+const DRIVE_NAMES = Object.freeze({ [DRIVE_APPDATA]: 'the app data folder (drive.appdata)', [DRIVE_FILE]: 'files this app makes (drive.file)' });
+
+// Check the scopes a token response says were granted. Refuses any scope beyond the five allowed, and any scope that
+// was asked for but not granted. Returns the granted scopes, in their short names.
+export function checkGrantedScopes(granted, needed) {
+  const list = String(granted || '').split(/\s+/).filter(Boolean).map((x) => SCOPE_ALIASES[x] || x);
+  const extra = list.filter((x) => !SCOPES.includes(x));
+  if (extra.length) throw new StoreError(`Google granted more than this site may hold (${extra.join(', ')}); the token was refused`, { code: 'scope_refused' });
+  const missing = needed.filter((x) => !list.includes(x));
+  if (missing.length) {
+    const named = missing.map((x) => DRIVE_NAMES[x] || x).join(' and ');
+    throw new StoreError(`Google did not grant access to ${named}. Nothing was saved. Please try again and allow it on Google's consent screen.`, { code: 'scope_missing' });
+  }
+  return [...new Set(list)];
+}
+
+// Refuse any address the token must not go to: only https on the two Google API hosts, no port, no user info.
+export function assertApiUrl(url) {
+  let u;
+  try { u = new URL(url); } catch { throw new StoreError('not a valid address for a Google API call', { code: 'host_refused' }); }
+  if (u.protocol !== 'https:' || !API_HOSTS.includes(u.hostname) || u.port !== '' || u.username !== '' || u.password !== '') {
+    throw new StoreError(`the access token is only sent to ${API_HOSTS.map((h) => `https://${h}`).join(' and ')}; refused ${u.origin}`, { code: 'host_refused' });
+  }
+  return u;
+}
+
+// The one place the access token is sent. fetchImpl is for tests.
+export async function googleFetch(token, url, init = {}, fetchImpl = globalThis.fetch) {
+  const u = assertApiUrl(url);
+  if (!token) throw new StoreError('sign in first', { code: 'not_signed_in' });
+  const r = await fetchImpl(u.href, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
+  const type = r.headers.get('content-type') || '';
+  if (!r.ok) {
+    let message = '';
+    try { if (type.includes('json')) message = (await r.json())?.error?.message || ''; else message = (await r.text()).slice(0, 200); } catch { /* no body */ }
+    throw new GoogleApiError(r.status, message, u.pathname);
+  }
+  return type.includes('json') ? r.json() : r.text();
+}
+// App data names, per site. Several sites may share one Google sign-in client, and so one Drive app data folder, each
+// keeping its own data (Dinis, 13 Dec 2026: one Google sign-in across the health sites): config.storePrefix names a
+// site's files. The default is the health check's, so its names are unchanged.
+export const STORE_PREFIX = 'health-check';
+export function storeFiles(prefix = STORE_PREFIX) {
+  // A last segment "data" or "pains" would make one site's names another's: prefix P-data has the key file
+  // P-data-key.json, which is site P's data key; P-pains has P-pains-config.json, site P's pains pointer (review M1).
+  if (typeof prefix !== 'string' || prefix.length > 40 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prefix) || /(?:^|-)(?:data|pains)$/.test(prefix)) {
+    throw new StoreError('the store prefix must be lower case letters, digits and single hyphens, at most 40, not ending in data or pains', { code: 'configuration' });
+  }
+  return Object.freeze({ key: `${prefix}-key.json`, dataKey: `${prefix}-data-key.json`, config: `${prefix}-config.json`, painConfig: `${prefix}-pains-config.json` });
+}
+const DEFAULT_FILES = storeFiles();
+export const KEY_FILE = DEFAULT_FILES.key;
+// The Google visit's data key record (crypto.mjs createDataKey): the clear key, kept only in Drive app data.
+export const DATA_KEY_FILE = DEFAULT_FILES.dataKey;
+export const CONFIG_FILE = DEFAULT_FILES.config;
+export const SHEET_TAB = 'responses';
+export const FIXED_COLUMNS = Object.freeze(['response_id', 'saved_at', 'label']);
+// Where it hurts (Dinis, 13 Dec 2026: "Yes pain is saved on the sheet ... think of them as a distributed database"):
+// a second spreadsheet made by this app, its pointer in app data, one row per entry. The answers sheet is unchanged.
+// G17 makes one tab ("data") per spreadsheet, so the entries live in their own file rather than a second tab.
+export const PAIN_CONFIG_FILE = DEFAULT_FILES.painConfig;
+export const PAIN_TITLE = 'Health check pains';
+export const PAIN_COLUMNS = Object.freeze(['check_id', 'saved_at', 'entry', 'area', 'level', 'kind']);
+
+export const headerRow = (questions) => [...FIXED_COLUMNS, ...questions.map((q) => q.id)];
+
+// One response to one sheet row. Confidential answers become ciphertext cells, bound to the sheet, the response id
+// and the question id; the rest stay clear.
+export async function toRow(questions, resp, key, sheet, { encryptAll = false } = {}) {
+  const cells = [resp.id, resp.savedAt, resp.label || ''];
+  for (const q of questions) {
+    const v = resp.answers?.[q.id];
+    if (v === undefined || v === null || v === '') { cells.push(''); continue; }
+    if (encryptAll || q.confidential) {
+      if (!key) throw new StoreError('confidential answers need the user key: unlock or create it first', { code: 'key_needed' });
+      cells.push(await encryptField(key, { sheet, responseId: String(resp.id), fieldId: q.id }, v));
+    } else if (q.type === 'boolean') cells.push(v ? 'yes' : 'no');
+    else cells.push(v);
+  }
+  return cells;
+}
+
+const clearValue = (q, cell) => {
+  if (cell === '' || cell === undefined || cell === null) return null;
+  if (q.type === 'boolean') return cell === true || cell === 'yes' || cell === 'TRUE';
+  if (q.type === 'number' || q.type === 'scale') return Number(cell);
+  return String(cell);
+};
+
+// One sheet row back to a response. Without the key, confidential answers are listed in `locked`.
+export async function fromRow(questions, header, row, key, sheet) {
+  const at = (name) => row[header.indexOf(name)];
+  const resp = { id: at('response_id'), savedAt: at('saved_at'), label: at('label') || '', answers: {}, locked: [] };
+  for (const q of questions) {
+    const i = header.indexOf(q.id);
+    const cell = i < 0 ? '' : row[i];
+    // A visit encrypts every answer. Older checks in this same sheet encrypt only flagged cells.
+    if (isEncrypted(cell)) {
+      if (key) resp.answers[q.id] = await decryptField(key, { sheet, responseId: String(resp.id), fieldId: q.id }, cell);
+      else { resp.answers[q.id] = null; resp.locked.push(q.id); }
+    } else resp.answers[q.id] = clearValue(q, cell);
+  }
+  return resp;
+}
+
+export class DemoStore {
+  constructor({ questions } = {}) {
+    if (!Array.isArray(questions)) throw new StoreError('DemoStore needs the questions', { code: 'bad_setup' });
+    this.mode = 'demo';
+    this.questions = questions;
+    this.user = null;
+    this.key = null;
+    this.sheet = { title: 'Health check responses (demo twin)', tab: SHEET_TAB, values: [] };
+    this.appData = new Map(); // file name -> JSON text, as in the Drive app data folder
+    this.driveGranted = false;
+  }
+  get sheetId() { return 'demo'; }
+  get keyOwner() { return 'demo'; }
+  #needUser() { if (!this.user) throw new StoreError('sign in first', { code: 'not_signed_in' }); }
+  #needDrive() { this.#needUser(); if (!this.driveGranted) throw new StoreError('Drive access is needed first: it is asked for when you save', { code: 'drive_not_granted' }); }
+  async signIn() {
+    this.user = { email: 'synthetic.user@example.invalid', name: 'Demo user (synthetic)', synthetic: true };
+    if (this.sheet.values.length === 0) this.sheet.values.push(headerRow(this.questions));
+    return { ...this.user };
+  }
+  // The twin of the later Drive grant: nothing to ask in demo mode.
+  async grantDrive() { this.#needUser(); this.driveGranted = true; return [...DRIVE_SCOPES]; }
+  async signOut() { this.user = null; this.key = null; this.driveGranted = false; }
+  useKey(key) { this.key = key; }
+  async saveResponse(resp) {
+    this.#needDrive();
+    const row = await toRow(this.questions, resp, this.key, this.sheetId);
+    this.sheet.values.push(row);
+    return { updatedRange: `${SHEET_TAB}!A${this.sheet.values.length}` };
+  }
+  async listResponses() {
+    this.#needUser();
+    if (!this.driveGranted) return [];
+    const [header, ...rows] = this.sheet.values;
+    const out = [];
+    for (const row of rows) out.push(await fromRow(this.questions, header, row, this.key, this.sheetId));
+    return out;
+  }
+  async saveKey(blob) {
+    this.#needDrive();
+    if (!blob || !blob.wrappedKey) throw new StoreError('only a wrapped key may be saved', { code: 'key_not_wrapped' });
+    this.appData.set(KEY_FILE, JSON.stringify(blob));
+  }
+  async loadKey() {
+    this.#needDrive();
+    const s = this.appData.get(KEY_FILE);
+    return s ? JSON.parse(s) : null;
+  }
+  async inspectStorage() {
+    this.#needDrive();
+    return inspection(this.questions, this.sheetId, this.sheet.values, this.appData.has(KEY_FILE), true);
+  }
+  // For the demo page: a copy of the twin sheet and app data, exactly as stored.
+  snapshot() {
+    const [header = [], ...rows] = this.sheet.values;
+    return { header: [...header], rows: rows.map((r) => [...r]), appData: Object.fromEntries(this.appData) };
+  }
+}
+
+// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.9.0,
+// vendored byte for byte in ./g17/v0.9.0/ (its manifest.json is checked by tests/vendor.test.mjs).
+//
+// What G17 does here:
+// - token.mjs createSession: the GIS token model, the token inside G17's closure (never on this object), sign-in
+//   through grant(['appdata','file']) with nothing held,
+//   asking for identity and Drive together in one consent, include_granted_scopes false, a token holding more than was asked refused,
+//   and the token sent only to https://www.googleapis.com and https://sheets.googleapis.com (with persist, G17 also
+//   sends it to https://openidconnect.googleapis.com/v1/userinfo, Google's own account check, and nowhere else).
+// - appdata.mjs createAppData: the Drive app data folder (hidden, private to this app): the visit's data key
+//   (health-check-data-key.json), an older passphrase-wrapped key (health-check-key.json) and the spreadsheet pointer
+//   (health-check-config.json).
+// - sheets.mjs createSheets: the spreadsheet (drive.file: only files this app makes), tab "data", column A "_row",
+//   values written RAW.
+//
+// Where the site keeps its own, stricter behaviour (G17 is not changed; this module wraps it):
+// - Confidential answers are encrypted by the site's crypto.mjs (enc2: cells, AES-GCM, bound to the spreadsheet id,
+//   the response id and the question id. The visit's key is a data key record in app data, imported non-extractable
+//   (no passphrase: Google, and any sign-in of this site with app data access, can read it). The original check, and
+//   accounts not yet migrated, use a passphrase-wrapped key bound to the Google account's sub; passphrase at least 12
+//   characters; PBKDF2 600000 to 2000000). G17's own confidential columns (enc:v1:, bound to spreadsheet
+//   id, column name and a random row id, keyed from an ECDH key pair) are not used: every column is declared clear to
+//   G17 and the site hands it cells that are already ciphertext.
+// - Every address the token goes to also passes assertApiUrl (no port, no user info), the same rule G17 applies
+//   itself since v0.2.0, kept here as a second check.
+// - A token holding any scope beyond the five is revoked at Google as well as refused (G17 also revokes it since
+//   v0.2.0, so it may be revoked twice, which is harmless).
+// - After the Drive grant, the account is checked again: if it is not the one that signed in, the token is revoked and
+//   the session ends before any file is touched.
+// - identity.mjs createIdentity (v0.6.0), on a return visit only: who is signed in, from Google's ID token without a
+//   pop-up window (google.accounts.id, auto_select, FedCM; signature, issuer, audience, expiry and nonce checked by
+//   G17). Identity only: no access token. Drive still comes from a click through grantDrive(), and the account that
+//   grants it must have the same sub. The opt-in remember option (since v0.7.0) is not used.
+// - token.mjs persist: 'tab' (v0.9.0), for the live Google visit only (persist: true from createDriveStore) and only
+//   while config.staySignedIn is true (Dinis, 13 Dec 2026: sign in once; a refresh in the same tab needs no tap). G17
+//   keeps the token, its scopes, expiry and checked email in this tab's session storage, sealed to a key pair made in
+//   this browser (ECDH P-256, private key non-extractable, in the browser's own key database): gone when the tab
+//   closes, at most an hour.
+//   It needs account: 'verified' (G17 checks the account's verified email with each new token and again at resume).
+//   resume() takes it back at page load with no pop-up, then runs the same steps as signIn(). endSession() and
+//   signOut() remove it. The check page, the rehearsal and the example never pass persist: nothing changes there.
+
+export { G17_VERSION };
+export const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
+
+// The account's profile photo from the same userinfo answer (the profile scope sign-in already asks for), shown after
+// sign-in and held in page memory only. Only an https address on Google's photo host is kept, matching the one img-src
+// the Google visit's CSP allows; anything else is dropped and no photo is shown.
+export const PHOTO_HOST = 'lh3.googleusercontent.com';
+export function profilePhoto(value) {
+  if (typeof value !== 'string' || value.length > 2048) return '';
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' && u.hostname === PHOTO_HOST && !u.port && !u.username && !u.password ? u.href : '';
+  } catch { return ''; }
+}
+
+// A G17 error as a StoreError with the site's codes, so the page reads one kind of error.
+// Matched without regard to case: since v0.2.0, Cancel at Google (access_denied) reads "Sign-in was cancelled, ...".
+export function fromG17(err) {
+  if (!(err instanceof G17Error)) return err;
+  const m = err.message;
+  // An answer from a Google API (G17's check()): keep its HTTP status and Google's own message.
+  if (err.detail !== undefined || (err.status >= 100 && !/^(sign-in|token has|access not granted|not signed in)/i.test(m))) {
+    return new GoogleApiError(err.status, err.detail?.error?.message || m, m.split(':')[0]);
+  }
+  const code = /more access than was asked|scope not allowed/.test(m) ? 'scope_refused'
+    : /access not granted/.test(m) ? 'scope_missing'
+      : /never sent to/.test(m) ? 'host_refused'
+        : /not signed in/.test(m) ? 'not_signed_in'
+          // G17 err.reason popup_blocked (GIS popup_failed_to_open): the browser blocked Google's window (Safari allows
+          // it only from the tap itself). Not a cancellation: the page offers a fresh tap.
+          : err.reason === 'popup_blocked' ? 'popup_blocked'
+            // The person closed Google's window (popup_closed) or chose Cancel (access_denied: cancelled).
+            : err.reason === 'popup_closed' || err.reason === 'cancelled' ? 'sign_in_cancelled'
+                : /sign-in (refused|did not finish)/i.test(m) ? 'sign_in_refused'
+                  : /Identity Services is not loaded/.test(m) ? 'gis_missing'
+                    : /no client ID/.test(m) ? 'not_configured'
+                      : 'store_error';
+  return new StoreError(m, { code, ...(err.status ? { status: err.status } : {}) });
+}
+
+function invalidRecord() {
+  throw new StoreError('The saved Health Check data is incomplete or has changed. Check Drive before trying again.', { code: 'invalid_record' });
+}
+const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(id);
+
+// Allow only the labels, identifiers, timestamp format and values written by the two
+// questionnaires. Inspection validates the ciphertext envelope, never its plaintext.
+const RESPONSE_LABEL = /^(?:Test Person [0-9]{2,6} \(synthetic\)|Test entry \(typed by hand\)|Synthetic test visit)$/;
+const UUID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
+
+function checkStoredAnswer(q, cell, encrypted) {
+  if (encrypted) {
+    if (!isEncrypted(cell) || !/^enc2:[A-Za-z0-9+/]{16}:[A-Za-z0-9+/]{22,86}={0,2}$/.test(cell)) invalidRecord();
+    const payload = cell.split(':')[2];
+    try {
+      if (btoa(atob(payload)) !== payload) invalidRecord();
+    } catch { invalidRecord(); }
+    return;
+  }
+  if (typeof cell !== 'string' && typeof cell !== 'number') invalidRecord();
+  if (q.type === 'boolean' && cell !== 'yes' && cell !== 'no') invalidRecord();
+  const value = clearValue(q, cell);
+  if (typeof value === 'number' && String(value) !== String(cell)) invalidRecord();
+  if (!validateAnswers([q], { [q.id]: value }).ok) invalidRecord();
+}
+
+function inspection(questions, sheetId, values, hasKey, demo = false, keyFile = KEY_FILE, configFile = CONFIG_FILE, label = RESPONSE_LABEL) {
+  const [headers = [], ...rows] = values;
+  const expected = demo ? headerRow(questions) : ['_row', ...headerRow(questions)];
+  if (sheetId && JSON.stringify(headers) !== JSON.stringify(expected)) invalidRecord();
+  const seen = new Set(), ids = new Set();
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== headers.length) invalidRecord();
+    if (!demo) {
+      if (typeof row[0] !== 'string' || !UUID.test(row[0]) || seen.has(row[0])) invalidRecord();
+      seen.add(row[0]);
+    }
+    const [id, timestamp, labelText, ...answers] = demo ? row : row.slice(1);
+    if (typeof id !== 'string' || !(UUID.test(id) || /^synthetic-\d{2,6}-r\d+$/.test(id)) || ids.has(id)) invalidRecord();
+    ids.add(id);
+    if (typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp)) ||
+        new Date(timestamp).toISOString() !== timestamp || typeof labelText !== 'string' || labelText.length > 120 || (label !== null && !label.test(labelText))) invalidRecord();
+    const full = questions.some((q, i) => !q.confidential && isEncrypted(answers[i]));
+    questions.forEach((q, i) => checkStoredAnswer(q, answers[i], full || q.confidential));
+  }
+  return {
+    sheetId, tab: demo ? SHEET_TAB : 'data', headers: [...headers], rows: rows.map(row => [...row]),
+    configFile, keyFile, hasKey,
+  };
+}
+
+// Refuse ambiguous app data and never replace a key or the spreadsheet pointer.
+// G17 calls find again inside write, so the refusal must cover that call too. Only retireWrappedKey may delete.
+function guardedData(session, { remove = false } = {}) {
+  return createAppData({
+    has: session.has,
+    async fetch(url, init = {}) {
+      if (init.method === 'PATCH' || (init.method === 'DELETE' && !remove)) invalidRecord();
+      const u = new URL(url);
+      const list = u.pathname === '/drive/v3/files';
+      if (list) u.searchParams.set('fields', 'nextPageToken,incompleteSearch,files(id,name)');
+      const res = await session.fetch(u.href, init);
+      if (res.ok && !init.method) {
+        const data = await res.clone().json();
+        if (list) {
+          const name = u.searchParams.get('q').split("'")[1];
+          if (!Array.isArray(data?.files) || data.files.length > 1 || data.nextPageToken || data.incompleteSearch ||
+              data.files.some(f => !validId(f?.id) || f.name !== name)) invalidRecord();
+        } else if (!data || typeof data !== 'object' || Array.isArray(data)) invalidRecord();
+      }
+      return res;
+    },
+  });
+}
+
+// Check G17's exact header read for both read() and append(). A changed column order
+// or encryption flag is a schema change, never an instruction to change the write.
+function guardedSheets(session, questions, inspect) {
+  const header = JSON.stringify(['_row', ...headerRow(questions)]);
+  return createSheets({
+    has: session.has,
+    async fetch(url, init = {}) {
+      const res = await session.fetch(url, init);
+      if (res.ok && !init.method) {
+        const rows = (await res.clone().json()).values;
+        if (!Array.isArray(rows) || JSON.stringify(rows[0]) !== header) invalidRecord();
+        inspect?.(rows);
+      }
+      return res;
+    },
+  });
+}
+
+export class GoogleStore {
+  static SCOPES = SCOPES;
+  #session = null;
+  #guarded = null;
+  #appData = null;
+  #sheets = null;
+  #siteError = null; // a refusal from the site's own scope check, raised in place of G17's generic one
+  #spreadsheetId = null;
+  #wrappedKey = null;
+  #dataKeyCreated = null;
+  #identity = null; // G17 createIdentity, made once per store so signOut() can still turn automatic sign-in off
+  #fromIdentity = false; // signed in by autoSignIn(): a person, and no token yet
+  #quiet = false; // true only while endSession() clears G17's session: its sign-out then revokes nothing at Google
+
+  // env (for tests): { gis: a stand-in for google.accounts.oauth2, id: one for google.accounts.id, fetch }. In the page both default to the real ones,
+  // looked up at the moment they are used (the GIS script is added only when Google mode is chosen).
+  // persist (the live Google visit only): keep the sign-in in this tab across a reload, if config.staySignedIn is true.
+  // env.tabStorage and env.tabKeys (for tests): G17's stand-ins for the tab's storage and its key store.
+  constructor(config = {}, { questions, env = {}, persist = false } = {}) {
+    this.mode = 'google';
+    this.config = { ...config };
+    // Per-site names (storeFiles), the pains spreadsheet's title and the stored label rule; defaults: the health check's.
+    this.files = storeFiles(config.storePrefix ?? STORE_PREFIX);
+    this.painTitle = config.painTitle || PAIN_TITLE;
+    // responseLabel null: any label (a live site where people keep their own real data, Dinis 13 Dec 2026 ~18:46Z in
+    // cl-1.health.conductor's session); the template, its tests and demos keep the synthetic-only default.
+    this.responseLabel = config.responseLabel === undefined ? RESPONSE_LABEL : config.responseLabel;
+    if (this.responseLabel !== null && (!(this.responseLabel instanceof RegExp) || this.responseLabel.global || this.responseLabel.sticky)) {
+      throw new StoreError('responseLabel must be null or a regular expression without the g or y flag', { code: 'configuration' });
+    }
+    this.questions = questions || [];
+    this.user = null;
+    this.key = null;
+    this.driveGranted = false;
+    this.env = env;
+    this.persist = persist === true && this.config.staySignedIn === true;
+  }
+  get scopes() { return [...SCOPES]; }
+  get hasSheet() { return this.#spreadsheetId !== null; }
+  get sheetId() { if (!this.#spreadsheetId) throw new StoreError('no spreadsheet yet: Drive access comes first', { code: 'drive_not_granted' }); return this.#spreadsheetId; }
+  get keyOwner() { if (!this.user?.sub) throw new StoreError('sign in first', { code: 'not_signed_in' }); return this.user.sub; }
+  #ready() { if (!this.config.clientId) throw new StoreError(NOT_CONFIGURED, { code: 'not_configured' }); }
+  #needUser() { this.#ready(); if (!this.user || !this.#session?.isSignedIn()) throw new StoreError('sign in first', { code: 'not_signed_in' }); }
+  #needDrive() {
+    this.#needUser();
+    if (!this.driveGranted) throw new StoreError('Drive access is needed first: it is asked for when you save', { code: 'drive_not_granted' });
+  }
+
+  // google.accounts.oauth2, looked up when a token is asked for, wrapped so the site's own scope check runs first:
+  // a token with a scope beyond the five is revoked and refused; one missing a scope asked for fails with a plain
+  // message. G17's own checks run after it.
+  #gis() {
+    const real = () => {
+      const o = this.env.gis ?? globalThis.google?.accounts?.oauth2;
+      if (!o) throw new G17Error(0, 'Google Identity Services is not loaded');
+      return o;
+    };
+    return {
+      initTokenClient: (cfg) => {
+        const oauth2 = real();
+        return oauth2.initTokenClient({
+          ...cfg,
+          ...(this.user?.sub ? { login_hint: this.user.sub } : {}),
+          include_granted_scopes: false,
+          callback: (r) => {
+            if (r && !r.error) {
+              if (!r.access_token || !Number.isFinite(Number(r.expires_in)) || Number(r.expires_in) <= 0) {
+                return cfg.callback({ error: 'missing_grant' });
+              }
+              try { checkGrantedScopes(r.scope, cfg.scope.split(' ')); } catch (err) {
+                this.#siteError = err;
+                if (err.code === 'scope_refused' && r.access_token && oauth2.revoke) oauth2.revoke(r.access_token, () => {});
+                return cfg.callback({ error: err.code });
+              }
+            }
+            return cfg.callback(r);
+          },
+        });
+      },
+      revoke: (t, done) => {
+        if (this.#quiet) return done?.(); // endSession(): forget locally, keep this person's grant at Google
+        const o = this.env.gis ?? globalThis.google?.accounts?.oauth2; if (o?.revoke) o.revoke(t, done); else done?.();
+      },
+    };
+  }
+  #id() {
+    this.#identity ??= createIdentity({ clientId: this.config.clientId, env: { id: this.env.id, fetch: this.env.fetch, now: this.env.now } });
+    return this.#identity;
+  }
+  #start() {
+    if (this.#session) return;
+    const request = (url, init) => (this.env.fetch ?? globalThis.fetch)(url, { ...init, cache: 'no-store', redirect: 'error' });
+    const env = { gis: this.#gis(), fetch: request, now: this.env.now, tabStorage: this.env.tabStorage, tabKeys: this.env.tabKeys };
+    this.#session = createSession({ clientId: this.config.clientId, ...(this.persist ? { account: 'verified', persist: 'tab' } : {}), env });
+    const s = this.#session;
+    // What G17's app data and Sheets modules get: the same session, with every address checked by the site first.
+    this.#guarded = { has: (n) => s.has(n), fetch: (url, init) => { assertApiUrl(url); return s.fetch(url, init); } };
+    this.#appData = guardedData(this.#guarded);
+    this.#sheets = guardedSheets(this.#guarded, this.questions);
+  }
+  // Run a G17 call; give back the site's error for a refusal the site made, a StoreError for any other.
+  async #g17(fn) {
+    this.#siteError = null;
+    try { return await fn(); } catch (err) {
+      const site = this.#siteError; this.#siteError = null;
+      throw site || fromG17(err);
+    }
+  }
+  async #whoAmI() {
+    const res = await this.#g17(() => this.#guarded.fetch(USERINFO_URL));
+    if (!res.ok) throw new GoogleApiError(res.status, '', new URL(USERINFO_URL).pathname);
+    const me = await res.json();
+    if (!me?.sub) throw new StoreError('Google did not say who is signed in', { code: 'no_user' });
+    return me;
+  }
+
+  async formatSheet() {
+    this.#needDrive();
+    const snapshot = await this.inspectStorage();
+    if (!snapshot.sheetId || snapshot.sheetId !== this.sheetId) invalidRecord();
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + this.sheetId;
+    const session = this.#guarded;
+    const meta = await session.fetch(base + '?fields=sheets(properties(sheetId,title))');
+    if (!meta.ok) throw new GoogleApiError(meta.status, '', 'sheet metadata');
+    const tab = (await meta.json()).sheets?.find(s => s.properties?.title === snapshot.tab)?.properties;
+    if (!Number.isInteger(tab?.sheetId) || tab.sheetId < 0 || session !== this.#guarded) invalidRecord();
+    const res = await session.fetch(base + ':batchUpdate', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests: formatting(tab.sheetId, this.questions) }) });
+    if (!res.ok) throw new GoogleApiError(res.status, '', 'sheet formatting');
+  }
+
+  // Sign in with who you are and Drive in one consent (SIGN_IN_SCOPES; Dinis, 13 Dec 2026: "I should not get another
+  // oauth pop up here, let's just ask what is needed once"). Call it from a user action (a click), so Google's pop-up
+  // may open. G17's grant with nothing held asks for openid email profile plus drive.appdata and drive.file in one
+  // request. The Drive token is the sign-in token, so it is the same person by construction. If the person unticks
+  // Drive on Google's screen, sign-in fails with scope_missing and the page offers "Grant Drive access".
+  // If Google grants a token but the account cannot then be confirmed, the token is revoked, not only forgotten
+  // (cl-1.google.dev's review, S2).
+  // Safari opens Google's window only from the tap itself: everything up to session.grant(), and so GIS
+  // requestAccessToken(), runs synchronously when signIn() is called. Await nothing before it.
+  async signIn() {
+    this.#ready();
+    this.endSession();
+    this.#start();
+    await this.#g17(() => this.#session.grant(['appdata', 'file']));
+    let me;
+    try { me = await this.#whoAmI(); } catch (err) {
+      await this.signOut().catch(() => {});
+      throw err;
+    }
+    return this.#signedIn(me);
+  }
+  // What signIn() and resume() do once the token is held and userinfo has answered: the person, from memory only,
+  // and whether Drive came with the token.
+  #signedIn(me) {
+    this.user = { sub: me.sub, email: me.email, name: me.name || me.email, picture: profilePhoto(me.picture) };
+    this.driveGranted = this.#session.has('appdata') && this.#session.has('file');
+    return { email: this.user.email, name: this.user.name, picture: this.user.picture };
+  }
+
+  // After a reload in the same tab, with persist on (G17 v0.9.0 session.resume()): take back the sign-in this tab kept,
+  // with no pop-up and no click, so it can run at page load. G17 opens the sealed entry and checks it (unexpired with
+  // over a minute left, only permissions on the list, the account's verified email again with userinfo); then the same
+  // steps as signIn(): userinfo for who is signed in, which must be the account G17 checked. Resolves the person as
+  // signIn() does, or null: nothing kept, persist off, or any check failed. Any failure leaves nobody signed in and
+  // the entry removed; a different account behind the token is revoked as well.
+  async resume() {
+    this.#ready();
+    if (!this.persist) return null;
+    this.#reset(); // not endSession(): that would remove the entry resume() is about to read
+    this.#start();
+    let back = null;
+    try { back = await this.#session.resume(); } catch { back = null; }
+    if (!back?.email) { this.endSession(); return null; }
+    let me;
+    try { me = await this.#whoAmI(); } catch { this.endSession(); return null; }
+    if (String(me.email || '').toLowerCase() !== back.email) {
+      await this.signOut().catch(() => {});
+      return null;
+    }
+    return this.#signedIn(me);
+  }
+
+  // A return visit, while the sign-in flag is present (Dinis, 13 Dec 2026 ~01:00Z: "Both: button now, silent later";
+  // this is the silent part): who is signed in, without a pop-up window. Google may show its own One Tap card or the
+  // browser's "Continue as" prompt on the page. Rejects when Google cannot sign the person in this way. No access token
+  // is asked for or held: Drive still needs grantDrive() from a click.
+  async autoSignIn() {
+    this.#ready();
+    this.endSession();
+    let me;
+    try { me = await this.#id().autoSignIn(); } catch (err) { throw fromG17(err); }
+    this.user = { sub: me.sub, email: me.email, name: me.name || me.email, picture: profilePhoto(me.picture) };
+    this.#fromIdentity = true;
+    return { email: this.user.email, name: this.user.name, picture: this.user.picture };
+  }
+  // Turn Google's automatic sign-in off for this site (G17 identity signOut, disableAutoSelect): at End session and
+  // at an account change. Never throws.
+  forgetIdentity() {
+    try { this.#id().signOut(); } catch { /* GIS not loaded: nothing to turn off */ }
+  }
+
+  // Set up Drive (the spreadsheet pointer in app data). After signIn() the access is already held and nothing is
+  // asked of Google. Otherwise (an automatic sign-in holds no token yet) this asks for identity, drive.appdata and
+  // drive.file in one request, nothing revoked, from a user action (the Save button), never at page load; its account
+  // must be the same person. For an account that granted them before, Google's window closes by itself, no consent.
+  async grantDrive({ create = true } = {}) {
+    // After an automatic sign-in there is no token yet; a grant that was blocked or cancelled leaves a session with
+    // none, and a fresh tap may ask again.
+    if (this.#fromIdentity && this.user && !this.#session?.isSignedIn()) { this.#ready(); this.#start(); } else this.#needUser();
+    if (!this.driveGranted) {
+      await this.#g17(() => this.#session.grant(['appdata', 'file']));
+      const me = await this.#whoAmI();
+      if (me.sub !== this.user.sub) {
+        await this.signOut().catch(() => {});
+        throw new StoreError('Drive access was given by another Google account than the one signed in. Nothing was saved; please sign in again with one account.', { code: 'account_mismatch' });
+      }
+      this.driveGranted = true;
+    }
+    if (create) await this.ensureSpreadsheet();
+    else await this.refreshSpreadsheet();
+    return [...DRIVE_SCOPES];
+  }
+
+  // Revoke the token at Google and forget everything held in memory (G17's sign-out also removes what this tab kept).
+  async signOut() {
+    const current = this.#session;
+    this.#reset();
+    await current?.signOut();
+  }
+
+  // End the visit locally, without revoking this user's other project grants. With persist on, G17's own sign-out
+  // also removes the sign-in this tab kept (its revoke is skipped while #quiet), so a reload asks for a tap again.
+  endSession() {
+    const s = this.#session;
+    if (s && this.persist) {
+      this.#quiet = true;
+      try { s.signOut().catch(() => {}); } finally { this.#quiet = false; }
+    }
+    this.#reset();
+  }
+  #reset() {
+    this.#session = null; this.#guarded = null; this.#appData = null; this.#sheets = null;
+    this.user = null; this.key = null; this.#spreadsheetId = null; this.#wrappedKey = null; this.driveGranted = false;
+    this.#dataKeyCreated = null;
+    this.#fromIdentity = false;
+  }
+
+  useKey(key) { this.key = key; }
+
+  async refreshSpreadsheet() {
+    this.#needDrive();
+    const cfg = await this.#g17(() => this.#appData.read(this.files.config));
+    if (this.hasSheet && cfg?.spreadsheetId !== this.#spreadsheetId) invalidRecord();
+    if (!cfg) return;
+    if (cfg.version !== 1 || !validId(cfg.spreadsheetId)) invalidRecord();
+    this.#spreadsheetId = cfg.spreadsheetId;
+  }
+
+  async ensureSpreadsheet() {
+    this.#needDrive();
+    await this.refreshSpreadsheet();
+    if (this.hasSheet) return;
+    if (await this.loadKey() || await this.#g17(() => this.#appData.find(this.files.dataKey))) invalidRecord();
+    // Every column is clear to G17: confidential cells arrive already encrypted by the site (see the top of this part).
+    const cols = headerRow(this.questions).map((name) => ({ name }));
+    const made = await this.#g17(() => this.#sheets.create(this.config.spreadsheetTitle || 'Health check responses', cols));
+    if (!validId(made?.id)) throw new StoreError('Google did not return the new spreadsheet', { code: 'no_spreadsheet' });
+    await this.#g17(() => this.#appData.write(this.files.config, { version: 1, spreadsheetId: made.id, g17: G17_VERSION }));
+    await this.refreshSpreadsheet();
+    if (this.#spreadsheetId !== made.id) invalidRecord();
+  }
+
+  async saveResponse(resp, { encryptAll = false } = {}) {
+    this.#needDrive();
+    const header = headerRow(this.questions);
+    const cells = await toRow(this.questions, resp, this.key, this.sheetId, { encryptAll });
+    const row = Object.fromEntries(header.map((h, i) => [h, cells[i]]));
+    await this.#g17(() => this.#sheets.append(this.sheetId, [row]));
+    return { updatedRange: `${SHEET_TAB}: one row appended` };
+  }
+  // olderBefore (ms): only for an account that still has a passphrase-wrapped key (from before passphrases were
+  // removed). A row the key in memory cannot open, saved before that time, is returned with every encrypted answer
+  // locked and `older: true`. Any other row that will not open fails closed.
+  async listResponses({ olderBefore = null } = {}) {
+    this.#needUser();
+    if (!this.driveGranted) return [];
+    await this.refreshSpreadsheet();
+    if (!this.hasSheet) return [];
+    const header = headerRow(this.questions);
+    const rows = await this.#g17(() => this.#sheets.read(this.sheetId));
+    const out = [];
+    for (const r of rows) {
+      // Only the two supported layouts may be decrypted, never a partly downgraded visit.
+      const full = this.questions.some(q => !q.confidential && isEncrypted(r[q.id]));
+      if (this.questions.some(q => (full || q.confidential) && !isEncrypted(r[q.id]))) invalidRecord();
+      const cells = header.map((h) => r[h] ?? '');
+      try { out.push(await fromRow(this.questions, header, cells, this.key, this.sheetId)); }
+      catch (err) {
+        if (err.code !== 'cell_open_failed' || !(olderBefore > Date.parse(r.saved_at))) throw err;
+        out.push({ ...(await fromRow(this.questions, header, cells, null, this.sheetId)), older: true });
+      }
+    }
+    return out;
+  }
+  async inspectStorage() {
+    this.#needDrive();
+    const session = this.#guarded;
+    try {
+      await this.refreshSpreadsheet();
+      if (session !== this.#guarded) invalidRecord();
+      const sheetId = this.#spreadsheetId;
+      const dataKey = Boolean(await this.#g17(() => this.#appData.find(this.files.dataKey)));
+      const hasKey = dataKey || Boolean(await this.#g17(() => this.#appData.find(this.files.key)));
+      const keyFile = dataKey ? this.files.dataKey : this.files.key;
+      if (session !== this.#guarded) invalidRecord();
+      if (!sheetId) return inspection(this.questions, null, [], hasKey, false, keyFile, this.files.config, this.responseLabel);
+      // G17's public read() projects out _row and converts values to strings. Inspect
+      // the validated response clone from this read alone, before that projection.
+      let result;
+      const reader = guardedSheets(session, this.questions, values => {
+        result = inspection(this.questions, sheetId, values, hasKey, false, keyFile, this.files.config, this.responseLabel);
+      });
+      await this.#g17(() => reader.read(sheetId));
+      if (!result || session !== this.#guarded) invalidRecord();
+      return result;
+    } catch (err) {
+      if (err.code === 'invalid_record') invalidRecord();
+      throw new StoreError('Could not inspect the stored check.', { code: 'inspection_failed', status: err.status });
+    }
+  }
+  // The original check saves only a WRAPPED key, to the app data folder, and never beside a visit's data key.
+  async saveKey(blob) {
+    this.#needDrive();
+    if (!blob || !blob.wrappedKey) throw new StoreError('only a wrapped key may be saved', { code: 'key_not_wrapped' });
+    if (!this.hasSheet || this.#wrappedKey || (await this.listResponses()).length) invalidRecord();
+    if (await this.#g17(() => this.#appData.find(this.files.dataKey))) invalidRecord();
+    await this.#g17(() => this.#appData.write(this.files.key, blob));
+    if ((await this.loadKey())?.wrappedKey !== blob.wrappedKey) invalidRecord();
+  }
+  async loadKey() {
+    this.#needDrive();
+    const blob = await this.#g17(() => this.#appData.read(this.files.key));
+    if (this.#wrappedKey && this.#wrappedKey !== blob?.wrappedKey) invalidRecord();
+    if (blob) {
+      if (!this.hasSheet || blob.version !== 2 || !blob.wrappedKey || !blob.kdf || !blob.wrap) invalidRecord();
+      this.#wrappedKey = blob.wrappedKey;
+    }
+    return blob;
+  }
+  // The visit's data key: read from app data and imported non-extractable, or null when there is none.
+  async loadDataKey() {
+    this.#needDrive();
+    const record = await this.#g17(() => this.#appData.read(this.files.dataKey));
+    this.#dataKeyCreated = null;
+    if (!record) return null;
+    if (!this.hasSheet) invalidRecord();
+    let key;
+    try { key = await importDataKey(record); } catch { invalidRecord(); }
+    const created = typeof record.created === 'string' ? Date.parse(record.created) : NaN;
+    if (Number.isFinite(created)) this.#dataKeyCreated = created;
+    return key;
+  }
+  // When the data key last read was created (ms), from its record's `created`, or null when it has none.
+  get dataKeyCreated() { return this.#dataKeyCreated; }
+  // Write the data key record once (never replace one), then read it back.
+  async saveDataKey(record) {
+    this.#needDrive();
+    if (!this.hasSheet || await this.#g17(() => this.#appData.find(this.files.dataKey))) invalidRecord();
+    await this.#g17(() => this.#appData.write(this.files.dataKey, record));
+    const stored = await this.#g17(() => this.#appData.read(this.files.dataKey));
+    if (stored?.raw !== record.raw) invalidRecord();
+  }
+  // After a verified migration only: delete the older passphrase-wrapped key, so no copy of it remains to unlock.
+  async retireWrappedKey() {
+    this.#needDrive();
+    if (!await this.#g17(() => this.#appData.find(this.files.dataKey))) invalidRecord();
+    await this.#g17(() => guardedData(this.#guarded, { remove: true }).remove(this.files.key));
+    this.#wrappedKey = null;
+  }
+  // Remove older checks (Dinis, 13 Dec 2026: "Please remove those old checks with pass phrase"). With the data key in
+  // memory, read the answers sheet and delete only the rows saved before the data key was created that it cannot open.
+  // A row that opens is never deleted; a later row that will not open fails closed and nothing is deleted. Rows go in
+  // one Sheets batchUpdate (deleteDimension, bottom up, so each index stays right), with each index taken from a read
+  // made just before it; then the sheet is read back: the rows kept must be exactly as that read had them, byte for
+  // byte. Returns how many rows were removed.
+  async removeOlderRows() {
+    this.#needDrive();
+    const created = this.#dataKeyCreated;
+    if (!this.key || !Number.isFinite(created)) invalidRecord();
+    await this.refreshSpreadsheet();
+    if (!this.hasSheet) return 0;
+    const session = this.#guarded;
+    const header = headerRow(this.questions);
+    const readRaw = async () => {
+      let values;
+      await this.#g17(() => guardedSheets(session, this.questions, v => { values = v; }).read(this.sheetId));
+      if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
+      return values.slice(1);
+    };
+    const body = await readRaw();
+    const remove = [];
+    for (let i = 0; i < body.length; i++) {
+      const r = Object.fromEntries(['_row', ...header].map((h, c) => [h, String(body[i]?.[c] ?? '')]));
+      const full = this.questions.some(q => !q.confidential && isEncrypted(r[q.id]));
+      if (this.questions.some(q => (full || q.confidential) && !isEncrypted(r[q.id]))) invalidRecord();
+      try { await fromRow(this.questions, header, header.map(h => r[h]), this.key, this.sheetId); }
+      catch (err) {
+        if (err.code !== 'cell_open_failed' || !(created > Date.parse(r.saved_at))) invalidRecord();
+        remove.push(i + 1); // the header is row 0
+      }
+    }
+    if (!remove.length) return 0;
+    await this.#deleteRows(session, this.sheetId, readRaw, remove.map(row => body[row - 1]));
+    return remove.length;
+  }
+  // Delete rows from one of this app's spreadsheets (G17's tab "data"). targets: the raw rows as read (with G17's
+  // _row id first). Scan HC25-1: another tab or device may have appended or changed rows since that read, so read
+  // again just before the delete and take each index from this fresh read: a target found once by its _row id and
+  // unchanged in every cell. A target missing, repeated or changed stops with nothing deleted. Afterwards the sheet
+  // must read back as the fresh read without the targets.
+  async #deleteRows(session, sheetId, readRaw, targets) {
+    if (!targets.length) return;
+    const texts = targets.map(row => JSON.stringify(row));
+    const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + sheetId;
+    const meta = await session.fetch(base + '?fields=sheets(properties(sheetId,title))');
+    if (!meta.ok) throw new GoogleApiError(meta.status, '', 'sheet metadata');
+    const tab = (await meta.json()).sheets?.find(x => x.properties?.title === 'data')?.properties; // G17's tab
+    if (!Number.isInteger(tab?.sheetId) || tab.sheetId < 0 || session !== this.#guarded) invalidRecord();
+    const fresh = await readRaw();
+    const rowId = row => String(row?.[0] ?? '');
+    const at = texts.map(text => {
+      const id = rowId(JSON.parse(text));
+      const found = fresh.flatMap((row, i) => (rowId(row) === id ? [i] : []));
+      if (!id || found.length !== 1 || JSON.stringify(fresh[found[0]]) !== text) invalidRecord();
+      return found[0] + 1; // the header is row 0
+    });
+    if (new Set(at).size !== at.length) invalidRecord();
+    const keep = JSON.stringify(fresh.filter((_, i) => !at.includes(i + 1)));
+    const requests = at.slice().sort((a, b) => b - a).map(row => ({
+      deleteDimension: { range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: row, endIndex: row + 1 } },
+    }));
+    const res = await session.fetch(base + ':batchUpdate', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requests }) });
+    if (!res.ok) throw new GoogleApiError(res.status, '', 'delete rows');
+    if (JSON.stringify(await readRaw()) !== keep) invalidRecord();
+  }
+  // Delete whole checks the person chooses (Dinis, 13 Dec 2026: "should be able to delete entire entries ... I had some
+  // test entries, but I already did a real entry"), and their entries for where it hurts. Each id must name exactly one
+  // row that opens with this account's data key; anything else stops before a delete. Returns how many were removed.
+  async removeChecks(ids) {
+    this.#needDrive();
+    if (!Array.isArray(ids) || !ids.length || ids.some(id => !validId(id)) || new Set(ids).size !== ids.length) invalidRecord();
+    if (!this.key) invalidRecord();
+    await this.refreshSpreadsheet();
+    if (!this.hasSheet) invalidRecord();
+    const session = this.#guarded;
+    const header = headerRow(this.questions);
+    const readRaw = async () => {
+      let values;
+      await this.#g17(() => guardedSheets(session, this.questions, v => { values = v; }).read(this.sheetId));
+      if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
+      return values.slice(1);
+    };
+    const body = await readRaw();
+    const targets = ids.map(id => {
+      const rows = body.filter(row => String(row?.[1] ?? '') === id); // response_id follows G17's _row
+      if (rows.length !== 1) invalidRecord();
+      return rows[0];
+    });
+    for (const row of targets) {
+      const r = header.map((h, c) => String(row?.[c + 1] ?? ''));
+      try { await fromRow(this.questions, header, r, this.key, this.sheetId); } catch { invalidRecord(); }
+    }
+    // Where it hurts for those checks first, so a check is never left without its own entries' owner.
+    const painId = await this.painSheetId(false);
+    if (painId) {
+      const readPain = async () => {
+        let values;
+        await this.#g17(() => this.#painSheets(v => { values = v; }).read(painId));
+        if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
+        return values.slice(1);
+      };
+      const painRows = (await readPain()).filter(row => ids.includes(String(row?.[1] ?? ''))); // check_id follows _row
+      await this.#deleteRows(session, painId, readPain, painRows);
+    }
+    await this.#deleteRows(session, this.sheetId, readRaw, targets);
+    return targets.length;
+  }
+  // The older passphrase-wrapped key, once its rows are removed: delete it from app data, then read back that it is gone.
+  async removeWrappedKey() {
+    this.#needDrive();
+    if (!await this.#g17(() => this.#appData.find(this.files.key))) return false;
+    await this.retireWrappedKey();
+    if (await this.#g17(() => this.#appData.find(this.files.key))) invalidRecord();
+    return true;
+  }
+  // The pains spreadsheet (this.files.painConfig): its id, made on the first write only. Its header is checked on every
+  // read, as the answers sheet's is.
+  #painSheets(inspect) {
+    const header = JSON.stringify(['_row', ...PAIN_COLUMNS]);
+    const session = this.#guarded;
+    return createSheets({
+      has: session.has,
+      async fetch(url, init = {}) {
+        const res = await session.fetch(url, init);
+        if (res.ok && !init.method) {
+          const rows = (await res.clone().json()).values;
+          if (!Array.isArray(rows) || JSON.stringify(rows[0]) !== header) invalidRecord();
+          inspect?.(rows);
+        }
+        return res;
+      },
+    });
+  }
+  async painSheetId(create = false) {
+    this.#needDrive();
+    const cfg = await this.#g17(() => this.#appData.read(this.files.painConfig));
+    if (cfg) {
+      if (cfg.version !== 1 || !validId(cfg.spreadsheetId)) invalidRecord();
+      return cfg.spreadsheetId;
+    }
+    if (!create) return null;
+    const made = await this.#g17(() => this.#painSheets().create(this.painTitle, PAIN_COLUMNS.map(name => ({ name }))));
+    if (!validId(made?.id)) throw new StoreError('Google did not return the new spreadsheet', { code: 'no_spreadsheet' });
+    await this.#g17(() => this.#appData.write(this.files.painConfig, { version: 1, spreadsheetId: made.id, g17: G17_VERSION }));
+    const stored = await this.#g17(() => this.#appData.read(this.files.painConfig));
+    if (stored?.spreadsheetId !== made.id) invalidRecord();
+    return made.id;
+  }
+  // rows: [{ check_id, saved_at, entry, area, level, kind }], cells already encrypted by pain-store.mjs.
+  async appendPainRows(id, rows) {
+    this.#needDrive();
+    await this.#g17(() => this.#painSheets().append(id, rows));
+  }
+  async readPainRows(id) {
+    this.#needDrive();
+    return this.#g17(() => this.#painSheets().read(id));
+  }
+  // Report sharing (report-file.mjs) loads only when used; config.sharing false refuses it (a site without sharing).
+  async shareSnapshot({ recipient, text }) {
+    this.#needDrive();
+    if (this.config.sharing === false) throw new StoreError('sharing is not offered on this site', { code: 'disabled' });
+    const { shareSnapshot } = await import('./report-file.mjs');
+    return shareSnapshot(this.#guarded, { recipient, text });
+  }
+  async revokeShare(share) {
+    this.#needDrive();
+    if (this.config.sharing === false) throw new StoreError('sharing is not offered on this site', { code: 'disabled' });
+    const { revokeShare } = await import('./report-file.mjs');
+    return revokeShare(this.#guarded, share);
+  }
+}
+
+// The store a page should use: Google when asked for and the site's OAuth client is set, the demo twin otherwise.
+export function createStore(config, questions, env) {
+  if (config?.mode === 'google' && config.clientId) return new GoogleStore(config, { questions, env });
+  return new DemoStore({ questions });
+}

@@ -18,16 +18,23 @@ const hashes = {
   'token.mjs': '2deadcdd5d734bb850d8aacfa9cfe2302a48b2a0b26b7e788aa12789145c752f',
 };
 
-test('H14: all nine G17 modules match the pinned v0.9.0 release byte for byte', () => {
-  const folder = new URL('../site/vendor/g17/v0.9.0/', import.meta.url);
-  assert.deepEqual(readdirSync(folder).filter(name => name.endsWith('.mjs')).sort(), Object.keys(hashes).sort());
-  for (const [name, expected] of Object.entries(hashes)) {
-    const bytes = readFileSync(new URL(name, folder));
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), expected, name);
+// The vendored copy, and each API version's own copy (site/api/v0/v0.1/g17/v0.9.0/, ..., and latest), which its
+// modules import relatively so a pinned API folder needs nothing outside it.
+const copies = ['vendor/g17/v0.9.0/', 'api/latest/g17/v0.9.0/', ...readdirSync(new URL('../site/api/v0/', import.meta.url)).map(v => `api/v0/${v}/g17/v0.9.0/`)];
+test('H14: all nine G17 modules match the pinned v0.9.0 release byte for byte, in the vendor folder and every API version', () => {
+  assert.ok(copies.length >= 3);
+  for (const copy of copies) {
+    const folder = new URL('../site/' + copy, import.meta.url);
+    assert.deepEqual(readdirSync(folder).filter(name => name.endsWith('.mjs')).sort(), Object.keys(hashes).sort(), copy);
+    for (const [name, expected] of Object.entries(hashes)) {
+      const bytes = readFileSync(new URL(name, folder));
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), expected, copy + name);
+    }
+    assert.ok(readFileSync(new URL('manifest.json', folder)).equals(readFileSync(new URL('../site/vendor/g17/v0.9.0/manifest.json', import.meta.url))), copy + 'manifest.json');
   }
 });
 
-import { verifyRelease, preloadRelease } from '../site/js/verify-release.mjs';
+import { verifyRelease, preloadRelease } from '../site/api/latest/verify-release.mjs';
 
 const local = (change = null) => async url => {
   const bytes = readFileSync(url);
@@ -42,7 +49,7 @@ test('H14: a changed manifest, module or release note stops the page loader', as
     await assert.rejects(verifyRelease(local(path)), /verify the Google library/);
   }
   const page = readFileSync(new URL('../site/js/visit-page.mjs', import.meta.url), 'utf8');
-  assert.match(page, /await verifyRelease\(\)[\s\S]*await preloadRelease[\s\S]*await import\('\.\/visit\.mjs'\)/);
+  assert.match(page, /await verifyRelease\(\)[\s\S]*await preloadRelease[\s\S]*await import\((?:\/\* preload \*\/ )?'\.\/visit\.mjs'\)/);
   assert.doesNotMatch(page, /from ['"][^'"]*(?:visit\.mjs|drive-store|vendor)/);
 });
 
@@ -70,15 +77,15 @@ test('R1-12: every module G17 index.mjs imports is in the release check and the 
   const imported = [...read('vendor/g17/v0.9.0/index.mjs').matchAll(/from '\.\/([\w-]+)\.mjs'/g)].map(m => m[1]);
   assert.ok(imported.includes('gmail') && imported.includes('identity'));
   const { files } = JSON.parse(read('vendor/g17/v0.9.0/manifest.json'));
-  const loader = read('js/verify-release.mjs');
+  const loader = read('api/latest/verify-release.mjs');
   const preloads = loader.match(/for \(const name of \[([^\]]+)\]\)/)[1].match(/'([\w-]+)'/g).map(s => s.slice(1, -1));
   for (const name of [...imported, 'index']) {
     assert.ok(files.some(f => f.path === name + '.mjs'), name + ' is in the manifest the loader checks');
     assert.ok(preloads.includes(name), name + ' is preloaded with its integrity');
   }
-  assert.match(read('js/store.mjs'), /from '\.\.\/vendor\/g17\/v0\.9\.0\/index\.mjs'/);
+  assert.match(read('api/latest/store.mjs'), /from '\.\/g17\/v0\.9\.0\/index\.mjs'/);
   assert.match(loader, /R1-12/);
-  for (const rel of ['js/store.mjs', 'js/drive-store.mjs', 'js/visit.mjs', 'js/check-page.mjs', 'js/gis.mjs']) {
+  for (const rel of ['api/latest/store.mjs', 'api/latest/drive-store.mjs', 'js/visit.mjs', 'js/check-page.mjs', 'api/latest/gis.mjs']) {
     assert.doesNotMatch(read(rel), /createGmail|GMAIL_SCOPES|gmail\.(?:readonly|send|modify)/, rel);
   }
 });

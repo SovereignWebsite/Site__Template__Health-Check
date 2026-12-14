@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions } from './helpers.mjs';
-import { syntheticUsers, seededRandom } from '../site/js/synthetic.mjs';
-import { validateAnswers } from '../site/js/questionnaire.mjs';
-import { checkPassphrase, MIN_PASSPHRASE_LENGTH } from '../site/js/crypto.mjs';
+import { syntheticUsers, seededRandom } from '../site/api/latest/synthetic.mjs';
+import { validateAnswers } from '../site/api/latest/questionnaire.mjs';
+import { checkPassphrase, MIN_PASSPHRASE_LENGTH } from '../site/api/latest/crypto.mjs';
 
 test('the generator is deterministic for a seed', () => {
   assert.deepEqual(syntheticUsers(questions, 5, 42), syntheticUsers(questions, 5, 42));

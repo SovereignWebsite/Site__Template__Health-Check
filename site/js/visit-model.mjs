@@ -1,7 +1,7 @@
-import { config } from './config.js';
+import { config } from '../api/latest/config.js';
 const PRODUCT = config.productName || 'Health check'; // config.productName: a site's own name in these strings
-import { validateAnswers } from './questionnaire.mjs';
-import { formatValue } from './results.mjs';
+import { validateAnswers } from '../api/latest/questionnaire.mjs';
+import { formatValue } from '../api/latest/results.mjs';
 
 export function recipientEmail(value) {
   const email = String(value ?? '').trim();

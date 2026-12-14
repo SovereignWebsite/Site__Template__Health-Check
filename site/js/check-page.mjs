@@ -1,11 +1,11 @@
 // Check and visit use the same Drive sheet. Opening history never initialises a file.
-import { config } from './config.js';
-import { loadQuestions, renderForm, validateAnswers, collectAnswers, fillForm, showErrors } from './questionnaire.mjs';
-import { createStore } from './store.mjs';
-import { createUserKey, unwrapUserKey, MIN_PASSPHRASE_LENGTH } from './crypto.mjs';
-import { syntheticUsers } from './synthetic.mjs';
-import { renderSummary, renderHistory, toCSV, toJSON, download } from './results.mjs';
-import { loadGis } from './gis.mjs';
+import { config } from '../api/latest/config.js';
+import { loadQuestions, renderForm, validateAnswers, collectAnswers, fillForm, showErrors } from '../api/latest/questionnaire.mjs';
+import { createStore } from '../api/latest/store.mjs';
+import { createUserKey, unwrapUserKey, MIN_PASSPHRASE_LENGTH } from '../api/latest/crypto.mjs';
+import { syntheticUsers } from '../api/latest/synthetic.mjs';
+import { renderSummary, renderHistory, toCSV, toJSON, download } from '../api/latest/results.mjs';
+import { loadGis } from '../api/latest/gis.mjs';
 import { renderInspector } from './inspector.mjs';
 
 const $ = (id) => document.getElementById(id);

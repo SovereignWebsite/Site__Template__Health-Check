@@ -11,7 +11,7 @@ import {
 import { profileAnswers } from '../site/js/sample-profiles.mjs';
 import { readFileSync } from 'node:fs';
 
-const defaults = validateMap(readJSON('site/data/body-map.json'), questions);
+const defaults = validateMap(readJSON('site/api/latest/data/body-map.json'), questions);
 
 test('the default body map maps every question, to known areas, with the three levels', () => {
   for (const q of questions) assert.ok(defaults.questions[q.id]?.length, q.id);
@@ -94,7 +94,7 @@ test('validate: an override from Drive or a file is checked before use', () => {
 });
 
 test('aliases (B5): the default map\'s old pair ids are accepted; an override may add aliases; a bad one is refused', () => {
-  const raw = readJSON('site/data/body-map.json');
+  const raw = readJSON('site/api/latest/data/body-map.json');
   assert.deepEqual(validateMap(raw, questions).aliases, raw.aliases);
   assert.throws(() => validateMap({ ...raw, extra: 1 }, questions), /unknown field extra/);
   for (const aliases of [{ head: ['neck'] }, { kneecaps: ['nowhere'] }, { kneecaps: [] }, { kneecaps: 'left_knee' },
