@@ -2,6 +2,10 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T02:08Z
+- Dinis's feedback of 14 Dec (Digital Me signed in, screenshots). In flight: B14 autosave log worker (plus undo, deselect, no layout jump, Record in this tab removed); top-bar worker (SovereignWeb / Powered by Risk Mandate / Use this template / sign-in state on every page, logo to Digital Me when signed in, version and GitHub in the bar, /customise/ explains the flow); admin agents observatory worker (every agent past and present, from public records). ChatGPT Note-HT-4: T-15 rotatable Digital Me, T-16 pain and stiffness shown together, T-17 semantic graph visualisation.
+- Queued after B14 (same files): review asks only unanswered or changed questions, inline, its body shows the latest values; delete one check in My data; sharing select-all and clearer wording; credit chip opens an activity page (UI actions only in localStorage, never health values: to confirm with Dinis); loading screen less flat. HC53-1..4 before freezing v0.3; G17 v0.10.0 persist 'device' when landed.
+
 ## 2026-12-14T01:45Z
 - ChatGPT PRs #17-#20 landed (23e2b02, 779126e, 621cdfe, 09b07ad) and closed with links. Kept: home page privacy statements, full shared-computer warning, a failed Google load still opens the sample. Left out: PR 20's .github build step (pages committed instead, with a drift test). Held for Dinis: "Ask about customisation" mail link, "Powered by Risk Mandate" (HC52-3), top-level paths for the five destinations.
 - Review cl-1.google.dev HC52 (Site__Agent__Dev ffd6bb3): HC52-1 drift check added to check.sh (pages.yml is .github, waits for Dinis); HC52-2 retry keeps a known example name and the fictional way out goes to the sample; HC52-4 (usePrevious may carry stale answers under a new date) noted as a product choice. Semgrep hand review: nothing found; scan queued.
