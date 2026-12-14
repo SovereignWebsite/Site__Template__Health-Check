@@ -12,7 +12,8 @@ import { validateAnswers } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
 import { savePains, listPains } from './pain-store.mjs';
 import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
-// agent-grants.mjs is loaded only when agent access is on (config.agentAccess, v0.5): see agentGrants() below.
+// agent-grants.mjs is loaded only when needed (config.agentAccess, v0.5): with agent access on, or, off, when the
+// person's grants file already exists (to show it and mark grants revoked). See agentGrants() below.
 import { deviceKey, forgetDeviceKey, defaultDeviceStore, checkDevices, mergeDevices, deviceEntry, deviceLabel, signDevices, trustedDevices, devicesRevision, withRemovals, cleanSeen, mergeSeen } from './device-key.mjs';
 
 export { DriveStoreError };
@@ -48,9 +49,12 @@ function checkResponse(item, questions, labelRule) {
 //   config         the site's config (default getConfig() from ./site-config.mjs, when called): storePrefix, spreadsheetTitle, painTitle, responseLabel,
 //                  clientProject (the Google Cloud project number its client ID must start with), sharing (false: no
 //                  report sharing; phase one of the live health sites has none, Dinis 13 Dec 2026 ~18:46Z),
-//                  agentAccess (v0.5; anything but true: off. grantAgent and revokeGrant refuse with code
-//                  'agent_access_off', grants() answers { off: true, grants: [] } with no request, the grants file is
-//                  never read or made, and agent-grants.mjs is never loaded).
+//                  agentAccess (v0.5; anything but true: off. grantAgent refuses with code 'agent_access_off' before
+//                  any request and the grants file is never made. A grants file made while access was on (v0.4, or a
+//                  site that turned it off later) is still read, shown by grants() with off: true, and revokeGrant
+//                  can still mark its grants revoked, since that only protects the person. With no grants file,
+//                  grants() answers { off: true, grants: [] } after one request, the search for that file, and
+//                  agent-grants.mjs is never loaded).
 //   painStore      { savePains, listPains } (default ./pain-store.mjs).
 //   staySignedIn   true for the live Google visit only: keep the sign-in in this browser for the token's hour, across a
 //                  reload or a browser restart (resume()), if config.staySignedIn is also true. Default false: the rehearsal and the example never keep it.
@@ -70,9 +74,12 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
   // Agent access (v0.5), fixed when the store is made: only an explicit true turns it on.
   const agentsOn = config.agentAccess === true;
   const agentsOff = () => Promise.reject(new DriveStoreError('agent_access_off', AGENT_ACCESS_OFF));
+  // agent-grants.mjs, loaded on first use: with agent access on, or, off (review HC68-1), only when the person's grants
+  // file exists, so a grant given while access was on can still be seen and marked revoked. Off with no grants file:
+  // code 'agent_access_off' after one search for the file, and nothing loaded.
   let grantsModule = null;
   const agentGrants = async () => {
-    if (!agentsOn) fail('agent_access_off', AGENT_ACCESS_OFF);
+    if (!agentsOn && !await store.grantsExist()) fail('agent_access_off', AGENT_ACCESS_OFF);
     grantsModule ??= await import('./agent-grants.mjs');
     return grantsModule;
   };
@@ -249,12 +256,12 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
   });
   // The grants list (B6, agent-grants.mjs): the same code, its own note in the 'seen' record ("grants:" and the person's
   // ECDSA fingerprint), revocations permanent as device removals are.
-  // Made on first use, and only with agent access on (agentGrants() refuses otherwise).
+  // Made on first use, from the module agentGrants() loaded (it refuses when access is off and there is no file).
   let grantListMade = null;
-  async function grantList() {
+  function grantList(mod) {
     if (grantListMade) return grantListMade;
-    const { checkGrants, trustedGrants, grantsRevision, withRevocations, mergeGrants, signGrants } = await agentGrants();
-    grantListMade ??= signedList({
+    const { checkGrants, trustedGrants, grantsRevision, withRevocations, mergeGrants, signGrants } = mod;
+    grantListMade = signedList({
       name: 'grants list', seenKey: person => `grants:${person.ecdsa.fingerprint}`, field: 'grants', mark: 'revoked',
       read: options => store.readGrants(options), write: (doc, options) => store.writeGrants(doc, options),
       check: checkGrants, verify: trustedGrants, revision: grantsRevision, marked: withRevocations, merge: mergeGrants, sign: signGrants,
@@ -262,11 +269,10 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     return grantListMade;
   }
   // The grants list as shown: a trusted list with every revocation this browser has seen; an untrusted one as it is.
-  async function grantsNow(person) {
+  async function grantsNow(person, mod) {
     if (!person) return { grants: [], trusted: false, stale: false, unknown: false };
-    const { withRevocations } = await agentGrants();
-    const { list, trusted, stale, unknown, seen } = await (await grantList()).readNow(person);
-    const shown = trusted ? withRevocations(list, seen.removed) : list;
+    const { list, trusted, stale, unknown, seen } = await grantList(mod).readNow(person);
+    const shown = trusted ? mod.withRevocations(list, seen.removed) : list;
     return { grants: shown?.grants || [], trusted: Boolean(list && trusted), stale: Boolean(list && stale), unknown };
   }
   const seenFor = deviceList.seenFor;
@@ -632,15 +638,24 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // Agent access (B6, agent-grants.mjs). grants() -> { waiting, person (the ECDSA fingerprint that signs grants),
     // grants: [{ fingerprint, publicJwk, name, granted, revoked? }], trusted, stale, unknown }: the list as kept in app
     // data, signed with the person's key and checked as the device list is (an untrusted list is for showing only).
-    // With agent access off (config.agentAccess not true): { off: true, waiting: false, person: null, grants: [], ... }
-    // at once, with no request to Google and nothing read or written.
-    grants: () => !agentsOn ? Promise.resolve({ off: true, waiting: false, person: null, grants: [], trusted: false, stale: false, unknown: false }) : exclusive(async () => {
+    // With agent access off (config.agentAccess not true, review HC68-1): a grants file made while it was on is still
+    // read and shown, with off: true, so the person can see every agent that holds their data key and mark it revoked.
+    // With no grants file: { off: true, waiting: false, person: null, grants: [], ... } after one request (the search
+    // for the file), nothing else read, nothing written and agent-grants.mjs not loaded.
+    grants: () => exclusive(async () => {
       requireAccess();
+      const off = agentsOn ? {} : { off: true };
+      let mod;
+      try { mod = await agentGrants(); }
+      catch (err) {
+        if (err?.code !== 'agent_access_off') throw err;
+        return { off: true, waiting: false, person: null, grants: [], trusted: false, stale: false, unknown: false };
+      }
       await store.refreshSpreadsheet();
       const key = store.hasSheet ? await store.loadDataKey() : null;
       const person = await openedPerson(key);
-      if (!person) return { waiting: true, person: null, grants: [], trusted: false, stale: false, unknown: false };
-      return { waiting: false, person: person.ecdsa.fingerprint, ...await grantsNow(person) };
+      if (!person) return { ...off, waiting: true, person: null, grants: [], trusted: false, stale: false, unknown: false };
+      return { ...off, waiting: false, person: person.ecdsa.fingerprint, ...await grantsNow(person, mod) };
     }),
     // Give an agent the data key: agentKey is the text the agent showed (JSON or compact, agent-grants.mjs parseAgentKey).
     // The data key's 32 bytes are wrapped to the agent's key and the grant signed with the person's ECDSA key; the
@@ -650,8 +665,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // here except inside the wrap. With agent access off: refused, code 'agent_access_off', before anything else.
     grantAgent: (agentKey) => !agentsOn ? agentsOff() : exclusive(async () => {
       requireAccess();
-      const { parseAgentKey, grantTo, grantEntry } = await agentGrants();
-      const grants = await grantList();
+      const mod = await agentGrants();
+      const { parseAgentKey, grantTo, grantEntry } = mod;
+      const grants = grantList(mod);
       let agent;
       try { agent = await parseAgentKey(agentKey); }
       catch { fail('agent_key', 'This is not an agent key this site can read. Copy the whole key text the agent shows, or scan its QR code again.'); }
@@ -682,10 +698,13 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       return { ...made, agent: { name: agent.name, fingerprint: agent.fingerprint } };
     }),
     // Mark a grant revoked in the signed list (permanent). It does NOT take back the key already given: only a data key
-    // rotation (later) does. -> the list as shown after it. With agent access off: refused, code 'agent_access_off'.
-    revokeGrant: (fingerprint) => !agentsOn ? agentsOff() : exclusive(async () => {
+    // rotation (later) does. -> the list as shown after it. Allowed with agent access off too (review HC68-1): marking
+    // a grant revoked only protects the person. Off with no grants file: code 'agent_access_off' (there is nothing to
+    // revoke), and the file is never made (GoogleStore.writeGrants refuses to make it as well).
+    revokeGrant: (fingerprint) => exclusive(async () => {
       requireAccess();
-      const grants = await grantList();
+      const mod = await agentGrants();
+      const grants = grantList(mod);
       await store.refreshSpreadsheet();
       const person = await openedPerson(store.hasSheet ? await store.loadDataKey() : null);
       if (!person) fail('waiting', 'No grants yet.');
@@ -695,7 +714,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         if (!entry) fail('unknown_grant', 'Choose a grant from your list.');
         return { grants: [{ ...entry, revoked: entry.revoked ?? at }] };
       }, person);
-      return { waiting: false, person: person.ecdsa.fingerprint, ...await grantsNow(person) };
+      return { ...(agentsOn ? {} : { off: true }), waiting: false, person: person.ecdsa.fingerprint, ...await grantsNow(person, mod) };
     }),
     // Forget this device: mark its key removed in the signed device list, then, once a read-back shows the mark, delete
     // it from this browser; the removal stays pending until a later read shows it (review HC64-3). No new device key

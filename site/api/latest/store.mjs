@@ -15,7 +15,8 @@
 //   loadKey()           -> blob or null
 //   GoogleStore only, for the Google visit (no passphrase): loadDataKey() -> non-extractable key or null,
 //   saveDataKey(record) writes the data key record once, retireWrappedKey() removes the older wrapped key after migration
-//   loadDataKeyBytes() -> the data key's 32 bytes, only for a grant to an agent (B6); readGrants / writeGrants (B6)
+//   loadDataKeyBytes() -> the data key's 32 bytes, only for a grant to an agent (B6; config.agentAccess true only);
+//   readGrants / writeGrants / grantsExist (B6; with agent access off the file is read and replaced, never made)
 //   openSheet(name, questions, { title })  a further encrypted spreadsheet beside the answers, under the same sign-in
 //                       and the same key (B13): -> { name, file, title, questions, find(), save(resp), append([resp]),
 //                       list(), remove(ids), reopen(), former() } (append: several rows in one request, B14;
@@ -144,6 +145,11 @@ export const FIXED_COLUMNS = Object.freeze(['response_id', 'saved_at', 'label'])
 // G17 makes one tab ("data") per spreadsheet, so the entries live in their own file rather than a second tab.
 export const PAIN_CONFIG_FILE = DEFAULT_FILES.painConfig;
 export const PAIN_TITLE = 'Health check pains';
+export const ANSWERS_TITLE = 'Health check responses';
+// The titles this store gives the spreadsheets it makes (v0.5; data/storage.json lists them, and a test holds the two
+// together): the answers (config.spreadsheetTitle), the pains (config.painTitle) and a further sheet (sheetTitle).
+export const answersTitle = (config) => config?.spreadsheetTitle || ANSWERS_TITLE;
+export const painsTitle = (config) => config?.painTitle || PAIN_TITLE;
 export const PAIN_COLUMNS = Object.freeze(['check_id', 'saved_at', 'entry', 'area', 'level', 'kind']);
 
 export const headerRow = (questions) => [...FIXED_COLUMNS, ...questions.map((q) => q.id)];
@@ -181,7 +187,7 @@ export function sheetQuestions(questions) {
   }
   return Object.freeze(questions.map((q) => Object.freeze({ ...q })));
 }
-function sheetTitle(name, title, config) {
+export function sheetTitle(name, title, config) {
   const t = title ?? `${config?.productName || 'Health check'} ${name}`;
   if (typeof t !== 'string' || !t.trim() || t.length > 100) throw new StoreError('a sheet title must be 1 to 100 characters', { code: 'configuration' });
   return t;
@@ -759,7 +765,7 @@ export class GoogleStore {
     this.config = { ...config };
     // Per-site names (storeFiles), the pains spreadsheet's title and the stored label rule; defaults: the health check's.
     this.files = storeFiles(config.storePrefix ?? STORE_PREFIX);
-    this.painTitle = config.painTitle || PAIN_TITLE;
+    this.painTitle = painsTitle(config);
     // responseLabel null: any label (a live site where people keep their own real data, Dinis 13 Dec 2026 ~18:46Z in
     // cl-1.health.conductor's session); the template, its tests and demos keep the synthetic-only default.
     this.responseLabel = config.responseLabel === undefined ? RESPONSE_LABEL : config.responseLabel;
@@ -1007,7 +1013,7 @@ export class GoogleStore {
     if (await this.loadKey() || await this.#g17(() => this.#appData.find(this.files.dataKey))) invalidRecord();
     // Every column is clear to G17: confidential cells arrive already encrypted by the site (see the top of this part).
     const cols = headerRow(this.questions).map((name) => ({ name }));
-    const made = await this.#g17(() => this.#sheets.create(this.config.spreadsheetTitle || 'Health check responses', cols));
+    const made = await this.#g17(() => this.#sheets.create(answersTitle(this.config), cols));
     if (!validId(made?.id)) throw new StoreError('Google did not return the new spreadsheet', { code: 'no_spreadsheet' });
     await this.#g17(() => this.#appData.write(this.files.config, { version: 1, spreadsheetId: made.id, g17: G17_VERSION }));
     await this.refreshSpreadsheet();
@@ -1205,13 +1211,18 @@ export class GoogleStore {
   }
   // The person's grants list (B6, agent-grants.mjs): one plain JSON file, this.files.grants (<prefix>.grants.json),
   // public keys and names only, replaced on each change with the device list's version check (code 'changed').
-  // Only with config.agentAccess true (v0.5): otherwise readGrants and writeGrants refuse (code 'agent_access_off')
-  // before any request, so a site with agent access off never reads or makes the file. drive-store.mjs checks first;
-  // this is the second check.
+  // With config.agentAccess anything but true (v0.5, review HC68-1): the file is never made (writeGrants refuses, code
+  // 'agent_access_off', when there is none), but one made while access was on is still read and may be replaced, so the
+  // person can see and mark revoked a grant given before. drive-store.mjs checks first; this is the second check.
   #grantsData() {
-    if (this.config.agentAccess !== true) throw new StoreError('agent access is off on this site', { code: 'agent_access_off' });
     const name = this.files.grants;
     return guardedData(this.#guarded, { update: true, pointer: (n) => n === name });
+  }
+  // Whether the grants file exists: one search, nothing read.
+  async grantsExist() {
+    this.#needDrive();
+    const data = this.#grantsData();
+    return Boolean(await this.#g17(() => data.find(this.files.grants)));
   }
   async readGrants({ withVersion = false } = {}) {
     this.#needDrive();
@@ -1226,17 +1237,21 @@ export class GoogleStore {
     this.#needDrive();
     const value = JSON.parse(grantsText(doc));
     const data = this.#grantsData();
-    if (expect !== undefined) {
+    const off = this.config.agentAccess !== true;
+    if (expect !== undefined || off) {
       const file = await this.#g17(() => data.find(this.files.grants));
+      if (off && !file) throw new StoreError('agent access is off on this site', { code: 'agent_access_off' });
       const now = file ? (typeof file.modifiedTime === 'string' ? file.modifiedTime : undefined) : null;
-      if (now !== undefined && now !== expect) grantsChanged();
+      if (expect !== undefined && now !== undefined && now !== expect) grantsChanged();
     }
     await this.#g17(() => data.write(this.files.grants, value));
     return { saved: true };
   }
   // The data key's 32 bytes, for a grant to an agent (B6) and nothing else: read from its record in app data (where it
-  // is kept in clear), checked as loadDataKey checks it. Never kept by the store.
+  // is kept in clear), checked as loadDataKey checks it. Never kept by the store. Refused (code 'agent_access_off')
+  // before any request unless config.agentAccess is true (review HC68-6): no new grant is made with access off.
   async loadDataKeyBytes() {
+    if (this.config.agentAccess !== true) throw new StoreError('agent access is off on this site', { code: 'agent_access_off' });
     this.#needDrive();
     const record = await this.#g17(() => this.#appData.read(this.files.dataKey));
     if (!record) return null;

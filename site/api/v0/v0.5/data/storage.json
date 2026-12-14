@@ -2,11 +2,11 @@
   "v": 1,
   "kind": "health-check/storage/v1",
   "version": "v0.5",
-  "about": "Everything this API writes in live mode (config.mode google, the person's own Google account), and what it keeps in the person's browser. <prefix> is config.storePrefix (default health-check): storeFiles(prefix) in store.mjs gives every fixed app data name. Names in <angle brackets> are filled in by the site's configuration or the person's data. Nothing here is written in the rehearsal or the example, which keep everything in the tab's memory.",
+  "about": "Everything this API writes in live mode (config.mode google, the person's own Google account), what it keeps in the person's browser, and what this site's own pages keep there (entries whose \"by\" names a file in js/). \"by\", for each entry in this browser, is the file under the site root that writes it. <prefix> is config.storePrefix (default health-check): storeFiles(prefix) in store.mjs gives every fixed app data name. Names in <angle brackets> are filled in by the site's configuration or the person's data. Nothing here is written in the rehearsal or the example, which keep everything in the tab's memory.",
   "where": {
     "app data": "The hidden app data folder of the person's Google Drive (scope drive.appdata). Only this site's sign-in (its OAuth client) can read it; the person can see its size and delete it in Drive's settings, under Manage apps.",
     "My Drive": "Files this site made in the person's Drive (scope drive.file). The person sees them, can open, rename, share or delete them. This site can reach only the files it made.",
-    "this browser": "Kept by this browser for this site's origin (localStorage or IndexedDB). Never sent to Google or to this site."
+    "this browser": "Kept by this browser for this site's origin (localStorage, sessionStorage or IndexedDB). Never sent to this site. Nothing in this browser is sent to Google either, with one exception: the access token inside G17's kept sign-in (g17.device.v1.<clientId>), which, once unsealed in the page, is sent to Google's API hosts (www.googleapis.com, sheets.googleapis.com, openidconnect.googleapis.com) as the bearer token of each request, as any signed-in request sends it. The sealed entry itself, and its sealing key, are never sent."
   },
   "files": [
     {
@@ -84,7 +84,7 @@
       "answers": "never",
       "holds": "The grants list (agent-grants.mjs), signed with the person's ECDSA key: each agent's name, public key and fingerprint, when access was given and, once marked, when it was revoked. Never a wrapped key. Replaced on each change.",
       "created": "on a person's action",
-      "turnedOnBy": "config.agentAccess true (default false), then Give an agent access in My data. Off: never read and never made."
+      "turnedOnBy": "Created only with config.agentAccess true (default false), at Give an agent access in My data. Read and revocable when off: a grants file made while agent access was on (v0.4, or before a site turned it off) is still read, listed in My data with Mark revoked, and replaced when a grant is marked revoked; with agent access off it is never made, and when there is none only a search for it is made."
     },
     {
       "storeFiles": "key",
@@ -175,7 +175,8 @@
       "answers": "never",
       "holds": "This device's ECDSA P-256 key pair (private half non-extractable), device removals waiting to be seen in the person's list, and what this browser has seen of the person's signed device and grants lists (revisions, removal marks, the last trusted list: public keys and names). No token, email, answer or data key.",
       "created": "first connection",
-      "turnedOnBy": "The Google visit, when the person's keys are made or read. Kept after End session; deleted by Forget this device."
+      "turnedOnBy": "The Google visit, when the person's keys are made or read. Kept after End session; deleted by Forget this device.",
+      "by": "api/latest/device-key.mjs"
     },
     {
       "name": "localStorage \"g17.device.v1.<clientId>\"",
@@ -183,9 +184,10 @@
       "kind": "browser storage",
       "contents": "sealed",
       "answers": "never",
-      "holds": "The sign-in kept by G17 (persist 'device'): the access token, its scopes, expiry and checked email, sealed with the key in g17-tabseal. Good for at most the token's hour.",
+      "holds": "The sign-in kept by G17 (persist 'device'): the access token, its scopes, expiry and checked email, sealed with the key in g17-tabseal. Good for at most the token's hour. The sealed entry is never sent anywhere; the token inside it, once resume() unseals it in the page, is sent to Google's API hosts as the bearer token of each request, as with any sign-in. Never sent to this site.",
       "created": "first connection",
-      "turnedOnBy": "config.staySignedIn true (the template's default), on the live Google visit only. Removed at End session."
+      "turnedOnBy": "config.staySignedIn true (the template's default), on the live Google visit only. Removed at End session.",
+      "by": "api/latest/g17/v0.10.0/token.mjs"
     },
     {
       "name": "IndexedDB \"g17-tabseal\" (object store \"keys\", record \"g17.device.v1.<clientId>\")",
@@ -193,9 +195,10 @@
       "kind": "browser database",
       "contents": "clear",
       "answers": "never",
-      "holds": "G17's key pair that seals the kept sign-in (private half non-extractable). Never a token, email or answer.",
+      "holds": "The sign-in kept by G17 (persist 'device'): the access token, its scopes, expiry and checked email, sealed with the key in g17-tabseal. Good for at most the token's hour. The sealed entry is never sent anywhere; the token inside it, once resume() unseals it in the page, is sent to Google's API hosts as the bearer token of each request, as with any sign-in. Never sent to this site.",
       "created": "first connection",
-      "turnedOnBy": "config.staySignedIn true, with the entry above. Deleted at End session."
+      "turnedOnBy": "config.staySignedIn true, with the entry above. Deleted at End session.",
+      "by": "api/latest/g17/v0.10.0/tabseal.mjs"
     },
     {
       "name": "localStorage \"health.signed-in.v1\"",
@@ -205,7 +208,52 @@
       "answers": "never",
       "holds": "A time only: when this browser last signed in to the Google visit, so a refresh offers to continue. Never an email, name, token, key or answer.",
       "created": "first connection",
-      "turnedOnBy": "Each sign-in on the live Google visit. Removed at End session, or after seven days without a sign-in."
+      "turnedOnBy": "Each sign-in on the live Google visit. Removed at End session, or after seven days without a sign-in.",
+      "by": "api/latest/device.mjs"
+    },
+    {
+      "name": "localStorage \"health.balance.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The simulated credit bar's ledger (SG Meter, flat page mode): { spent, added }, two whole numbers of pence. No payment is made. Never a health value, answer, name, email, token or key.",
+      "created": "on opening a page",
+      "by": "js/meter.mjs",
+      "turnedOnBy": "Every page with the credit bar (#hc-credit), in every mode, the rehearsal and the example too. Kept until the browser's site data is cleared."
+    },
+    {
+      "name": "sessionStorage \"hc.view.<id>\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The value \"1\", one entry per page or visit screen already counted in this tab, so a reload is not charged twice. <id> is a page name (such as start or visit) or a visit screen (g-, r- or sample- and the route, such as g-history). Never a health value or answer: which screens were opened, nothing typed on them.",
+      "created": "on opening a page",
+      "by": "js/meter.mjs",
+      "turnedOnBy": "Every page with the credit bar. Gone when the tab closes."
+    },
+    {
+      "name": "localStorage \"health.layout.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The visit's left column layout: { collapsed (true or false), width (pixels, 192 to 448) }. Never a health value, answer or anything about the person.",
+      "created": "on a person's action",
+      "by": "js/visit-layout.mjs",
+      "turnedOnBy": "Collapsing or resizing the visit's left column, in any mode. Kept until the browser's site data is cleared."
+    },
+    {
+      "name": "localStorage \"health.mapping.v1\"",
+      "where": "this browser",
+      "kind": "browser storage",
+      "contents": "clear",
+      "answers": "never",
+      "holds": "The Digital Me admin's mapping override (/admin/): { version: 1, questions: { <question id>: [{ area, weight, better }] }, and optionally areas, levels and aliases }: which body areas each question feeds, and how much. Template configuration, never an answer or a health value of the person.",
+      "created": "on a person's action",
+      "by": "js/admin-mapping.mjs",
+      "turnedOnBy": "A change on the Digital Me admin page. Its copy in Drive (app data, digital-me-mapping.json) is written only when the person chooses to save it there."
     }
   ]
 }

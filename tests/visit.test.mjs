@@ -13,6 +13,9 @@ import { createUserKey } from '../site/api/latest/crypto.mjs';
 import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
 import { ENTRY_SHEET, ENTRY_QUESTIONS } from '../site/api/latest/entry-log.mjs';
 import { formatValue } from '../site/api/latest/results.mjs';
+import { getConfig } from '../site/api/latest/site-config.mjs';
+import { memoryDeviceStore } from '../site/api/latest/device-key.mjs';
+import { createAgentKey } from '../site/api/latest/agent-grants.mjs';
 // What sign-in asks for, in one consent (Dinis, 13 Dec 2026): who you are, drive.appdata and drive.file.
 const ONE_CONSENT = 'openid email profile https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
 
@@ -1780,10 +1783,39 @@ test('agent access is off on the live Google visit unless config.agentAccess is 
   assert.match(ui.screen.textContent, /Agent access is off on this site\./);
   for (const label of ['Give an agent access', 'Example agent', 'Check this key', 'Give access', 'Mark revoked']) assert.ok(!ui.find(label), `no ${label} button on the live visit`);
   assert.doesNotMatch(ui.screen.textContent, /An AI agent you use/, 'only the one line');
-  assert.ok(!google.urls.some(u => decodeURIComponent(u).includes('grants.json')), 'no request names the grants file');
+  // Only a search for an existing grants file (review HC68-1): never a read of one, never a write.
+  const named = google.urls.filter(u => decodeURIComponent(u).includes('grants.json'));
+  assert.ok(named.length > 0 && named.every(u => !u.includes('alt=media') && new URL(u).pathname === '/drive/v3/files'), 'searches only');
   const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /AGENT_ACCESS_LIVE/, 'the page follows the configuration, not a constant of its own');
   assert.match(src, /getConfig\(\)\.agentAccess === true/);
   // The rehearsal turns it on for its own in-memory store only, beside the rehearsal's in-memory Google.
   assert.match(src, /env: sim\.driveEnv, [^\n]*\n\s*config: \{ \.\.\.getConfig\(\), agentAccess: true \}/);
+});
+
+test('agent access off on the live visit: a grant given while it was on is listed, and can be marked revoked (review HC68-1)', async t => {
+  const google = mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  // The same account, on a site that had agent access on (v0.4): a fictional agent was given access there.
+  const before = createDriveStore({ clientId: google.sim.driveClientId, env: google.sim.driveEnv, questions,
+    config: { ...getConfig(), agentAccess: true }, deviceKeys: memoryDeviceStore(), deviceName: 'Older browser' });
+  await before.signIn();
+  await before.grantDrive();
+  const agent = await createAgentKey('Older agent');
+  await before.grantAgent(agent.text);
+  await ui.click('My data');
+  assert.match(ui.screen.textContent, /Agent access is off on this site\./);
+  assert.match(ui.screen.textContent, /Older agent/);
+  assert.match(ui.screen.textContent, /given your data key while agent access was on/);
+  for (const label of ['Give an agent access', 'Example agent', 'Check this key', 'Give access']) assert.ok(!ui.find(label), `no ${label} button`);
+  await ui.click('Mark revoked');
+  assert.match(ui.screen.textContent, /does NOT take back the key/);
+  ui.tick(ui.checks()[0]);
+  await ui.click('Mark revoked');
+  assert.match(ui.screen.textContent, /marked revoked/);
+  assert.ok(!ui.find('Mark revoked'));
+  assert.match(ui.screen.textContent, /Agent access is off on this site\./);
 });

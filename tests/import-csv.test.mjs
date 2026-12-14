@@ -196,3 +196,18 @@ test('import: two written dates are never merged by the time zone (Pacific/Apia 
   if (out.skipped === 31) check({ entries: { length: out.n }, duplicates: out.d });
   else assert.equal(out.n, 3, 'this Node has no zone data for Apia; the written dates still stay apart');
 });
+
+// Review HC68-3: one instant written with two offsets has two written days but one observedAt: one entry, not two.
+// A different value at that instant, or the same value at another instant of the same written day, is kept.
+test('import: the same instant written with two offsets is one entry (review HC68-3)', () => {
+  const csv = 'date,weight\n2026-01-03T23:30-05:00,80\n2026-01-04T04:30Z,80\n2026-01-04T04:30Z,81\n2026-01-04T04:31Z,82\n';
+  const p = planImport(csv, { now });
+  assert.equal(p.error, null);
+  assert.deepEqual(p.entries.map(e => [e.value, e.observedAt]),
+    [[80, '2026-01-04T04:30:00.000Z'], [81, '2026-01-04T04:30:00.000Z'], [82, '2026-01-04T04:31:00.000Z']]);
+  assert.equal(p.duplicates, 1);
+  // The other way round too.
+  const q = planImport('date,weight\n2026-01-04T04:30Z,80\n2026-01-03T23:30-05:00,80\n', { now });
+  assert.equal(q.entries.length, 1);
+  assert.equal(q.duplicates, 1);
+});

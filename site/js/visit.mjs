@@ -1196,11 +1196,28 @@ export function mountVisit(doc, questions, live = false) {
   // fictional agent: its drive store is given agentAccess true in this tab's memory and talks only to the rehearsal's
   // in-memory Google (connectDrive), never to Drive. agent-grants.mjs and qr.mjs load only when agentsOn().
   const agentsOn = () => !live || getConfig().agentAccess === true;
+  // Off: one line and no way to give access. A grant given while access was on (review HC68-1) is still listed, with
+  // Mark revoked: the drive store reads an existing grants file only, and loads agent-grants.mjs only when there is one.
+  function grantItems(g, list) {
+    return h('ul', { class: 'device-list grant-list' }, list.map(x => h('li', {},
+      h('strong', {}, x.name), ' ', h('code', { class: 'fingerprint' }, showFingerprint(x.fingerprint)), ' ',
+      h('span', {}, 'given ' + checkDate(x.granted) + (x.revoked ? '; marked revoked ' + checkDate(x.revoked) : '')),
+      !x.revoked && g.trusted && ' ', !x.revoked && g.trusted && quiet('Mark revoked', () => confirmRevoke(x)))));
+  }
   function agentsSection() {
-    // Off: one line, no buttons, and nothing of agent access is loaded or read.
-    if (!agentsOn()) return p('Agent access is off on this site.', 'note data-agents');
     const g = grantsState;
     const list = g?.grants || [];
+    if (!agentsOn()) {
+      if (list.length === 0 && !grantsFailed) return p('Agent access is off on this site.', 'note data-agents');
+      return h('section', { class: 'data-agents', 'aria-labelledby': 'data-agents' },
+        h('h3', { id: 'data-agents' }, 'Agents you gave access'),
+        p('Agent access is off on this site.', 'note'),
+        grantsFailed && p('Your grants list could not be read just now. Refresh stored data to try again.', 'warning'),
+        list.length > 0 && p('These agents were given your data key while agent access was on. No new access can be given here.'),
+        list.length > 0 && !g.trusted && p('This grants list is not trusted (not signed with your key, older than one this browser has seen, or this browser could not tell). It is shown only for you to look at.', 'warning'),
+        list.length > 0 && grantItems(g, list),
+        list.length > 0 && p('Marking a grant revoked stops this site listing it as current. It does not take back a key already given: only rotating your data key does, and that comes later.', 'hint'));
+    }
     return h('section', { class: 'data-agents', 'aria-labelledby': 'data-agents' },
       h('h3', { id: 'data-agents' }, 'Give an agent access'),
       p('An AI agent you use (such as Claude or ChatGPT, with access to your Google Drive) can read your encrypted data only if you give it your data key. It is off until you do. The agent shows you its key; you check it here and hand it a grant that only that agent can open.'),
@@ -1211,10 +1228,7 @@ export function mountVisit(doc, questions, live = false) {
       g?.stale && g.unknown && p('This grants list is signed with your key but is older than one this browser has already seen, and this browser kept no copy of that newer list, so nothing is changed in it. Open this site on a device that has the newer list.', 'warning'),
       g?.stale && !g.unknown && p('This grants list is signed with your key but is older than one this browser has already seen, so someone may have put an old copy back. It is shown only for you to look at; it is not used for anything.', 'warning'),
       g && !g.trusted && !g.stale && !g.unknown && list.length > 0 && p('This grants list is not signed with your key, so it may have been changed by someone else. It is shown only for you to look at.', 'warning'),
-      list.length > 0 && h('ul', { class: 'device-list grant-list' }, list.map(x => h('li', {},
-        h('strong', {}, x.name), ' ', h('code', { class: 'fingerprint' }, showFingerprint(x.fingerprint)), ' ',
-        h('span', {}, 'given ' + checkDate(x.granted) + (x.revoked ? '; marked revoked ' + checkDate(x.revoked) : '')),
-        !x.revoked && g.trusted && ' ', !x.revoked && g.trusted && quiet('Mark revoked', () => confirmRevoke(x))))),
+      list.length > 0 && grantItems(g, list),
       g && !g.waiting && list.length === 0 && p('No agent has been given access.'),
       actions(g && !g.waiting && alt('Give an agent access', () => agentStart())),
       p('Marking a grant revoked stops this site listing it as current. It does not take back a key already given: only rotating your data key does, and that comes later.', 'hint'));
@@ -1516,7 +1530,8 @@ export function mountVisit(doc, questions, live = false) {
     if (!drive?.keys || (!force && keysState?.person && keysState.device)) return;
     try { keysState = await drive.keys(); keysFailed = false; }
     catch { keysFailed = true; }
-    if (!force || !drive.grants || !agentsOn()) return;
+    // With agent access off too (review HC68-1): the drive store then only looks for an existing grants file.
+    if (!force || !drive.grants) return;
     try { grantsState = await drive.grants(); grantsFailed = false; }
     catch { grantsFailed = true; }
   }

@@ -33,25 +33,73 @@ test('config: agentAccess is a known key, false by default, and only true or fal
   assert.equal(configure({}).agentAccess, false, 'each call starts again from the defaults');
 });
 
-test('drive store, agent access off (the default): grants() is off with no request; grant and revoke refused; no grants file', async () => {
+// A drive store on the fake Google, signed in, Drive connected, one check saved. config: the site's config with agentAccess.
+async function savedDrive(fake, agentAccess, deviceKeys = memoryDeviceStore()) {
+  const drive = createDriveStore({ clientId: config.clientId, questions, env: fake.env, config: { ...config, agentAccess }, deviceKeys, deviceName: 'Firefox on Linux' });
+  await drive.signIn();
+  await drive.grantDrive();
+  await drive.save({ ...response, label: 'Synthetic check 1' });
+  return drive;
+}
+const grantsFile = (fake) => [...fake.files.values()].find(f => f.name === GRANTS);
+const since = (fake, before) => fake.log.fetches.slice(before).map(f => decodeURIComponent(f.url));
+
+test('drive store, agent access off (the default) and no grants file: grants() off after one search; grant refused; nothing made', async () => {
   const fake = fakeGoogle();
   const drive = createDriveStore({ clientId: config.clientId, questions, env: fake.env, deviceKeys: memoryDeviceStore(), deviceName: 'Firefox on Linux' });
   await drive.signIn();
   await drive.grantDrive();
   await drive.save({ ...response, label: 'Synthetic check 1' });
   await drive.keys();
-  const before = fake.log.fetches.length;
+  let before = fake.log.fetches.length;
   const g = await drive.grants();
   assert.deepEqual(g, { off: true, waiting: false, person: null, grants: [], trusted: false, stale: false, unknown: false });
-  assert.equal(fake.log.fetches.length, before, 'grants() asks Google nothing');
+  // One request: the search for the grants file (review HC68-1). Nothing else is read (agentGrants() loader guard).
+  const asked = since(fake, before);
+  assert.equal(asked.length, 1, asked.join('\n'));
+  assert.ok(asked[0].includes(GRANTS) && !asked[0].includes('alt=media'), 'a search, not a read');
   const agent = await createAgentKey('Example agent');
+  before = fake.log.fetches.length;
   await assert.rejects(drive.grantAgent(agent.text), e => e.code === 'agent_access_off' && e.message === AGENT_ACCESS_OFF);
+  assert.equal(fake.log.fetches.length, before, 'a refused grant asks Google nothing');
+  // revokeGrant is allowed with access off, but with no grants file there is nothing to revoke: one search, nothing made.
+  before = fake.log.fetches.length;
   await assert.rejects(drive.revokeGrant(agent.fingerprint), code('agent_access_off'));
-  assert.equal(fake.log.fetches.length, before, 'a refused grant or revocation asks Google nothing');
-  assert.ok(![...fake.files.values()].some(f => f.name === GRANTS), 'no grants file was made');
-  assert.ok(!seen(fake).includes(GRANTS), 'no request named the grants file');
+  assert.equal(since(fake, before).length, 1);
+  assert.equal(grantsFile(fake), undefined, 'no grants file was made');
+  assert.ok(!seen(fake).includes('"health-check-grants"'), 'no grants list was ever sent');
   // The store still works for everything else after a refusal (it did not stay busy).
   assert.equal((await drive.history()).length, 1);
+});
+
+test('a grant given while agent access was on stays visible and revocable with it off; no new grant (review HC68-1)', async () => {
+  const fake = fakeGoogle();
+  const keysHere = memoryDeviceStore();
+  const on = await savedDrive(fake, true, keysHere);
+  const agent = await createAgentKey('Example agent');
+  await on.grantAgent(agent.text);
+  // The same account, the same browser, on a site that has turned agent access off (v0.5's default).
+  const drive = createDriveStore({ clientId: config.clientId, questions, env: fake.env, config: { ...config, agentAccess: false }, deviceKeys: keysHere, deviceName: 'Firefox on Linux' });
+  await drive.signIn();
+  await drive.grantDrive();
+  const g = await drive.grants();
+  assert.equal(g.off, true);
+  assert.equal(g.trusted, true);
+  assert.deepEqual(g.grants.map(x => [x.name, x.fingerprint, Boolean(x.revoked)]), [['Example agent', agent.fingerprint, false]]);
+  // No new grant, even with the file there (the grantAgent guard): refused before any request.
+  const other = await createAgentKey('Another agent');
+  const before = fake.log.fetches.length;
+  await assert.rejects(drive.grantAgent(other.text), code('agent_access_off'));
+  await assert.rejects(drive.grantAgent(agent.text), code('agent_access_off'));
+  assert.equal(fake.log.fetches.length, before, 'no request, so the data key is never read for a grant');
+  // Marking it revoked is allowed: it only protects the person.
+  const r = await drive.revokeGrant(agent.fingerprint);
+  assert.equal(r.off, true);
+  assert.ok(r.grants.find(x => x.fingerprint === agent.fingerprint).revoked);
+  const kept = JSON.parse(grantsFile(fake).content);
+  assert.ok(kept.grants[0].revoked, 'the revocation is in Drive');
+  assert.equal([...fake.files.values()].filter(f => f.name === GRANTS).length, 1, 'the same file, replaced');
+  assert.ok((await drive.grants()).grants[0].revoked);
 });
 
 test('drive store: only an explicit true turns agent access on, from configure() or from the config handed in', async () => {
@@ -70,26 +118,78 @@ test('drive store: only an explicit true turns agent access on, from configure()
     const g = await drive.grants();
     assert.equal(g.off, undefined);
     assert.deepEqual(g.grants.map(x => x.name), ['Example agent']);
-    assert.ok([...fake.files.values()].some(f => f.name === GRANTS));
+    assert.ok(grantsFile(fake));
   }
-  // A config handed in without the key, or with false, wins over a global true: off.
+  // A config handed in with false wins over a global true: off.
   configure({ agentAccess: true });
   const fake = fakeGoogle();
   const off = createDriveStore({ clientId: config.clientId, questions, env: fake.env, config: { ...config, agentAccess: false }, deviceKeys: memoryDeviceStore() });
+  await off.signIn();
+  await off.grantDrive();
   assert.equal((await off.grants()).off, true);
 });
 
-test('GoogleStore refuses to read or write the grants file when agent access is off, before any request', async () => {
+// Values that are not exactly true, handed straight to createDriveStore and to GoogleStore (no configure() check):
+// each is off (review HC68-2: drive-store.mjs `=== true`, store.mjs `!== true`).
+const NOT_TRUE = [['1', 1], ["'true'", 'true'], ['{}', {}], ['a valueOf object', { valueOf: () => true }], ['a valueOf 1', { valueOf: () => 1 }],
+  ['undefined', undefined], ['null', null]];
+
+test('drive store: anything but true is off (non-boolean values bypassing configure())', async () => {
+  for (const [label, value] of NOT_TRUE) {
+    const fake = fakeGoogle();
+    const cfg = { ...config, agentAccess: value };
+    if (label === 'undefined') delete cfg.agentAccess;
+    const drive = createDriveStore({ clientId: config.clientId, questions, env: fake.env, config: cfg, deviceKeys: memoryDeviceStore() });
+    const agent = await createAgentKey('Example agent');
+    // Refused before anything else: not even "sign in first".
+    await assert.rejects(drive.grantAgent(agent.text), code('agent_access_off'), label);
+    await drive.signIn();
+    await drive.grantDrive();
+    await drive.save({ ...response, label: 'Synthetic check 1' });
+    assert.equal((await drive.grants()).off, true, label);
+    await assert.rejects(drive.grantAgent(agent.text), code('agent_access_off'), label);
+    assert.equal(grantsFile(fake), undefined, label);
+  }
+});
+
+test('GoogleStore, agent access off: the grants file is read, never made; loadDataKeyBytes refused (reviews HC68-1, HC68-2, HC68-6)', async () => {
+  for (const [label, value] of [['false', false], ...NOT_TRUE]) {
+    const fake = fakeGoogle();
+    const cfg = { ...config, clientId: config.clientId, agentAccess: value };
+    if (label === 'undefined') delete cfg.agentAccess;
+    const store = new GoogleStore(cfg, { questions, env: fake.env });
+    await store.signIn();
+    await store.grantDrive();
+    const doc = { version: 1, kind: 'health-check-grants', revision: 1, grants: [] };
+    let before = fake.log.fetches.length;
+    await assert.rejects(store.loadDataKeyBytes(), code('agent_access_off'), label);
+    assert.equal(fake.log.fetches.length, before, `${label}: loadDataKeyBytes asks Google nothing`);
+    assert.equal(await store.grantsExist(), false, label);
+    assert.equal(await store.readGrants(), null, label);
+    assert.deepEqual(await store.readGrants({ withVersion: true }), { doc: null, version: null }, label);
+    await assert.rejects(store.writeGrants(doc), code('agent_access_off'), label);
+    await assert.rejects(store.writeGrants(doc, { expect: null }), code('agent_access_off'), label);
+    assert.equal(grantsFile(fake), undefined, `${label}: no grants file was made`);
+    assert.ok(!seen(fake).includes('"health-check-grants"'), `${label}: no grants list was sent`);
+  }
+});
+
+test('GoogleStore, agent access off: a grants file made while it was on is read and replaced', async () => {
   const fake = fakeGoogle();
-  const store = new GoogleStore({ ...config, clientId: config.clientId }, { questions, env: fake.env });
-  await store.signIn();
-  await store.grantDrive();
-  const before = fake.log.fetches.length;
-  await assert.rejects(store.writeGrants({ version: 1, kind: 'health-check-grants', revision: 1, grants: [] }), code('agent_access_off'));
-  await assert.rejects(store.readGrants(), code('agent_access_off'));
-  await assert.rejects(store.readGrants({ withVersion: true }), code('agent_access_off'));
-  assert.equal(fake.log.fetches.length, before);
-  assert.ok(![...fake.files.values()].some(f => f.name === GRANTS));
+  const on = new GoogleStore({ ...config, clientId: config.clientId, agentAccess: true }, { questions, env: fake.env });
+  await on.signIn();
+  await on.grantDrive();
+  const doc = { version: 1, kind: 'health-check-grants', revision: 1, grants: [] };
+  await on.writeGrants(doc);
+  const off = new GoogleStore({ ...config, clientId: config.clientId, agentAccess: false }, { questions, env: fake.env });
+  await off.signIn();
+  await off.grantDrive();
+  assert.equal(await off.grantsExist(), true);
+  const read = await off.readGrants({ withVersion: true });
+  assert.deepEqual(read.doc, doc);
+  await off.writeGrants({ ...doc, revision: 2 }, { expect: read.version });
+  assert.equal((await off.readGrants()).revision, 2);
+  await assert.rejects(off.writeGrants({ ...doc, revision: 3 }, { expect: read.version }), code('changed'), 'the version check still holds');
 });
 
 test('agent-grants.mjs and qr.mjs are never imported statically by api.mjs, drive-store.mjs or the page glue', () => {

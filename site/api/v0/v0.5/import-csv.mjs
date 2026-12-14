@@ -214,7 +214,8 @@ export function planImport(text, { mapping = {}, dateFormat = null, existing = [
   if (out.ambiguous) return stop('The dates could be day/month or month/day (for example 03/04/2026). Choose the date format.');
   if (!out.dateFormat) return stop('The dates could not be read. Use dates such as 2026-01-03, 03/01/2026 or 2026-01-03 07:30.');
   // Already in the person's data: a measure, a day and a value.
-  // Rows of this file are compared with each other by the day written in the file (writtenDay); with entries already
+  // Rows of this file are compared with each other by the day written in the file (writtenDay), and, for a time written
+  // with its zone, by the exact instant, so one moment written with two offsets is one entry (review HC68-3); with entries already
   // saved, which have only a time, by that time's local day. Limit: in a zone that skipped a day, a written date of
   // the skipped day still matches a saved entry of the next local day with the same value.
   const key = (measure, at, v) => measure + '|' + dayOf(at) + '|' + v;
@@ -257,8 +258,14 @@ export function planImport(text, { mapping = {}, dateFormat = null, existing = [
       }
       if (Math.abs(value - exact) > 1e-9) out.rounded++;
       const k = c.measure + '|' + writtenDay(read) + '|' + value;
-      if (inFile.has(k) || have.has(key(c.measure, observedAt, value))) { out.duplicates++; values.push({ measure: c.measure, value, duplicate: true }); continue; }
+      // The same instant written two ways (review HC68-3: 2026-01-03T23:30-05:00 and 2026-01-04T04:30Z, two written
+      // days, one observedAt): one entry. Only for a time written with its zone (Z or an offset), an instant whatever
+      // the reader's zone; a date alone or a local time keeps the written day only, so a local Date that a zone moved
+      // (Pacific/Apia) never merges two written dates.
+      const at = read.zone ? c.measure + '|@' + observedAt + '|' + value : null;
+      if (inFile.has(k) || (at && inFile.has(at)) || have.has(key(c.measure, observedAt, value))) { out.duplicates++; values.push({ measure: c.measure, value, duplicate: true }); continue; }
       inFile.add(k);
+      if (at) inFile.add(at);
       out.entries.push(Object.freeze({ kind: 'measure', target: c.measure, value, previous: null, source: 'import', observedAt }));
       values.push({ measure: c.measure, value });
     }
