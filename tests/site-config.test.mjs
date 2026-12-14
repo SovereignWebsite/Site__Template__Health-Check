@@ -160,6 +160,8 @@ test('review HC51: undefined, odd keys and non-string origins are refused; label
   const c = configure({ labelRule: rule });
   assert.notEqual(c.labelRule, rule, 'a copy, not the caller\'s object');
   assert.equal(c.labelRule.source, 'synthetic');
+  getConfig().labelRule.compile('.*');
+  assert.equal(getConfig().labelRule.source, 'synthetic', 'changing the RegExp getConfig() gave changes nothing stored');
   configure();
   assert.ok(getConfig().productName, 'defaults restored');
 });

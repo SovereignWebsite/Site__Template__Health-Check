@@ -75,7 +75,9 @@ export function configure(overrides, { lock = false } = {}) {
   return current;
 }
 
-// The configuration in force now (frozen). Read it at call time, not at import.
+// The configuration in force now (frozen). Read it at call time, not at import. The label rules come as fresh
+// copies, so a caller changing the RegExp it was given (compile()) changes nothing here (review residual on HC51-4).
 export function getConfig() {
-  return current;
+  if (!(current.labelRule instanceof RegExp) && !(current.responseLabel instanceof RegExp)) return current;
+  return Object.freeze({ ...current, labelRule: copy(current.labelRule), responseLabel: copy(current.responseLabel) });
 }

@@ -5,7 +5,7 @@
 // A site's own configuration goes here too, once, before any page code runs: this module's body runs after the API's
 // modules and before every page module that imports it. The template uses the defaults (../api/latest/config.js),
 // so it calls nothing. A site that reuses the pages adds, for example:
-//   configure({ origin: 'https://example.health.site', productName: 'Example check', storePrefix: 'example' });
+//   configure({ origin: 'https://example.health.site', productName: 'Example check', storePrefix: 'example' }, { lock: true });
 // (site-config.mjs lists every key and refuses a bad value or an unknown key).
 export * from '../api/latest/site-config.mjs';
 export * from '../api/latest/site-origin.mjs';
