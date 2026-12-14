@@ -32,6 +32,7 @@
 <script type="module" src="../../js/admin-mapping.mjs"></script>
 <link rel="stylesheet" href="../../assets/family-bar.css">
 <script type="module" src="../../js/family-bar.mjs"></script>
+<link rel="stylesheet" href="../../assets/observatory.css">
 </head>
 <body class="landing doc-page mapping-page">
 <a class="skip" href="#main">Skip to content</a>
@@ -58,11 +59,19 @@
 </header>
 <main id="main" class="doc">
 <header class="doc-head">
-<p class="eyebrow"><a href="../">About this site</a> / Admin</p>
 <h1>Digital Me mapping</h1>
-<p class="lede">Each answer in the health check feeds one or more body areas of the Digital Me, with a weight from 0 to 1 and a direction (is a higher answer better, or a lower one). This page shows that default map, lets you override any part of it, shows the effect on sample answers, and keeps your override in your own Google Drive. Each question in full: <a href="../questions/">Questions</a>.</p>
+<nav class="ob-subnav" aria-label="Administration">
+<a href="#twin-admin">Observatory</a><a href="#mapping">Edit weights</a>
+<a href="../questions/">Question catalogue</a><a href="../agents/">Agent updates</a>
+<a href="../../designs/observatory/">Open the lab</a><a href="../">About this site</a>
+</nav>
 <p class="doc-note">A template, not medical advice. Please enter test data only. The default map is an example for testing the interface, not a clinical model.</p>
 </header>
+<div class="ob" id="twin-admin" tabindex="-1">Opening the question graph…</div>
+<details class="ob-info"><summary>How the map works</summary>
+<p>The graph uses fictional readings and your current mapping. A link shows which answers feed an area. It cannot explain what caused pain. Sample ratings and follow-ups reset on reload. The table below changes the mapping itself.</p>
+<p class="lede">Each answer in the health check feeds one or more body areas of the Digital Me, with a weight from 0 to 1 and a direction (is a higher answer better, or a lower one). This page shows that default map, lets you override any part of it, shows the effect on sample answers, and keeps your override in your own Google Drive. Each question in full: <a href="../questions/">Questions</a>.</p>
+</details>
 <div id="mapping">
 <p id="map-status" role="status" aria-live="polite"></p>
 
@@ -90,6 +99,7 @@
 <button type="button" id="ed-reset">Reset to default</button>
 <button type="button" id="ed-close">Close</button>
 </div>
+<a class="ob-return" href="#twin-admin">Back to the graph</a>
 <p id="ed-said" role="status" aria-live="polite"></p>
 </form>
 </section>
