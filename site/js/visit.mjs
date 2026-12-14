@@ -1737,6 +1737,7 @@ export function mountVisit(doc, questions, live = false) {
         h('li', {}, 'Select all also sends your history: the same questions from your earlier saved checks, and your ratings for where it hurts from each check. It goes with the link because the doctor needs the trend over time, not one day. You can untick your history, or any answer, before you share, and the next screen shows exactly what the link carries.'),
         h('li', {}, 'One link holds at most ' + MAX_CHECKS + ' checks and ' + MAX_CHARS.toLocaleString('en-GB') + ' characters. With a longer history, the most recent earlier checks that fit go with it, and this screen says how many.'),
         h('li', {}, 'The Google account you type gets read access to that one file, as a Drive reader. It does not get your private spreadsheet, your key, your other answers or your Google account.'),
+        h('li', {}, 'The link is not encrypted: anyone who gets it, or finds it where it was kept (a forwarded email, a chat, browser history), can read everything it carries, your history included. Give it only to the person you mean it for.'),
         h('li', {}, 'No email is sent. You copy the link and give it to the reader yourself.'),
         h('li', {}, 'The reader can download or copy the file. Revoking access later stops them opening it, but cannot recall a copy they already made. The file stays in your Drive until you delete it there.')),
       h('a', { href: '../privacy/' }, 'Privacy and access'));

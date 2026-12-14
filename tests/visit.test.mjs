@@ -227,6 +227,7 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
   assert.equal(ui.checks().length, questions.length + 1, 'Select all, then one per answer');
   assert.ok(ui.checks().every(e => !e.checked));
   assert.match(ui.screen.textContent, /What happens when you share/);
+  assert.match(ui.screen.textContent, /The link is not encrypted: anyone who gets it/, "review HC83-1: say plainly the link is readable by whoever has it");
   await ui.click('Preview report');
   assert.match(ui.status.textContent, /Choose one or more answers/);
   assert.ok(!ui.find('Grant read access'));
