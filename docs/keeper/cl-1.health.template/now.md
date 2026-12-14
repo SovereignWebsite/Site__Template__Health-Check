@@ -2,6 +2,10 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T10:12Z (hourly wake)
+- Since 09:12Z: v0.4 frozen ceae0f9 (manifest e02d3959…ee7f; Semgrep checked 46/46); agent access off on the live visit b3c701d; v0.5 config.agentAccess off by default plus storage.json e29bf4f; HC68 e27c723 (gen 6: fit to freeze). Waiting only for Semgrep's scan of e29bf4f..e27c723, then freeze v0.5 and tell the conductor.
+- After that, every remaining plan item waits on Dinis (agent access phase 2, wording and rule questions, key swap); plan: tell him and pause the hourly wake.
+
 ## 2026-12-14T09:12Z (hourly wake)
 - Since 08:12Z: HC66 e3fc3e2, B6 phase 1 agent access 99394b6, HC67 231bc9e; cl-1.google.dev gen 6: nothing open on B2 or B6 phase 1 (QR checked against jsQR, 240/240). Semgrep hand review clean; its scan of 8881dc8..231bc9e is the v0.4 freeze signal. Live 231bc9e, six pages load.
 - Next: freeze v0.4 and tell the sites; then B6 phase 2 (key rotation, row signing) only after Dinis answers the Google data-rules question on grants.
