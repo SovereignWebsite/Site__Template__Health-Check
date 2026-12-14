@@ -146,3 +146,28 @@ test('v0.1 is untouched: no site-config.mjs, its own captured config, and its ma
   const out = execFileSync(process.execPath, [join(repo, 'tools/api-release.mjs'), 'check'], { cwd: repo, encoding: 'utf8' });
   assert.match(out, /v0\.2: in progress/);
 });
+
+test('review HC51: undefined, odd keys and non-string origins are refused; label rules are copied; lock holds', async () => {
+  const { configure, getConfig } = await import('../site/api/latest/site-config.mjs');
+  const before = getConfig();
+  assert.throws(() => configure({ origin: undefined }), /origin is undefined/);
+  assert.throws(() => configure({ clientId: undefined, productName: 'X' }), /clientId is undefined/);
+  assert.equal(getConfig(), before, 'a refused call keeps the last good configuration');
+  for (const key of ['constructor', 'toString']) assert.throws(() => configure({ [key]: 1 }), /unknown key/);
+  assert.throws(() => configure(JSON.parse('{"__proto__": {"x": 1}}')), /unknown key|plain object/);
+  assert.throws(() => configure({ origin: ['https://example.org'] }), /origin must be/);
+  const rule = /synthetic/i;
+  const c = configure({ labelRule: rule });
+  assert.notEqual(c.labelRule, rule, 'a copy, not the caller\'s object');
+  assert.equal(c.labelRule.source, 'synthetic');
+  configure();
+  assert.ok(getConfig().productName, 'defaults restored');
+});
+
+test('configure(..., { lock: true }) refuses any later call on the page (review HC51-4)', async () => {
+  // A separate module instance (another URL), so the lock does not reach the other tests.
+  const m = await import('../site/api/latest/site-config.mjs?lock-test');
+  m.configure({ productName: 'Locked check' }, { lock: true });
+  assert.throws(() => m.configure({ productName: 'Changed' }), /locked/);
+  assert.equal(m.getConfig().productName, 'Locked check');
+});

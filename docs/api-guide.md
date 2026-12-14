@@ -116,20 +116,22 @@ No page module imports `../api/` itself. Every one imports from `site/js/api.mjs
 
 So a site that copies the pages pins a version by changing that one file: replace `../api/latest/` with `../api/v0/v0.2/` (or another site's `https://.../api/v0/v0.2/`) on each of its lines.
 
-**The Google tier is loaded on demand.** `store.mjs`, `drive-store.mjs` and G17 are not re-exported statically: `api.mjs` exports `loadStore()`, `loadDriveStore()` and `loadG17()` (each `import(/* preload if imported */ '...')`), and the page modules that need them take them with a top-level `await` (`const { createDriveStore } = await loadDriveStore();`). Two reasons: the visit checks G17's manifest and every file's hash before anything imports G17 (`verify-release.mjs`), and the many pages that use only the light part (the meter on every article) never download it. The build preloads a loader's module graph, without running it, only on the pages whose code imports that loader by name (`tools/stamp-assets.mjs`), so the visit still preloads the store and G17 and an article does not.
+**The Google tier is loaded on demand.** `store.mjs`, `drive-store.mjs` and G17 are not re-exported statically: `api.mjs` exports `loadStore()`, `loadDriveStore()` and `loadG17()` (each `import(/* preload if imported */ '...')`), and the page modules that need them take them with a top-level `await` (`const { createDriveStore } = await loadDriveStore();`). Two reasons: the visit checks G17's manifest and every file's hash before it imports G17 (`verify-release.mjs`; the loaders themselves do not verify, so the check page, demo and admin mapping load G17 without that step, as before; review HC51-5), and the many pages that use only the light part (the meter on every article) never download it. The build preloads a loader's module graph, without running it, only on the pages whose code imports that loader by name (`tools/stamp-assets.mjs`), so the visit still preloads the store and G17 and an article does not.
 
 ## Configuring a site: configure()
 
 `config.js` holds the template's defaults. Since v0.2 a site sets its own values without editing a version folder: `site-config.mjs` exports `configure(overrides)` and `getConfig()`, and every module reads `getConfig()` when it is called, never at import.
 
 ```js
-// site/js/api.mjs, after the re-exports
+// site/js/api.mjs, after the re-exports: the SAME prefix as every other line of this file
 import { configure } from '../api/v0/v0.2/site-config.mjs';
-configure({ origin: 'https://example.health.site', productName: 'Example check', painTitle: 'Example check pains', storePrefix: 'example' });
+configure({ origin: 'https://example.health.site', productName: 'Example check', painTitle: 'Example check pains', storePrefix: 'example' }, { lock: true });
 ```
 
+Use the same prefix for configure() as for every re-export in api.mjs (all `../api/v0/v0.2/`, or all `../api/latest/`): a different URL is a separate module instance, so a configure() imported from another prefix silently would not reach the modules the pages use (review HC51-6). `{ lock: true }` refuses any later configure() on the page.
+
 - Call it once, in `api.mjs`: that module's body runs after the API's modules and before any page module that imports it, so page code that reads the configuration at load (`visit-config.mjs`) sees the site's values. The template calls nothing and gets the defaults.
-- Only the keys that differ: the rest keep their defaults. The keys are `mode`, `origin`, `clientId`, `clientProject`, `spreadsheetTitle`, `painTitle`, `productName`, `visitLabel`, `storePrefix`, `responseLabel`, `labelRule`, `staySignedIn` and `sharing` (`CONFIG_KEYS`). An unknown key (a typo), a wrong type or a bad value (an origin with a slash or a port, a store prefix ending in data) is refused with the key named, and the last good configuration stays.
+- Only the keys that differ: the rest keep their defaults. Leave a key out to keep its default; an explicit `undefined` is refused. The keys are `mode`, `origin`, `clientId`, `clientProject`, `spreadsheetTitle`, `painTitle`, `productName`, `visitLabel`, `storePrefix`, `responseLabel`, `labelRule`, `staySignedIn` and `sharing` (`CONFIG_KEYS`). An unknown key (a typo), a wrong type or a bad value (an origin with a slash or a port, a store prefix ending in data) is refused with the key named, and the last good configuration stays.
 - The result is frozen. A later call starts again from the defaults (the tests use this; `configure()` with no argument restores them).
 - A config handed in wins over the global one: `createDriveStore({ config })` and `createStore(config)` use their own `productName` in the sheet notes, and `createRehearsal({ config })` its own `painTitle`, whatever `configure()` set.
 - In v0.2, `doctor-link.mjs` exports `doctorUrl()` (from the configured origin) in place of v0.1's `DOCTOR_URL` constant.

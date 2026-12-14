@@ -22,7 +22,7 @@ const bool = (v) => typeof v === 'boolean';
 const rule = (v) => v === null || (v instanceof RegExp && !v.global && !v.sticky);
 const CHECKS = {
   mode: [(v) => v === 'demo' || v === 'google', 'must be "demo" or "google"'],
-  origin: [(v) => ORIGIN.test(v), 'must be https:// and a host name, with no slash, path or port'],
+  origin: [(v) => typeof v === 'string' && ORIGIN.test(v), 'must be https:// and a host name, with no slash, path or port'],
   clientId: [(v) => v === '' || (typeof v === 'string' && /^[0-9]{6,20}-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(v)), 'must be a Google OAuth web client ID (or empty)'],
   clientProject: [(v) => typeof v === 'string' && /^[0-9]{6,20}$/.test(v), 'must be a Google Cloud project number, as a string'],
   spreadsheetTitle: [text(100), 'must be a short line of text'],
@@ -40,24 +40,38 @@ export const CONFIG_KEYS = Object.freeze(Object.keys(CHECKS));
 
 const plain = (o) => o !== null && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype;
 
+// A RegExp is an object a caller could change after the freeze: keep a copy instead (review HC51-4).
+const copy = (v) => (v instanceof RegExp ? new RegExp(v.source, v.flags) : v);
+
 function build(overrides) {
   if (overrides === undefined) overrides = {};
   if (!plain(overrides)) throw new TypeError('configure() takes one plain object of overrides');
+  for (const [key, value] of Object.entries(overrides)) {
+    // Object.hasOwn: "constructor", "toString" or a JSON "__proto__" key is an unknown key, not a crash (HC51-3).
+    if (!Object.hasOwn(CHECKS, key)) throw new TypeError(`configure(): unknown key "${key}" (known: ${CONFIG_KEYS.join(', ')})`);
+    // An explicit undefined would replace the default and fail only later (HC51-1): leave the key out instead.
+    if (value === undefined) throw new TypeError(`configure(): ${key} is undefined; leave it out to keep the default`);
+  }
   const merged = { ...defaults, ...overrides };
   for (const [key, value] of Object.entries(merged)) {
     const check = CHECKS[key];
-    if (!check) throw new TypeError(`configure(): unknown key "${key}" (known: ${CONFIG_KEYS.join(', ')})`);
-    if (value !== undefined && !check[0](value)) throw new TypeError(`configure(): ${key} ${check[1]}`);
+    if (!check) throw new TypeError(`configure(): unknown key "${key}" in the defaults`);
+    if (!check[0](value)) throw new TypeError(`configure(): ${key} ${check[1]}`);
+    merged[key] = copy(value);
   }
   return Object.freeze(merged);
 }
 
 let current = build();
+let locked = false;
 
 // Set the site's configuration: the defaults in ./config.js with these overrides. Throws (and keeps the last good
-// configuration) on anything it cannot accept. Returns the frozen result.
-export function configure(overrides) {
+// configuration) on anything it cannot accept. Returns the frozen result. { lock: true } refuses any later call, so
+// no other script on the page can change it afterwards (review HC51-4); the template's tests call it unlocked.
+export function configure(overrides, { lock = false } = {}) {
+  if (locked) throw new Error('configure(): the configuration is locked for this page');
   current = build(overrides);
+  if (lock) locked = true;
   return current;
 }
 
