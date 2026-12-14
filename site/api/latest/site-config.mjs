@@ -39,6 +39,10 @@ const CHECKS = {
   // the store refuses grantAgent and revokeGrant (code 'agent_access_off'), grants() reads nothing, no grants file is
   // made, and api.mjs never loads agent-grants.mjs or qr.mjs. Default false (./config.js).
   agentAccess: [bool, 'must be true or false'],
+  // agentAccessDemo (v0.6): show the agent access flow in the rehearsal and examples, with a fictional agent and in this
+  // tab's memory only (cl-1.health.conductor, 14 Dec: a demo should not show a feature the live site does not offer, so
+  // the rehearsal follows agentAccess unless a site turns this on). It never turns agent access on for Drive.
+  agentAccessDemo: [bool, 'must be true or false'],
 };
 export const CONFIG_KEYS = Object.freeze(Object.keys(CHECKS));
 

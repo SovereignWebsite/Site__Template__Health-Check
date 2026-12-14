@@ -1195,7 +1195,9 @@ export function mountVisit(doc, questions, live = false) {
   // to an AI provider waits for Dinis's decision after a security review). The rehearsal keeps the whole flow, with a
   // fictional agent: its drive store is given agentAccess true in this tab's memory and talks only to the rehearsal's
   // in-memory Google (connectDrive), never to Drive. agent-grants.mjs and qr.mjs load only when agentsOn().
-  const agentsOn = () => !live || getConfig().agentAccess === true;
+  // Rehearsal and examples follow the site too (cl-1.health.conductor, 14 Dec): shown only with agentAccess, or with
+  // agentAccessDemo (this template's own site), and then with a fictional agent in memory only.
+  const agentsOn = () => getConfig().agentAccess === true || (!live && getConfig().agentAccessDemo === true);
   // Off: one line and no way to give access. A grant given while access was on (review HC68-1) is still listed, with
   // Mark revoked: the drive store reads an existing grants file only, and loads agent-grants.mjs only when there is one.
   function grantItems(g, list) {

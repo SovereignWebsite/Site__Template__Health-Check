@@ -27,4 +27,7 @@ export const config = Object.freeze({
   // qr.mjs. Handing the data key to an AI provider waits for the owner's decision after a security review. The
   // rehearsal turns it on for itself, in memory only, with a fictional agent.
   agentAccess: false,
+  // The rehearsal and examples follow agentAccess unless agentAccessDemo is true. This template's own site shows the
+  // demo (a fictional agent, in memory only); a site built from it should leave this false unless it offers the feature.
+  agentAccessDemo: true,
 });

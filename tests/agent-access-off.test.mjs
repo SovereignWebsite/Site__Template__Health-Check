@@ -204,3 +204,16 @@ test('agent-grants.mjs and qr.mjs are never imported statically by api.mjs, driv
   assert.match(api, /export const loadQr = \(\) => import\('\.\.\/api\/latest\/qr\.mjs'\);/);
   assert.doesNotMatch(api, /preload[^)]*(?:agent-grants|qr)\.mjs/);
 });
+
+test('the rehearsal follows the site: agent access shows only with agentAccess or agentAccessDemo (v0.6, cl-1.health.conductor)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const agentsOn = \(\) => getConfig\(\)\.agentAccess === true \|\| \(!live && getConfig\(\)\.agentAccessDemo === true\);/);
+  const { configure, getConfig } = await import('../site/api/latest/site-config.mjs?demo-test');
+  const { config } = await import('../site/api/latest/config.js');
+  assert.equal(config.agentAccess, false, 'off on the live site');
+  assert.equal(config.agentAccessDemo, true, 'this template shows the demo');
+  assert.equal(configure({ agentAccessDemo: false }).agentAccessDemo, false);
+  assert.throws(() => configure({ agentAccessDemo: 1 }), /agentAccessDemo/);
+  assert.equal(getConfig().agentAccess, false);
+});
