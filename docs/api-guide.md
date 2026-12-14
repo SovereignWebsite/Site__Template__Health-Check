@@ -26,7 +26,8 @@ site/api/
     v0.3/               released the same way: several sheets, the entry log, enc3 cells; carries G17 v0.10.0
     v0.4/               released the same way: timeline, import, your questions, your keys, agent access (phase 1)
     v0.5/               released the same way: agent access off by default, data/storage.json
-    v0.6/               in progress: started as a byte copy of v0.5; no manifest.json yet
+    v0.6/               released the same way: device labels, site settings, the doctor link in full, resumeWithin
+    v0.7/               in progress: started as a byte copy of v0.6; no manifest.json yet
                         (g17/v0.10.0/) in place of v0.9.0
 ```
 

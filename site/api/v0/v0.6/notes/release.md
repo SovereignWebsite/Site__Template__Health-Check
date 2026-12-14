@@ -1,12 +1,17 @@
-# v0.6: in progress
+# v0.6, after v0.5
 
-Started 2026-12-14 as a byte copy of v0.5. Not released: no manifest.json yet, and its files may still change. The site runs it through /api/latest/. Pin v0.5 for code that must not change.
-- **agentAccessDemo (cl-1.health.conductor, relaying cl-1.health.site).** New config key, default false: the rehearsal and examples show the agent access flow only when `agentAccess` or `agentAccessDemo` is true, so a site's demo never shows a feature its live site does not offer. The shared default stays false (review HC69-1); the template turns it on in its own settings (site/js/site-settings.mjs).
-- **configLocked() (review HC69-2).** site-config.mjs exports `configLocked()`, so page glue can add its own settings only on a page not already locked. The template's own settings moved to site/js/site-settings.mjs.
-- **Agent access live on the template's own site (Dinis Cruz, 14 Dec 2026).** "yes agent access should go live and we need to document it and yes keep that wording". Not an API change: the shared default `agentAccess` stays false; the template's site/js/site-settings.mjs sets it true. The flow, the warning and its wording are as in v0.5. A page for people, /agent-access/, explains it.
-- **Device labels (Dinis Cruz, 14 Dec 2026: "yes add a label for the device (can you try to identify it)").** device-key.mjs `deviceLabel(source, hints)` now reads `navigator.userAgentData` where there is one (brand, platform) and the high entropy hints `model` and `platformVersion` (Android model; Windows 11 from platform version 13), else the user agent string (iPhone, iPad, Android with its model, Mac, Windows, Linux, ChromeOS; Chrome, Edge, Firefox, Safari, Opera, Samsung Internet), for labels such as "Chrome on Android Pixel 8" or "Edge on Windows 11". No browser version, nothing stored but the label, and the label rule is unchanged (letters, digits and spaces, 1 to 40), so v0.4 and v0.5 still read a list v0.6 writes. New: `detectDeviceLabel(navigator)` (async, never throws), `checkDeviceLabel(text)`. The drive store's `deviceName` now defaults to `detectDeviceLabel()`, worked out on first use.
-- **renameThisDevice(label).** The drive store renames this browser's entry in the signed device list, through the same signed write (read with its version, merged, signed, written, read back); the internal `signedList.change` takes an optional `edit` applied after the merge. Codes `device_label`, `no_device`, `waiting`, `changed`. My data, Your keys, has Rename this device.
-- **configuredKeys() (review HC70-1).** site-config.mjs exports `configuredKeys()`: the keys the last successful `configure()` call was explicitly given, as a frozen array. site/js/api.mjs applies the site's own settings only for keys not already configured, locked or not, so an earlier unlocked `configure({ agentAccess: false })` is no longer overridden.
-- **detectDeviceLabel timer (review HC70-3).** The 1 second timer is cleared however the hints end, including when `getHighEntropyValues` rejects; a second argument `{ timers }` lets tests hold the timer.
-- **Doctor link words (review HC71-1).** `describePayload` names each earlier check with its date, how many answers it carries and each rating for where it hurts, in the same words as the current check's. New `earlierChecks(data, labels)` gives each earlier check's date, answers and ratings, for the review screen to list in full.
-- **resumeWithin() (found live on a family site).** New module resume-within.mjs: `resumeWithin(resumeFn, { seconds = 8, timers, onLate })` bounds `drive.resume()` in time. It resolves to resumeFn's answer if that comes in time, else `null`; a rejection or a throw is `null` too, never an error; its timer is cleared in every case. `seconds` must be finite and above 0, and is cut to 60. A late answer is ignored; a late success goes only to `onLate`, and the page drops the drive store that was still resuming (no `signOut()`, which would undo the flag and automatic sign-in). Stores nothing. The template's visit uses it with 8 seconds and, while the sign-in flag is present, shows "Checking your sign-in" instead of the sign-in card until the check ends. For sites on v0.5, the same page fix is `patches/v0.5.1/`.
+Released 2026-12-14. Every file's bytes, sha256 and SRI hash are in ../manifest.json. This folder never changes: a fix is a new version.
+
+## What changed
+
+Device labels and rename; configuredKeys and configLocked for site settings; agentAccessDemo; doctor link lists each earlier check in full; resumeWithin bounds the kept sign-in at 8 s; storage list adds the credit activity log and the visit timeline. Reviewed by cl-1.google.dev gen 6 (HC69 to HC73 closed; HC72-1 fixed in G17 v0.11.0, taken in v0.7); attested by cl-1.security.semgrep, 1d472c2..0711699.
+
+## Files
+
+- changed: `config.js`
+- changed: `data/storage.json`
+- changed: `device-key.mjs`
+- changed: `doctor-link.mjs`
+- changed: `drive-store.mjs`
+- changed: `site-config.mjs`
+- added: `resume-within.mjs`
