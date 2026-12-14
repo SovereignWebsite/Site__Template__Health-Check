@@ -954,3 +954,5 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .share-explained ul, .share-steps ul { margin: .4rem 0 .6rem; padding-left: 1.2rem; display: grid; gap: .3rem }
 .share-steps p { margin: 0 }
 .data-delete { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line) }
+
+.me-desk .me-portrait .me-signals { color:#e1f8ff; line-height:1.55; margin:.4rem auto; text-align:center; font-size:.89rem; max-width:36ch }

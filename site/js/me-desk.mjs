@@ -55,6 +55,8 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   const press = (b, active) => b.setAttribute('aria-pressed',String(active));
   const title = id => body.map.areas.find(a=>a.id===id)?.label || id || '';
   const map = portrait(doc, select);
+  const signalsKey=h('p',{class:'me-caption me-signals'});
+  const icon={pain:'●',stiff:'◆',weak:'▲'};
   // A tap on the figure that is not on an area clears the choice (Dinis, 14 Dec 2026: "click other places in the thing
   // and lose the selection"). An area's own tap reaches its region first.
   map.figure.addEventListener?.('click', e => {
@@ -189,7 +191,22 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
       values.set(id, n);
       references.add(id);
     }
-    map.render(view,area,past ? new Map([[area,past.level]]) : values,title(area),references);
+    const signals=new Map();
+    const set=(id,k,level,saved)=>{
+      if(level==null||!kindsFor(body.map,id).includes(k))return;
+      if(!signals.has(id))signals.set(id,new Map());
+      signals.get(id).set(k,{level,saved});
+    };
+    if(!past){
+      for(const [k,regions] of baseline)for(const [id,n] of regions)set(id,k,n,true);
+      for(const p of body.pains)for(const id of areasFor(body.map,p.area))set(id,p.kind,p.level,false);
+    }
+    map.render(view,area,past ? new Map([[area,past.level]]) : values,title(area),references,signals);
+    signalsKey.hidden=!!past||!signals.size;
+    signalsKey.textContent=Object.entries(kinds).filter(([k])=>area==null||allowed.includes(k)).map(([k,label])=>{
+      const item=signals.get(area)?.get(k);
+      return icon[k]+' '+label+(item?' '+item.level+'/10'+(item.saved?' saved':''):area==null?'':' unrated');
+    }).join(' · ');
     linked?.show(past ? null : area, typeof answers === 'function' ? answers() : answers);
     summary.textContent=area==null ? 'No area chosen' : (past ? day(past.at)+' · ' : '')+title(area)+' · '+kinds[kind]+' · '+(active==null?'Unrated':active+'/10');
     question.textContent=area==null ? 'Tap a body area to rate it.' : past ? past.source+' · '+day(past.at)+(past.source==='Sample'?'':' · '+time(past.at)) :
@@ -255,7 +272,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   const root=h('section',{class:'me-desk','aria-label':'Digital Me'},
     div('me-top',div('me-intro',h('h2',{},'Digital Me'),h('p',{class:'me-caption'},'Tap a body area, then choose a number.')),next),
     div('me-columns',
-      div('me-portrait',div('me-views',views),map.figure,summary),
+      div('me-portrait',div('me-views',views),map.figure,summary,signalsKey),
       div('me-recording',
         div('me-field',field,div('me-symptoms',symptoms)),
         context,

@@ -237,3 +237,16 @@ test('Left and right (B5): a saved check from before the split, rated on "knees"
   marks(root).find(m => m.id === 'left_knee').g.click();
   assert.ok(root.all().some(e => e.getAttribute('class') === 'me-change' && /Last reported 5\/10 on/.test(e.textContent)));
 });
+
+test('T-16: the portrait shows all three symptoms independently, including zero, without combining sides',()=>{
+  const {root,button}=desk();
+  for(const [kind,n] of [['Pain',7],['Stiffness',3],['Weakness',0]]){
+    button(kind).click();button(n+' out of 10').click();
+  }
+  const signals=id=>marks(root).find(m=>m.id===id).g.all().filter(e=>e.getAttribute('data-symptom'))
+    .map(e=>[e.getAttribute('data-symptom'),e.getAttribute('data-value')]);
+  assert.deepEqual(signals('right_knee'),[['pain','7'],['stiff','3'],['weak','0']]);
+  assert.deepEqual(signals('left_knee'),[]);
+  button('Back').click();
+  assert.equal(signals('right_knee').length,3);
+});

@@ -51,7 +51,7 @@ export function portrait(doc, choose, { regions, prefix = '' } = {}) {
     Back:{...middle,...sides(false),upper_back:[[150,119]],lower_back:[[150,176]]},
     Inside:{brain:[[150,30]],lungs:[[132,108],[168,108]],heart:[[157,136]],liver:[[129,160]],stomach:[[170,167]],kidneys:both(132,194)}
   };
-  function render(view, selected, readings, name, references = new Set()) {
+  function render(view, selected, readings, name, references = new Set(), signals = new Map()) {
     front.setAttribute('opacity',view==='Back'?0:1);
     back.setAttribute('opacity',view==='Back'?1:0);
     const focused = regions && Object.values(regions).find(r => r.g === doc.activeElement);
@@ -77,6 +77,22 @@ export function portrait(doc, choose, { regions, prefix = '' } = {}) {
         if (references.has(id)) g.append(circle(x,y,active?18:13,{class:'me-reference',fill:'none',
           stroke:'#102532','stroke-width':3,'stroke-dasharray':'5 3','pointer-events':'none'}),
           circle(x,y,active?18:13,{fill:'none',stroke:'#fff','stroke-width':1.5,'stroke-dasharray':'5 3','pointer-events':'none'}));
+        // Shape encodes which symptom, size encodes its reported intensity. A zero stays visible.
+        if (!region && signals.has(id)) {
+          const values=signals.get(id);
+          for (const [index,[kind,mark,colour]] of [
+            ['pain','●','#ff8b99'],['stiff','◆','#ffd079'],['weak','▲','#bbabff']
+          ].entries()) {
+            const entry=values.get(kind);
+            if(!entry)continue;
+            const dx=(index-1)*12, dy=-16;
+            const tile=svg('g',{'data-symptom':kind,'data-value':entry.level,'pointer-events':'none'},
+              svg('title',{},kind+' '+entry.level+'/10'),
+              circle(x+dx,y+dy,6,{fill:'#091c2c',stroke:colour,'stroke-width':1,'stroke-dasharray':entry.saved?'2 2':'none'}),
+              svg('text',{x:x+dx,y:y+dy,'dominant-baseline':'central','text-anchor':'middle',fill:colour,'font-size':7+entry.level*.45},mark));
+            g.append(tile);
+          }
+        }
         if (!region) g.addEventListener('click',()=>choose(id));
         (region?.g || group).append(g);
       }
