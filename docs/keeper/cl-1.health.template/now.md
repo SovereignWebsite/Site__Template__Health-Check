@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T12:12Z (hourly wake, re-enabled after Dinis answered at ~11:47Z)
+- Dinis: retire gen 5, add gen 6 (2a27c08); agent access live on the template and documented (7706b2b, /agent-access/; shared default stays off; family sites keep it off per the conductor); device labels identified, renamable (7706b2b); select all includes the history (71e6635); credit chip opens /activity/, event ids only (71e6635); questions file stays clear. Semgrep HC83-1: share screen says the link is not encrypted (f4a5aa0). Live f4a5aa0; /agent-access/ and /activity/ answer 200.
+- Waiting on reviews: cl-1.google.dev gen 6 on 7706b2b and 71e6635; Semgrep scan 1d472c2..f4a5aa0. Then freeze v0.6.
+- Asked Dinis: optional passphrase for the doctor link; still open: sharing wording, 28-day rule, privacy lines.
+
 ## 2026-12-14T10:29Z
 - API v0.5 frozen 23cc418 (manifest 89a6e354…41bc), sent to Semgrep for the file check and to the conductor; v0.6 started. Every remaining item waits on Dinis, so the hourly wake (trig_018dZz6q64AvDcPJKtwLVZRA) is disabled as its prompt says; re-enable it when he answers.
 
