@@ -7,12 +7,13 @@
 // oldest check first. Encoded as base64url in chunks of 16 joined by '.', so no run of 32 letters and digits reaches
 // the report (shareSnapshot refuses anything that looks like a recovery phrase or key).
 
-import { config } from './config.js';
+import { getConfig } from './site-config.mjs';
 import { siteOrigin } from './site-origin.mjs';
 import { PAIR_LABELS } from './body-score.mjs';
 
-// The site's own doctor view (config.origin).
-export const DOCTOR_URL = `${siteOrigin(config)}/doctor/`;
+// The site's own doctor view (config.origin, read when called, so configure() reaches it). Replaces v0.1's DOCTOR_URL
+// constant, which was fixed at import to the template's origin.
+export function doctorUrl() { return `${siteOrigin(getConfig())}/doctor/`; }
 export const KINDS = ['pain', 'stiff', 'weak'];
 export const MAX_CHECKS = 5, MAX_PAINS = 40, MAX_CHARS = 6000;
 
@@ -116,7 +117,7 @@ export function decodePayload(text, questions, map) {
 }
 
 // The link for the report: the doctor page with the payload after #d=.
-export function doctorLink(data, base = DOCTOR_URL) {
+export function doctorLink(data, base = doctorUrl()) {
   const enc = encodePayload(data);
   if (enc.length > MAX_CHARS) throw Error('Too much to share in one link. Choose fewer answers.');
   return base + '#d=' + enc;

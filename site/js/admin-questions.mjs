@@ -1,7 +1,7 @@
 // /admin/questions/: every question documented in full, read from the files the check itself uses
 // (data/questions.json and data/body-map.json), so the page always matches the live questions. Static: no Google,
 // no storage, nothing sent anywhere. Text goes in with textContent only.
-import { quickSet } from '../api/latest/body-score.mjs';
+import { quickSet, QUESTIONS_URL, BODY_MAP_URL } from './api.mjs';
 
 const TYPES = { number: 'A number', scale: 'A rating on a scale', boolean: 'Yes or no', choice: 'One choice from a list' };
 const BETTER = { high: 'a higher answer is better', low: 'a lower answer is better' };
@@ -69,8 +69,8 @@ export function renderQuestions(doc, questions, map) {
 if (typeof document !== 'undefined' && document.getElementById('q-sections')) {
   const status = document.getElementById('q-status');
   Promise.all([
-    fetch(new URL('../api/latest/data/questions.json', import.meta.url)).then(r => r.json()),
-    fetch(new URL('../api/latest/data/body-map.json', import.meta.url)).then(r => r.json()),
+    fetch(QUESTIONS_URL).then(r => r.json()),
+    fetch(BODY_MAP_URL).then(r => r.json()),
   ]).then(([q, map]) => {
     renderQuestions(document, q.questions, map);
     status.textContent = '';

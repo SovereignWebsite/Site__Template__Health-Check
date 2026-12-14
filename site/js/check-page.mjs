@@ -1,12 +1,12 @@
 // Check and visit use the same Drive sheet. Opening history never initialises a file.
-import { config } from '../api/latest/config.js';
-import { loadQuestions, renderForm, validateAnswers, collectAnswers, fillForm, showErrors } from '../api/latest/questionnaire.mjs';
-import { createStore } from '../api/latest/store.mjs';
-import { createUserKey, unwrapUserKey, MIN_PASSPHRASE_LENGTH } from '../api/latest/crypto.mjs';
-import { syntheticUsers } from '../api/latest/synthetic.mjs';
-import { renderSummary, renderHistory, toCSV, toJSON, download } from '../api/latest/results.mjs';
-import { loadGis } from '../api/latest/gis.mjs';
+import { getConfig, loadStore } from './api.mjs';
+import { loadQuestions, renderForm, validateAnswers, collectAnswers, fillForm, showErrors } from './api.mjs';
+import { createUserKey, unwrapUserKey, MIN_PASSPHRASE_LENGTH } from './api.mjs';
+import { syntheticUsers } from './api.mjs';
+import { renderSummary, renderHistory, toCSV, toJSON, download } from './api.mjs';
+import { loadGis } from './api.mjs';
 import { renderInspector } from './inspector.mjs';
+const { createStore } = await loadStore(); // the Google tier (store.mjs and G17), on demand from api.mjs
 
 const $ = (id) => document.getElementById(id);
 const status = (text) => { $('status').textContent = text; };
@@ -129,7 +129,7 @@ export async function main() {
     status('');
     googleStatus('');
     const previous = store;
-    store = createStore({ ...config, mode }, questions);
+    store = createStore({ ...getConfig(), mode }, questions);
     $('mode').textContent = MODE_TEXT[store.mode];
     const google = store.mode === 'google';
     $('main').setAttribute('data-mode', store.mode);
@@ -285,7 +285,7 @@ export async function main() {
     $('export-' + kind).addEventListener('click', () => run(() => exportAs(kind)));
   }
 
-  await run(() => setMode(config.mode === 'google' ? 'google' : 'demo'));
+  await run(() => setMode(getConfig().mode === 'google' ? 'google' : 'demo'));
   $('save').disabled = false;
   $('fill').disabled = false;
 }

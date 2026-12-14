@@ -43,8 +43,9 @@ test('v0.1 is self-contained: its modules, data and its own G17, and no import l
 test("the site's pages import the API through latest/, never a module of their own copy", () => {
   const js = join(repo, 'site/js');
   for (const f of ['store.mjs', 'crypto.mjs', 'questionnaire.mjs', 'config.js']) assert.ok(!existsSync(join(js, f)), f + ' lives in the API now');
-  const glue = readdirSync(js).map((f) => readFileSync(join(js, f), 'utf8')).join('\n');
-  assert.match(glue, /from '\.\.\/api\/latest\/drive-store\.mjs'/);
+  const glue = readdirSync(js).map((f) => readFileSync(join(js, f), 'utf8').replace(/^\s*\/\/.*$/gm, '')).join('\n'); // code, not comments
+  // Through one file, site/js/api.mjs (a test in site-config.test.mjs keeps every other page module off ../api/).
+  assert.match(readFileSync(join(js, 'api.mjs'), 'utf8'), /import\(\/\* preload if imported \*\/ '\.\.\/api\/latest\/drive-store\.mjs'\)/);
   assert.doesNotMatch(glue, /api\/v0\//, 'the site takes latest');
   assert.doesNotMatch(glue, /\.\.\/vendor\//, 'G17 comes with the API version');
 });
@@ -78,7 +79,7 @@ test('latest/ must equal the newest version: an edit to v0.2 alone fails until s
     sync(d);
     r = run('check', '--api', d);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /v0\.2: in progress \(since v0\.1: 1 changed, 0 added, 0 removed\)/);
+    assert.match(r.out, /v0\.2: in progress \(since v0\.1: \d+ changed, \d+ added, 0 removed\)/);
     writeFileSync(join(d, 'latest/results.mjs'), 'export {};\n');
     assert.equal(run('check', '--api', d).code, 1, 'an edit made in latest/ is not the version');
   } finally { rmSync(d, { recursive: true, force: true }); }

@@ -15,7 +15,8 @@
     if (p) p.parentNode.textContent = 'The visit could not load: a file did not arrive or did not run. Check your connection, then refresh to try again.';
   };
   document.addEventListener('error', e => { if (e.target instanceof HTMLScriptElement && /\/js\/visit-page\.mjs/.test(e.target.src)) failed(); }, true);
-  addEventListener('error', e => { if (/\/(?:js|api\/latest)\/[^/]+\.mjs/.test(e.filename || '')) failed(); });
+  // Page code (js/, api.mjs among it) and the API, whether the site takes latest or pins an exact version (api/v0/v0.2/).
+  addEventListener('error', e => { if (/\/(?:js|api\/(?:latest|v\d+\/v\d+\.\d+))\/[^/]+\.mjs/.test(e.filename || '')) failed(); });
   const start = () => {
     const screen = document.getElementById('screen');
     if (screen && !screen.querySelector(':scope > :not(noscript)')) {

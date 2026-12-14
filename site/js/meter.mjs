@@ -2,8 +2,8 @@
 // health fields, account identifiers or external requests. All prices in pence.
 // Every page costs the same (Dinis, 13 Dec 2026: "note that all pages, including the home page should cost 10p"):
 // each route, and each screen of a visit, counts once per tab. Simulated: local to this browser, no payment, no network.
-import { config } from '../api/latest/config.js';
-const PRODUCT = config.productName || 'Health check'; // config.productName: a site's own name in these strings
+import { getConfig } from './api.mjs';
+const PRODUCT = getConfig().productName || 'Health check'; // config.productName: a site's own name in these strings
 export const tariff = Object.freeze({ start: 500, topup: 500, page: 10 });
 export const money = p => (p < 0 ? '−' : '') + '£' + (Math.abs(p) / 100).toFixed(2);
 const ledgerKey = 'health.balance.v1';

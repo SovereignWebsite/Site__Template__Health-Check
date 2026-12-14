@@ -2,7 +2,7 @@
 // changes something"). A plain inline SVG body, front and back, coloured from body-score.mjs, with a text list of the
 // same areas, and a place to say where it hurts. It reads only the answers it is given and stores nothing.
 // An illustration of the answers, not a diagnosis.
-import { scores, levelOf, kindsFor, areasFor, areaLabel } from '../api/latest/body-score.mjs';
+import { scores, levelOf, kindsFor, areasFor, areaLabel } from './api.mjs';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAIN_KINDS = [['pain', 'Pain'], ['stiff', 'Stiffness'], ['weak', 'Weakness']];

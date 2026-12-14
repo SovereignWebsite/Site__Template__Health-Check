@@ -1,9 +1,10 @@
 // The demo walkthrough: five synthetic people, their responses saved to the demo twin, the twin sheet and app data
 // shown as stored, and a confidential column decrypted to prove the round trip.
-import { loadQuestions } from '../api/latest/questionnaire.mjs';
-import { DemoStore, KEY_FILE } from '../api/latest/store.mjs';
-import { createUserKey, unwrapUserKey, decryptField, isEncrypted } from '../api/latest/crypto.mjs';
-import { syntheticUsers } from '../api/latest/synthetic.mjs';
+import { loadQuestions } from './api.mjs';
+import { loadStore } from './api.mjs';
+import { createUserKey, unwrapUserKey, decryptField, isEncrypted } from './api.mjs';
+import { syntheticUsers } from './api.mjs';
+const { DemoStore, KEY_FILE } = await loadStore(); // the Google tier (store.mjs and G17), on demand from api.mjs
 
 const $ = (id) => document.getElementById(id);
 const PASSPHRASE = 'test passphrase for the demo (synthetic)';

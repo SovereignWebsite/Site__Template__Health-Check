@@ -62,7 +62,7 @@ test('only the meter, trusted device and layout preference modules use browser s
   const api = join(site, 'api/latest');
   const files = [...walk(join(site, 'js')), ...walk(api).filter((f) => /\.m?js$/.test(f) && !f.includes('/g17/'))];
   const loader = join(api, 'gis.mjs');
-  const canUseGis = new Set([loader, join(site, 'js/check-page.mjs'), join(site, 'js/visit-page.mjs'), join(site, 'js/admin-mapping.mjs')]);
+  const canUseGis = new Set([loader, join(site, 'js/check-page.mjs'), join(site, 'js/visit-page.mjs'), join(site, 'js/admin-mapping.mjs'), join(site, 'js/api.mjs')]);
   assert.ok(files.length >= 6);
   for (const f of files) {
     const s = readFileSync(f, 'utf8');

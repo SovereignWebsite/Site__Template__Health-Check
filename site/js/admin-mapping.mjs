@@ -5,11 +5,12 @@
 // the ability to override some of the mappings, and store it on the user gdrive)".
 // The pure part (merge, validate, edit, score) comes first and is tested with node --test; the page part runs only in
 // a browser that has the page's #mapping element.
-import { createSession, createAppData } from '../api/latest/g17/v0.9.0/index.mjs';
-import { assertApiUrl } from '../api/latest/store.mjs';
-import { loadGis } from '../api/latest/gis.mjs';
+import { loadG17, loadStore, QUESTIONS_URL, BODY_MAP_URL } from './api.mjs';
+import { loadGis } from './api.mjs';
 import { liveOrigin, driveClientId } from './visit-config.mjs';
 import { PROFILES, profileAnswers, CHOICE_ORDER } from './sample-profiles.mjs';
+// The Google tier (G17 and store.mjs), on demand from api.mjs, which never imports it statically.
+const [{ createSession, createAppData }, { assertApiUrl }] = await Promise.all([loadG17(), loadStore()]);
 
 export const DRIVE_FILE = 'digital-me-mapping.json';
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -331,8 +332,8 @@ async function start(root) {
   const status = $('map-status');
   const say = (msg) => { status.textContent = msg; };
   const [questionsDoc, mapDoc] = await Promise.all([
-    fetch(new URL('../api/latest/data/questions.json', import.meta.url)).then((r) => r.json()),
-    fetch(new URL('../api/latest/data/body-map.json', import.meta.url)).then((r) => r.json()),
+    fetch(QUESTIONS_URL).then((r) => r.json()),
+    fetch(BODY_MAP_URL).then((r) => r.json()),
   ]);
   const questions = questionsDoc.questions;
   const defaults = validateMap(mapDoc, questions);

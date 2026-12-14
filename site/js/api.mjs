@@ -1,0 +1,35 @@
+// The one place this site's page code reaches the API (docs/api-guide.md). Every page module imports from here,
+// never from ../api/ itself, so a site that copies the pages changes only this file: replace '../api/latest/' with an
+// exact version such as '../api/v0/v0.2/' (or another site's https://.../api/v0/v0.2/) on every line below.
+//
+// A site's own configuration goes here too, once, before any page code runs: this module's body runs after the API's
+// modules and before every page module that imports it. The template uses the defaults (../api/latest/config.js),
+// so it calls nothing. A site that reuses the pages adds, for example:
+//   configure({ origin: 'https://example.health.site', productName: 'Example check', storePrefix: 'example' });
+// (site-config.mjs lists every key and refuses a bad value or an unknown key).
+export * from '../api/latest/site-config.mjs';
+export * from '../api/latest/site-origin.mjs';
+export * from '../api/latest/body-score.mjs';
+export * from '../api/latest/crypto.mjs';
+export * from '../api/latest/device.mjs';
+export * from '../api/latest/doctor-link.mjs';
+export * from '../api/latest/drive-error.mjs';
+export * from '../api/latest/gis.mjs';
+export * from '../api/latest/questionnaire.mjs';
+export * from '../api/latest/rehearsal.mjs';
+export * from '../api/latest/results.mjs';
+export * from '../api/latest/sheet-format.mjs';
+export * from '../api/latest/synthetic.mjs';
+export * from '../api/latest/verify-release.mjs';
+
+// The API's data files, as URLs (the build versions them like the modules).
+export const QUESTIONS_URL = new URL('../api/latest/data/questions.json', import.meta.url).href;
+export const BODY_MAP_URL = new URL('../api/latest/data/body-map.json', import.meta.url).href;
+
+// The Google tier: store.mjs, drive-store.mjs and the G17 library they import. Loaded on demand, never by a static
+// import here: the visit checks G17's manifest and every file's hash (verifyRelease) before anything imports G17,
+// and the many pages that use only the light modules above (the meter on every article) never fetch it. The build
+// (tools/stamp-assets.mjs) preloads each one, without running it, on the pages whose code imports its loader.
+export const loadStore = () => import(/* preload if imported */ '../api/latest/store.mjs');
+export const loadDriveStore = () => import(/* preload if imported */ '../api/latest/drive-store.mjs');
+export const loadG17 = () => import(/* preload if imported */ '../api/latest/g17/v0.9.0/index.mjs');

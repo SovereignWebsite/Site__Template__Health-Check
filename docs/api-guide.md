@@ -108,7 +108,31 @@ All commands take `--api <dir>` to work on a copy (the tests do).
 
 An inline import map needs a CSP that allows it (a hash in `script-src`); without one, import by the full URL and check the files against the manifest in a test, as this site does for G17 (`verify-release.mjs` checks G17's manifest and each file's SHA-384 before anything imports it, then binds the module map with `<link rel="modulepreload" integrity>`). Another origin also needs the files served with CORS (GitHub Pages sends `Access-Control-Allow-Origin: *`) and that origin in your `script-src` and `connect-src`.
 
-**Take latest** (`/api/latest/`) when you want every change, including the version in progress. This site does that for its own pages: page code in `site/js/` imports `../api/latest/store.mjs` and so on.
+**Take latest** (`/api/latest/`) when you want every change, including the version in progress. This site does that for its own pages, through one file (below).
+
+## One import file per site: site/js/api.mjs
+
+No page module imports `../api/` itself. Every one imports from `site/js/api.mjs`, which re-exports the API one line per module (`export * from '../api/latest/questionnaire.mjs';` and so on, with no name clashes), the data files' URLs (`QUESTIONS_URL`, `BODY_MAP_URL`) and three loaders for the Google tier. `tests/site-config.test.mjs` fails if any other page module reaches `../api/`.
+
+So a site that copies the pages pins a version by changing that one file: replace `../api/latest/` with `../api/v0/v0.2/` (or another site's `https://.../api/v0/v0.2/`) on each of its lines.
+
+**The Google tier is loaded on demand.** `store.mjs`, `drive-store.mjs` and G17 are not re-exported statically: `api.mjs` exports `loadStore()`, `loadDriveStore()` and `loadG17()` (each `import(/* preload if imported */ '...')`), and the page modules that need them take them with a top-level `await` (`const { createDriveStore } = await loadDriveStore();`). Two reasons: the visit checks G17's manifest and every file's hash before anything imports G17 (`verify-release.mjs`), and the many pages that use only the light part (the meter on every article) never download it. The build preloads a loader's module graph, without running it, only on the pages whose code imports that loader by name (`tools/stamp-assets.mjs`), so the visit still preloads the store and G17 and an article does not.
+
+## Configuring a site: configure()
+
+`config.js` holds the template's defaults. Since v0.2 a site sets its own values without editing a version folder: `site-config.mjs` exports `configure(overrides)` and `getConfig()`, and every module reads `getConfig()` when it is called, never at import.
+
+```js
+// site/js/api.mjs, after the re-exports
+import { configure } from '../api/v0/v0.2/site-config.mjs';
+configure({ origin: 'https://example.health.site', productName: 'Example check', painTitle: 'Example check pains', storePrefix: 'example' });
+```
+
+- Call it once, in `api.mjs`: that module's body runs after the API's modules and before any page module that imports it, so page code that reads the configuration at load (`visit-config.mjs`) sees the site's values. The template calls nothing and gets the defaults.
+- Only the keys that differ: the rest keep their defaults. The keys are `mode`, `origin`, `clientId`, `clientProject`, `spreadsheetTitle`, `painTitle`, `productName`, `visitLabel`, `storePrefix`, `responseLabel`, `labelRule`, `staySignedIn` and `sharing` (`CONFIG_KEYS`). An unknown key (a typo), a wrong type or a bad value (an origin with a slash or a port, a store prefix ending in data) is refused with the key named, and the last good configuration stays.
+- The result is frozen. A later call starts again from the defaults (the tests use this; `configure()` with no argument restores them).
+- A config handed in wins over the global one: `createDriveStore({ config })` and `createStore(config)` use their own `productName` in the sheet notes, and `createRehearsal({ config })` its own `painTitle`, whatever `configure()` set.
+- In v0.2, `doctor-link.mjs` exports `doctorUrl()` (from the configured origin) in place of v0.1's `DOCTOR_URL` constant.
 
 ## Caching on GitHub Pages
 
@@ -120,7 +144,7 @@ GitHub Pages sends `Cache-Control: max-age=600` for every file, and a browser ca
 
 ## Speed: no waterfall, no flicker
 
-A module graph is discovered one level at a time: the browser learns of `store.mjs` only after parsing `drive-store.mjs`, and so on. The build adds a `<link rel="modulepreload">` to each page for every module its module scripts reach through static imports (same origin only; `import()` is left out unless marked `import(/* preload */ './x.mjs')`, as the visit's entry does for the visit). Each preload has the exact URL the import asks for, `?v=` included, so the module map reuses the download; files in a pinned folder carry their manifest's integrity. `script-src 'self'` already allows it. The visit also starts fetching its questions while G17 is checked, not after.
+A module graph is discovered one level at a time: the browser learns of `store.mjs` only after parsing `drive-store.mjs`, and so on. The build adds a `<link rel="modulepreload">` to each page for every module its module scripts reach through static imports (same origin only; `import()` is left out unless marked `import(/* preload */ './x.mjs')`, as the visit's entry does for the visit, or `import(/* preload if imported */ '...')` in a loader such as `api.mjs`'s `loadDriveStore`, preloaded only on the pages whose code imports that loader). Each preload has the exact URL the import asks for, `?v=` included, so the module map reuses the download; files in a pinned folder carry their manifest's integrity. `script-src 'self'` already allows it. The visit also starts fetching its questions while G17 is checked, not after.
 
 Measured with Playwright against a local copy of the built site, each response held for 60 ms (median of five loads, time from navigation to the visit's first screen):
 
@@ -141,4 +165,4 @@ site/vendor/g17/v0.9.0/ is no longer loaded by any page: each API version carrie
 
 ## Imports inside a version folder
 
-Every module specifier (import, export from, import(), and new URL(..., import.meta.url)) must be a relative path inside the version folder. tools/api-release.mjs check refuses a path that climbs out, a root-absolute path such as /js/x.mjs and a full URL (review HC50-1).
+Every module specifier (import, export from, import(), and new URL(..., import.meta.url)) must be a relative path inside the version folder. tools/api-release.mjs check refuses a path that climbs out, a root-absolute path such as /js/x.mjs and a full URL (review HC50-1). It is a text check: it cannot see a specifier held in a variable, or a root path given to new Worker() or fetch(), so do not write those in a version folder (review note on f05a68f).

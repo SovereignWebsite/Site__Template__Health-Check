@@ -1,11 +1,14 @@
 // Header keys and all cells retain their values. Notes describe the original columns.
-import { config } from './config.js';
-const PRODUCT = config.productName || 'Health check'; // config.productName: a site's own name in these strings
+import { getConfig } from './site-config.mjs';
+// config.productName: a site's own name in these strings, read when the notes are made. A config handed in (the
+// store's own, from createDriveStore({ config }) or createStore(config)) wins over the global one from configure().
+const product = (config) => config?.productName || getConfig().productName || 'Health check';
 const groups = ['Record', 'Sleep', 'Activity', 'Food and drink', 'Habits', 'Wellbeing'];
 const colours = ['244455', '42589A', '006A60', '8B4D16', '724375', '126281'];
 export function groupIndex(q) { return Math.max(0, groups.indexOf(q?.section)); }
 const rgb = hex => Object.fromEntries(['red','green','blue'].map((k,i) => [k, parseInt(hex.slice(i*2,i*2+2),16)/255]));
-export function formatting(sheetId, questions) {
+export function formatting(sheetId, questions, config) {
+  const PRODUCT = product(config);
   const notes = ['Row identifier. Keep unchanged.', 'Check identifier. Keep unchanged.',
     'Time saved in UTC.', 'Check label. Values starting with enc2: are encrypted. Open ' + PRODUCT + ' to read them.'];
   const requests = [{ updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 1 } },

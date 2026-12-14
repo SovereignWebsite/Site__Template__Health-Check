@@ -512,10 +512,10 @@ test('the reuse options refuse what would mix sites or loosen checks by mistake'
 
 test('the site origin is one setting: Google mode and the doctor link both follow config.origin', async () => {
   const { liveOrigin } = await import('../site/js/visit-config.mjs');
-  const { DOCTOR_URL } = await import('../site/api/latest/doctor-link.mjs');
+  const { doctorUrl } = await import('../site/api/latest/doctor-link.mjs');
   assert.equal(config.origin, 'https://health-check.template.sovereignweb.site');
   assert.equal(liveOrigin, config.origin);
-  assert.equal(DOCTOR_URL, `${config.origin}/doctor/`);
+  assert.equal(doctorUrl(), `${config.origin}/doctor/`);
 });
 
 test('config.origin is checked once: https and a host name only', async () => {
@@ -579,7 +579,7 @@ test('config.productName names the product in UI strings; the health check is th
   assert.equal(config.productName, 'Health check');
   for (const f of ['js/meter.mjs', 'api/latest/sheet-format.mjs', 'js/visit-model.mjs', 'js/visit.mjs']) {
     const src = readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8');
-    assert.match(src, /const PRODUCT = (?:config|siteConfig)\.productName \|\| 'Health check';/, f);
+    assert.match(src, /(?:const PRODUCT = getConfig\(\)|config\?\.productName \|\| getConfig\(\))\.productName \|\| 'Health check';/, f);
     assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ''), /'[^']*\bHealth check\b(?! pains)[^']*'(?<!'Health check')/, `${f}: no product name left in a string`);
   }
 });

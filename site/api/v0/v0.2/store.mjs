@@ -234,7 +234,9 @@ export class DemoStore {
 }
 
 // GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.9.0,
-// vendored byte for byte in ./g17/v0.9.0/ (its manifest.json is checked by tests/vendor.test.mjs).
+// vendored byte for byte in ./g17/v0.9.0/ (tests/g17-pin.test.mjs checks its nine modules against the pinned release
+// hashes and its manifest.json against site/vendor/g17/v0.9.0/'s; once this version is released, node
+// tools/api-release.mjs check holds every file to this version's own manifest.json).
 //
 // What G17 does here:
 // - token.mjs createSession: the GIS token model, the token inside G17's closure (never on this object), sign-in
@@ -536,7 +538,7 @@ export class GoogleStore {
     if (!Number.isInteger(tab?.sheetId) || tab.sheetId < 0 || session !== this.#guarded) invalidRecord();
     const res = await session.fetch(base + ':batchUpdate', { method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ requests: formatting(tab.sheetId, this.questions) }) });
+      body: JSON.stringify({ requests: formatting(tab.sheetId, this.questions, this.config) }) });
     if (!res.ok) throw new GoogleApiError(res.status, '', 'sheet formatting');
   }
 

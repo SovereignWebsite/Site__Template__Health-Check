@@ -1,7 +1,7 @@
-import { loadGis } from '../api/latest/gis.mjs';
+import { loadGis } from './api.mjs';
 import { liveOrigin } from './visit-config.mjs';
-import { loadQuestions } from '../api/latest/questionnaire.mjs';
-import { verifyRelease, preloadRelease } from '../api/latest/verify-release.mjs';
+import { loadQuestions } from './api.mjs';
+import { verifyRelease, preloadRelease } from './api.mjs';
 
 try {
   // The questions download alongside the G17 check rather than after it (a failure still lands in the catch below).

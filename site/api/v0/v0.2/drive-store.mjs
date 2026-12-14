@@ -9,7 +9,7 @@ import { GoogleStore } from './store.mjs';
 import { createDataKey } from './crypto.mjs';
 import { DriveStoreError } from './drive-error.mjs';
 import { validateAnswers } from './questionnaire.mjs';
-import { config as siteConfig } from './config.js';
+import { getConfig } from './site-config.mjs';
 import { savePains, listPains } from './pain-store.mjs';
 
 export { DriveStoreError };
@@ -38,13 +38,13 @@ function checkResponse(item, questions, labelRule) {
 //   labelRule      what a check's label must match (default: test, synthetic or fictional). null: any label, for a
 //                  live site where people keep their own real data (Dinis, 13 Dec 2026 ~18:46Z, recorded in
 //                  cl-1.health.conductor's decisions.md); set config.responseLabel to null with it.
-//   config         the site's config (default ./config.js): storePrefix, spreadsheetTitle, painTitle, responseLabel,
+//   config         the site's config (default getConfig() from ./site-config.mjs, when called): storePrefix, spreadsheetTitle, painTitle, responseLabel,
 //                  clientProject (the Google Cloud project number its client ID must start with), sharing (false: no
 //                  report sharing; phase one of the live health sites has none, Dinis 13 Dec 2026 ~18:46Z).
 //   painStore      { savePains, listPains } (default ./pain-store.mjs).
 //   staySignedIn   true for the live Google visit only: keep the sign-in in this tab across a reload (resume()), if
 //                  config.staySignedIn is also true. Default false: the rehearsal and the example never keep it.
-export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = siteConfig, painStore = { savePains, listPains }, staySignedIn = false }) {
+export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = getConfig(), painStore = { savePains, listPains }, staySignedIn = false }) {
   const count = questionCount ?? questions.length;
   if (!Number.isInteger(count) || count < 1 || questions.length !== count || new Set(questions.map(q => q.id)).size !== count) invalidRecord();
   if (labelRule !== null && (!(labelRule instanceof RegExp) || labelRule.global || labelRule.sticky)) fail('configuration', 'The label rule must be null or a regular expression without the g or y flag.');

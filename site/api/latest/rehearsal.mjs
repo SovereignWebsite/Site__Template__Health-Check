@@ -1,7 +1,9 @@
 // One in-memory rehearsal per page. The shared store handles consent, encryption and recovery.
 // The injected services never fall through to network requests, even for unsupported operations.
-import { config } from './config.js';
-const PAIN_TITLE = config.painTitle || 'Health check pains'; // the pains spreadsheet's title, as store.mjs makes it
+import { getConfig } from './site-config.mjs';
+// The pains spreadsheet's title, as store.mjs makes it (config.painTitle), read when the rehearsal is made. A config
+// handed in (createRehearsal({ config }), the same one given to createDriveStore) wins over the global one.
+const painTitle = (config) => config?.painTitle || getConfig().painTitle || 'Health check pains';
 const driveClientId = '374618197906-rehearsal.apps.googleusercontent.com';
 const recipient = 'doctor@example.org';
 const identity = {
@@ -46,11 +48,12 @@ function uploadParts(headers, body) {
   return [JSON.parse(metadata), content];
 }
 
-export function createRehearsal() {
+export function createRehearsal({ config } = {}) {
   const reports = new Map(), rows = [];
   const sheet = 'rehearsalSheet', files = '/drive/v3/files';
   const painSheet = 'rehearsalPainSheet', sheets = new Map([[sheet, rows]]);
   const appData = new Map(); // One entry per named file, just like the check page.
+  const PAIN_TITLE = painTitle(config);
   let fileNumber = 0, appDataNumber = 0;
 
   function drive({ origin, pathname, searchParams }, method, headers, body, grants) {

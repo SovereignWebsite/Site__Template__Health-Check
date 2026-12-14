@@ -1,5 +1,5 @@
 // The host supplies its trusted question catalogue and selected visits in time order.
-import { validateAnswers } from '../api/latest/questionnaire.mjs';
+import { validateAnswers } from './api.mjs';
 
 function metadata({ id, section, text, type, unit, min, max, step, options }) {
   const base = { id, section, text, type, unit };

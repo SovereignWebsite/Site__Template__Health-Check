@@ -109,6 +109,13 @@ test('every page with a module script preloads its static module graph, at the e
   const visit = readFileSync(join(site, 'visit/index.html'), 'utf8');
   for (const m of ['../js/visit.mjs?v=', '../api/latest/store.mjs?v=', '../api/latest/verify-release.mjs?v=', '../api/latest/g17/v0.9.0/index.mjs"']) assert.ok(visit.includes(`href="${m}`), m);
   assert.equal(visit.match(/<script\b/g).length, 3, 'still three scripts');
+  // The Google tier comes through api.mjs's loaders (import(/* preload if imported */ ...)): preloaded on a page whose code
+  // imports the loader (the visit: loadDriveStore), never on a page that only uses the light part (the doctor page).
+  assert.ok(visit.includes('href="../api/latest/drive-store.mjs?v='), 'the visit preloads drive-store.mjs');
+  assert.ok(visit.includes('href="../js/api.mjs?v='), 'the visit preloads api.mjs');
+  const doctor = readFileSync(join(site, 'doctor/index.html'), 'utf8');
+  assert.ok(doctor.includes('href="../js/api.mjs?v='), 'the doctor page preloads api.mjs');
+  for (const m of ['store.mjs', 'drive-store.mjs', 'g17/']) assert.ok(!doctor.includes(`href="../api/latest/${m}`), `the doctor page does not preload ${m}`);
 });
 
 test('the vendored G17 release is copied byte for byte, and its module URL is the one preloaded with integrity', () => {

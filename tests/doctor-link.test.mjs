@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildPayload, encodePayload, decodePayload, doctorLink, fromHash, validatePayload, DOCTOR_URL } from '../site/api/latest/doctor-link.mjs';
+import { buildPayload, encodePayload, decodePayload, doctorLink, fromHash, validatePayload, doctorUrl } from '../site/api/latest/doctor-link.mjs';
 import { areaChanges, answerChanges, checkLabels, DOCTOR_HINT } from '../site/js/doctor-page.mjs';
 import { reportText } from '../site/js/visit-model.mjs';
 import { shareSnapshot } from '../site/api/latest/report-file.mjs';
@@ -22,7 +22,7 @@ test('doctor link: payload round trip, oldest first, only the selected questions
   assert.equal(data.c[0].p, undefined);
   assert.deepEqual(data.c[2].p, [['right_knee', 7, 'pain'], ['lower_back', 3, 'stiff']]);
   const link = doctorLink(data);
-  assert.ok(link.startsWith(DOCTOR_URL + '#d='));
+  assert.ok(link.startsWith(doctorUrl() + '#d='));
   const back = decodePayload(fromHash(link.slice(link.indexOf('#'))), questions, map);
   assert.deepEqual(back, { v: 1, c: data.c.map(c => ({ ...c, p: c.p ?? [] })) });
   // An earlier check only: no later checks are included.

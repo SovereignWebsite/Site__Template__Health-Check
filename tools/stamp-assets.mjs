@@ -19,9 +19,10 @@
 // Stamped like the site's own scripts: site/api/latest/ (it moves with every release) and the version in progress.
 //
 // Then every page gets <link rel="modulepreload"> for the whole static module graph of its module scripts (same
-// origin only, dynamic import() left out), so the browser fetches the graph in parallel instead of discovering it one
-// level at a time. Each preload's URL is exactly the URL the import asks for (?v= included), so the module map reuses
-// it; a file in a pinned folder carries its manifest's integrity.
+// origin only; a dynamic import() is left out unless marked preload, or preload if imported for a loader that page's
+// code imports), so the browser fetches the graph in parallel instead of discovering it one level at a time. Each
+// preload's URL is exactly the URL the import asks for (?v= included), so the module map reuses it; a file in a
+// pinned folder carries its manifest's integrity.
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, relative, sep, posix as px } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -65,6 +66,12 @@ export function stampModule(s, id, keep = vendored) {
 // The static imports of a module: import ... from '...', export ... from '...', import '...'. An import() is left
 // out (it may never run), unless it is marked import(/* preload */ './x.mjs'): the visit's entry loads the visit that
 // way, after checking G17, and every page that opens the visit needs it.
+// A loader marked import(/* preload if imported */ '...'), as site/js/api.mjs writes its Google tier
+// (export const loadStore = () => import(/* preload if imported */ '../api/latest/store.mjs')), is preloaded only on a
+// page whose graph imports that loader by name: the visit and the check page get the store and G17, the many pages
+// that use only the light part of api.mjs (the meter on every article) do not.
+const loaders = (s) => [...s.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*\(\)\s*=>\s*import\(\s*\/\*\s*preload if imported\s*\*\/\s*(['"])([^'"]+)\2\s*\)/g)].map((m) => [m[1], m[3]]);
+const importedNames = (s) => [...s.matchAll(/^\s*import\s*\{([^}]*)\}\s*from\b/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean));
 const staticImports = (s) => [...s.matchAll(/^\s*(?:import|export)\b[^'"`;()]*?\bfrom\s*(['"])([^'"]+)\1|^\s*import\s*(['"])([^'"]+)\3|\bimport\(\s*\/\*\s*preload\s*\*\/\s*(['"])([^'"]+)\5\s*\)/gm)].map((m) => m[2] ?? m[4] ?? m[6]);
 
 // The integrity of a file in a pinned folder, from the nearest manifest.json that lists it (G17's or a release's).
@@ -88,18 +95,26 @@ export function preloadTags(dir, page, html) {
   const base = new URL('https://site.invalid/' + page);
   const entries = [...html.matchAll(/<script\b[^>]*\btype=["']module["'][^>]*>/gi)].map((m) => /\bsrc=["']([^"']+)["']/i.exec(m[0])?.[1]).filter((r) => r && !otherHost(r));
   const seen = new Set(entries.map((r) => new URL(r, base).href)), queue = [...seen], out = [];
+  const names = new Set(), waiting = [];
+  const add = (spec, url) => {
+    if (otherHost(spec) || !/^\.\.?\/|^\//.test(spec)) return;
+    const child = new URL(spec, url);
+    if (child.origin !== base.origin || seen.has(child.href)) return;
+    seen.add(child.href); queue.push(child.href);
+    const childRel = decodeURIComponent(child.pathname.slice(1)), integrity = integrityOf(dir, childRel);
+    const href = px.relative(px.dirname('/' + page), child.pathname) + child.search;
+    out.push(`<link rel="modulepreload" href="${href}"${integrity ? ` integrity="${integrity}"` : ''}>`);
+  };
   while (queue.length) {
-    const url = new URL(queue.shift()), rel = decodeURIComponent(url.pathname.slice(1));
-    let s; try { s = readFileSync(join(dir, rel), 'utf8'); } catch { continue; }
-    for (const spec of staticImports(s)) {
-      if (otherHost(spec) || !/^\.\.?\/|^\//.test(spec)) continue;
-      const child = new URL(spec, url);
-      if (child.origin !== base.origin || seen.has(child.href)) continue;
-      seen.add(child.href); queue.push(child.href);
-      const childRel = decodeURIComponent(child.pathname.slice(1)), integrity = integrityOf(dir, childRel);
-      const href = px.relative(px.dirname('/' + page), child.pathname) + child.search;
-      out.push(`<link rel="modulepreload" href="${href}"${integrity ? ` integrity="${integrity}"` : ''}>`);
+    while (queue.length) {
+      const url = new URL(queue.shift()), rel = decodeURIComponent(url.pathname.slice(1));
+      let s; try { s = readFileSync(join(dir, rel), 'utf8'); } catch { continue; }
+      for (const n of importedNames(s)) names.add(n);
+      for (const [name, spec] of loaders(s)) waiting.push([name, spec, url]);
+      for (const spec of staticImports(s)) add(spec, url);
     }
+    // Once the graph so far is read: each loader some module imports, and then what that reaches.
+    for (let i = waiting.length - 1; i >= 0; i--) if (names.has(waiting[i][0])) { const [, spec, url] = waiting.splice(i, 1)[0]; add(spec, url); }
   }
   return out;
 }

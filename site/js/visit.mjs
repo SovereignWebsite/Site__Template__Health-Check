@@ -1,15 +1,15 @@
 // The visit lives in one tab. Network operations always start from a button.
-import { config as siteConfig } from '../api/latest/config.js';
+import { getConfig } from './api.mjs';
 import { dashboard, heroOrder, samples, checkSummary } from './dashboard.mjs';
-import { forgetDevice, rememberSignIn, signInRemembered } from '../api/latest/device.mjs';
+import { forgetDevice, rememberSignIn, signInRemembered } from './api.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
-import { sections, validateAnswers, rangeHint } from '../api/latest/questionnaire.mjs';
-import { formatValue, download, toJSON, checkDate } from '../api/latest/results.mjs';
-import { syntheticUsers } from '../api/latest/synthetic.mjs';
-import { createDriveStore, DriveStoreError } from '../api/latest/drive-store.mjs';
-import { createRehearsal } from '../api/latest/rehearsal.mjs';
+import { sections, validateAnswers, rangeHint } from './api.mjs';
+import { formatValue, download, toJSON, checkDate } from './api.mjs';
+import { syntheticUsers } from './api.mjs';
+import { loadDriveStore, DriveStoreError } from './api.mjs';
+import { createRehearsal } from './api.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
-import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, DOCTOR_URL, KINDS } from '../api/latest/doctor-link.mjs';
+import { buildPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, doctorUrl, KINDS } from './api.mjs';
 import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions, realData } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
@@ -18,8 +18,11 @@ import { samplePanel } from './sample-panel.mjs';
 import { mountLayout } from './visit-layout.mjs';
 import { meDesk } from './me-desk.mjs';
 import { mountBody } from './visit-body.mjs';
-import { kindsFor } from '../api/latest/body-score.mjs';
-const PRODUCT = siteConfig.productName || 'Health check'; // config.productName: a site's own name in UI strings
+import { kindsFor } from './api.mjs';
+// The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
+// check (api.mjs never imports G17 statically).
+const { createDriveStore } = await loadDriveStore();
+const PRODUCT = getConfig().productName || 'Health check'; // config.productName: a site's own name in UI strings
 
 // Digital Me is part of the health check (Dinis, 12 Dec 2026 ~23:41Z): offered in the rehearsal, where answers stay
 // in this tab, on the live site as well as locally. Never in Google mode until sharing and export are designed (H11).
@@ -980,9 +983,9 @@ export function mountVisit(doc, questions, live = false) {
       shares.map((share, i) => box('panel', title('Report ' + (shares.length - i) + ' · ' + share.recipient),
         p(share.revoked ? 'Access removed' : 'Can read · separate report'),
         live ? driveLink(share.webViewLink) : pre(sim.readerCopy(share.fileId) ?? 'The reader can no longer open the report.'),
-        !live && !share.revoked && sim.readerCopy(share.fileId)?.includes(DOCTOR_URL) && p(linkWords(sim.readerCopy(share.fileId)) ?? '', 'note'),
+        !live && !share.revoked && sim.readerCopy(share.fileId)?.includes(doctorUrl()) && p(linkWords(sim.readerCopy(share.fileId)) ?? '', 'note'),
         // The rehearsal opens the doctor view on this site, with the same #d= payload as the report's link.
-        !live && !share.revoked && share.text.includes(DOCTOR_URL) && actions(alt('Open the doctor view', () =>
+        !live && !share.revoked && share.text.includes(doctorUrl()) && actions(alt('Open the doctor view', () =>
           doc.defaultView.open(new URL('../doctor/' + share.text.slice(share.text.indexOf('#d=')).split('\n')[0], doc.location.href).href, '_blank', 'noopener'))),
         live && !share.revoked && field('Restricted link for this reader', input('text', { readonly: true, value: share.webViewLink })),
         !share.revoked && actions(live && btn('Copy report link', async () => {
