@@ -83,6 +83,12 @@ test('explorer covers touch paths, reversing an injury branch, edits, rule navig
   click('point-6');assert.equal(get('kind-pain').textContent,'● Pain6');
   click('point-7');assert.equal(get('kind-pain').textContent,'● Pain0');
   click('mode-network');click('star-energy');assert.ok(get('mapped-left_knee'));
+  // Review HC59-2: the network's role=button marks answer Enter and Space, and ignore other keys.
+  for(const key of ['Enter',' ']){
+    click('mode-network');const star=root.all().find(e=>/^star-/.test(e.attrs['data-id']||'')&&e.attrs.role==='button');
+    let stopped=false;star.on.keydown({key,preventDefault:()=>{stopped=true;}});assert.ok(stopped,key);
+  }
+  {click('mode-network');const star=root.all().find(e=>/^star-/.test(e.attrs['data-id']||''));let stopped=false;star.on.keydown({key:'a',preventDefault:()=>{stopped=true;}});assert.equal(stopped,false);}
   click('mode-rules');click('R1');assert.ok(get('from-wake_rested'));
   click('mode-history');set('day','2');assert.match(root.textContent,/Sample day 15/);
   click('mode-body');click('Front');click('Back');click('Inside');assert.match(root.textContent,/Brain/);

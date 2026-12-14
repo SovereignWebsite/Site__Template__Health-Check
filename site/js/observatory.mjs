@@ -74,7 +74,9 @@ export function mountObservatory(root,questions,map,editor){
   };
   let graph,area,values,series,answers,questionsHere,selected,suggestions,levels;
   const label=id=>map.areas.find(a=>a.id===id)?.label||id;
-  const canvas=h('canvas',{width:600,height:940,tabindex:0,'aria-label':'Digital Me. Drag or use left and right keys to rotate. Use Body area to select a point.'});
+  // Review HC59-1: the canvas is an image with a name, plus fallback text for anything that cannot draw it.
+  const canvas=h('canvas',{width:600,height:940,tabindex:0,role:'img','aria-label':'Digital Me. Drag or use left and right keys to rotate. Use Body area to select a point.'},
+    'Digital Me body figure. Use the Body area list to choose a point and the Rotate slider to turn it.');
   const twin=twinView(canvas,choose,rotate);
   const caption=div('ob-facing'),angle=h('input',{type:'range',min:0,max:360,'aria-label':'Rotate Digital Me',oninput:e=>rotate(+e.target.value,state.inside)});
   const where=div('ob-where'), controls=div('ob-turn',...['Front','Back','Inside'].map((v,i)=>btn(v,()=>{
