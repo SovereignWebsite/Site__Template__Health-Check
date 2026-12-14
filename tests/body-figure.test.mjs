@@ -136,6 +136,28 @@ test('The compact editor follows incoming ratings and preserves other symptoms a
   assert.match(level.getAttribute('aria-valuetext'), /Unrated/);
 });
 
+test('The folded figure separates a reported rating from the calculated map band, including zero and preview', () => {
+  const { p, byArea } = panel();
+  const header = p.root.children[0];
+  const reported = header.querySelector('.body-reading');
+  assert.ok(reported.hidden);
+  p.update({}, '', true, [{ area: 'knees', kind: 'pain', level: 3 }]);
+  assert.equal(p.root.open, false);
+  assert.equal(reported.textContent, 'Reported · Knees pain 3/10');
+  assert.match(p.root.textContent, /Map · Knees · Watch/);
+  p.update({ exercise_days: 0 }, '', true, [{ area: 'knees', kind: 'pain', level: 0 }]);
+  assert.equal(reported.textContent, 'Reported · Knees pain 0/10');
+  assert.match(p.root.textContent, /Map · Knees · Problem/);
+  byArea('knees').emit('click');
+  const slider = p.root.querySelector('#pain-level');
+  slider.value = '6';
+  slider.emit('input');
+  assert.equal(reported.textContent, 'Preview · Knees pain 6/10');
+  p.update({}, '', false, []);
+  assert.ok(reported.hidden);
+  assert.equal(reported.textContent, '');
+});
+
 test('R8-04: each part of every area has a hit target at least 24 px across at a 240 px wide figure', () => {
   const scale = 240 / 250;
   const { regions } = panel();

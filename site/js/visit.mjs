@@ -438,7 +438,13 @@ export function mountVisit(doc, questions, live = false) {
           name: q.id, value: o.value + '', checked: answers[q.id] === o.value, onchange: () => change(q, o.value),
         }), h('span', {}, o.label)))));
     };
-    const asked = q => list !== groups && body.reason(q.id) && p('Asked because you marked ' + body.reason(q.id), 'note asked');
+    const asked = q => {
+      const reason = list !== groups && body.reason(q.id);
+      if (!reason) return null;
+      const link = q.id === 'energy' ? 'This template links the area to daily energy without assuming a cause.' :
+        'This template links the question to that area.';
+      return p('Your rating for ' + reason + ' added this question. ' + link, 'note asked');
+    };
     const count = quickCount();
     show(0, 'Section ' + (i + 1) + ' of ' + list.length + (list === groups ? '' : '  /  Quick check (' + count + ' questions)'), group.name,
       h('progress', { max: list.length, value: i + 1, 'aria-label': 'Questionnaire progress' }),

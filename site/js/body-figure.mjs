@@ -126,6 +126,8 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
   }
 
   const summary = h('span', { class: 'body-sum' });
+  const reported = h('strong', { class: 'body-reading' });
+  const calculation = h('p', { class: 'body-source' });
   const dots = h('span', { class: 'body-dots', 'aria-hidden': 'true' });
   const source = h('p', { class: 'body-source' });
   const legend = h('ul', { class: 'body-legend' }, map.levels.map(l =>
@@ -182,9 +184,9 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     painList);
 
   const root = h('details', { class: 'body-panel', id: 'digital-me-body' },
-    h('summary', {}, h('span', { class: 'body-title' }, 'Digital Me body map'), dots, summary),
+    h('summary', {}, h('span', { class: 'body-title' }, 'Digital Me body map'), reported, dots, summary),
     h('div', { class: 'body-inner' },
-      source, svg, legend,
+      calculation, source, svg, legend,
       h('p', { class: 'hint' }, hint),
       listBox, painForm));
 
@@ -215,6 +217,14 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     const shown = editable ? pains : fixed;
     const preview = editable && painForm.open && editing ? shown.filter(p => !matches(p)).concat(reading()) : shown;
     const s = scores(last.answers, questions, map, preview);
+    // Keep the number visible even when the map is folded. The portrait uses a continuous
+    // scale, whereas this map groups the combined score into bands.
+    const entry = preview.findLast(p => label[p.area] && s[p.area] != null);
+    reported.hidden = calculation.hidden = !entry;
+    reported.textContent = entry ? (preview === shown ? 'Reported' : 'Preview') + ' · ' +
+      label[entry.area] + ' ' + kindWord(entry.kind) + ' ' + entry.level + '/10' : '';
+    calculation.textContent = entry ? 'Map · ' + label[entry.area] + ' · ' + levelOf(s[entry.area], map.levels).label +
+      '. Each colour covers a range. The highest rating for this area sets the minimum score. Linked answers can raise it.' : '';
     const items = [];
     let watch = 0, problem = 0;
     dots.replaceChildren();

@@ -60,6 +60,18 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
   // R10-02: the numbers are named "7 out of 10"; the group says which area and symptom they rate.
   const scaleBox = h('div',{class:'me-scale',role:'group'},scale);
   const score = h('strong',{}), question=h('h3',{}), trend=h('p',{class:'me-change',role:'status'});
+  // Show the latest matching saved visit beside the current answer. A newer Tab
+  // reading, a sample, or a missing value must never be labelled as a saved visit.
+  const nowLabel=h('span',{class:'me-origin'});
+  const savedLabel=button('',()=>{
+    const series=history();
+    const i=series.findLastIndex(p=>p.source==='Visit' && p.level!=null);
+    if (i<0) return;
+    past=series[i];
+    offset=Math.max(0,series.length-i-4);
+    paint();
+    today.focus?.({preventScroll:true});
+  },{class:'me-prior'});
   const summary=h('span',{class:'me-current'}), context=h('p',{class:'me-caption'});
   // R11-01: the "3–7 of 7" range is announced when the ‹ › buttons page the readings.
   const story=div('me-story'), range=h('span',{'aria-live':'polite'}), notice=h('span',{class:'me-message',role:'status'});
@@ -133,6 +145,11 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     question.textContent=past ? past.source+' · '+day(past.at)+(past.source==='Sample'?'':' · '+time(past.at)) :
       kind==='pain' ? 'How much does it hurt?' : 'How much '+kinds[kind].toLowerCase()+' do you feel?';
     score.textContent=active ?? '–';
+    nowLabel.textContent=past ? 'Earlier reading' : logged ? 'In this tab' : 'Draft';
+    const visit=series.findLast(p=>p.source==='Visit' && p.level!=null);
+    savedLabel.hidden=!!past || !visit;
+    savedLabel.textContent=visit ? 'Last saved · '+visit.level+'/10 · '+new Date(visit.at).toLocaleDateString(
+      'en-GB',{day:'numeric',month:'short',year:'numeric'})+' ↗' : '';
     context.textContent=area==='knees'?'Either knee selects the same rating for both knees.':'The colours show your own ratings.';
     const earlier = past ? series.slice(0,series.findIndex(p=>p.at===past.at&&p.source===past.source)) :
       logged ? series.slice(0,-1) : series;
@@ -152,6 +169,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     const end=all.length-offset, start=Math.max(0,end-count);
     prev.disabled=start===0;
     more.disabled=offset===0;
+    prev.hidden=more.hidden=all.length<=count;
     range.textContent=all.length>count ? (start+1)+'–'+end+' of '+all.length : '';
     const points=all.slice(start,end).map((p,i)=>{
       const now=p.source==='Now', current=now||logged&&i+start===all.length-1;
@@ -177,7 +195,8 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
       div('me-recording',
         div('me-field',field,div('me-symptoms',symptoms)),
         context,
-        div('me-heading',question,div('me-score',score,h('span',{},' / 10'))),
+        div('me-heading',question,div('me-score',nowLabel,score,h('span',{},' / 10'))),
+        savedLabel,
         scaleBox,div('me-ends','None',h('span',{},'Most intense')),
         div('me-series',div('me-top',label('Over time'),div('me-page',range,prev,more)),trend,story),
         div('me-actions',record,clear,today,load || sample),
