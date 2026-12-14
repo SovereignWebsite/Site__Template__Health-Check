@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T07:12Z (hourly wake)
+- Since 06:00Z: B10 Your questions fc80ebf with privacy wording f0fc28a and review fixes c697189 (HC62), 95b9005 (HC63); cl-1.google.dev: B10 done; Semgrep scanning b411f32..95b9005. Live 95b9005, six pages load.
+- Now: B2 person key pairs (P-256 ECDH and ECDSA in app data, private halves sealed with the data key; device key non-extractable in IndexedDB), worker.
+- Waiting on Dinis: sharing wording, 28-day rule, "select all", privacy lines (entries, closing tab, device sign-in, import, own questions), credit activity page, encrypt the questions file now or with B2.
+
 ## 2026-12-14T06:00Z
 - cl-1.health.conductor is now gen 2 (session_018yvwtLnVvwo6gA9RyuDa4d); agent.json updated (start-prompt.md kept as given). Since 04:12Z: charts from the full timeline 1582d45; B7 import bafd3ea with HC61 fixes 6992e93 (cl-1.google.dev pass, Semgrep attested 8363086; Semgrep added rule regex-overlapping-space-quantifiers); body map names 0090c76 and summary b411f32 for Site__Health. All reviewed; Semgrep has b411f32 queued.
 
