@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T14:16Z (hourly wake)
+- Since 13:10Z: timeline marks 0711699; API v0.6 frozen 902f427 (manifest 17d14ca8...dadf2; review and Semgrep pass, Semgrep freeze check 0e798b8). Family sites skip v0.6 and wait for v0.7. v0.7: family-profile test 4208770, G17 v0.11.0 with abortable resume and End session clearing the timeline acfdefc, rehearsal agent access follows the site 45ff4c0 (review passes; Semgrep scanning 902f427..28d1cb7). ChatGPT PR #24 (T-18 review) d83215d and #25 (smooth rotation) 28d1cb7 landed and closed.
+- Live v0.1.17x, six pages load; /google/ console error is Google's GIS inline style (ours blocks it).
+- Now: T-18 review fixes in the page glue (worker). Next: freeze v0.7 with --security pointing at Semgrep's attestations; tell the conductor.
+- Waiting on Dinis: old ratings on the single scale, encrypted browser copy, free-text note, logo back to sovereignweb.site, sovereignweb.org. cl-1.google.dev gen 6 near its recycle mark: gen 7's key swap will need Dinis's yes.
+
 ## 2026-12-14T13:10Z (hourly wake)
 - Since 12:12Z: HC70/HC71 fixes 8350938 (review and Semgrep pass); sign-in "Checking your sign-in", resumeWithin and the v0.5.1 page patch d0753a8 (review pass, HC72-1 low noted 8160fa8; Semgrep attested the patch by hash 4b10005d...c1e2; conductor told). Dinis's feedback of ~12:45Z: notes for ChatGPT Note-HT-5 and plan B15 to B20 (9285ab4); sign-in first, the chosen page opens while loading, Add information, history on Digital Me, one ring per area 922fea5; admin visit timeline 92fd50e and its review fixes 39fad75. Logo links to sovereignwebsite.org; sovereignweb.site certificate fixed by cl-1.infra.
 - Live v0.1.171, six pages load; one console error on /google/ is Google's GIS script applying an inline style (blocked by our CSP), not ours.
