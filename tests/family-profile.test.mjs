@@ -119,12 +119,9 @@ function tests() {
       assert.doesNotMatch(v.myDataText, /Give an agent access|An AI agent you use|Example agent/);
     });
 
-    // Not true today in the rehearsal and the example: their in-memory drive store is made with agentAccess forced on
-    // (site/js/visit.mjs connectDrive: config: { ...getConfig(), agentAccess: true }), so opening My data (loadKeys,
-    // drive.grants()) makes drive-store.mjs import agent-grants.mjs, although agentsOn() is false and nothing is shown.
-    // The fix is in visit.mjs (agentAccess: agentsOn() there); until then these two are marked todo.
-    const todo = mode === 'live' ? false : 'the rehearsal\'s drive store forces agentAccess: true (visit.mjs connectDrive)';
-    test(`family profile, ${mode}: agent-grants.mjs and qr.mjs are never loaded`, { todo }, () => {
+    // The rehearsal's and the example's in-memory drive store follows agentsOn() (visit.mjs connectDrive), so opening
+    // My data on a site without agent access never imports agent-grants.mjs.
+    test(`family profile, ${mode}: agent-grants.mjs and qr.mjs are never loaded`, () => {
       const v = seen().visits[mode];
       assert.equal(v.error, undefined, v.error);
       assert.ok(v.myData && v.requests.length > 0, 'My data was opened on a drive store that answered');

@@ -1527,10 +1527,11 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   async function connectDrive(next) {
     if (granted) return next();
     if (sim) {
-      // Agent access on for the rehearsal only, in this tab's memory: this store talks to the rehearsal's in-memory
-      // Google (sim.driveEnv), never to Drive, and the site's own configuration is not changed.
+      // Agent access in the rehearsal follows agentsOn() (agentAccess, or agentAccessDemo), in this tab's memory: this
+      // store talks to the rehearsal's in-memory Google (sim.driveEnv), never to Drive, and the site's own configuration
+      // is not changed. Off on a site without either, so agent-grants.mjs is never loaded there (family profile test).
       drive = createDriveStore({ clientId: sim.driveClientId, env: sim.driveEnv, questions, deviceKeys: simDeviceKeys, deviceName: 'Rehearsal browser',
-        config: { ...getConfig(), agentAccess: true } });
+        config: { ...getConfig(), agentAccess: agentsOn() } });
       owner = await drive.signIn();
       ({ exists } = await drive.grantDrive());
       moment('drive connected');

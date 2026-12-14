@@ -1965,7 +1965,7 @@ test('agent access is off on the live Google visit unless config.agentAccess is 
   assert.doesNotMatch(src, /AGENT_ACCESS_LIVE/, 'the page follows the configuration, not a constant of its own');
   assert.match(src, /getConfig\(\)\.agentAccess === true/);
   // The rehearsal turns it on for its own in-memory store only, beside the rehearsal's in-memory Google.
-  assert.match(src, /env: sim\.driveEnv, [^\n]*\n\s*config: \{ \.\.\.getConfig\(\), agentAccess: true \}/);
+  assert.match(src, /env: sim\.driveEnv, [^\n]*\n\s*config: \{ \.\.\.getConfig\(\), agentAccess: agentsOn\(\) \}/);
 });
 
 test('agent access off on the live visit: a grant given while it was on is listed, and can be marked revoked (review HC68-1)', async t => {
