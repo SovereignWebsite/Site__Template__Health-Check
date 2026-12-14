@@ -111,3 +111,16 @@ test('signed in, the home page opens Digital Me in its place; ?home keeps it; si
   assert.deepEqual(run('https://site.test/', false), []);
   assert.deepEqual(run('https://site.test/how-it-works/', true), []);
 });
+
+test('the retained home hero reflects the current tab on pageshow, without touching credentials',()=>{
+  const hero={},stage={},events={};
+  const doc={baseURI:'https://site.test/?home',location:{href:'https://site.test/?home',search:'?home'},
+    querySelector:s=>s==='nav.family-bar'?{querySelector:()=>null}:s==='a.home-account'?hero:null,
+    defaultView:{addEventListener:(key,fn)=>{events[key]=fn;}},querySelectorAll:()=>[],getElementById:id=>id==='home-stage'?stage:null};
+  const stores={session:storage([])};
+  mountFamilyBar(doc,stores);
+  assert.equal(hero.href,'https://site.test/google/');
+  stores.session=storage(['g17.tab.v1.example']);events.pageshow();
+  assert.equal(hero.href,'https://site.test/digital-me/');assert.match(stage.textContent,/saved sign-in/);
+  stores.session=storage([]);events.pageshow();assert.equal(hero.textContent,'Use Google');
+});

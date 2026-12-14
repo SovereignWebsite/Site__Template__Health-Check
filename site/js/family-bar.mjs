@@ -69,6 +69,14 @@ export function mountFamilyBar(doc, stores = browserStores(doc.defaultView || gl
       login.classList.toggle('signed-in', signedIn);
       if (signedIn && here() === digitalMe) login.setAttribute('aria-current', 'page'); else login.removeAttribute('aria-current');
     }
+    // Mirror the bar in the homepage hero, including ?home and back/forward cache restores.
+    const action=doc.querySelector('a.home-account'),stage=doc.getElementById('home-stage');
+    if(action){
+      action.href=signedIn?digitalMe:google;
+      action.textContent=signedIn?'Open your Digital Me':'Use Google';
+    }
+    if(stage)stage.textContent=signedIn?'This tab has a saved sign-in. Open Digital Me to resume. Examples stay separate.':
+      'Examples stay in this tab. Choose Google to sign in and open your checks in Drive.';
     for (const a of logos) a.href = signedIn ? digitalMe : home;
     return signedIn;
   }
