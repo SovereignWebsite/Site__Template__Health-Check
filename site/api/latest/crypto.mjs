@@ -35,6 +35,9 @@ export const CELL_BUCKET = 32;
 export const SHORT_CELL = 64;
 export const LONG_CELL = 2048;
 export const LONG_CELL_BUCKET = 512;
+// v0.8, typed results (typed-score.mjs): one cell of every row of a sheet that takes typed scores is padded to exactly
+// TYPED_CELL bytes, whether it holds an answer or a typed score with its note, so its size does not say which.
+export const TYPED_CELL = LONG_CELL + LONG_CELL_BUCKET;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -161,20 +164,21 @@ export function sealedCellData({ sheet, responseId, fieldId, savedAt } = {}) {
   return [SEALED_CELL_CONTEXT, sheet, responseId, fieldId, savedAt].join('\n');
 }
 // The JSON bytes padded with spaces: up to SHORT_CELL bytes, to the next multiple of CELL_BUCKET; longer, to LONG_CELL,
-// or past it to the next multiple of LONG_CELL_BUCKET.
-export function padJson(json) {
+// or past it to the next multiple of LONG_CELL_BUCKET. least (v0.8, typed results): at least this many bytes.
+export function padJson(json, least = 0) {
   const size = json.length <= SHORT_CELL ? Math.ceil(json.length / CELL_BUCKET) * CELL_BUCKET
     : Math.max(LONG_CELL, Math.ceil(json.length / LONG_CELL_BUCKET) * LONG_CELL_BUCKET);
-  const clear = new Uint8Array(Math.max(size, CELL_BUCKET)).fill(0x20);
+  const clear = new Uint8Array(Math.max(size, CELL_BUCKET, least)).fill(0x20);
   clear.set(json);
   return clear;
 }
 // Encrypt one value (any JSON value; undefined is null) as an enc3 cell: ctx = { sheet, responseId, fieldId, savedAt }.
 // The JSON text is padded with spaces (which JSON.parse ignores; padJson) to the next multiple of CELL_BUCKET bytes,
-// or, for a long value such as a note, to LONG_CELL bytes.
-export async function sealField(key, ctx, value) {
+// or, for a long value such as a note, to LONG_CELL bytes. least (v0.8): padded to at least this many bytes (TYPED_CELL
+// for the cell that may hold a typed score).
+export async function sealField(key, ctx, value, { least = 0 } = {}) {
   const additionalData = enc.encode(sealedCellData(ctx));
-  const clear = padJson(enc.encode(JSON.stringify(value === undefined ? null : value)));
+  const clear = padJson(enc.encode(JSON.stringify(value === undefined ? null : value)), least);
   const iv = randomBytes(12);
   const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, clear);
   return `${SEALED_CELL_PREFIX}${toBase64(iv)}:${toBase64(ct)}`;

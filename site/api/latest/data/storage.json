@@ -2,7 +2,7 @@
   "v": 1,
   "kind": "health-check/storage/v1",
   "version": "v0.5",
-  "about": "Everything this API writes in live mode (config.mode google, the person's own Google account), what it keeps in the person's browser, and what this site's own pages keep there (entries whose \"by\" names a file in js/). \"by\", for each entry in this browser, is the file under the site root that writes it. <prefix> is config.storePrefix (default health-check): storeFiles(prefix) in store.mjs gives every fixed app data name. Names in <angle brackets> are filled in by the site's configuration or the person's data. Since v0.8 answers may include free text (a question of type text, such as an optional note, in the person's own words): it is always encrypted, in every spreadsheet, and never written in a clear column. Nothing here is written in the rehearsal or the example, which keep everything in the tab's memory.",
+  "about": "Everything this API writes in live mode (config.mode google, the person's own Google account), what it keeps in the person's browser, and what this site's own pages keep there (entries whose \"by\" names a file in js/). \"by\", for each entry in this browser, is the file under the site root that writes it. <prefix> is config.storePrefix (default health-check): storeFiles(prefix) in store.mjs gives every fixed app data name. Names in <angle brackets> are filled in by the site's configuration or the person's data. Since v0.8 answers may include free text (a question of type text, such as an optional note, in the person's own words): it is always encrypted, in every spreadsheet, and never written in a clear column. Since v0.8 a further sheet may also hold a score typed in from an old paper test (typed results): the score, its source and note are encrypted like answers, and nothing about them is written in a clear column. Nothing here is written in the rehearsal or the example, which keep everything in the tab's memory.",
   "where": {
     "app data": "The hidden app data folder of the person's Google Drive (scope drive.appdata). Only this site's sign-in (its OAuth client) can read it; the person can see its size and delete it in Drive's settings, under Manage apps.",
     "My Drive": "Files this site made in the person's Drive (scope drive.file). The person sees them, can open, rename, share or delete them. This site can reach only the files it made.",
@@ -153,7 +153,7 @@
       "kind": "spreadsheet",
       "contents": "clear and sealed",
       "answers": "encrypted",
-      "holds": "A further sheet (drive.sheet(name, questions)): response_id, saved_at and label in clear, every answer an enc3 cell, free text (v0.8) included, padded so its length does not show.",
+      "holds": "A further sheet (drive.sheet(name, questions)): response_id, saved_at and label in clear, every answer an enc3 cell, free text (v0.8) included, padded so its length does not show. A sheet opened with typedScore (v0.8, typed results) may also hold rows typed in from a paper test: no new column; the score, its source (\"typed from paper\"), the test's date and an optional note are sealed together in the first question's enc3 cell, every other answer cell holds a sealed empty answer, and the first question's cell is padded to the same size in every row, answered or typed. In clear such a row shows only what every row shows: response_id, label and saved_at, which is the paper test's date at local noon.",
       "created": "first save",
       "turnedOnBy": "Only a site that calls drive.sheet(name) for a name of its own."
     },

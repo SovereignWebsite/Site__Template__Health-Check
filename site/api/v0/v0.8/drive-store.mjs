@@ -10,6 +10,7 @@ import { createDataKey } from './crypto.mjs';
 import { DriveStoreError } from './drive-error.mjs';
 import { validateAnswers, tidyAnswers } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
+import { typedScoreError, canonicalScore, typedDateError, typedNote, noonOf, typedRow, typedItem, holdsTyped, markedTyped } from './typed-score.mjs';
 import { savePains, listPains } from './pain-store.mjs';
 import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
 // agent-grants.mjs is loaded only when needed (config.agentAccess, v0.5): with agent access on, or, off, when the
@@ -794,17 +795,26 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     //               checked as list() checks one; unreadable: how many of those spreadsheets could not be read, or held
     //               rows not sealed as enc3 (left out, review HC57-3)
     // A question with optional: true may be left null (every key is still given); the rest are checked as a check's.
+    // Typed results (v0.8, typed-score.mjs): with options.typedScore = { label, min, max, step, earliest }, the sheet
+    // also takes a score typed in from an old paper test instead of answers:
+    //   saveTyped({ id, label, date, score, note }) -> { created }: date YYYY-MM-DD, from earliest to today (local);
+    //               saved_at is that date at local noon. The same id with other content is a conflict, as in save().
+    //   list() gives such a row as { id, savedAt, label, answers (every one null), typed: true, score, source:
+    //               'typed from paper', date, note }; remove(ids) deletes it as any row. To change one, remove it and
+    //               save it again. save() and append() take answers only: a row marked typed is refused there.
     sheet: (name, sheetQuestions, options = {}) => {
       if (!user) fail('sign_in', 'Sign in to Google first.');
       let extra;
       try { extra = store.openSheet(name, sheetQuestions, options); }
       catch (err) { fail('configuration', err?.message || 'This sheet cannot be opened.'); }
-      const owner = user.sub, qs = extra.questions;
+      const owner = user.sub, qs = extra.questions, typed = extra.typedScore ?? null;
       // unsure: an append failed after it may have reached Google, so the next append to this sheet, from this handle or
       // a later one, first reads which rows are there.
       const unsureKey = owner + '\n' + extra.name;
       // The same row twice (an id, a time, a label and every answer alike) is one row.
       const sameRow = (a, b) => a.savedAt === b.savedAt && a.label === b.label && qs.every(q => JSON.stringify(a.answers[q.id] ?? null) === JSON.stringify(b.answers[q.id] ?? null));
+      // A stored row (a typed one holds its record in the first question's cell) as list() gives it (typedItem).
+      const shown = item => (typed && holdsTyped(qs, item.answers) ? typedItem(qs, item) : item);
       const mine = () => {
         if (!user || user.sub !== owner) fail('sign_in', 'Sign in to Google again, then open this sheet again.');
         requireAccess();
@@ -812,7 +822,12 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       // The row check store.mjs uses too (sheetRowOk, review HC53-4), with this site's label rule. A question marked
       // optional (B14's entry log: a symptom, a value before) may be null; every key is still there.
       const checkItem = item => {
-        if (!sheetRowOk(qs, item, labelRule)) fail('invalid_response', `Choose one complete row for the ${extra.name} sheet.`);
+        if (!sheetRowOk(qs, item, labelRule, typed)) fail('invalid_response', `Choose one complete row for the ${extra.name} sheet.`);
+      };
+      // A row given to save() or append() holds answers: a typed one is made by saveTyped only (v0.8).
+      const answered = item => {
+        if (markedTyped(item) || holdsTyped(qs, item?.answers)) fail('invalid_response', `Give answers here, or use saveTyped for a typed score in the ${extra.name} sheet.`);
+        return item;
       };
       // A text answer (v0.8) tidied as it is saved (questionnaire.mjs tidyAnswers: CRLF to LF, trimmed, empty is null),
       // so a row given again compares with the row read back.
@@ -829,24 +844,26 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         for (const { id, savedAt, label, answers, locked } of listed) {
           if (locked?.length) invalidRecord();
           const item = { id, savedAt, label, answers };
+          // A typed score with answers beside it, or a record that does not check, was not written by this API.
+          if (holdsTyped(qs, answers) && !sheetRowOk(qs, item, labelRule, typed)) invalidRecord();
           checkItem(item);
           const seen = byId.get(id);
           if (seen && !sameRow(seen, item)) invalidRecord();
           if (!seen) byId.set(id, item);
         }
         // Rows not sealed as enc3 (review HC58-1) are left out by the store and named here, never trusted.
-        return Object.defineProperty([...byId.values()], 'skipped', { value: [...(listed.skipped || [])] });
+        return Object.defineProperty([...byId.values()].map(shown), 'skipped', { value: [...(listed.skipped || [])] });
       };
       return Object.freeze({
         name: extra.name,
         title: extra.title,
         save: given => exclusive(async () => {
           mine();
-          const item = tidy(given);
+          const item = tidy(answered(given));
           checkItem(item);
           await open(true);
           const old = (await rowsOf()).find(row => row.id === item.id);
-          if (old && (old.savedAt !== item.savedAt || old.label !== item.label || qs.some(q => old.answers[q.id] !== item.answers[q.id]))) {
+          if (old && (old.typed || old.savedAt !== item.savedAt || old.label !== item.label || qs.some(q => old.answers[q.id] !== item.answers[q.id]))) {
             fail('conflict', `This row ID already belongs to different answers in the ${extra.name} sheet.`);
           }
           if (!old) await extra.save(item);
@@ -861,7 +878,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           if (!Array.isArray(given) || !given.length || given.length > 500 || new Set(given.map(item => item?.id)).size !== given.length) {
             fail('invalid_response', `Choose 1 to 500 new rows for the ${extra.name} sheet.`);
           }
-          const items = given.map(tidy);
+          const items = given.map(item => tidy(answered(item)));
           items.forEach(checkItem);
           if (!store.key) await open(true);
           let fresh = items;
@@ -869,7 +886,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
             const have = new Map((await rowsOf()).map(row => [row.id, row]));
             for (const item of items) {
               const old = have.get(item.id);
-              if (old && !sameRow(old, item)) {
+              if (old && (old.typed || !sameRow(old, item))) {
                 fail('conflict', `This row ID already belongs to different answers in the ${extra.name} sheet.`);
               }
             }
@@ -879,6 +896,29 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           if (fresh.length) await extra.append(fresh);
           uncertain.delete(unsureKey);
           return { created: fresh.length };
+        }),
+        // A score typed in from a paper test (v0.8): no answers, the score, its source and the note sealed in the first
+        // question's cell, saved_at the test's date at local noon. Checked before anything is read or written.
+        saveTyped: given => exclusive(async () => {
+          mine();
+          if (!typed) fail('configuration', `The ${extra.name} sheet does not take typed scores: give it typedScore when it is opened.`);
+          if (!given || typeof given !== 'object' || Array.isArray(given)) fail('invalid_response', 'Give the typed score as { id, label, date, score, note }.');
+          const unknown = Object.keys(given).filter(k => !['id', 'label', 'date', 'score', 'note'].includes(k));
+          if (unknown.length) fail('invalid_response', `A typed score takes id, label, date, score and note, not ${unknown.join(', ')}.`);
+          const why = typedDateError(typed, given.date) || typedScoreError(typed, given.score);
+          if (why) fail('invalid_response', why);
+          const { note, error } = typedNote(given.note);
+          if (error) fail('invalid_response', error);
+          const item = typedRow(qs, { id: given.id, label: given.label, savedAt: noonOf(given.date), score: canonicalScore(typed, given.score), date: given.date, note });
+          checkItem(item);
+          await open(true);
+          const old = (await rowsOf()).find(row => row.id === item.id);
+          const want = typedItem(qs, item);
+          if (old && JSON.stringify(old) !== JSON.stringify(want)) {
+            fail('conflict', `This row ID already belongs to a different row in the ${extra.name} sheet.`);
+          }
+          if (!old) await extra.save(item);
+          return { created: !old };
         }),
         list: () => exclusive(async () => {
           mine();
@@ -902,8 +942,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
             let bad = false;
             for (const { id, savedAt, label, answers } of rows) {
               const item = { id, savedAt, label, answers };
-              if (!sheetRowOk(qs, item, labelRule)) { good.length = 0; bad = true; break; }
-              good.push(item);
+              if (!sheetRowOk(qs, item, labelRule, typed)) { good.length = 0; bad = true; break; }
+              good.push(shown(item));
             }
             // Rows the store left out as not sealed (enc3, review HC58-1) cannot be carried over: the spreadsheet
             // counts as unreadable, so the person is told, while its sealed rows still go across (review HC57-3).

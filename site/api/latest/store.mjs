@@ -17,8 +17,9 @@
 //   saveDataKey(record) writes the data key record once, retireWrappedKey() removes the older wrapped key after migration
 //   loadDataKeyBytes() -> the data key's 32 bytes, only for a grant to an agent (B6; config.agentAccess true only);
 //   readGrants / writeGrants / grantsExist (B6; with agent access off the file is read and replaced, never made)
-//   openSheet(name, questions, { title })  a further encrypted spreadsheet beside the answers, under the same sign-in
-//                       and the same key (B13): -> { name, file, title, questions, find(), save(resp), append([resp]),
+//   openSheet(name, questions, { title, typedScore })  a further encrypted spreadsheet beside the answers, under the same
+//                       sign-in and the same key (B13; typedScore, v0.8: typed results, typed-score.mjs):
+//                       -> { name, file, title, questions, typedScore, find(), save(resp), append([resp]),
 //                       list(), remove(ids), reopen(), former() } (append: several rows in one request, B14;
 //                       reopen and former: follow a pointer changed by another tab, review HC56-2)
 //
@@ -33,7 +34,8 @@
 
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers, normaliseText, TEXT_MAX } from './questionnaire.mjs';
-import { encryptField, sealField, decryptField, isEncrypted, importDataKey, fromBase64, SEALED_CELL_PREFIX } from './crypto.mjs';
+import { encryptField, sealField, decryptField, isEncrypted, importDataKey, fromBase64, SEALED_CELL_PREFIX, TYPED_CELL } from './crypto.mjs';
+import { checkTypedScore, typedAnswersOk } from './typed-score.mjs';
 import { checkPersonKeysRecord } from './person-keys.mjs';
 import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.11.0/index.mjs';
 
@@ -198,25 +200,34 @@ export function sheetTitle(name, title, config) {
 // id, an ISO time, a label of at most 120 characters that meets labelRule (null: any; drive-store passes its own),
 // and an answer key for every one of the sheet's questions and no other. Each answer must be valid for its question
 // (questionnaire.mjs validateAnswers); a question with optional: true may be left empty (null, undefined or '').
+// typedScore (v0.8, typed-score.mjs, checked by checkTypedScore): the answers may instead be a typed score, sealed in
+// the first question's cell, with every other answer empty; never both.
 const emptyAnswer = (v) => v === undefined || v === null || v === '';
-export function sheetRowOk(questions, item, labelRule = null) {
+export function sheetRowOk(questions, item, labelRule = null, typedScore = null) {
   return Boolean(validId(item?.id) && typeof item.savedAt === 'string' && Number.isFinite(Date.parse(item.savedAt)) &&
     typeof item.label === 'string' && item.label.length <= 120 && (labelRule === null || labelRule.test(item.label)) &&
     item.answers && typeof item.answers === 'object' && !Array.isArray(item.answers) &&
     Object.keys(item.answers).length === questions.length && questions.every((q) => Object.hasOwn(item.answers, q.id)) &&
-    validateAnswers(questions.filter((q) => !q.optional || !emptyAnswer(item.answers[q.id])), item.answers).ok);
+    (validateAnswers(questions.filter((q) => !q.optional || !emptyAnswer(item.answers[q.id])), item.answers).ok ||
+      (typedScore !== null && typedAnswersOk(questions, typedScore, item.answers, item.savedAt))));
 }
-function checkSheetRow(questions, resp) {
-  if (!sheetRowOk(questions, resp)) {
+function checkSheetRow(questions, resp, typedScore = null) {
+  if (!sheetRowOk(questions, resp, null, typedScore)) {
     throw new StoreError('a row needs an id, a saved time, a label of at most 120 characters and a valid answer to every one of this sheet\'s questions (an optional one may be empty)', { code: 'invalid_response' });
   }
 }
 // Several rows for one append: 1 to 500, distinct ids, each a valid row.
-function checkSheetRows(questions, resps) {
+function checkSheetRows(questions, resps, typedScore = null) {
   if (!Array.isArray(resps) || !resps.length || resps.length > 500 || new Set(resps.map((r) => r?.id)).size !== resps.length) {
     throw new StoreError('an append takes 1 to 500 rows with distinct ids', { code: 'invalid_response' });
   }
-  for (const resp of resps) checkSheetRow(questions, resp);
+  for (const resp of resps) checkSheetRow(questions, resp, typedScore);
+}
+// A sheet's typed score declaration (v0.8), checked, or null when the site gives none.
+function sheetTypedScore(typedScore, questions) {
+  if (typedScore === undefined || typedScore === null) return null;
+  try { return checkTypedScore(typedScore, questions); }
+  catch (err) { throw new StoreError(err.message, { code: 'configuration' }); }
 }
 // Every answer in a further sheet is encrypted; a clear cell is a changed record.
 // A further sheet's row (review HC58-1): every question cell must be an enc3 cell, which binds saved_at and hides
@@ -251,7 +262,9 @@ function readSealed(questions, header, rows, open) {
 // A text answer (v0.8, questionnaire.mjs type 'text') is never written in clear: in the main sheet it is always an enc2
 // cell, padded (crypto.mjs padJson), an empty one too (as null), whatever q.confidential says; it is tidied first
 // (normaliseText), so the cell holds exactly the string that reads back.
-export async function toRow(questions, resp, key, sheet, { encryptAll = false, sealed = false } = {}) {
+// carrier (v0.8, a further sheet that takes typed scores): the id of the question whose cell may hold a typed score;
+// that cell is padded to TYPED_CELL bytes in every row (crypto.mjs sealField least), answered or typed alike.
+export async function toRow(questions, resp, key, sheet, { encryptAll = false, sealed = false, carrier = null } = {}) {
   const cells = [resp.id, resp.savedAt, resp.label || ''];
   if (sealed && !key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
   for (const q of questions) {
@@ -264,7 +277,8 @@ export async function toRow(questions, resp, key, sheet, { encryptAll = false, s
     }
     if (sealed) {
       const value = v === undefined || v === '' ? null : v;
-      cells.push(await sealField(key, { sheet, responseId: String(resp.id), fieldId: q.id, savedAt: String(resp.savedAt) }, value));
+      cells.push(await sealField(key, { sheet, responseId: String(resp.id), fieldId: q.id, savedAt: String(resp.savedAt) }, value,
+        { least: q.id === carrier ? TYPED_CELL : 0 }));
       continue;
     }
     if (v === undefined || v === null || v === '') { cells.push(''); continue; }
@@ -403,9 +417,11 @@ export class DemoStore {
     return inspection(this.questions, this.sheetId, this.sheet.values, this.appData.has(KEY_FILE), true);
   }
   // The twin of GoogleStore.openSheet(): the same checks, cells and pointer file, in this page's memory.
-  openSheet(name, questions, { title } = {}) {
+  openSheet(name, questions, { title, typedScore } = {}) {
     this.#needUser();
     const qs = sheetQuestions(questions);
+    const typed = sheetTypedScore(typedScore, qs);
+    const carrier = typed ? qs[0].id : null;
     const file = sheetFile(name, this.storePrefix);
     const named = sheetTitle(name, title, null);
     const header = headerRow(qs);
@@ -418,11 +434,11 @@ export class DemoStore {
       return readSealed(qs, header, t.values.slice(1), (row) => fromRow(qs, header, row, key, t.id));
     };
     return Object.freeze({
-      name, file, title: named, questions: qs,
+      name, file, title: named, questions: qs, typedScore: typed,
       find: async () => { this.#needDrive(); return table()?.id ?? null; },
       save: async (resp) => {
         this.#needDrive();
-        checkSheetRow(qs, resp);
+        checkSheetRow(qs, resp, typed);
         if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
         let t = table();
         if (!t) {
@@ -430,12 +446,12 @@ export class DemoStore {
           this.extraSheets.set(name, t);
           this.appData.set(file, JSON.stringify({ version: 1, spreadsheetId: t.id, sheet: name }));
         }
-        t.values.push(await toRow(qs, resp, this.key, t.id, { sealed: true }));
+        t.values.push(await toRow(qs, resp, this.key, t.id, { sealed: true, carrier }));
         return { sheetId: t.id, updatedRange: `${name}: one row appended` };
       },
       append: async (resps) => {
         this.#needDrive();
-        checkSheetRows(qs, resps);
+        checkSheetRows(qs, resps, typed);
         if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
         let t = table();
         if (!t) {
@@ -444,7 +460,7 @@ export class DemoStore {
           this.appData.set(file, JSON.stringify({ version: 1, spreadsheetId: t.id, sheet: name }));
         }
         const rows = [];
-        for (const resp of resps) rows.push(await toRow(qs, resp, this.key, t.id, { sealed: true }));
+        for (const resp of resps) rows.push(await toRow(qs, resp, this.key, t.id, { sealed: true, carrier }));
         t.values.push(...rows);
         return { sheetId: t.id, updatedRange: `${name}: ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} appended` };
       },
@@ -1523,10 +1539,12 @@ export class GoogleStore {
   // had made one first (see #pointed). Refusals: sheet_changed, the pointer names another spreadsheet than when this
   // handle first read it (reopen(), or reload the page); wrong_sheet, the pointer names a spreadsheet not titled as
   // this one (the default title, or the one the site gave: both are checked, review HC53-2).
-  openSheet(name, questions, { title } = {}) {
+  openSheet(name, questions, { title, typedScore } = {}) {
     this.#ready();
     if (!this.user) throw new StoreError('sign in first', { code: 'not_signed_in' });
     const qs = sheetQuestions(questions);
+    const typed = sheetTypedScore(typedScore, qs);
+    const carrier = typed ? qs[0].id : null;
     const file = sheetFile(name, this.config.storePrefix ?? STORE_PREFIX);
     const named = sheetTitle(name, title, this.config);
     const header = headerRow(qs);
@@ -1547,14 +1565,14 @@ export class GoogleStore {
       return readSealed(qs, header, rows.map((r) => header.map((h) => r[h] ?? '')), (cells) => fromRow(qs, header, cells, key, id));
     };
     return Object.freeze({
-      name, file, title: named, questions: qs,
+      name, file, title: named, questions: qs, typedScore: typed,
       find: async () => { this.#needDrive(); return find(false); },
       save: async (resp) => {
         this.#needDrive();
-        checkSheetRow(qs, resp);
+        checkSheetRow(qs, resp, typed);
         if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
         const { id, unused } = await resolve(true);
-        const cells = await toRow(qs, resp, this.key, id, { sealed: true });
+        const cells = await toRow(qs, resp, this.key, id, { sealed: true, carrier });
         const row = Object.fromEntries(header.map((h, i) => [h, cells[i]]));
         await this.#g17(() => headedSheets(this.#guarded, header).append(id, [row]));
         return { sheetId: id, updatedRange: `${name}: one row appended`, ...(unused ? { unused: unused.spreadsheetId } : {}) };
@@ -1562,12 +1580,12 @@ export class GoogleStore {
       // Several rows in one append (B14: a burst of entries is one request): each checked as save() checks one.
       append: async (resps) => {
         this.#needDrive();
-        checkSheetRows(qs, resps);
+        checkSheetRows(qs, resps, typed);
         if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
         const { id, unused } = await resolve(true);
         const rows = [];
         for (const resp of resps) {
-          const cells = await toRow(qs, resp, this.key, id, { sealed: true });
+          const cells = await toRow(qs, resp, this.key, id, { sealed: true, carrier });
           rows.push(Object.fromEntries(header.map((h, i) => [h, cells[i]])));
         }
         await this.#g17(() => headedSheets(this.#guarded, header).append(id, rows));
