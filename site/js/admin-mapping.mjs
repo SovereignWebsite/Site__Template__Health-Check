@@ -5,7 +5,7 @@
 // the ability to override some of the mappings, and store it on the user gdrive)".
 // The pure part (merge, validate, edit, score) comes first and is tested with node --test; the page part runs only in
 // a browser that has the page's #mapping element.
-import { createSession, createAppData } from '../vendor/g17/v0.8.0/index.mjs';
+import { createSession, createAppData } from '../vendor/g17/v0.9.0/index.mjs';
 import { assertApiUrl } from './store.mjs';
 import { loadGis } from './gis.mjs';
 import { liveOrigin, driveClientId } from './visit-config.mjs';

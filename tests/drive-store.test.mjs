@@ -6,7 +6,7 @@ import { createDriveStore } from '../site/js/drive-store.mjs';
 import { isEncrypted } from '../site/js/crypto.mjs';
 import { CONFIG_FILE, DATA_KEY_FILE, KEY_FILE } from '../site/js/store.mjs';
 import { createUserKey } from '../site/js/crypto.mjs';
-import { SCOPES, SIGN_IN_SCOPES, generateRecoveryPhrase } from '../site/vendor/g17/v0.8.0/index.mjs';
+import { SCOPES, SIGN_IN_SCOPES, generateRecoveryPhrase } from '../site/vendor/g17/v0.9.0/index.mjs';
 
 const [{ response }, { response: another }] = syntheticUsers(questions, 2, 2026);
 const recipient = 'reader@example.test';
@@ -626,11 +626,12 @@ test('Drive: sign-out forgets the device unconditionally: every remembered key a
     assert.deepEqual(deleted, ['health-device-v1']);
     assert.deepEqual(removed, ['health.return.v1']);
     await store.signOut();
-    assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1']);
+    // End of session also removes G17's key pair for a sign-in kept in a tab (config.staySignedIn).
+    assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1', 'g17-tabseal']);
     assert.deepEqual(removed, ['health.return.v1', 'health.signed-in.v1', 'health.return.v1']);
     // A session that has already ended still forgets the device.
     await store.signOut();
-    assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1', 'health-device-v1']);
+    assert.deepEqual(deleted, ['health-device-v1', 'health-device-v1', 'g17-tabseal', 'health-device-v1', 'g17-tabseal']);
   } finally {
     globalThis.indexedDB = saved.indexedDB;
     globalThis.localStorage = saved.localStorage;

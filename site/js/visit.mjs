@@ -565,13 +565,28 @@ export function mountVisit(doc, questions, live = false) {
   // signed in. Google may show its own One Tap card or "Continue as" prompt on the page. On success the person is
   // shown signed in, with no Drive access: Drive still comes from a click, and its account must be the same person.
   // On a refusal or a timeout nothing changes: the Continue as before button stays.
+  // Before it, a reload in the same tab (Dinis, 13 Dec 2026: sign in once; a refresh in the same tab must not need a
+  // tap; config.staySignedIn, G17 v0.9.0 persist 'tab'): drive.resume() takes back the sign-in this tab kept, with no
+  // pop-up and no click. It asks Google nothing when this tab kept nothing. On success the person is signed in as
+  // after Sign in, with Drive (the token kept it), and their data opens at once; otherwise the steps below run as before.
   let resumed = false;
+  const liveDrive = () => createDriveStore({ questions, clientId, ...liveStoreOptions, staySignedIn: true });
   function resume() {
     login();
-    if (resumed || !live || doc.location.origin !== liveOrigin || !signInRemembered()) return;
+    if (resumed || !live || doc.location.origin !== liveOrigin) return;
     resumed = true;
     return run(async () => {
-      drive = createDriveStore({ questions, clientId, ...liveStoreOptions });
+      drive = liveDrive();
+      const back = await drive.resume();
+      if (back) {
+        owner = back;
+        rememberSignIn();
+        record('Signed in again from this tab, without a pop-up.');
+        if (!drive.driveGranted) return start();
+        await connectDrive(refresh);
+        return rows.length ? known() : start();
+      }
+      if (!signInRemembered()) { drive = null; return; }
       try {
         owner = await drive.autoSignIn();
       } catch {
@@ -590,7 +605,7 @@ export function mountVisit(doc, questions, live = false) {
   // which asks for the token before its first await. GIS is loaded at page load (visit-page.mjs).
   async function signIn() {
     if (!onOrigin()) return;
-    drive = createDriveStore({ questions, clientId, ...liveStoreOptions });
+    drive = liveDrive();
     try {
       owner = await drive.signIn();
     } catch (error) {

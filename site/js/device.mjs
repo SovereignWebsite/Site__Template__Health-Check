@@ -29,20 +29,27 @@ export function signInRemembered(now = Date.now()) {
   return false;
 }
 
-// End of session: remove the sign-in flag and whatever an earlier version stored here. Never throws, so a storage
-// failure cannot block sign-in or sign-out.
+// End of session: remove the sign-in flag, whatever an earlier version stored here, and G17's key pair for the
+// sign-in kept in a tab (config.staySignedIn; IndexedDB "g17-tabseal": a key that seals, never a token, email or
+// answer). G17 removes the tab's sealed entry itself at End session; without the pair no other tab's entry opens
+// either, so a reload there asks for a tap. Never throws, so a storage failure cannot block sign-in or sign-out.
+export const TAB_KEYS_DATABASE = 'g17-tabseal';
 export async function forgetDevice() {
   try { localStorage.removeItem(SIGNED_IN_FLAG); } catch { /* No local storage: nothing to remove. */ }
   await forgetEarlierVersions();
+  await deleteDatabase(TAB_KEYS_DATABASE);
 }
 
 // At every sign-in: remove what an earlier version stored here (every remembered key and the return marker), and
 // leave the sign-in flag, so a failed or cancelled sign-in, or a rehearsal sign-in, removes nothing. Never throws.
 export async function forgetEarlierVersions() {
   try { localStorage.removeItem(marker); } catch { /* No local storage: nothing to remove. */ }
-  await new Promise(resolve => {
+  await deleteDatabase(database);
+}
+function deleteDatabase(name) {
+  return new Promise(resolve => {
     try {
-      const request = indexedDB.deleteDatabase(database);
+      const request = indexedDB.deleteDatabase(name);
       request.onsuccess = request.onerror = request.onblocked = () => resolve();
     } catch { resolve(); }
   });

@@ -1,15 +1,15 @@
 // Pin the whole G17 release. Do not import the visit (and therefore G17)
-// until the approved manifest and each of its eleven files have passed.
+// until the approved manifest and each of its twelve files have passed.
 //
 // Why the rehearsal and the example download every file, gmail.mjs and identity.mjs included (round 1, R1-12):
 // they run the same GoogleStore (store.mjs) as the Google visit, against simulated Google services held in page
 // memory, and store.mjs imports G17's index.mjs, which statically imports every G17 module. So the browser loads
-// all eight modules on every visit route, and each must pass its SHA-384 check before anything is imported:
+// all nine modules on every visit route, and each must pass its SHA-384 check before anything is imported:
 // verifying only the modules the site calls would let an unpinned file into the module graph. The files come from
 // this site, not from Google, and the rehearsal makes no Google calls. Loading gmail.mjs sends nothing: no page
 // calls createGmail or asks for a Gmail scope.
-const root = new URL('../vendor/g17/v0.8.0/', import.meta.url);
-const pin = '1967dc0d49158cee770fc59c6717f3b987290550f7ad5fcea368074d631ca90a';
+const root = new URL('../vendor/g17/v0.9.0/', import.meta.url);
+const pin = '4ba2a6798bfc194e69150b4f7b13c29fddfc796bd2551621ee10440f035c8bde';
 const failure = () => { throw Error('Could not verify the Google library.'); };
 
 export async function verifyRelease(read = globalThis.fetch) {
@@ -34,7 +34,7 @@ export async function verifyRelease(read = globalThis.fetch) {
 // Preload dependencies first so the parent cannot fetch an unpinned child.
 export async function preloadRelease(doc, files) {
   if (!doc.createElement('link').relList?.supports?.('modulepreload')) return;
-  for (const name of ['errors', 'keystore', 'appdata', 'token', 'sheets', 'gmail', 'identity', 'index']) {
+  for (const name of ['errors', 'keystore', 'appdata', 'tabseal', 'token', 'sheets', 'gmail', 'identity', 'index']) {
     const { path, integrity } = files.find(file => file.path === name + '.mjs');
     await new Promise((resolve, reject) => {
       const link = doc.createElement('link');

@@ -4,6 +4,7 @@
 // by an explicit grant() call, which a page makes from a user action (incremental authorisation).
 // Configurable since v0.2.0 (G24): createSession({ clientId, scopes, hosts, domain }) for other Google tools.
 import { GoogleApiError } from './errors.mjs';
+import { createTabSeal } from './tabseal.mjs';
 
 export const SCOPES = Object.freeze({
   openid: 'openid',
@@ -69,7 +70,7 @@ const parseScopes = (s) => String(s || '').split(/\s+/).filter(Boolean).map(norm
  * env.fetch: fetch (default: globalThis.fetch); env.now: () => milliseconds (default: Date.now)
  * env.storage: a Storage for remember (default: the browser's local storage)
  */
-export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, domain = null, account = null, remember = null, env = {} } = {}) {
+export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, domain = null, account = null, remember = null, persist = null, env = {} } = {}) {
   const named = scopes ? { openid: 'openid', email: 'email', profile: 'profile', ...scopes } : { ...SCOPES };
   for (const [k, v] of Object.entries(named)) {
     if (!IDENTITY.includes(v) && !/^https:\/\/www\.googleapis\.com\/auth\/[a-z0-9._-]+$/.test(String(v))) throw new GoogleApiError(0, `not a Google scope: ${k}`);
@@ -81,6 +82,10 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
   if (remember !== null) {
     if (!remember || !Number.isInteger(remember.days) || remember.days < 1 || remember.days > 7) throw new GoogleApiError(0, 'remember.days must be a whole number from 1 to 7');
     if (!CHECK) throw new GoogleApiError(0, 'remember needs domain or account: \'verified\', so the remembered account is checked');
+  }
+  if (persist !== null) {
+    if (persist !== 'tab') throw new GoogleApiError(0, 'persist must be "tab" or left out');
+    if (!CHECK) throw new GoogleApiError(0, 'persist needs domain or account: \'verified\', so the kept token\'s account is checked again');
   }
   const ALLOWED = new Set(Object.values(named));
   const NOT_THIS_DOMAIN = domain ? `This tool works only with ${domain} accounts. Your account was not let in; nothing was shared.` : '';
@@ -117,6 +122,39 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
     if (!remember) return;
     const scopes = [...new Set(granted)], expires = now() + KEEP_MS;
     try { store()?.setItem(KEY, JSON.stringify({ email, scopes, expires })); } catch { /* storage unavailable: not remembered */ }
+  }
+
+  // persist: 'tab' (v0.9.0): the token, its scopes, expiry and checked email, sealed (tabseal.mjs) to a key pair made
+  // in this browser and kept in its IndexedDB (private key non-extractable), in this tab's sessionStorage, never in
+  // localStorage; gone when the tab closes. Read back only by resume(), which checks it and the account again.
+  const TAB_KEY = `g17.tab.v1.${clientId}`;
+  const tabStore = () => (persist ? env.tabStorage ?? globalThis.sessionStorage : null);
+  let tabSeal = null;
+  const sealer = () => (tabSeal ??= createTabSeal({ name: TAB_KEY, ...(env.tabKeys ? { keys: env.tabKeys } : {}) }));
+  function dropTab() { try { tabStore()?.removeItem(TAB_KEY); } catch { /* storage unavailable: nothing kept */ } }
+  async function saveTab(t) {
+    if (!persist) return;
+    try {
+      const sealed = await sealer().seal({ token: t.value, scopes: [...t.scopes], expires: t.expires, email: t.email });
+      if (token === t) tabStore()?.setItem(TAB_KEY, sealed); // still the held token (no sign-out meanwhile)
+    } catch { /* not kept: a reload will ask for a tap */ }
+  }
+  async function readTab() {
+    let raw;
+    try { raw = tabStore()?.getItem(TAB_KEY); } catch { return null; }
+    if (raw == null) return null;
+    try {
+      const v = await sealer().open(raw);
+      const keys = v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().join() : '';
+      if (keys === 'email,expires,scopes,token' && typeof v.token === 'string' && /^[A-Za-z0-9._~+\/=-]{10,4096}$/.test(v.token)
+        && typeof v.email === 'string' && v.email.length <= 320 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)
+        && Array.isArray(v.scopes) && v.scopes.length <= 20 && v.scopes.every((x) => typeof x === 'string' && ALLOWED.has(x))
+        && Number.isFinite(v.expires) && v.expires > now() + 60000 && v.expires <= now() + 3600 * 1000) {
+        return { value: v.token, expires: v.expires, scopes: new Set(v.scopes), email: v.email };
+      }
+    } catch { /* not JSON: removed below */ }
+    dropTab();
+    return null;
   }
 
   const revoke = (value) => { const g = gisOf(); return value && g?.revoke ? new Promise((ok) => g.revoke(value, () => ok())) : Promise.resolve(); };
@@ -160,7 +198,7 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
         ...(hint ? { login_hint: hint } : {}),
         callback: async (r) => {
           if (!r || r.error) {
-            forget();
+            forget(); if (!token) dropTab();
             const code = `${r?.error || ''} ${r?.error_description || ''}`;
             return reject(new GoogleApiError(401, domain && OUTSIDE.test(code) ? NOT_THIS_DOMAIN : r?.error === 'access_denied' ? 'Sign-in was cancelled, or Google refused it.' : `sign-in refused: ${r?.error || 'no response'}`,
               undefined, domain && OUTSIDE.test(code) ? 'not_this_domain' : r?.error === 'access_denied' ? 'cancelled' : 'refused'));
@@ -171,7 +209,7 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
           if (extra.length || missing.length) {
             // Revoking removes the app's grant for that account, so a session held for the same account ends with it.
             await revoke(r.access_token);
-            token = null; wanted = new Set(); forget();
+            token = null; wanted = new Set(); forget(); dropTab();
             return reject(new GoogleApiError(403, extra.length ? `token has more access than was asked: ${extra.join(' ')}` : `access not granted: ${missing.join(' ')}`));
           }
           const held = { value: r.access_token, expires: now() + (Number(r.expires_in) || 0) * 1000, scopes: new Set(granted), email: '' };
@@ -190,6 +228,7 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
             return reject(new GoogleApiError(403, 'Another Google account than the remembered one signed in. Nothing was shared; the remembered account was forgotten. Sign in again.'));
           }
           token = held;
+          await saveTab(held);
           wanted = new Set(asked);
           keep(held.email, asked);
           resolve({ scopes: granted, ...(CHECK ? { email: held.email } : {}) });
@@ -222,8 +261,30 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
     /** The checked account's email, when a domain is set. */
     email: () => token?.email || '',
     /** fetch with the token, only over https to the configured hosts. */
-    fetch: (url, init = {}) => sendWith(token, url, init),
+    fetch: async (url, init = {}) => {
+      const held = token;
+      const res = await sendWith(held, url, init);
+      // v0.9.0: Google no longer accepts this token (revoked elsewhere, or expired early): drop it here and in the tab.
+      if (res.status === 401 && token === held) { token = null; dropTab(); }
+      return res;
+    },
+    /**
+     * v0.9.0, with persist: 'tab': take back the token this tab kept, after a reload, if it is unexpired (over a minute
+     * left), names only permissions on this session's list, and its account checks again (userinfo) as the same
+     * email. Resolves { scopes, email } or null (then show Sign in). Makes no pop-up, so it can run at page load.
+     */
+    async resume() {
+      if (!persist || token) return token ? { scopes: [...token.scopes], email: token.email } : null;
+      const kept = await readTab();
+      if (!kept) return null;
+      let email;
+      try { email = await checkAccount(kept); } catch { dropTab(); return null; }
+      if (token) return { scopes: [...token.scopes], email: token.email }; // a sign-in finished meanwhile: it wins
+      if (email !== kept.email) { dropTab(); return null; }
+      token = kept; wanted = new Set(kept.scopes);
+      return { scopes: [...kept.scopes], email };
+    },
     /** Revoke the token at Google and forget it. */
-    async signOut() { const t = token?.value; token = null; wanted = new Set(); forget(); await revoke(t); },
+    async signOut() { const t = token?.value; token = null; wanted = new Set(); forget(); dropTab(); await revoke(t); },
   };
 }

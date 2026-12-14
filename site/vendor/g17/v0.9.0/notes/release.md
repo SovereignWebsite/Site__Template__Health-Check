@@ -1,3 +1,11 @@
+# v0.9.0 (13 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis gen 4, for the health check's plan item B1 (cl-1.health.template), after Dinis's ask in its session (13 Dec 2026 22:10:11Z): "when I refresh the page or I come back to the page after a little bit, I don't have to log in again". Dinis's decision (cl-1.maestro's session, 13 Dec 2026 23:25:46Z, read at source): "Yes to keep the sign in in tab storage, encryted to a PKI created and also stored on that browser". This lifts, for this opt-in only, his earlier "keep tokens memory only" (12 Dec) and the v0.7.0 "Account only" choice (decision request Site__Agent__Dev site/decisions/requests/2026-12-13__g17-token-in-tab-storage.json). v0.1.0 to v0.8.0 stay published unchanged; without the new option nothing changes.
+
+- token.mjs: `createSession({ persist: 'tab' })`, off by default, and only with `domain` or `account: 'verified'`. Each held token is kept with its scopes, expiry and checked email in this tab's sessionStorage (never localStorage), sealed by the new tabseal.mjs: a key pair made in this browser with WebCrypto (ECDH P-256, private key non-extractable), kept in IndexedDB, one per client ID; each seal is ephemeral ECDH, HKDF-SHA256 and AES-GCM-256 with the client's name as associated data. Nothing about the token or the account is in clear in the tab.
+- `session.resume()` takes it back after a reload with no pop-up, only if the entry is exactly that shape, has over a minute left and at most an hour, names only permissions on the session's list, and the account checks again (userinfo) as the same email. Anything else clears the entry and resolves null. A sign-in that finishes meanwhile wins.
+- `session.fetch()`: a 401 from Google drops the token from memory and the tab. `signOut()`, a refused or wider/narrower grant, and a failed account check clear the tab too.
+
 # v0.8.0 (13 Dec 2026)
 
 Minor release, by cl-1.google.dev@dinis gen 4, after the health check's Safari sign-in fix (Site__Template__Health-Check 28861a2), which Dinis confirmed "has worked" (as relayed by cl-1.google.conductor gen 5, 13 Dec 2026 19:05Z), and cl-1.security.semgrep's notes on v0.6.0 and v0.7.0 (Site__Platform__Semgrep da5d762). v0.1.0 to v0.7.0 stay published unchanged; existing callers keep the same behaviour.

@@ -6,14 +6,21 @@ export const questionsDoc = readJSON('site/data/questions.json');
 export const questions = questionsDoc.questions;
 
 // A minimal in-memory stand-in for the browser storage that site/js/device.mjs uses (Node has neither):
-// localStorage, and indexedDB.open / deleteDatabase with one object store, get, put and delete.
+// localStorage, and indexedDB.open / deleteDatabase with one object store, get, put and delete. Also sessionStorage
+// (`tab`), where G17 v0.9.0 keeps the sealed sign-in of this tab (config.staySignedIn); a new visit() in the same test
+// is a reload in the same tab.
 export function installDeviceStorage(t) {
-  const databases = new Map(), items = new Map(), state = { failLocal: false, failDelete: false };
+  const databases = new Map(), items = new Map(), tab = new Map(), state = { failLocal: false, failDelete: false };
   const later = fn => setTimeout(fn, 0);
   const localStorage = {
     getItem(k) { if (state.failLocal) throw Error('SecurityError'); return items.has(k) ? items.get(k) : null; },
     setItem(k, v) { if (state.failLocal) throw Error('SecurityError'); items.set(k, String(v)); },
     removeItem(k) { if (state.failLocal) throw Error('SecurityError'); items.delete(k); },
+  };
+  const sessionStorage = {
+    getItem: k => (tab.has(k) ? tab.get(k) : null),
+    setItem(k, v) { tab.set(k, String(v)); },
+    removeItem(k) { tab.delete(k); },
   };
   const indexedDB = {
     open(name) {
@@ -50,8 +57,8 @@ export function installDeviceStorage(t) {
       return request;
     },
   };
-  const prior = { localStorage: globalThis.localStorage, indexedDB: globalThis.indexedDB };
-  for (const [name, value] of Object.entries({ localStorage, indexedDB })) {
+  const prior = { localStorage: globalThis.localStorage, indexedDB: globalThis.indexedDB, sessionStorage: globalThis.sessionStorage };
+  for (const [name, value] of Object.entries({ localStorage, indexedDB, sessionStorage })) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   }
   t.after(() => {
@@ -60,8 +67,8 @@ export function installDeviceStorage(t) {
       else Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
     }
   });
-  // Everything left behind: the marker and each stored entry in every database.
-  const leftovers = () => [...items.keys(), ...[...databases].flatMap(([db, stores]) =>
+  // Everything left behind: the marker, this tab's items and each stored entry in every database.
+  const leftovers = () => [...items.keys(), ...[...tab.keys()].map(k => 'tab/' + k), ...[...databases].flatMap(([db, stores]) =>
     [...stores].flatMap(([store, entries]) => [...entries.keys()].map(id => db + '/' + store + '/' + id)))];
-  return { databases, items, state, leftovers };
+  return { databases, items, tab, state, leftovers };
 }

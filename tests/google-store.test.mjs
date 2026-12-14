@@ -1,4 +1,4 @@
-// GoogleStore (on the vendored G17 v0.8.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
+// GoogleStore (on the vendored G17 v0.9.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
 // Drive and Sheets APIs. No network: the real fetch is replaced by one that throws.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,8 +20,9 @@ beforeEach(() => { realFetch = globalThis.fetch; globalThis.fetch = () => { thro
 afterEach(() => { globalThis.fetch = realFetch; });
 
 // The stand-in. grant(scope) says what Google grants for a request; account(n) says which account answers the nth
-// token request (1-based).
-function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0001' } = {}) {
+// token request (1-based). prefix: the tokens' prefix (G17 keeps a token in a tab only if it has 10 characters or more,
+// as Google's always do).
+function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0001', prefix = 'token-' } = {}) {
   const log = { tokenRequests: [], fetches: [], revoked: [] };
   const tokens = new Map(); // token -> account sub
   const files = new Map(); // app data: id -> { name, content }
@@ -32,7 +33,7 @@ function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0
     initTokenClient(cfg) {
       return { requestAccessToken() {
         log.tokenRequests.push({ scope: cfg.scope, include_granted_scopes: cfg.include_granted_scopes, client_id: cfg.client_id });
-        const t = `token-${++n}`;
+        const t = `${prefix}${++n}`;
         tokens.set(t, account(n));
         cfg.callback({ access_token: t, expires_in: 3599, scope: grant(cfg.scope), token_type: 'Bearer' });
       } };
@@ -48,7 +49,9 @@ function fakeGoogle({ grant = (scope) => scope, account = () => 'synthetic-sub-0
     const who = tokens.get(auth.replace(/^Bearer /, ''));
     if (!who) return json({ error: { code: 401, message: 'invalid token' } }, 401);
     const path = decodeURIComponent(u.pathname);
-    if (path === '/oauth2/v3/userinfo') return json({ sub: who, email: `${who}@example.invalid`, name: 'Test Person 01' });
+    if (path === '/oauth2/v3/userinfo') return json({ sub: log.userinfoSub ?? who, email: `${log.userinfoSub ?? who}@example.invalid`, name: 'Test Person 01' });
+    // G17's account check (account: 'verified', used with persist 'tab'), at Google's OpenID userinfo address.
+    if (u.hostname === 'openidconnect.googleapis.com' && path === '/v1/userinfo') return json({ sub: who, email: `${who}@example.invalid`, email_verified: true });
     if (path === '/drive/v3/files' && method === 'GET') {
       assert.equal(u.searchParams.get('spaces'), 'appDataFolder');
       const name = /^name = '([^']+)' and trashed = false$/.exec(u.searchParams.get('q'))[1];
@@ -155,24 +158,37 @@ test('the token goes only to the two API hosts, over https, and is held in memor
   assert.ok(!/token-\d/.test(seen), seen);
   for (const v of Object.values(g)) assert.ok(!/token-\d/.test(String(v)));
   // And the site's modules use no browser storage for it (static.test.mjs checks site/js; G17 keeps it in a closure).
-  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.8.0/', import.meta.url));
+  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.9.0/', import.meta.url));
   // Since v0.7.0 token.mjs can keep { email, scopes, expires } in local storage, but only with the opt-in remember
-  // option, which the health check does not pass (not asked for): that one line is the only storage use in G17.
+  // option, which the health check does not pass (not asked for). Since v0.9.0 it can keep the sealed sign-in in this
+  // tab's session storage, with its key pair in IndexedDB (tabseal.mjs), but only with persist 'tab', which the store
+  // passes only with persist on (the live Google visit, config.staySignedIn: see the "Stay signed in" tests). Those
+  // are the only storage uses in G17 (the two comment lines name them).
   const storage = /localStorage|sessionStorage|indexedDB|document\.cookie/;
+  const uses = {
+    'token.mjs': ['  const store = () => (remember ? env.storage ?? globalThis.localStorage : null);',
+      "  // in this browser and kept in its IndexedDB (private key non-extractable), in this tab's sessionStorage, never in",
+      '  // localStorage; gone when the tab closes. Read back only by resume(), which checks it and the account again.',
+      '  const tabStore = () => (persist ? env.tabStorage ?? globalThis.sessionStorage : null);'],
+    'tabseal.mjs': ['export function indexedDbKeys({ idb = globalThis.indexedDB } = {}) {'],
+  };
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.mjs'))) {
     const lines = readFileSync(join(dir, f), 'utf8').split('\n').filter((line) => storage.test(line));
-    assert.deepEqual(lines, f === 'token.mjs' ? ['  const store = () => (remember ? env.storage ?? globalThis.localStorage : null);'] : [], f);
+    assert.deepEqual(lines, uses[f] ?? [], f);
   }
   const site = readFileSync(fileURLToPath(new URL('../site/js/store.mjs', import.meta.url)), 'utf8');
   const calls = site.split('\n').filter((line) => line.includes('createSession('));
   assert.equal(calls.length, 1);
   assert.doesNotMatch(calls[0], /remember/, 'the health check never turns on remember');
+  assert.match(calls[0], /\.\.\.\(this\.persist \? \{ account: 'verified', persist: 'tab' \} : \{\}\)/, 'persist only when this store may');
+  // This store was made without persist: nothing was kept in a tab.
+  assert.equal(g.persist, false);
 });
 
 test('the site refuses a port or user info on an API host, and so does G17 itself since v0.2.0', async () => {
   const fake = fakeGoogle();
   // G17 v0.2.0 refuses a port or user info itself, before any request is made.
-  const { createSession } = await import('../site/vendor/g17/v0.8.0/index.mjs');
+  const { createSession } = await import('../site/vendor/g17/v0.9.0/index.mjs');
   const s = createSession({ clientId: config.clientId, env: fake.env });
   await s.signIn();
   for (const bad of ['https://www.googleapis.com:8443/oauth2/v3/userinfo', 'https://user@sheets.googleapis.com/x', 'https://user:pw@www.googleapis.com/x']) {
@@ -573,7 +589,10 @@ test('the visit: the template labels saves "Synthetic test visit" and keeps the 
   assert.equal(vc.visitLabel, 'Synthetic test visit');
   assert.deepEqual(vc.liveStoreOptions, {});
   const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
-  assert.equal(src.match(/createDriveStore\(\{ questions, clientId, \.\.\.liveStoreOptions \}\)/g)?.length, 2, 'both live stores take the site options');
+  // Every live store (Sign in, the sign-in kept in this tab, automatic sign-in) is made by liveDrive(), with the site options.
+  assert.equal(src.match(/createDriveStore\(\{ questions, clientId, \.\.\.liveStoreOptions, staySignedIn: true \}\)/g)?.length, 1);
+  assert.equal(src.match(/createDriveStore\(/g)?.length, 2, 'liveDrive() and the rehearsal');
+  assert.equal(src.match(/drive = liveDrive\(\);/g)?.length, 2, 'Sign in and the load path both use it');
   assert.equal(src.match(/label: live \? visitLabel : SYNTHETIC_LABEL/g)?.length, 3, 'the rehearsal always saves the synthetic label');
   assert.doesNotMatch(src, /label: 'Synthetic test visit'/);
   for (const bad of [undefined, null, '', '   ', 'x'.repeat(121), 42]) assert.equal(vc.pickVisitLabel(bad), 'Synthetic test visit', String(bad));
@@ -589,4 +608,135 @@ test('the Google entry copy follows the site options; the template keeps its sha
   assert.match(src, /\(shareOn \? ' and choose what to share at your next appointment\.' : '\.'\)/);
   assert.match(src, /\(realData \? '' : ' Use fictional answers only\.'\)/);
   assert.match(src, /shareOn \? \['03', 'Choose what to share'/);
+});
+
+// Stay signed in across a reload, in this tab (Dinis, 13 Dec 2026; G17 v0.9.0 persist 'tab', config.staySignedIn).
+// `tab` stands in for this tab's session storage and `keys` for G17's key store (IndexedDB in a browser); a new
+// GoogleStore on the same two is a reload in the same tab.
+function tabEnv(fake) {
+  const items = new Map(), pairs = new Map();
+  const tabStorage = { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => items.set(k, String(v)), removeItem: (k) => items.delete(k) };
+  const tabKeys = { get: async (name) => pairs.get(name), put: async (name, pair) => { pairs.set(name, pair); } };
+  return { items, pairs, env: { ...fake.env, tabStorage, tabKeys } };
+}
+const LONG = 'synthetic-access-token-';
+const staying = (fake, tab, extra = {}) => new GoogleStore({ clientId: config.clientId, staySignedIn: true, ...extra }, { questions, env: tab.env, persist: true });
+
+test('Stay signed in: after sign-in, a reload in the same tab resumes with no token request and no pop-up, Drive included', async () => {
+  const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+  const first = staying(fake, tab);
+  assert.equal(first.persist, true);
+  const me = await first.signIn();
+  await first.grantDrive();
+  const made = await createDataKey();
+  await first.saveDataKey(made.record);
+  assert.equal(fake.log.tokenRequests.length, 1);
+  // Kept sealed: the token and the email are not in the tab in clear, and the key pair cannot be read out.
+  const [[name, sealed]] = [...tab.items];
+  assert.equal(name, `g17.tab.v1.${config.clientId}`);
+  assert.match(sealed, /^s1\.[\w-]+\.[\w-]+\.[\w-]+$/);
+  assert.ok(!/access-token|example\.invalid|synthetic/.test(sealed), sealed);
+  assert.equal([...tab.pairs.values()][0].privateKey.extractable, false);
+
+  const reload = staying(fake, tab);
+  const seen = fake.log.fetches.length;
+  const back = await reload.resume();
+  assert.deepEqual(back, me, 'the same person as after sign-in');
+  assert.equal(fake.log.tokenRequests.length, 1, 'no token request, so no pop-up');
+  assert.deepEqual(fake.log.fetches.slice(seen).map((f) => new URL(f.url).host + new URL(f.url).pathname),
+    ['openidconnect.googleapis.com/v1/userinfo', 'www.googleapis.com/oauth2/v3/userinfo'], 'G17 checks the account, then the same userinfo as sign-in');
+  assert.equal(reload.keyOwner, 'synthetic-sub-0001');
+  assert.equal(reload.driveGranted, true);
+  await reload.grantDrive({ create: false });
+  assert.equal(fake.log.tokenRequests.length, 1, 'Drive came with the kept token: no second consent');
+  assert.ok(await reload.loadDataKey(), 'the data opens after the reload');
+  assert.deepEqual(fake.log.revoked, []);
+});
+
+test('Stay signed in: End session and sign-out remove what the tab kept; End session revokes nothing', async () => {
+  const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+  const first = staying(fake, tab);
+  await first.signIn();
+  assert.equal(tab.items.size, 1);
+  first.endSession();
+  assert.equal(tab.items.size, 0, 'End session removes it');
+  assert.deepEqual(fake.log.revoked, [], 'and leaves this person\'s grant at Google alone');
+  assert.equal(await staying(fake, tab).resume(), null, 'a reload asks for a tap again');
+
+  const second = staying(fake, tab);
+  await second.signIn();
+  assert.equal(tab.items.size, 1);
+  await second.signOut();
+  assert.equal(tab.items.size, 0, 'sign-out (G17 signOut) removes it');
+  assert.deepEqual(fake.log.revoked, [LONG + '2'], 'sign-out still revokes, once');
+  const after = staying(fake, tab);
+  assert.equal(await after.resume(), null);
+  assert.equal(after.user, null);
+  assert.equal(fake.log.tokenRequests.length, 2);
+});
+
+test('Stay signed in: the drive store resumes in the exclusive wrapper; End session clears it; a failure is quiet', async () => {
+  const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+  const live = () => createDriveStore({ clientId: config.clientId, questions, env: tab.env, staySignedIn: true });
+  const first = live();
+  const me = await first.signIn();
+  assert.equal(first.driveGranted, true);
+  const reload = live();
+  assert.deepEqual(await reload.resume(), me);
+  assert.equal(reload.driveGranted, true);
+  assert.equal(fake.log.tokenRequests.length, 1);
+  await reload.history();
+  await reload.signOut();
+  assert.equal(tab.items.size, 0, 'End session removes the kept sign-in');
+  assert.equal(await live().resume(), null, 'nothing to resume: null, no error');
+  // A kept entry that will not open (another browser's, or changed) is removed, quietly.
+  tab.items.set(`g17.tab.v1.${config.clientId}`, 's1.' + 'A'.repeat(87) + '.' + 'A'.repeat(16) + '.' + 'A'.repeat(22));
+  const broken = live();
+  assert.equal(await broken.resume(), null);
+  assert.equal(tab.items.size, 0);
+  assert.equal(broken.driveGranted, false);
+  await assert.rejects(broken.history(), (e) => e.code === 'sign_in' || e.code === 'consent');
+});
+
+test('Stay signed in: off with config.staySignedIn false, without persist (check page, rehearsal, example), and the template default is on', async () => {
+  assert.equal(config.staySignedIn, true, 'the template keeps the sign-in in the tab (Dinis, 13 Dec 2026)');
+  for (const [label, make] of [
+    ['config.staySignedIn false', (fake, tab) => staying(fake, tab, { staySignedIn: false })],
+    ['config.staySignedIn left out', (fake, tab) => new GoogleStore({ clientId: config.clientId }, { questions, env: tab.env, persist: true })],
+    ['no persist (the check page)', (fake, tab) => new GoogleStore({ ...config }, { questions, env: tab.env })],
+  ]) {
+    const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+    const g = make(fake, tab);
+    assert.equal(g.persist, false, label);
+    await g.signIn();
+    assert.equal(tab.items.size, 0, label + ': nothing kept in the tab');
+    assert.equal(tab.pairs.size, 0, label + ': no key pair made');
+    assert.ok(!fake.log.fetches.some((f) => f.url.includes('openidconnect')), label + ': no extra account check');
+    assert.equal(await make(fake, tab).resume(), null, label);
+  }
+  // The drive store keeps it only when the live visit asks (staySignedIn: true); the rehearsal and example do not.
+  const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+  await createDriveStore({ clientId: config.clientId, questions, env: tab.env }).signIn();
+  assert.equal(tab.items.size, 0);
+});
+
+test('Stay signed in: an expired entry, or another account behind the kept token, leaves nobody signed in', async () => {
+  let now = Date.now();
+  const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+  tab.env.now = () => now;
+  await staying(fake, tab).signIn();
+  now += 59 * 60 * 1000; // under a minute left: G17 will not take it back
+  const late = staying(fake, tab);
+  assert.equal(await late.resume(), null);
+  assert.equal(tab.items.size, 0, 'removed');
+  assert.equal(late.user, null);
+
+  now = Date.now();
+  await staying(fake, tab).signIn();
+  fake.log.userinfoSub = 'synthetic-sub-0002'; // the profile answer names someone else than the account G17 checked
+  const other = staying(fake, tab);
+  assert.equal(await other.resume(), null);
+  assert.equal(other.user, null);
+  assert.equal(tab.items.size, 0);
+  assert.deepEqual(fake.log.revoked, [LONG + '2'], 'that token is revoked');
 });

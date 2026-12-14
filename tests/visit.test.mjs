@@ -310,7 +310,7 @@ function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
   } } };
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const host = new URL(url).hostname;
-    assert.ok(['sheets.googleapis.com', 'www.googleapis.com'].includes(host));
+    assert.ok(['sheets.googleapis.com', 'www.googleapis.com', 'openidconnect.googleapis.com'].includes(host));
     if (init.method === 'POST') writes.push(host);
     urls.push(url);
     if (id && url === 'https://www.googleapis.com/oauth2/v3/certs') {
@@ -318,8 +318,12 @@ function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
       const jwk = await crypto.subtle.exportKey('jwk', (await keyPair).publicKey);
       return Response.json({ keys: [{ kty: 'RSA', alg: 'RS256', use: 'sig', kid: 'k1', n: jwk.n, e: jwk.e }] });
     }
-    if ((picture || sub) && url.endsWith('/oauth2/v3/userinfo')) {
-      return sim.driveEnv.fetch(url, init).then(async res => res.ok ? Response.json({ ...(await res.json()),
+    // Google's userinfo says whether the email address is verified; the live store (account: 'verified', G17 v0.9.0
+    // persist 'tab') checks it with each token.
+    // G17 checks the account at Google's OpenID userinfo address; the rehearsal answers at the OAuth one, the same answer.
+    if (url === 'https://openidconnect.googleapis.com/v1/userinfo') url = 'https://www.googleapis.com/oauth2/v3/userinfo';
+    if (url.endsWith('/oauth2/v3/userinfo')) {
+      return sim.driveEnv.fetch(url, init).then(async res => res.ok ? Response.json({ ...(await res.json()), email_verified: true,
         ...(picture ? { picture } : {}), ...(sub ? { sub } : {}) }) : res);
     }
     return sim.driveEnv.fetch(url, init);
@@ -496,7 +500,7 @@ test('Advanced compares a saved row with its local previews and clears on exit; 
 
 // A refresh remembers sign-in (Dinis, 13 Dec 2026: "when I refresh the page/site it should remember me"), with a
 // button, not a sign-in at load ("Both: button now, silent later", after cl-1.google.dev's review S1).
-test('Refresh: after a sign-in, a reload offers Continue as before and asks Google for nothing until the click', async t => {
+test('Refresh: after a sign-in, a later visit in a new tab offers Continue as before and asks Google for nothing until the click', async t => {
   const device = installDeviceStorage(t);
   const { prompts, silent, writes } = mockGoogle(t);
   const first = await visit(t, true);
@@ -507,6 +511,7 @@ test('Refresh: after a sign-in, a reload offers Continue as before and asks Goog
   const flag = device.items.get(SIGNED_IN_FLAG);
   assert.match(flag, /^\d+$/, 'a time only: no email, name or token');
   assert.ok(!/@|example|token|simulation/i.test(flag));
+  device.tab.clear(); // a new tab: the sign-in kept in the first tab is not there (a same-tab reload: see Stay signed in)
   const reload = await visit(t, true);
   assert.equal(prompts.length, 1, 'no sign-in is attempted at load');
   assert.ok(reload.find('Continue as before'));
@@ -526,6 +531,53 @@ test('Refresh: after a sign-in, a reload offers Continue as before and asks Goog
   assert.ok(after.find('Sign in with Google'));
   assert.ok(!after.find('Continue as before'));
   assert.equal(prompts.length, 2);
+});
+
+// Stay signed in across a reload, in this tab (Dinis, 13 Dec 2026: sign in once; a refresh in the same tab must not
+// need a tap; config.staySignedIn, G17 v0.9.0 persist 'tab'). A new visit() on the same device storage is that reload.
+test('Stay signed in: a reload in the same tab is signed in with no tap and no token request, and lands on the data', async t => {
+  const device = installDeviceStorage(t);
+  const { prompts, ids, writes } = mockGoogle(t, { id: 'success', sub: ID_SUB });
+  const first = await visit(t, true);
+  await first.click('Sign in with Google');
+  await first.click('Fill with sample answers');
+  await first.click('Save encrypted check');
+  assert.equal(prompts.length, 1);
+  const saved = writes.length;
+  const reload = await visit(t, true);
+  assert.deepEqual(prompts, [ONE_CONSENT], 'no token request, so no pop-up, at the reload');
+  assert.equal(ids.prompt, 0, 'and no automatic sign-in: the tab\'s own sign-in came first');
+  assert.match(reload.session.textContent, /Signed in/);
+  assert.match(reload.session.textContent, /patient@example\.org/);
+  assert.match(reload.screen.textContent, /What we know about you/, 'the saved check is there at once');
+  assert.ok(!reload.find('Continue as before') && !reload.find('Sign in with Google'));
+  assert.equal(writes.length, saved, 'nothing written at load');
+  await reload.click('End session');
+  await reload.click('End and clear');
+  assert.deepEqual(device.leftovers(), [], 'End session removes the kept sign-in and its key pair');
+  const after = await visit(t, true);
+  assert.ok(after.find('Sign in with Google'));
+  assert.equal(after.session.textContent, '');
+  assert.equal(prompts.length, 1);
+});
+
+test('Stay signed in: a new account with no checks lands on the start page; a kept entry that will not open is removed quietly', async t => {
+  const device = installDeviceStorage(t);
+  const { prompts } = mockGoogle(t);
+  const first = await visit(t, true);
+  await first.click('Sign in with Google');
+  const reload = await visit(t, true);
+  assert.equal(prompts.length, 1);
+  assert.match(reload.session.textContent, /Signed in/);
+  assert.match(reload.screen.textContent, /No checks yet/);
+  const key = 'g17.tab.v1.' + driveClientId;
+  device.tab.set(key, 's1.' + 'A'.repeat(87) + '.' + 'A'.repeat(16) + '.' + 'A'.repeat(22));
+  const broken = await visit(t, true);
+  assert.ok(!device.tab.has(key), 'removed');
+  assert.equal(broken.session.textContent, '', 'nobody signed in');
+  assert.equal(broken.status.textContent, '', 'no error for the person');
+  assert.ok(broken.find('Continue as before'), 'the sign-in flag still offers its button');
+  assert.equal(prompts.length, 1);
 });
 
 test('Refresh: a blocked pop-up (error_callback popup_failed_to_open) leaves a clean signed-out state', async t => {
@@ -986,7 +1038,11 @@ test('Safari: Sign in with Google asks for the token synchronously in the tap, a
   assert.deepEqual(prompts, [ONE_CONSENT]);
   assert.ok(ui.find('Fill with sample answers'), ui.status.textContent);
   assert.match(ui.session.textContent, /Signed in/);
-  assert.deepEqual(device.leftovers(), [SIGNED_IN_FLAG], 'nothing an earlier version kept is left; the sign-in flag is set');
+  // Nothing an earlier version kept is left. The sign-in flag is set, and the sign-in is kept in this tab, sealed to
+  // G17's key pair (config.staySignedIn; a key only in the database, the token only in this tab).
+  assert.deepEqual(device.leftovers(), [SIGNED_IN_FLAG, 'tab/g17.tab.v1.' + driveClientId, 'g17-tabseal/keys/g17.tab.v1.' + driveClientId]);
+  assert.match(device.tab.get('g17.tab.v1.' + driveClientId), /^s1\.[\w-]+\.[\w-]+\.[\w-]+$/, 'sealed');
+  assert.ok(![...device.tab.values()].some(v => /simulation|patient|example/.test(v)), 'no token or email in clear');
 });
 
 test('Safari: Grant Drive access, after Drive was unticked, asks synchronously in the tap', async t => {
