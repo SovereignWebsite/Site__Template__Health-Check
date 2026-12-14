@@ -94,6 +94,11 @@ function escapes(dir) {
       if (!target.startsWith(resolve(dir) + sep)) bad.push(`${f}: ${m[2]} climbs out of the version folder`);
       else if (/\.(m?js|json|css)$/.test(m[2]) && !existsSync(target)) bad.push(`${f}: ${m[2]} is missing`);
     }
+    // Module specifiers (static import and export from, import(), new URL(..., import.meta.url)) must be relative:
+    // a root-absolute path or a full URL would load code from outside the pinned folder (review HC50-1).
+    const specs = [...s.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"`])([^'"`]+)\1/g),
+      ...s.matchAll(/\bnew\s+URL\s*\(\s*(['"`])([^'"`]+)\1\s*,\s*import\.meta\.url/g)].map((m) => m[2]);
+    for (const spec of specs) if (!/^\.\.?\//.test(spec)) bad.push(`${f}: ${spec} is not a relative path inside the version folder`);
   }
   return bad;
 }

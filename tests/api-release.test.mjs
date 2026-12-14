@@ -118,3 +118,16 @@ test('a module that imports from outside its version folder fails the check', ()
     assert.ok(r.errors.some((e) => /climbs out of the version folder/.test(e)), r.errors.join('\n'));
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+test('a root-absolute or full-URL import in a version folder fails the check (review HC50-1)', () => {
+  for (const line of ["\nimport '/js/meter.mjs';\n", "\nexport { x } from 'https://example.org/x.mjs';\n", "\nconst m = import('/api/latest/store.mjs');\n",
+    "\nconst u = new URL('/data/body-map.json', import.meta.url);\n"]) {
+    const d = copy();
+    try {
+      appendFileSync(join(d, 'v0/v0.2/results.mjs'), line);
+      sync(d);
+      const r = check(d);
+      assert.ok(r.errors.some((e) => /is not a relative path inside the version folder/.test(e)), line + r.errors.join('\n'));
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  }
+});

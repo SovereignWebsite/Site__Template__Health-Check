@@ -134,3 +134,11 @@ Measured with Playwright against a local copy of the built site, each response h
 Any change to a file in a released folder: code, data (a question's wording, the body map), notes, a library copy, even a comment or a typo. Make it in the version in progress, sync, and release when ready. Things outside `site/api/` (pages, page code in `site/js/`, styles, documentation, the tools) change freely, without a version.
 
 A breaking change (a renamed export, a changed data format) should start a new release line (`v1/v1.0/`) rather than a new minor version; within a line, keep exports and data formats compatible.
+
+## The extra copy of G17 under site/vendor/
+
+site/vendor/g17/v0.9.0/ is no longer loaded by any page: each API version carries its own copy (g17/v0.9.0/ inside the version folder). The vendor copy stays as the reference the tests check every copy against (tests/g17-pin.test.mjs, tests/vendor.test.mjs), byte for byte with the G17 release. It is deployed with the site but unused (review HC50-2).
+
+## Imports inside a version folder
+
+Every module specifier (import, export from, import(), and new URL(..., import.meta.url)) must be a relative path inside the version folder. tools/api-release.mjs check refuses a path that climbs out, a root-absolute path such as /js/x.mjs and a full URL (review HC50-1).
