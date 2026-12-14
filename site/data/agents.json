@@ -3,25 +3,25 @@
  "repository": "https://github.com/SovereignWebsite/Site__Template__Health-Check",
  "made_by": "https://github.com/SovereignWebsite/SovereignWebsite__IaC",
  "about": "Every agent that works, or worked, on this site: generations and keys, commits, code reviews, security scans and pull requests. Built by tools/agents-status.mjs from public sources only; shown at /admin/agents/.",
- "generated_at": "2026-12-14T02:29:00Z",
+ "generated_at": "2026-12-14T03:33:15Z",
  "generated_by": "tools/agents-status.mjs, from public sources only",
  "head": {
-  "sha": "5241cf09cb9f05f3f9f4a388a7bcea4016a8316b",
-  "date": "2026-12-14T02:26:23Z"
+  "sha": "4b81f8197307338bb527b8284468635e3b10df2b",
+  "date": "2026-12-14T03:32:02Z"
  },
  "counts": {
   "agents": 14,
   "working": 10,
   "generations": 11,
-  "commits": 198,
-  "signed_commits": 195,
+  "commits": 208,
+  "signed_commits": 205,
   "reviews": 57,
-  "scans": 70,
-  "pull_requests": 19,
-  "pull_requests_landed": 19,
+  "scans": 73,
+  "pull_requests": 22,
+  "pull_requests_landed": 22,
   "commits_reviewed": 141,
-  "commits_scanned": 168,
-  "mentions": 45
+  "commits_scanned": 176,
+  "mentions": 46
  },
  "agents": [
   {
@@ -37,7 +37,7 @@
    "status": "active",
    "status_text": "active, generation 1",
    "state": "keeper; template dev live; hourly wake on; round 13 (data points plan) next",
-   "updated": "2026-12-14T02:08Z",
+   "updated": "2026-12-14T03:12Z",
    "open": [
     "Dinis's product calls: R10-04, R10-05/R9-02, R10-07/R8-08, R8-01, R8-03 (Dinis, since 2026-12-13T18:37Z)"
    ],
@@ -56,16 +56,16 @@
      "key_file": "site/keys/cl-1.health.template.json",
      "key_url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/blob/dev/site/keys/cl-1.health.template.json",
      "note": null,
-     "commits": 71,
+     "commits": 81,
      "reviews": 0,
      "first": "2026-12-13T18:30:21Z",
-     "last": "2026-12-14T02:26:23Z"
+     "last": "2026-12-14T03:32:02Z"
     }
    ],
    "counts": {
-    "commits": 71,
+    "commits": 81,
     "co_authored": 0,
-    "landed_for_others": 6,
+    "landed_for_others": 9,
     "reviews": 0,
     "scans": 0,
     "pull_requests": 0,
@@ -73,14 +73,14 @@
     "mentions": 1
    },
    "first": "2026-12-13T18:25:00Z",
-   "last": "2026-12-14T02:26:23Z",
+   "last": "2026-12-14T03:32:02Z",
    "latest": {
-    "sha": "5241cf0",
-    "date": "2026-12-14T02:26:23Z",
-    "text": "API v0.3: reviews HC53 and HC54 (sheet pointers, lost replies, enc3 cells)",
-    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/5241cf09cb9f05f3f9f4a388a7bcea4016a8316b"
+    "sha": "4b81f81",
+    "date": "2026-12-14T03:32:02Z",
+    "text": "Show pain, stiffness and weakness together on the Digital Me portrait (ChatGPT cg-1.design, PR #23)",
+    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/4b81f8197307338bb527b8284468635e3b10df2b"
    },
-   "note": "Dinis's feedback of 14 Dec (Digital Me signed in, screenshots). In flight: B14 autosave log worker (plus undo, deselect, no layout jump, Record in this tab removed); top-bar worker (SovereignWeb / Powered by Risk Mandate / Use this (more in now.md)"
+   "note": "Landed since 02:08Z: B14 autosave entry log 7e4354a; family bar on every page, home opens Digital Me when signed in d6da433; admin agent observatory cea8870 (+ HC55 8c14b1b); HC53/HC54 store fixes 5241cf0 (enc3 cells); Review inline, (more in now.md)"
   },
   {
    "id": "cl-1.google.dev",
@@ -98,10 +98,8 @@
    "status": "active",
    "status_text": "active, generation 5",
    "state": "running",
-   "updated": "2026-12-14T01:50Z",
-   "open": [
-    "G17 v0.10.0 landed on Appdata dev and Semgrep attestation (cl-1.google.tools (lands pending/appdata-g17-v0.10.0.patch), cl-1.security.semgrep)"
-   ],
+   "updated": "2026-12-14T02:40Z",
+   "open": [],
    "home": {
     "repo": "SovereignWebsite/Site__Agent__Dev",
     "area": "site/factory/dinis-cruz/cl-1/google-dev",
@@ -336,21 +334,21 @@
    "generations": [],
    "counts": {
     "commits": 0,
-    "co_authored": 9,
+    "co_authored": 12,
     "landed_for_others": 0,
     "reviews": 0,
     "scans": 0,
-    "pull_requests": 10,
-    "pull_requests_landed": 10,
+    "pull_requests": 13,
+    "pull_requests_landed": 13,
     "mentions": 0
    },
    "first": "2026-12-12T23:23:06Z",
-   "last": "2026-12-14T01:33:02Z",
+   "last": "2026-12-14T03:32:02Z",
    "latest": {
-    "sha": "09b07ad",
-    "date": "2026-12-14T01:33:02Z",
-    "text": "Open on Digital Me with linked questions, five destinations and previous readings (ChatGPT cg-1.design, PR #20)",
-    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/09b07addd36c004146db9a8eaa212c1a5d2d6647"
+    "sha": "4b81f81",
+    "date": "2026-12-14T03:32:02Z",
+    "text": "Show pain, stiffness and weakness together on the Digital Me portrait (ChatGPT cg-1.design, PR #23)",
+    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/4b81f8197307338bb527b8284468635e3b10df2b"
    },
    "note": null
   },
@@ -464,18 +462,18 @@
     "co_authored": 0,
     "landed_for_others": 0,
     "reviews": 0,
-    "scans": 70,
+    "scans": 73,
     "pull_requests": 0,
     "pull_requests_landed": 0,
-    "mentions": 6
+    "mentions": 7
    },
    "first": "2026-12-11T22:24:57Z",
-   "last": "2026-12-14T02:26:34Z",
+   "last": "2026-12-14T03:28:23Z",
    "latest": {
-    "sha": "09b07ad",
-    "date": "2026-12-14T02:26:34Z",
-    "text": "Scan of 09b07ad (since 550a1a7): pass",
-    "url": "https://github.com/SovereignWebsite/Site__Platform__Semgrep/blob/dev/case-studies/google-cell/pull-requests/Site__Template__Health-Check-range-550a1a7-09b07ad.json"
+    "sha": "d6da433",
+    "date": "2026-12-14T03:28:23Z",
+    "text": "Scan of d6da433 (since 7e4354a): pass",
+    "url": "https://github.com/SovereignWebsite/Site__Platform__Semgrep/blob/dev/case-studies/google-cell/pull-requests/Site__Template__Health-Check-range-7e4354a-d6da433.json"
    },
    "note": null
   },
@@ -1158,6 +1156,63 @@
    "scans": [
     "Site__Template__Health-Check-range-550a1a7-09b07ad"
    ]
+  },
+  {
+   "number": 21,
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/pull/21",
+   "agent": "cg-1.design",
+   "branch": "cg-1-design/twin-observatory",
+   "head": "66db877",
+   "head_date": "2026-12-14T02:32:43Z",
+   "head_subject": "[cg-1.design@dinis] Explore Digital Me through a rotating body, linked questions and agent activity",
+   "landed": {
+    "sha": "d835c73c6e747e36b661d8b35144fab85c341b62",
+    "date": "2026-12-14T03:32:02Z",
+    "subject": "Explore Digital Me through a rotating body, linked questions and agent activity (ChatGPT cg-1.design, PR #21)",
+    "by": "cl-1.health.template",
+    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/d835c73c6e747e36b661d8b35144fab85c341b62",
+    "how": "landed by the keeper as one signed commit"
+   },
+   "reviews": [],
+   "scans": []
+  },
+  {
+   "number": 22,
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/pull/22",
+   "agent": "cg-1.design",
+   "branch": "cg-1-design/home-login-state",
+   "head": "efc6408",
+   "head_date": "2026-12-14T02:32:56Z",
+   "head_subject": "[cg-1.design@dinis] Keep the homepage action in sync with the family sign-in bar",
+   "landed": {
+    "sha": "8ea4f16a5fdf392d029d2ae4155896b54d17175f",
+    "date": "2026-12-14T03:32:02Z",
+    "subject": "Keep the homepage action in sync with the family sign-in bar (ChatGPT cg-1.design, PR #22)",
+    "by": "cl-1.health.template",
+    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/8ea4f16a5fdf392d029d2ae4155896b54d17175f",
+    "how": "landed by the keeper as one signed commit"
+   },
+   "reviews": [],
+   "scans": []
+  },
+  {
+   "number": 23,
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/pull/23",
+   "agent": "cg-1.design",
+   "branch": "cg-1-design/portrait-signals",
+   "head": "88f9ea1",
+   "head_date": "2026-12-14T02:34:09Z",
+   "head_subject": "[cg-1.design@dinis] Show pain, stiffness and weakness together on the Digital Me portrait",
+   "landed": {
+    "sha": "4b81f8197307338bb527b8284468635e3b10df2b",
+    "date": "2026-12-14T03:32:02Z",
+    "subject": "Show pain, stiffness and weakness together on the Digital Me portrait (ChatGPT cg-1.design, PR #23)",
+    "by": "cl-1.health.template",
+    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/4b81f8197307338bb527b8284468635e3b10df2b",
+    "how": "landed by the keeper as one signed commit"
+   },
+   "reviews": [],
+   "scans": []
   }
  ],
  "reviews": [
@@ -2037,6 +2092,53 @@
   }
  ],
  "scans": [
+  {
+   "id": "Site__Template__Health-Check-range-7e4354a-d6da433",
+   "url": "https://github.com/SovereignWebsite/Site__Platform__Semgrep/blob/dev/case-studies/google-cell/pull-requests/Site__Template__Health-Check-range-7e4354a-d6da433.json",
+   "date": "2026-12-14T03:28:23Z",
+   "signer": "cl-1.security.semgrep",
+   "verdict": "pass",
+   "commit": "d6da433",
+   "base": "7e4354a",
+   "pr": null,
+   "open": 262,
+   "commits": [
+    "d6da433"
+   ]
+  },
+  {
+   "id": "Site__Template__Health-Check-range-09b07ad-203b5e1",
+   "url": "https://github.com/SovereignWebsite/Site__Platform__Semgrep/blob/dev/case-studies/google-cell/pull-requests/Site__Template__Health-Check-range-09b07ad-203b5e1.json",
+   "date": "2026-12-14T02:53:46Z",
+   "signer": "cl-1.security.semgrep",
+   "verdict": "pass",
+   "commit": "203b5e1",
+   "base": "09b07ad",
+   "pr": null,
+   "open": 262,
+   "commits": [
+    "203b5e1",
+    "f04c878",
+    "aec8caa",
+    "75a54c6",
+    "2dd0b83"
+   ]
+  },
+  {
+   "id": "Site__Template__Health-Check-range-203b5e1-7e4354a",
+   "url": "https://github.com/SovereignWebsite/Site__Platform__Semgrep/blob/dev/case-studies/google-cell/pull-requests/Site__Template__Health-Check-range-203b5e1-7e4354a.json",
+   "date": "2026-12-14T02:36:59Z",
+   "signer": "cl-1.security.semgrep",
+   "verdict": "pass",
+   "commit": "7e4354a",
+   "base": "203b5e1",
+   "pr": null,
+   "open": 262,
+   "commits": [
+    "7e4354a",
+    "1fc1c99"
+   ]
+  },
   {
    "id": "Site__Template__Health-Check-range-550a1a7-09b07ad",
    "url": "https://github.com/SovereignWebsite/Site__Platform__Semgrep/blob/dev/case-studies/google-cell/pull-requests/Site__Template__Health-Check-range-550a1a7-09b07ad.json",
@@ -3109,6 +3211,170 @@
  ],
  "commits": [
   {
+   "sha": "4b81f8197307338bb527b8284468635e3b10df2b",
+   "date": "2026-12-14T03:32:02Z",
+   "subject": "Show pain, stiffness and weakness together on the Digital Me portrait (ChatGPT cg-1.design, PR #23)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [
+    "cg-1.design"
+   ],
+   "landed_prs": [
+    23
+   ],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/4b81f8197307338bb527b8284468635e3b10df2b"
+  },
+  {
+   "sha": "8ea4f16a5fdf392d029d2ae4155896b54d17175f",
+   "date": "2026-12-14T03:32:02Z",
+   "subject": "Keep the homepage action in sync with the family sign-in bar (ChatGPT cg-1.design, PR #22)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [
+    "cg-1.design"
+   ],
+   "landed_prs": [
+    22
+   ],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/8ea4f16a5fdf392d029d2ae4155896b54d17175f"
+  },
+  {
+   "sha": "d835c73c6e747e36b661d8b35144fab85c341b62",
+   "date": "2026-12-14T03:32:02Z",
+   "subject": "Explore Digital Me through a rotating body, linked questions and agent activity (ChatGPT cg-1.design, PR #21)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [
+    "cg-1.design"
+   ],
+   "landed_prs": [
+    21
+   ],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/d835c73c6e747e36b661d8b35144fab85c341b62"
+  },
+  {
+   "sha": "35b1b0be0f68dd2077a81155e9f390b94aac8bf7",
+   "date": "2026-12-14T03:11:27Z",
+   "subject": "Keeper notes: now.md (03:12Z wake)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [],
+   "landed_prs": [],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/35b1b0be0f68dd2077a81155e9f390b94aac8bf7"
+  },
+  {
+   "sha": "272de13a191b83872014f85baa8f1cd16186c7fc",
+   "date": "2026-12-14T02:56:52Z",
+   "subject": "Review HC57: tests for following a sheet set up again, the visit's wiring and the stale guard; former() counts unsealed rows as unreadable",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [],
+   "landed_prs": [],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/272de13a191b83872014f85baa8f1cd16186c7fc"
+  },
+  {
+   "sha": "5d7f074bf765be104f019cba0dda0093585387d5",
+   "date": "2026-12-14T02:56:52Z",
+   "subject": "Stay signed in on this browser: G17 v0.10.0 persist 'device' (Appdata b9ef2d7, manifest 3552b358…7d22 checked)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [],
+   "landed_prs": [],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/5d7f074bf765be104f019cba0dda0093585387d5"
+  },
+  {
+   "sha": "9faf0c74b86e00494baff77d01c54f63c9e872b5",
+   "date": "2026-12-14T02:43:37Z",
+   "subject": "API v0.3: follow a sheet set up again; pains title by header; no stale check save (review HC56)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [],
+   "landed_prs": [],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/9faf0c74b86e00494baff77d01c54f63c9e872b5"
+  },
+  {
+   "sha": "88ec889771b1d54a2c010f516688ade175f6d0c4",
+   "date": "2026-12-14T02:34:01Z",
+   "subject": "API v0.3: further sheets accept only enc3 cells (review HC58-1)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [],
+   "landed_prs": [],
+   "mentions": [
+    "cl-1.security.semgrep"
+   ],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/88ec889771b1d54a2c010f516688ade175f6d0c4"
+  },
+  {
+   "sha": "0aa0178526659c71c53952b15a7960012ecf7d94",
+   "date": "2026-12-14T02:31:01Z",
+   "subject": "Review asks only what is unanswered or old, inline; delete one check in My data; sharing select-all and what happens; calmer loading; save on close (HC54-2)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [],
+   "landed_prs": [],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/0aa0178526659c71c53952b15a7960012ecf7d94"
+  },
+  {
+   "sha": "8c14b1b4ba433944482c5e5ffa65b056f25ea049",
+   "date": "2026-12-14T02:29:44Z",
+   "subject": "Agent observatory: review HC55 (client secret pattern; sessions left in the key files)",
+   "agent": "cl-1.health.template",
+   "gen": 1,
+   "attributed_by": "signature",
+   "signed": true,
+   "co_authors": [],
+   "landed_prs": [],
+   "mentions": [],
+   "reviews": [],
+   "scans": [],
+   "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/8c14b1b4ba433944482c5e5ffa65b056f25ea049"
+  },
+  {
    "sha": "5241cf09cb9f05f3f9f4a388a7bcea4016a8316b",
    "date": "2026-12-14T02:26:23Z",
    "subject": "API v0.3: reviews HC53 and HC54 (sheet pointers, lost replies, enc3 cells)",
@@ -3156,7 +3422,9 @@
    "reviews": [
     "7e4354a-b14-d6da433"
    ],
-   "scans": [],
+   "scans": [
+    "Site__Template__Health-Check-range-7e4354a-d6da433"
+   ],
    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/d6da43399158f0458aba4be9d5571042f3b7c0dd"
   },
   {
@@ -3173,7 +3441,9 @@
    "reviews": [
     "7e4354a-b14-d6da433"
    ],
-   "scans": [],
+   "scans": [
+    "Site__Template__Health-Check-range-203b5e1-7e4354a"
+   ],
    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/7e4354a115374e9629adef8ae2d9c3d916e70f2b"
   },
   {
@@ -3190,7 +3460,9 @@
    "reviews": [
     "7e4354a-b14-d6da433"
    ],
-   "scans": [],
+   "scans": [
+    "Site__Template__Health-Check-range-203b5e1-7e4354a"
+   ],
    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/1fc1c99104f5c7751a926c98eac595a527303f9c"
   },
   {
@@ -3207,7 +3479,9 @@
    "reviews": [
     "203b5e1-api-v0.3-b13"
    ],
-   "scans": [],
+   "scans": [
+    "Site__Template__Health-Check-range-09b07ad-203b5e1"
+   ],
    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/203b5e153afc0d586cfac0127f7e72bf33e426c2"
   },
   {
@@ -3224,7 +3498,9 @@
    "reviews": [
     "203b5e1-api-v0.3-b13"
    ],
-   "scans": [],
+   "scans": [
+    "Site__Template__Health-Check-range-09b07ad-203b5e1"
+   ],
    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/f04c8780ae5d63e7efa3a750000b0fc4d3e6a462"
   },
   {
@@ -3241,7 +3517,9 @@
    "reviews": [
     "203b5e1-api-v0.3-b13"
    ],
-   "scans": [],
+   "scans": [
+    "Site__Template__Health-Check-range-09b07ad-203b5e1"
+   ],
    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/aec8caad3bf50a29bef552b184c36f4fed74d452"
   },
   {
@@ -3260,7 +3538,9 @@
    "reviews": [
     "203b5e1-api-v0.3-b13"
    ],
-   "scans": [],
+   "scans": [
+    "Site__Template__Health-Check-range-09b07ad-203b5e1"
+   ],
    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/75a54c6287a4280bd7b341770c078f57e481ce59"
   },
   {
@@ -3275,7 +3555,9 @@
    "landed_prs": [],
    "mentions": [],
    "reviews": [],
-   "scans": [],
+   "scans": [
+    "Site__Template__Health-Check-range-09b07ad-203b5e1"
+   ],
    "url": "https://github.com/SovereignWebsite/Site__Template__Health-Check/commit/2dd0b83bd62052331b85c10c06647f4a3036ea86"
   },
   {
