@@ -15,6 +15,8 @@
 //   loadKey()           -> blob or null
 //   GoogleStore only, for the Google visit (no passphrase): loadDataKey() -> non-extractable key or null,
 //   saveDataKey(record) writes the data key record once, retireWrappedKey() removes the older wrapped key after migration
+//   openSheet(name, questions, { title })  a further encrypted spreadsheet beside the answers, under the same sign-in
+//                       and the same key (B13): -> { name, file, title, questions, find(), save(resp), list(), remove(ids) }
 //
 // DemoStore is an in-memory twin of what GoogleStore will write: a spreadsheet (a header row, then one row per
 // response) and the Drive app data folder (named files). It uses no browser storage of any kind: everything lives
@@ -135,6 +137,60 @@ export const PAIN_COLUMNS = Object.freeze(['check_id', 'saved_at', 'entry', 'are
 
 export const headerRow = (questions) => [...FIXED_COLUMNS, ...questions.map((q) => q.id)];
 
+// Further sheets (B13, openSheet(); asked for by the My Knee Score site, 14 Dec 2026): one sign-in, several
+// spreadsheets. A site keeps, say, a profile (which knee, age, sex) beside its answers: the same session, the same scopes (drive.file makes
+// the spreadsheet, drive.appdata holds its pointer), the same key, so no second consent. Columns: FIXED_COLUMNS, then
+// the sheet's own question ids; every answer an enc2 cell bound to that spreadsheet's id, the row id and the question id.
+// A name is a short lower-case slug. Its pointer in app data is "<prefix>.sheet.<name>.json": a prefix and a name hold
+// no dot, and every other app data name has none before ".json", so no prefix and no name can make another site's
+// file, or another sheet's (review M1's rule, kept by construction). The built-in names are refused all the same.
+export const SHEET_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+export const RESERVED_SHEET_NAMES = Object.freeze(['responses', 'answers', 'pains', 'data', 'key', 'data-key', 'config', 'pains-config', 'sheet']);
+const COLUMN_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/; // G17's column rule, without spaces
+export function checkSheetName(name) {
+  if (typeof name !== 'string' || name.length > 32 || !SHEET_NAME.test(name) || RESERVED_SHEET_NAMES.includes(name)) {
+    throw new StoreError(`a sheet name must be lower case letters, digits and single hyphens, at most 32, starting with a letter, and not one of ${RESERVED_SHEET_NAMES.join(', ')}`, { code: 'configuration' });
+  }
+  return name;
+}
+export function sheetFile(name, prefix = STORE_PREFIX) {
+  storeFiles(prefix);
+  return `${prefix}.sheet.${checkSheetName(name)}.json`;
+}
+// The sheet's questions, checked and copied: at least one, distinct ids G17 accepts as columns, none a fixed column.
+export function sheetQuestions(questions) {
+  const bad = (why) => { throw new StoreError(`the sheet's questions ${why}`, { code: 'configuration' }); };
+  if (!Array.isArray(questions) || !questions.length || questions.length > 200) bad('must be a list of 1 to 200');
+  const ids = new Set();
+  for (const q of questions) {
+    if (!q || typeof q.id !== 'string' || !COLUMN_ID.test(q.id) || typeof q.type !== 'string') bad('each need an id (letters, digits, _ or -) and a type');
+    if (ids.has(q.id) || FIXED_COLUMNS.includes(q.id) || q.id === '_row') bad(`may not repeat or reuse a fixed column: ${q.id}`);
+    ids.add(q.id);
+  }
+  return Object.freeze(questions.map((q) => Object.freeze({ ...q })));
+}
+function sheetTitle(name, title, config) {
+  const t = title ?? `${config?.productName || 'Health check'} ${name}`;
+  if (typeof t !== 'string' || !t.trim() || t.length > 100) throw new StoreError('a sheet title must be 1 to 100 characters', { code: 'configuration' });
+  return t;
+}
+// A row for a further sheet: an id, an ISO time, a short label, and answers to its own questions only.
+function checkSheetRow(questions, resp) {
+  if (!resp || !validId(resp.id) || typeof resp.savedAt !== 'string' || !Number.isFinite(Date.parse(resp.savedAt)) ||
+      (resp.label !== undefined && (typeof resp.label !== 'string' || resp.label.length > 120)) ||
+      !resp.answers || typeof resp.answers !== 'object' || Object.keys(resp.answers).some((k) => !questions.some((q) => q.id === k))) {
+    throw new StoreError('a row needs an id, a saved time, a short label and answers to this sheet\'s questions only', { code: 'invalid_response' });
+  }
+}
+// Every answer in a further sheet is encrypted; a clear cell is a changed record.
+function sealedRow(questions, header, row) {
+  if (!validId(String(row[header.indexOf('response_id')] ?? ''))) invalidRecord();
+  for (const q of questions) {
+    const cell = row[header.indexOf(q.id)];
+    if (cell !== '' && cell !== undefined && cell !== null && !isEncrypted(cell)) invalidRecord();
+  }
+}
+
 // One response to one sheet row. Confidential answers become ciphertext cells, bound to the sheet, the response id
 // and the question id; the rest stay clear.
 export async function toRow(questions, resp, key, sheet, { encryptAll = false } = {}) {
@@ -183,6 +239,7 @@ export class DemoStore {
     this.key = null;
     this.sheet = { title: 'Health check responses (demo twin)', tab: SHEET_TAB, values: [] };
     this.appData = new Map(); // file name -> JSON text, as in the Drive app data folder
+    this.extraSheets = new Map(); // openSheet(name): name -> { title, id, values }, the twin of a further spreadsheet
     this.driveGranted = false;
   }
   get sheetId() { return 'demo'; }
@@ -225,6 +282,60 @@ export class DemoStore {
   async inspectStorage() {
     this.#needDrive();
     return inspection(this.questions, this.sheetId, this.sheet.values, this.appData.has(KEY_FILE), true);
+  }
+  // The twin of GoogleStore.openSheet(): the same checks, cells and pointer file, in this page's memory.
+  openSheet(name, questions, { title } = {}) {
+    this.#needUser();
+    const qs = sheetQuestions(questions);
+    const file = sheetFile(name);
+    const named = sheetTitle(name, title, null);
+    const header = headerRow(qs);
+    const table = () => {
+      const t = this.extraSheets.get(name);
+      if (t && JSON.stringify(t.values[0]) !== JSON.stringify(header)) invalidRecord();
+      return t;
+    };
+    const rows = async (t, key) => {
+      const out = [];
+      for (const row of t.values.slice(1)) { sealedRow(qs, header, row); out.push(await fromRow(qs, header, row, key, t.id)); }
+      return out;
+    };
+    return Object.freeze({
+      name, file, title: named, questions: qs,
+      find: async () => { this.#needDrive(); return table()?.id ?? null; },
+      save: async (resp) => {
+        this.#needDrive();
+        checkSheetRow(qs, resp);
+        if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
+        let t = table();
+        if (!t) {
+          t = { title: named, id: `demo-${name}`, values: [header] };
+          this.extraSheets.set(name, t);
+          this.appData.set(file, JSON.stringify({ version: 1, spreadsheetId: t.id, sheet: name }));
+        }
+        t.values.push(await toRow(qs, resp, this.key, t.id, { encryptAll: true }));
+        return { sheetId: t.id, updatedRange: `${name}: one row appended` };
+      },
+      list: async () => {
+        this.#needUser();
+        if (!this.driveGranted) return [];
+        const t = table();
+        return t ? rows(t, this.key) : [];
+      },
+      remove: async (ids) => {
+        this.#needDrive();
+        const t = table();
+        if (!t || !this.key || !Array.isArray(ids) || !ids.length || ids.some((id) => !validId(id)) || new Set(ids).size !== ids.length) invalidRecord();
+        await rows(t, this.key);
+        const at = ids.map((id) => {
+          const found = t.values.flatMap((row, i) => (i > 0 && row[0] === id ? [i] : []));
+          if (found.length !== 1) invalidRecord();
+          return found[0];
+        });
+        t.values = t.values.filter((_, i) => !at.includes(i));
+        return at.length;
+      },
+    });
   }
   // For the demo page: a copy of the twin sheet and app data, exactly as stored.
   snapshot() {
@@ -393,9 +504,13 @@ function guardedData(session, { remove = false } = {}) {
 }
 
 // Check G17's exact header read for both read() and append(). A changed column order
-// or encryption flag is a schema change, never an instruction to change the write.
+// or encryption flag is a schema change, never an instruction to change the write. columns: every column after G17's
+// _row, for any of this app's spreadsheets (the answers, the pains, a further sheet).
 function guardedSheets(session, questions, inspect) {
-  const header = JSON.stringify(['_row', ...headerRow(questions)]);
+  return headedSheets(session, headerRow(questions), inspect);
+}
+function headedSheets(session, columns, inspect) {
+  const header = JSON.stringify(['_row', ...columns]);
   return createSheets({
     has: session.has,
     async fetch(url, init = {}) {
@@ -805,12 +920,7 @@ export class GoogleStore {
     if (!this.hasSheet) return 0;
     const session = this.#guarded;
     const header = headerRow(this.questions);
-    const readRaw = async () => {
-      let values;
-      await this.#g17(() => guardedSheets(session, this.questions, v => { values = v; }).read(this.sheetId));
-      if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
-      return values.slice(1);
-    };
+    const readRaw = this.#rawReader(session, this.sheetId, header);
     const body = await readRaw();
     const remove = [];
     for (let i = 0; i < body.length; i++) {
@@ -832,6 +942,16 @@ export class GoogleStore {
   // again just before the delete and take each index from this fresh read: a target found once by its _row id and
   // unchanged in every cell. A target missing, repeated or changed stops with nothing deleted. Afterwards the sheet
   // must read back as the fresh read without the targets.
+  // A reader of one spreadsheet's raw rows (G17's _row first, header checked, header row dropped), bound to the session
+  // it was made in: a sign-out or account change meanwhile stops it.
+  #rawReader(session, sheetId, columns) {
+    return async () => {
+      let values;
+      await this.#g17(() => headedSheets(session, columns, v => { values = v; }).read(sheetId));
+      if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
+      return values.slice(1);
+    };
+  }
   async #deleteRows(session, sheetId, readRaw, targets) {
     if (!targets.length) return;
     const texts = targets.map(row => JSON.stringify(row));
@@ -869,12 +989,7 @@ export class GoogleStore {
     if (!this.hasSheet) invalidRecord();
     const session = this.#guarded;
     const header = headerRow(this.questions);
-    const readRaw = async () => {
-      let values;
-      await this.#g17(() => guardedSheets(session, this.questions, v => { values = v; }).read(this.sheetId));
-      if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
-      return values.slice(1);
-    };
+    const readRaw = this.#rawReader(session, this.sheetId, header);
     const body = await readRaw();
     const targets = ids.map(id => {
       const rows = body.filter(row => String(row?.[1] ?? '') === id); // response_id follows G17's _row
@@ -888,12 +1003,7 @@ export class GoogleStore {
     // Where it hurts for those checks first, so a check is never left without its own entries' owner.
     const painId = await this.painSheetId(false);
     if (painId) {
-      const readPain = async () => {
-        let values;
-        await this.#g17(() => this.#painSheets(v => { values = v; }).read(painId));
-        if (!Array.isArray(values) || session !== this.#guarded) invalidRecord();
-        return values.slice(1);
-      };
+      const readPain = this.#rawReader(session, painId, PAIN_COLUMNS);
       const painRows = (await readPain()).filter(row => ids.includes(String(row?.[1] ?? ''))); // check_id follows _row
       await this.#deleteRows(session, painId, readPain, painRows);
     }
@@ -911,35 +1021,99 @@ export class GoogleStore {
   // The pains spreadsheet (this.files.painConfig): its id, made on the first write only. Its header is checked on every
   // read, as the answers sheet's is.
   #painSheets(inspect) {
-    const header = JSON.stringify(['_row', ...PAIN_COLUMNS]);
-    const session = this.#guarded;
-    return createSheets({
-      has: session.has,
-      async fetch(url, init = {}) {
-        const res = await session.fetch(url, init);
-        if (res.ok && !init.method) {
-          const rows = (await res.clone().json()).values;
-          if (!Array.isArray(rows) || JSON.stringify(rows[0]) !== header) invalidRecord();
-          inspect?.(rows);
-        }
-        return res;
-      },
-    });
+    return headedSheets(this.#guarded, PAIN_COLUMNS, inspect);
   }
   async painSheetId(create = false) {
     this.#needDrive();
-    const cfg = await this.#g17(() => this.#appData.read(this.files.painConfig));
+    return this.#pointedSheet(this.files.painConfig, this.painTitle, PAIN_COLUMNS, create);
+  }
+  // A spreadsheet of this app's found by its pointer in app data (file), made on the first write only: create it with
+  // these columns, write the pointer, read it back. The pains sheet and every further sheet (openSheet()) use it.
+  // extra: more fields in the pointer (a further sheet's name), checked on every read.
+  async #pointedSheet(file, title, columns, create, extra = {}) {
+    const session = this.#guarded;
+    const cfg = await this.#g17(() => this.#appData.read(file));
     if (cfg) {
-      if (cfg.version !== 1 || !validId(cfg.spreadsheetId)) invalidRecord();
+      if (cfg.version !== 1 || !validId(cfg.spreadsheetId) || Object.entries(extra).some(([k, v]) => cfg[k] !== v)) invalidRecord();
       return cfg.spreadsheetId;
     }
     if (!create) return null;
-    const made = await this.#g17(() => this.#painSheets().create(this.painTitle, PAIN_COLUMNS.map(name => ({ name }))));
+    const made = await this.#g17(() => headedSheets(session, columns).create(title, columns.map(name => ({ name }))));
     if (!validId(made?.id)) throw new StoreError('Google did not return the new spreadsheet', { code: 'no_spreadsheet' });
-    await this.#g17(() => this.#appData.write(this.files.painConfig, { version: 1, spreadsheetId: made.id, g17: G17_VERSION }));
-    const stored = await this.#g17(() => this.#appData.read(this.files.painConfig));
+    if (session !== this.#guarded) invalidRecord();
+    await this.#g17(() => this.#appData.write(file, { version: 1, spreadsheetId: made.id, g17: G17_VERSION, ...extra }));
+    const stored = await this.#g17(() => this.#appData.read(file));
     if (stored?.spreadsheetId !== made.id) invalidRecord();
     return made.id;
+  }
+
+  // A further encrypted spreadsheet beside the answers (B13), under this sign-in and this key: no new scope, no second
+  // consent. Its pointer is in app data (sheetFile: "<prefix>.sheet.<name>.json"); it is made on the first save. Its
+  // header is checked on every read, as the answers sheet's is, and every answer is an enc2 cell made with the key in
+  // memory (useKey: the visit's data key), bound to this spreadsheet's id, the row's id and the question id.
+  //   find()      -> its spreadsheet id, or null before the first save
+  //   save(resp)  resp = { id, savedAt, label, answers: { <question id>: value } }; appends one row
+  //   list()      -> [resp]; without the key in memory, answers are null and listed in `locked`
+  //   remove(ids) deletes those rows, each of which must open with the key; -> how many were removed
+  openSheet(name, questions, { title } = {}) {
+    this.#ready();
+    if (!this.user) throw new StoreError('sign in first', { code: 'not_signed_in' });
+    const qs = sheetQuestions(questions);
+    const file = sheetFile(name, this.config.storePrefix ?? STORE_PREFIX);
+    const named = sheetTitle(name, title, this.config);
+    const header = headerRow(qs);
+    const find = (create) => this.#pointedSheet(file, named, header, create, { sheet: name });
+    const read = async (id, key) => {
+      const rows = await this.#g17(() => headedSheets(this.#guarded, header).read(id));
+      const out = [];
+      for (const r of rows) {
+        const cells = header.map((h) => r[h] ?? '');
+        sealedRow(qs, header, cells);
+        out.push(await fromRow(qs, header, cells, key, id));
+      }
+      return out;
+    };
+    return Object.freeze({
+      name, file, title: named, questions: qs,
+      find: async () => { this.#needDrive(); return find(false); },
+      save: async (resp) => {
+        this.#needDrive();
+        checkSheetRow(qs, resp);
+        if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
+        const id = await find(true);
+        const cells = await toRow(qs, resp, this.key, id, { encryptAll: true });
+        const row = Object.fromEntries(header.map((h, i) => [h, cells[i]]));
+        await this.#g17(() => headedSheets(this.#guarded, header).append(id, [row]));
+        return { sheetId: id, updatedRange: `${name}: one row appended` };
+      },
+      list: async () => {
+        this.#needUser();
+        if (!this.driveGranted) return [];
+        const id = await find(false);
+        return id ? read(id, this.key) : [];
+      },
+      remove: async (ids) => {
+        this.#needDrive();
+        if (!Array.isArray(ids) || !ids.length || ids.some(id => !validId(id)) || new Set(ids).size !== ids.length || !this.key) invalidRecord();
+        const id = await find(false);
+        if (!id) invalidRecord();
+        const session = this.#guarded;
+        const readRaw = this.#rawReader(session, id, header);
+        const body = await readRaw();
+        const targets = ids.map(rid => {
+          const rows = body.filter(row => String(row?.[1] ?? '') === rid); // response_id follows G17's _row
+          if (rows.length !== 1) invalidRecord();
+          return rows[0];
+        });
+        for (const row of targets) {
+          const cells = header.map((h, c) => String(row?.[c + 1] ?? ''));
+          sealedRow(qs, header, cells);
+          try { await fromRow(qs, header, cells, this.key, id); } catch { invalidRecord(); }
+        }
+        await this.#deleteRows(session, id, readRaw, targets);
+        return targets.length;
+      },
+    });
   }
   // rows: [{ check_id, saved_at, entry, area, level, kind }], cells already encrypted by pain-store.mjs.
   async appendPainRows(id, rows) {

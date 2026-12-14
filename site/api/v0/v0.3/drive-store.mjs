@@ -341,6 +341,85 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       if (!opened) return {};
       return painStore.listPains(store);
     }),
+    // A further encrypted spreadsheet beside the answers (B13: one sign-in, several sheets), e.g. a profile:
+    // sheet('profile', profileQuestions) after sign-in. The same session, scopes and data key: no second consent. Its
+    // rows are checked as a check is (an id, a time, a label that meets the label rule, every question answered and
+    // valid) and saved once: the same id with different answers is a conflict. The handle belongs to the account that
+    // made it; after a sign-out or another account, make a new one.
+    //   save(item) -> { created }, list() -> [item], remove(ids) -> { removed, rows }
+    sheet: (name, sheetQuestions, options = {}) => {
+      if (!user) fail('sign_in', 'Sign in to Google first.');
+      let extra;
+      try { extra = store.openSheet(name, sheetQuestions, options); }
+      catch (err) { fail('configuration', err?.message || 'This sheet cannot be opened.'); }
+      const owner = user.sub, qs = extra.questions;
+      const mine = () => {
+        if (!user || user.sub !== owner) fail('sign_in', 'Sign in to Google again, then open this sheet again.');
+        requireAccess();
+      };
+      const checkItem = item => {
+        if (!validId(item?.id) || typeof item.savedAt !== 'string' || !Number.isFinite(Date.parse(item.savedAt)) ||
+            typeof item.label !== 'string' || item.label.length > 120 || (labelRule !== null && !labelRule.test(item.label)) ||
+            !item.answers || Object.keys(item.answers).length !== qs.length || !validateAnswers(qs, item.answers).ok) {
+          fail('invalid_response', `Choose one complete row for the ${extra.name} sheet.`);
+        }
+      };
+      const rowsOf = async () => {
+        if (!store.key) {
+          if (await extra.find()) invalidRecord(); // a sheet of encrypted rows, and no key to open them
+          return [];
+        }
+        const out = (await extra.list()).map(({ id, savedAt, label, answers, locked }) => {
+          if (locked?.length) invalidRecord();
+          const item = { id, savedAt, label, answers };
+          checkItem(item);
+          return item;
+        });
+        if (new Set(out.map(item => item.id)).size !== out.length) invalidRecord();
+        return out;
+      };
+      return Object.freeze({
+        name: extra.name,
+        title: extra.title,
+        save: item => exclusive(async () => {
+          mine();
+          checkItem(item);
+          await open(true);
+          const old = (await rowsOf()).find(row => row.id === item.id);
+          if (old && (old.savedAt !== item.savedAt || old.label !== item.label || qs.some(q => old.answers[q.id] !== item.answers[q.id]))) {
+            fail('conflict', `This row ID already belongs to different answers in the ${extra.name} sheet.`);
+          }
+          if (!old) await extra.save(item);
+          return { created: !old };
+        }),
+        list: () => exclusive(async () => {
+          mine();
+          await open(false);
+          return rowsOf();
+        }),
+        remove: ids => exclusive(async () => {
+          mine();
+          await open(false);
+          const before = await rowsOf();
+          if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !before.some(item => item.id === id))) {
+            fail('unknown_row', `Choose saved rows of the ${extra.name} sheet to delete.`);
+          }
+          const kept = before.filter(item => !ids.includes(item.id));
+          let removed;
+          try { removed = await extra.remove(ids); }
+          catch (err) {
+            if (err instanceof DriveStoreError) throw err;
+            if (err?.status === 401 || err?.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
+            fail('delete_stopped', 'The delete stopped part way. Open the sheet again and try Delete again.');
+          }
+          const after = await rowsOf();
+          const byId = new Map(after.map(item => [item.id, JSON.stringify(item)]));
+          if (removed !== ids.length || after.some(item => ids.includes(item.id)) ||
+              kept.some(item => byId.get(item.id) !== JSON.stringify(item))) invalidRecord();
+          return { removed, rows: after };
+        }),
+      });
+    },
     // Ending a session forgets the device unconditionally, including any key an earlier version stored there, and
     // turns Google's automatic sign-in off for this site.
     signOut: () => exclusive(async () => {

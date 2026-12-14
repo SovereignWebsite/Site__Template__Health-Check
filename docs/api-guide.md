@@ -139,6 +139,31 @@ Use the same prefix for configure() as for every re-export in api.mjs (all `../a
 - A config handed in wins over the global one: `createDriveStore({ config })` and `createStore(config)` use their own `productName` in the sheet notes, and `createRehearsal({ config })` its own `painTitle`, whatever `configure()` set.
 - In v0.2, `doctor-link.mjs` exports `doctorUrl()` (from the configured origin) in place of v0.1's `DOCTOR_URL` constant.
 
+## One sign-in, several sheets: sheet(name, questions)
+
+Since v0.3 (plan item B13), a site keeps more than its answers under the one sign-in: the drive store opens a further encrypted spreadsheet by name, with the same session and the same data key. No new scope (drive.file makes the spreadsheet, drive.appdata holds its pointer) and no second consent.
+
+```js
+const drive = createDriveStore({ clientId, questions });
+await drive.signIn();                       // from a click
+await drive.grantDrive();
+const profile = drive.sheet('profile', [
+  { id: 'knee', type: 'choice', options: [{ value: 'left' }, { value: 'right' }] },
+  { id: 'age', type: 'number', min: 18, max: 120, step: 1 },
+]);
+await profile.save({ id: 'profile-1', savedAt: '2026-12-14T10:00:00.000Z', label: 'Test Person 01 (synthetic)',
+  answers: { knee: 'left', age: 41 } });   // -> { created: true }
+await profile.list();                       // -> [{ id, savedAt, label, answers }]
+await profile.remove(['profile-1']);        // -> { removed: 1, rows: [] }
+```
+
+- `sheet()` works only after sign-in (`sign_in` otherwise). A handle belongs to that sign-in: after a sign-out or another account, open it again.
+- The spreadsheet is made on the first save (title: the product name and the sheet name, such as "Health check profile"; `sheet(name, questions, { title })` sets another). Its id is kept in app data as `<storePrefix>.sheet.<name>.json`. A prefix and a name hold no dot, so these files never meet another site's, another sheet's or the built-in ones (review M1's rule stays).
+- Names are short lower-case slugs (`/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/`, at most 32), never `responses`, `answers`, `pains`, `data`, `key`, `data-key`, `config`, `pains-config` or `sheet`.
+- Columns are `response_id`, `saved_at`, `label`, then the sheet's question ids. Every answer is an enc2 cell, bound to that spreadsheet, the row and the question. The header is checked on every read: different questions for the same name are refused, never written over.
+- Rows are held to the same rules as checks: every question answered and valid, the label rule, saved once (the same id with different answers is a conflict).
+- Under the drive store: `GoogleStore.openSheet(name, questions, { title })` and the in-memory twin `DemoStore.openSheet(...)`, with `find()`, `save(resp)`, `list()` and `remove(ids)`.
+
 ## Caching on GitHub Pages
 
 GitHub Pages sends `Cache-Control: max-age=600` for every file, and a browser caches each URL on its own.

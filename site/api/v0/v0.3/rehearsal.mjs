@@ -53,6 +53,7 @@ export function createRehearsal({ config } = {}) {
   const sheet = 'rehearsalSheet', files = '/drive/v3/files';
   const painSheet = 'rehearsalPainSheet', sheets = new Map([[sheet, rows]]);
   const appData = new Map(); // One entry per named file, just like the check page.
+  const extraTitles = new Map(); // A further sheet's title -> its spreadsheet id.
   const PAIN_TITLE = painTitle(config);
   let fileNumber = 0, appDataNumber = 0;
 
@@ -60,13 +61,20 @@ export function createRehearsal({ config } = {}) {
     if (!grants.has(scope('drive.file')) || !grants.has(scope('drive.appdata'))) return denied();
     if (origin === 'https://sheets.googleapis.com') {
       const base = '/v4/spreadsheets';
-      // Two spreadsheets, as the visit makes: the answers, then (on a first entry for where it hurts) the pains.
+      // The spreadsheets the visit makes: the answers, then (on a first entry for where it hurts) the pains, and any
+      // further sheet a site opens (store.mjs openSheet(), B13), each once by its title, after the answers.
       if (method === 'POST' && pathname === base) {
         const title = JSON.parse(body)?.properties?.title;
         if (!rows.length && title !== PAIN_TITLE) return Response.json({ spreadsheetId: sheet });
         if (title === PAIN_TITLE && !sheets.has(painSheet)) {
           sheets.set(painSheet, []);
           return Response.json({ spreadsheetId: painSheet });
+        }
+        if (rows.length && typeof title === 'string' && title !== PAIN_TITLE && !extraTitles.has(title)) {
+          const id = 'rehearsalExtraSheet' + (extraTitles.size + 1);
+          extraTitles.set(title, id);
+          sheets.set(id, []);
+          return Response.json({ spreadsheetId: id });
         }
         return denied();
       }
