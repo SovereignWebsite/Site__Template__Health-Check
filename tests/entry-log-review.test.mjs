@@ -122,7 +122,7 @@ test('entry cells: every one sealed (enc3), empty ones too, one length whatever 
   await assert.rejects(sheet.list(), e => e.code === 'invalid_record');
 });
 
-test('older entry rows (enc2, empty cells clear, saved_at not bound) still read beside new ones', async () => {
+test('older or edited entry rows (enc2, empty cells clear, saved_at not bound) are left out and reported, never trusted (review HC58-1)', async () => {
   const { fake, drive } = await connected();
   const sheet = drive.sheet(ENTRY_SHEET, ENTRY_QUESTIONS);
   await sheet.append([toItem(entry('new-1', 5, 3))]);
@@ -139,7 +139,14 @@ test('older entry rows (enc2, empty cells clear, saved_at not bound) still read 
   fake.sheets.get(id).splice(1, 0, ['row-old', 'old-1', old.savedAt, old.label, ...cells]);
   const log = createEntryLog({ questions, map });
   log.attach(sheet);
-  assert.deepEqual((await log.load()).map(e => [e.id, e.value, e.previous]), [['old-1', 3, null], ['new-1', 5, 3]]);
+  assert.deepEqual((await log.load()).map(e => [e.id, e.value, e.previous]), [['new-1', 5, 3]]);
+  assert.deepEqual(log.skipped.map(s => s.id), ['old-1']);
+  // A sealed row with one cell blanked in Drive is left out the same way.
+  const rows = fake.sheets.get(id);
+  const fresh = rows.findIndex(r => r[1] === 'new-1');
+  rows[fresh] = [...rows[fresh]]; rows[fresh][5] = '';
+  assert.deepEqual(await log.load(), []);
+  assert.deepEqual(log.skipped.map(s => s.id).sort(), ['new-1', 'old-1']);
 });
 
 test('a row that opens but is not a valid entry is skipped and reported; one that will not open still fails the load', async () => {

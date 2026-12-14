@@ -120,11 +120,15 @@ test('a further sheet with a changed header, or a pointer naming another sheet, 
   fake.sheets.get(id)[0] = header;
   // Different questions for the same name: a schema change, refused.
   await assert.rejects(g.openSheet('profile', profileQs.slice(0, 2)).list(), invalid);
-  // A clear cell where an answer should be encrypted.
+  // A clear cell where an answer should be sealed: the row is left out and named, never trusted (review HC58-1).
   const saved = fake.sheets.get(id)[1];
   const cell = saved[4];
-  saved[4] = 'left';
-  await assert.rejects(profile.list(), invalid);
+  for (const odd of ['left', '']) {
+    saved[4] = odd;
+    const got = await profile.list();
+    assert.equal(got.length, 0);
+    assert.deepEqual(got.skipped, ['profile-1']);
+  }
   saved[4] = cell;
   assert.equal((await profile.list()).length, 1);
   // The pointer must name this sheet.

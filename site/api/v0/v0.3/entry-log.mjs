@@ -241,7 +241,9 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
       const target = sink;
       const items = await target.list();
       if (target !== sink) return this.list();
-      const byId = new Map(), bad = [], m = mapNow();
+      const byId = new Map(), m = mapNow();
+      // Rows the store left out as not sealed (review HC58-1): written before enc3 cells, or edited in Drive.
+      const bad = (items.skipped || []).map((id) => Object.freeze({ id, message: 'Not sealed as this version writes entries (an older or edited row); left out.' }));
       for (const item of items) {
         const e = fromItem(item);
         const seen = byId.get(e.id);

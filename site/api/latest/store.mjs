@@ -201,12 +201,29 @@ function checkSheetRows(questions, resps) {
   for (const resp of resps) checkSheetRow(questions, resp);
 }
 // Every answer in a further sheet is encrypted; a clear cell is a changed record.
+// A further sheet's row (review HC58-1): every question cell must be an enc3 cell, which binds saved_at and hides
+// empty answers. A blank or an enc2 cell there is refused: it would carry no saved_at binding. The main sheet keeps
+// enc2 (fromRow); only further sheets come here.
 function sealedRow(questions, header, row) {
   if (!validId(String(row[header.indexOf('response_id')] ?? ''))) invalidRecord();
   for (const q of questions) {
     const cell = row[header.indexOf(q.id)];
-    if (cell !== '' && cell !== undefined && cell !== null && !isEncrypted(cell)) invalidRecord();
+    if (typeof cell !== 'string' || !cell.startsWith(SEALED_CELL_PREFIX)) invalidRecord();
   }
+}
+// Reading a further sheet: a row that is not sealed this way (written before enc3, or edited in Drive) is left out
+// and its id listed in the result's skipped, so one such row does not hide the rest; a sealed row that fails to open
+// still fails the read (tampering).
+function readSealed(questions, header, rows, open) {
+  const out = [], skipped = [];
+  return (async () => {
+    for (const cells of rows) {
+      try { sealedRow(questions, header, cells); }
+      catch { skipped.push(String(cells[header.indexOf('response_id')] ?? '')); continue; }
+      out.push(await open(cells));
+    }
+    return Object.defineProperty(out, 'skipped', { value: skipped }); // not enumerable: the list reads as before
+  })();
 }
 
 // One response to one sheet row. Confidential answers become ciphertext cells, bound to the sheet, the response id
@@ -328,9 +345,7 @@ export class DemoStore {
       return t;
     };
     const rows = async (t, key) => {
-      const out = [];
-      for (const row of t.values.slice(1)) { sealedRow(qs, header, row); out.push(await fromRow(qs, header, row, key, t.id)); }
-      return out;
+      return readSealed(qs, header, t.values.slice(1), (row) => fromRow(qs, header, row, key, t.id));
     };
     return Object.freeze({
       name, file, title: named, questions: qs,
@@ -1201,13 +1216,7 @@ export class GoogleStore {
     const find = async (create) => (await resolve(create)).id;
     const read = async (id, key) => {
       const rows = await this.#g17(() => headedSheets(this.#guarded, header).read(id));
-      const out = [];
-      for (const r of rows) {
-        const cells = header.map((h) => r[h] ?? '');
-        sealedRow(qs, header, cells);
-        out.push(await fromRow(qs, header, cells, key, id));
-      }
-      return out;
+      return readSealed(qs, header, rows.map((r) => header.map((h) => r[h] ?? '')), (cells) => fromRow(qs, header, cells, key, id));
     };
     return Object.freeze({
       name, file, title: named, questions: qs,

@@ -382,7 +382,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         // A row saved twice (a lost reply, then the same append again) is kept once; the same id with other content
         // is a changed record.
         const byId = new Map();
-        for (const { id, savedAt, label, answers, locked } of await extra.list()) {
+        const listed = await extra.list();
+        for (const { id, savedAt, label, answers, locked } of listed) {
           if (locked?.length) invalidRecord();
           const item = { id, savedAt, label, answers };
           checkItem(item);
@@ -390,7 +391,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           if (seen && !sameRow(seen, item)) invalidRecord();
           if (!seen) byId.set(id, item);
         }
-        return [...byId.values()];
+        // Rows not sealed as enc3 (review HC58-1) are left out by the store and named here, never trusted.
+        return Object.defineProperty([...byId.values()], 'skipped', { value: [...(listed.skipped || [])] });
       };
       return Object.freeze({
         name: extra.name,
