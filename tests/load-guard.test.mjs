@@ -10,14 +10,14 @@ const source = readFileSync(new URL('../site/js/load-guard.js', import.meta.url)
 // A small DOM: #screen with its noscript child, enough for the guard.
 function page() {
   const listeners = { doc: {}, win: {} }, timers = [];
-  const make = (tag) => ({ tagName: tag, dataset: {}, children: [], textContent: '', parentNode: null });
+  const make = (tag) => ({ tagName: tag, dataset: {}, children: [], textContent: '', parentNode: null, append(c) { this.children.push(c); } });
   const noscript = make('NOSCRIPT');
   const screen = { ...make('DIV'), dataset: { opening: 'Opening the questionnaire…' }, children: [noscript],
     querySelector(sel) { if (sel === ':scope > :not(noscript)') return this.children.find(c => c.tagName !== 'NOSCRIPT') ?? null; return null; },
     prepend(c) { c.parentNode = this; this.children.unshift(c); },
     set textContent(t) { this.children = []; this.text = t; }, get textContent() { return this.text ?? ''; } };
   const document = {
-    readyState: 'loading',
+    readyState: 'loading', body: { dataset: { mode: 'google' } },
     getElementById: id => (id === 'screen' ? screen : null),
     querySelector: sel => (sel === '#screen [data-loading]' ? screen.children.find(c => 'loading' in c.dataset) ?? null : null),
     createElement: make,
