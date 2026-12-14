@@ -153,7 +153,7 @@
 <article class="decision" id="b1">
 <h3>B1: staying signed in after a refresh</h3>
 <p class="decided"><strong>Decided (13 Dec): sign in once. Keep the access token, encrypted with a device key pair made in the browser, whose private key never leaves it (not extractable). Simple for now; PKI later. Built (14 Dec): G17 v0.9.0, a reload in the same tab signs you back in with no tap; End session removes it.</strong></p>
-<p class="decided"><strong>Decided (14 Dec): keep the sealed Google sign-in in local storage, so it outlives the tab. Pending a G17 option to persist there; until it lands the sealed sign-in stays in this tab's session storage, as the privacy page says.</strong></p>
+<p class="decided"><strong>Decided (14 Dec): keep the sealed Google sign-in in local storage, so it outlives the tab. Built (14 Dec): G17 v0.10.0 persist 'device'; the sealed sign-in survives closing the browser for up to the token's hour, and End session removes it, as the privacy page says.</strong></p>
 <p>You asked to sign in and consent once, and not to sign in again on a refresh or a return soon after. Today the site remembers who you are (a flag on this device, and Google's own silent sign-in) but keeps the Google access token in page memory only, so a refresh needs one tap.</p>
 <p class="see">See it: <a href="../../google/">sign in with Google</a>, then reload the page.</p>
 <p><strong>Options.</strong> Keep the access token in this tab's session storage until it expires (about an hour; gone when the tab closes); or keep it in memory and re-ask Google silently on load.</p>

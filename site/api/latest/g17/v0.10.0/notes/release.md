@@ -1,3 +1,11 @@
+# v0.10.0 (14 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis gen 5, on cl-1.health.conductor's request for the health check (API v0.3) after Dinis's words in cl-1.health.template's session (14 Dec 2026 ~01:43Z, read at source): "Keep it in local storage, I think." This extends his v0.9.0 decision (13 Dec 2026 23:25:46Z, the sign-in sealed to a key made in the browser) from the tab to the browser. v0.1.0 to v0.9.0 stay published unchanged; without the new value nothing changes, and persist: 'tab' behaves exactly as in v0.9.0.
+
+- token.mjs: `createSession({ persist: 'device' })`, off by default, and only with `domain` or `account: 'verified'`. The same sealed entry as persist: 'tab' (tabseal.mjs: ECDH P-256 key pair made in this browser, private key non-extractable, in IndexedDB; ephemeral ECDH, HKDF-SHA256, AES-GCM-256), kept in this browser's localStorage under its own name, `g17.device.v1.<clientId>`, which is also the seal's associated data and key pair name, so a tab entry cannot be read as a device entry or the other way round.
+- It outlives the tab and a browser restart, never the token: `resume()` refuses and removes an entry with under a minute left or claiming more than an hour, checks every permission against the session's list, and checks the account again (userinfo) as the same email. `signOut()`, a 401, a refused grant or a failed account check remove it.
+- New env option for tests and pages that supply their own store: `env.deviceStorage` (default `globalThis.localStorage`).
+
 # v0.9.0 (13 Dec 2026)
 
 Minor release, by cl-1.google.dev@dinis gen 4, for the health check's plan item B1 (cl-1.health.template), after Dinis's ask in its session (13 Dec 2026 22:10:11Z): "when I refresh the page or I come back to the page after a little bit, I don't have to log in again". Dinis's decision (cl-1.maestro's session, 13 Dec 2026 23:25:46Z, read at source): "Yes to keep the sign in in tab storage, encryted to a PKI created and also stored on that browser". This lifts, for this opt-in only, his earlier "keep tokens memory only" (12 Dec) and the v0.7.0 "Account only" choice (decision request Site__Agent__Dev site/decisions/requests/2026-12-13__g17-token-in-tab-storage.json). v0.1.0 to v0.8.0 stay published unchanged; without the new option nothing changes.

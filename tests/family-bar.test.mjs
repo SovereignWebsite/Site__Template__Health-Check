@@ -44,9 +44,10 @@ test('the bar CSS lives in one shared stylesheet, which hides the build\'s separ
 test('the module looks at key names only: it never reads, writes or removes a stored item, and sends nothing', () => {
   const js = readFileSync(join(site, 'js/family-bar.mjs'), 'utf8');
   assert.doesNotMatch(js, /\.(?:getItem|setItem|removeItem|clear)\s*\(|\bindexedDB\b|\bfetch\s*\(|sendBeacon|XMLHttpRequest|WebSocket|^import /m);
-  assert.deepEqual(SIGN_IN_KEYS.map(k => [...k]), [['session', 'g17.tab.v1.']]);
-  // The prefix is the one G17 seals the tab's sign-in under.
-  assert.match(readFileSync(join(site, 'api/latest/g17/v0.9.0/token.mjs'), 'utf8'), /const TAB_KEY = `g17\.tab\.v1\.\$\{clientId\}`;/);
+  assert.deepEqual(SIGN_IN_KEYS.map(k => [...k]), [['session', 'g17.tab.v1.'], ['local', 'g17.device.v1.']]);
+  // The prefixes are the ones G17 v0.10.0 seals the sign-in under: in this browser (persist 'device', the one the site
+  // uses) or in a tab (persist 'tab').
+  assert.match(readFileSync(join(site, 'api/latest/g17/v0.10.0/token.mjs'), 'utf8'), /const TAB_KEY = persist === 'device' \? `g17\.device\.v1\.\$\{clientId\}` : `g17\.tab\.v1\.\$\{clientId\}`;/);
 });
 
 // A Storage-like object that fails the test if anything but its key names is touched.
@@ -71,10 +72,13 @@ test('signedInHere: true only when the tab holds the sealed sign-in key', () => 
   assert.equal(signedInHere({}), false);
   assert.equal(signedInHere(null), false);
   assert.equal(signedInHere({ session: storage(['g17.tab.v1.' + id], { throws: true }) }), false);
-  // G17 v0.10.0's persist 'device' is one more entry in the list.
-  const withDevice = [...SIGN_IN_KEYS, ['local', 'g17.device.v1.']];
-  assert.equal(signedInHere({ session: storage([]), local: storage(['g17.device.v1.' + id]) }, withDevice), true);
-  assert.equal(signedInHere({ session: storage([]), local: storage(['g17.device.v1.' + id]) }), false);
+  // G17 v0.10.0's persist 'device', the sign-in the site keeps: in this browser's local storage.
+  assert.equal(signedInHere({ session: storage([]), local: storage(['hc.view.home', 'g17.device.v1.' + id]) }), true);
+  assert.equal(signedInHere({ local: storage(['g17.device.v1.' + id]) }), true, 'no session storage needed');
+  assert.equal(signedInHere({ local: storage(['x.g17.device.v1.' + id]) }), false, 'a prefix, not a substring');
+  assert.equal(signedInHere({ local: storage(['g17.device.v1.' + id], { throws: true }) }), false);
+  // Each prefix only in its own store.
+  assert.equal(signedInHere({ session: storage(['g17.device.v1.' + id]), local: storage(['g17.tab.v1.' + id]) }), false);
 });
 
 test('versionOf: the version from the build\'s strip or its footer chip', () => {

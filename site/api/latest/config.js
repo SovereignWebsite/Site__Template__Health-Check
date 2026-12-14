@@ -14,9 +14,10 @@ export const config = Object.freeze({
   spreadsheetTitle: 'Health check responses',
   // The product's name in UI strings, sheet notes and the report heading (a site reusing this code sets its own).
   productName: 'Health check',
-  // Stay signed in across a reload, in this tab (Dinis, 13 Dec 2026: sign in once; a refresh must not need a tap).
-  // true: the Google visit keeps the sign-in in this tab's session storage, sealed with a key made in this browser
-  // that never leaves it (G17 v0.9.0 persist 'tab'), for up to an hour; closing the tab or End session removes it.
+  // Stay signed in (Dinis, 13 Dec 2026: sign in once; a refresh must not need a tap; 14 Dec 2026: "Keep it in local
+  // storage, I think"). true: the Google visit keeps the sign-in in this browser's local storage, sealed with a key
+  // made in this browser that never leaves it (G17 v0.10.0 persist 'device'), for at most the token's hour, even after
+  // the browser is closed: anyone using the same browser profile in that hour is signed in. End session removes it.
   // false (or left out): the token stays in page memory only and every reload asks for a tap. The check page, the
   // rehearsal and the example never keep it. Say which in the site's privacy page.
   staySignedIn: true,

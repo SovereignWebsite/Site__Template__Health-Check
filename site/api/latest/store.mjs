@@ -32,7 +32,7 @@
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, sealField, decryptField, isEncrypted, importDataKey, SEALED_CELL_PREFIX } from './crypto.mjs';
-import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.9.0/index.mjs';
+import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.10.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
@@ -410,9 +410,9 @@ export class DemoStore {
   }
 }
 
-// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.9.0,
-// vendored byte for byte in ./g17/v0.9.0/ (tests/g17-pin.test.mjs checks its nine modules against the pinned release
-// hashes and its manifest.json against site/vendor/g17/v0.9.0/'s; once this version is released, node
+// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.10.0,
+// vendored byte for byte in ./g17/v0.10.0/ (tests/g17-pin.test.mjs checks its nine modules against the pinned release
+// hashes and its manifest.json against site/vendor/g17/v0.10.0/'s; once this version is released, node
 // tools/api-release.mjs check holds every file to this version's own manifest.json).
 //
 // What G17 does here:
@@ -445,14 +445,16 @@ export class DemoStore {
 //   pop-up window (google.accounts.id, auto_select, FedCM; signature, issuer, audience, expiry and nonce checked by
 //   G17). Identity only: no access token. Drive still comes from a click through grantDrive(), and the account that
 //   grants it must have the same sub. The opt-in remember option (since v0.7.0) is not used.
-// - token.mjs persist: 'tab' (v0.9.0), for the live Google visit only (persist: true from createDriveStore) and only
-//   while config.staySignedIn is true (Dinis, 13 Dec 2026: sign in once; a refresh in the same tab needs no tap). G17
-//   keeps the token, its scopes, expiry and checked email in this tab's session storage, sealed to a key pair made in
-//   this browser (ECDH P-256, private key non-extractable, in the browser's own key database): gone when the tab
-//   closes, at most an hour.
+// - token.mjs persist: 'device' (v0.10.0), for the live Google visit only (persist: true from createDriveStore) and
+//   only while config.staySignedIn is true (Dinis, 13 Dec 2026: sign in once; a refresh needs no tap; 14 Dec 2026:
+//   "Keep it in local storage, I think"). G17 keeps the token, its scopes, expiry and checked email in this browser's
+//   local storage (g17.device.v1.<clientId>), sealed to a key pair made in this browser (ECDH P-256, private key
+//   non-extractable, in the browser's own key database): it outlives closing the tab and the
+//   browser, never the token's own hour. Anyone using the same browser profile within that hour is signed in.
 //   It needs account: 'verified' (G17 checks the account's verified email with each new token and again at resume).
 //   resume() takes it back at page load with no pop-up, then runs the same steps as signIn(). endSession() and
-//   signOut() remove it. The check page, the rehearsal and the example never pass persist: nothing changes there.
+//   signOut() remove it (endSession() through G17's signOut() with its revoke skipped, even when no G17 session is
+//   open yet). The check page, the rehearsal and the example never pass persist: nothing changes there.
 
 export { G17_VERSION };
 export const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
@@ -630,8 +632,9 @@ export class GoogleStore {
 
   // env (for tests): { gis: a stand-in for google.accounts.oauth2, id: one for google.accounts.id, fetch }. In the page both default to the real ones,
   // looked up at the moment they are used (the GIS script is added only when Google mode is chosen).
-  // persist (the live Google visit only): keep the sign-in in this tab across a reload, if config.staySignedIn is true.
-  // env.tabStorage and env.tabKeys (for tests): G17's stand-ins for the tab's storage and its key store.
+  // persist (the live Google visit only): keep the sign-in in this browser for the token's hour, across a reload or a
+  // browser restart, if config.staySignedIn is true.
+  // env.deviceStorage and env.tabKeys (for tests): G17's stand-ins for the browser's local storage and its key store.
   constructor(config = {}, { questions, env = {}, persist = false } = {}) {
     this.mode = 'google';
     this.config = { ...config };
@@ -706,8 +709,8 @@ export class GoogleStore {
   #start() {
     if (this.#session) return;
     const request = (url, init) => (this.env.fetch ?? globalThis.fetch)(url, { ...init, cache: 'no-store', redirect: 'error' });
-    const env = { gis: this.#gis(), fetch: request, now: this.env.now, tabStorage: this.env.tabStorage, tabKeys: this.env.tabKeys };
-    this.#session = createSession({ clientId: this.config.clientId, ...(this.persist ? { account: 'verified', persist: 'tab' } : {}), env });
+    const env = { gis: this.#gis(), fetch: request, now: this.env.now, deviceStorage: this.env.deviceStorage, tabKeys: this.env.tabKeys };
+    this.#session = createSession({ clientId: this.config.clientId, ...(this.persist ? { account: 'verified', persist: 'device' } : {}), env });
     const s = this.#session;
     // What G17's app data and Sheets modules get: the same session, with every address checked by the site first.
     this.#guarded = { has: (n) => s.has(n), fetch: (url, init) => { assertApiUrl(url); return s.fetch(url, init); } };
@@ -775,8 +778,8 @@ export class GoogleStore {
     return { email: this.user.email, name: this.user.name, picture: this.user.picture };
   }
 
-  // After a reload in the same tab, with persist on (G17 v0.9.0 session.resume()): take back the sign-in this tab kept,
-  // with no pop-up and no click, so it can run at page load. G17 opens the sealed entry and checks it (unexpired with
+  // After a reload or a browser restart, with persist on (G17 v0.10.0 session.resume()): take back the sign-in this
+  // browser kept, with no pop-up and no click, so it can run at page load. G17 opens the sealed entry and checks it (unexpired with
   // over a minute left, only permissions on the list, the account's verified email again with userinfo); then the same
   // steps as signIn(): userinfo for who is signed in, which must be the account G17 checked. Resolves the person as
   // signIn() does, or null: nothing kept, persist off, or any check failed. Any failure leaves nobody signed in and
@@ -839,7 +842,7 @@ export class GoogleStore {
     return [...DRIVE_SCOPES];
   }
 
-  // Revoke the token at Google and forget everything held in memory (G17's sign-out also removes what this tab kept).
+  // Revoke the token at Google and forget everything held in memory (G17's sign-out also removes what this browser kept).
   async signOut() {
     const current = this.#session;
     this.#reset();
@@ -847,8 +850,11 @@ export class GoogleStore {
   }
 
   // End the visit locally, without revoking this user's other project grants. With persist on, G17's own sign-out
-  // also removes the sign-in this tab kept (its revoke is skipped while #quiet), so a reload asks for a tap again.
+  // also removes the sign-in this browser kept (g17.device.v1.<clientId>; its revoke is skipped while #quiet), so a
+  // reload asks for a tap again. With no G17 session open (End session before resume() ran, or after one was ended),
+  // one is made only to run that sign-out: it holds no token, so nothing is revoked either way.
   endSession() {
+    if (this.persist && !this.#session && this.config.clientId) this.#start();
     const s = this.#session;
     if (s && this.persist) {
       this.#quiet = true;

@@ -1,4 +1,4 @@
-// GoogleStore (on the vendored G17 v0.9.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
+// GoogleStore (on the vendored G17 v0.10.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
 // Drive and Sheets APIs. No network: the real fetch is replaced by one that throws.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -86,18 +86,20 @@ test('the token goes only to the two API hosts, over https, and is held in memor
   assert.ok(!/token-\d/.test(seen), seen);
   for (const v of Object.values(g)) assert.ok(!/token-\d/.test(String(v)));
   // And the site's modules use no browser storage for it (static.test.mjs checks site/js; G17 keeps it in a closure).
-  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.9.0/', import.meta.url));
+  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.10.0/', import.meta.url));
   // Since v0.7.0 token.mjs can keep { email, scopes, expires } in local storage, but only with the opt-in remember
   // option, which the health check does not pass (not asked for). Since v0.9.0 it can keep the sealed sign-in in this
-  // tab's session storage, with its key pair in IndexedDB (tabseal.mjs), but only with persist 'tab', which the store
-  // passes only with persist on (the live Google visit, config.staySignedIn: see the "Stay signed in" tests). Those
-  // are the only storage uses in G17 (the two comment lines name them).
+  // tab's session storage (persist 'tab'), and since v0.10.0 in this browser's local storage (persist 'device'), with
+  // its key pair in IndexedDB (tabseal.mjs). The store passes persist 'device' only with persist on (the live Google
+  // visit, config.staySignedIn: see the "Stay signed in" tests). Those are the only storage uses in G17 (the two
+  // comment lines name them).
   const storage = /localStorage|sessionStorage|indexedDB|document\.cookie/;
   const uses = {
     'token.mjs': ['  const store = () => (remember ? env.storage ?? globalThis.localStorage : null);',
-      "  // in this browser and kept in its IndexedDB (private key non-extractable), in this tab's sessionStorage, never in",
-      '  // localStorage; gone when the tab closes. Read back only by resume(), which checks it and the account again.',
-      '  const tabStore = () => (persist ? env.tabStorage ?? globalThis.sessionStorage : null);'],
+      "  // in this browser and kept in its IndexedDB (private key non-extractable), in this tab's sessionStorage; gone when the",
+      "  // sealed entry under its own name (so neither can be moved to the other), in this browser's localStorage, so it",
+      "  const tabStore = () => (persist === 'device' ? env.deviceStorage ?? globalThis.localStorage",
+      '    : persist ? env.tabStorage ?? globalThis.sessionStorage : null);'],
     'tabseal.mjs': ['export function indexedDbKeys({ idb = globalThis.indexedDB } = {}) {'],
   };
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.mjs'))) {
@@ -108,15 +110,15 @@ test('the token goes only to the two API hosts, over https, and is held in memor
   const calls = site.split('\n').filter((line) => line.includes('createSession('));
   assert.equal(calls.length, 1);
   assert.doesNotMatch(calls[0], /remember/, 'the health check never turns on remember');
-  assert.match(calls[0], /\.\.\.\(this\.persist \? \{ account: 'verified', persist: 'tab' \} : \{\}\)/, 'persist only when this store may');
-  // This store was made without persist: nothing was kept in a tab.
+  assert.match(calls[0], /\.\.\.\(this\.persist \? \{ account: 'verified', persist: 'device' \} : \{\}\)/, 'persist only when this store may');
+  // This store was made without persist: nothing was kept in this browser.
   assert.equal(g.persist, false);
 });
 
 test('the site refuses a port or user info on an API host, and so does G17 itself since v0.2.0', async () => {
   const fake = fakeGoogle();
   // G17 v0.2.0 refuses a port or user info itself, before any request is made.
-  const { createSession } = await import('../site/vendor/g17/v0.9.0/index.mjs');
+  const { createSession } = await import('../site/vendor/g17/v0.10.0/index.mjs');
   const s = createSession({ clientId: config.clientId, env: fake.env });
   await s.signIn();
   for (const bad of ['https://www.googleapis.com:8443/oauth2/v3/userinfo', 'https://user@sheets.googleapis.com/x', 'https://user:pw@www.googleapis.com/x']) {
@@ -538,19 +540,21 @@ test('the Google entry copy follows the site options; the template keeps its sha
   assert.match(src, /shareOn && alt\('Share latest check'/);
 });
 
-// Stay signed in across a reload, in this tab (Dinis, 13 Dec 2026; G17 v0.9.0 persist 'tab', config.staySignedIn).
-// `tab` stands in for this tab's session storage and `keys` for G17's key store (IndexedDB in a browser); a new
-// GoogleStore on the same two is a reload in the same tab.
+// Stay signed in, in this browser, for the token's hour (Dinis, 13 Dec 2026: sign in once; 14 Dec 2026: "Keep it in
+// local storage, I think"; G17 v0.10.0 persist 'device', config.staySignedIn). `items` stands in for this browser's
+// local storage (env.deviceStorage) and `pairs` for G17's key store (env.tabKeys, IndexedDB in a browser); a new
+// GoogleStore on the same two is a reload, a new tab or a browser restart.
+const DEVICE_KEY = `g17.device.v1.${config.clientId}`;
 function tabEnv(fake) {
   const items = new Map(), pairs = new Map();
-  const tabStorage = { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => items.set(k, String(v)), removeItem: (k) => items.delete(k) };
+  const deviceStorage = { getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => items.set(k, String(v)), removeItem: (k) => items.delete(k) };
   const tabKeys = { get: async (name) => pairs.get(name), put: async (name, pair) => { pairs.set(name, pair); } };
-  return { items, pairs, env: { ...fake.env, tabStorage, tabKeys } };
+  return { items, pairs, env: { ...fake.env, deviceStorage, tabKeys } };
 }
 const LONG = 'synthetic-access-token-';
 const staying = (fake, tab, extra = {}) => new GoogleStore({ clientId: config.clientId, staySignedIn: true, ...extra }, { questions, env: tab.env, persist: true });
 
-test('Stay signed in: after sign-in, a reload in the same tab resumes with no token request and no pop-up, Drive included', async () => {
+test('Stay signed in: after sign-in, a reload or a browser restart resumes with no token request and no pop-up, Drive included', async () => {
   const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
   const first = staying(fake, tab);
   assert.equal(first.persist, true);
@@ -559,9 +563,11 @@ test('Stay signed in: after sign-in, a reload in the same tab resumes with no to
   const made = await createDataKey();
   await first.saveDataKey(made.record);
   assert.equal(fake.log.tokenRequests.length, 1);
-  // Kept sealed: the token and the email are not in the tab in clear, and the key pair cannot be read out.
+  // Kept sealed, in this browser's local storage under G17's device name: the token and the email are not in it in
+  // clear, and the key pair cannot be read out.
   const [[name, sealed]] = [...tab.items];
-  assert.equal(name, `g17.tab.v1.${config.clientId}`);
+  assert.equal(name, DEVICE_KEY);
+  assert.deepEqual([...tab.pairs.keys()], [DEVICE_KEY], 'the key pair is named for the device entry');
   assert.match(sealed, /^s1\.[\w-]+\.[\w-]+\.[\w-]+$/);
   assert.ok(!/access-token|example\.invalid|synthetic/.test(sealed), sealed);
   assert.equal([...tab.pairs.values()][0].privateKey.extractable, false);
@@ -581,13 +587,14 @@ test('Stay signed in: after sign-in, a reload in the same tab resumes with no to
   assert.deepEqual(fake.log.revoked, []);
 });
 
-test('Stay signed in: End session and sign-out remove what the tab kept; End session revokes nothing', async () => {
+test('Stay signed in: End session and sign-out remove what this browser kept; End session revokes nothing', async () => {
   const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
   const first = staying(fake, tab);
   await first.signIn();
-  assert.equal(tab.items.size, 1);
+  assert.deepEqual([...tab.items.keys()], [DEVICE_KEY]);
   first.endSession();
-  assert.equal(tab.items.size, 0, 'End session removes it');
+  assert.equal(tab.items.has(DEVICE_KEY), false, 'End session removes the g17.device.v1 entry');
+  assert.equal(tab.items.size, 0);
   assert.deepEqual(fake.log.revoked, [], 'and leaves this person\'s grant at Google alone');
   assert.equal(await staying(fake, tab).resume(), null, 'a reload asks for a tap again');
 
@@ -595,12 +602,30 @@ test('Stay signed in: End session and sign-out remove what the tab kept; End ses
   await second.signIn();
   assert.equal(tab.items.size, 1);
   await second.signOut();
-  assert.equal(tab.items.size, 0, 'sign-out (G17 signOut) removes it');
+  assert.equal(tab.items.has(DEVICE_KEY), false, 'sign-out (G17 signOut) removes it');
   assert.deepEqual(fake.log.revoked, [LONG + '2'], 'sign-out still revokes, once');
   const after = staying(fake, tab);
   assert.equal(await after.resume(), null);
   assert.equal(after.user, null);
   assert.equal(fake.log.tokenRequests.length, 2);
+});
+
+// End session before any G17 session is open in this page (a new tab or a restarted browser, before resume() ran, or
+// after one was ended): the entry another page kept in this browser is still removed, and nothing is revoked.
+test('Stay signed in: End session with no G17 session open still removes the g17.device.v1 entry, revoking nothing', async () => {
+  const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+  await staying(fake, tab).signIn();
+  assert.ok(tab.items.has(DEVICE_KEY));
+  const other = staying(fake, tab); // another tab, or the page after a browser restart
+  other.endSession();
+  assert.equal(tab.items.has(DEVICE_KEY), false, 'removed from the injected device storage');
+  assert.deepEqual(fake.log.revoked, []);
+  assert.equal(await staying(fake, tab).resume(), null, 'nothing to take back');
+  // Twice, or on a store that never kept anything: harmless.
+  assert.doesNotThrow(() => other.endSession());
+  const off = new GoogleStore({ clientId: config.clientId }, { questions, env: tab.env });
+  assert.doesNotThrow(() => off.endSession());
+  assert.equal(tab.items.size, 0);
 });
 
 test('Stay signed in: the drive store resumes in the exclusive wrapper; End session clears it; a failure is quiet', async () => {
@@ -615,10 +640,10 @@ test('Stay signed in: the drive store resumes in the exclusive wrapper; End sess
   assert.equal(fake.log.tokenRequests.length, 1);
   await reload.history();
   await reload.signOut();
-  assert.equal(tab.items.size, 0, 'End session removes the kept sign-in');
+  assert.equal(tab.items.has(DEVICE_KEY), false, 'End session removes the kept sign-in');
   assert.equal(await live().resume(), null, 'nothing to resume: null, no error');
   // A kept entry that will not open (another browser's, or changed) is removed, quietly.
-  tab.items.set(`g17.tab.v1.${config.clientId}`, 's1.' + 'A'.repeat(87) + '.' + 'A'.repeat(16) + '.' + 'A'.repeat(22));
+  tab.items.set(DEVICE_KEY, 's1.' + 'A'.repeat(87) + '.' + 'A'.repeat(16) + '.' + 'A'.repeat(22));
   const broken = live();
   assert.equal(await broken.resume(), null);
   assert.equal(tab.items.size, 0);
@@ -627,7 +652,7 @@ test('Stay signed in: the drive store resumes in the exclusive wrapper; End sess
 });
 
 test('Stay signed in: off with config.staySignedIn false, without persist (check page, rehearsal, example), and the template default is on', async () => {
-  assert.equal(config.staySignedIn, true, 'the template keeps the sign-in in the tab (Dinis, 13 Dec 2026)');
+  assert.equal(config.staySignedIn, true, 'the template keeps the sign-in in this browser (Dinis, 13 and 14 Dec 2026)');
   for (const [label, make] of [
     ['config.staySignedIn false', (fake, tab) => staying(fake, tab, { staySignedIn: false })],
     ['config.staySignedIn left out', (fake, tab) => new GoogleStore({ clientId: config.clientId }, { questions, env: tab.env, persist: true })],
@@ -637,7 +662,7 @@ test('Stay signed in: off with config.staySignedIn false, without persist (check
     const g = make(fake, tab);
     assert.equal(g.persist, false, label);
     await g.signIn();
-    assert.equal(tab.items.size, 0, label + ': nothing kept in the tab');
+    assert.equal(tab.items.size, 0, label + ': nothing kept in this browser');
     assert.equal(tab.pairs.size, 0, label + ': no key pair made');
     assert.ok(!fake.log.fetches.some((f) => f.url.includes('openidconnect')), label + ': no extra account check');
     assert.equal(await make(fake, tab).resume(), null, label);

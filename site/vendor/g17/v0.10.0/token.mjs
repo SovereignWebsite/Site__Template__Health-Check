@@ -84,7 +84,7 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
     if (!CHECK) throw new GoogleApiError(0, 'remember needs domain or account: \'verified\', so the remembered account is checked');
   }
   if (persist !== null) {
-    if (persist !== 'tab') throw new GoogleApiError(0, 'persist must be "tab" or left out');
+    if (persist !== 'tab' && persist !== 'device') throw new GoogleApiError(0, 'persist must be "tab" or "device", or left out');
     if (!CHECK) throw new GoogleApiError(0, 'persist needs domain or account: \'verified\', so the kept token\'s account is checked again');
   }
   const ALLOWED = new Set(Object.values(named));
@@ -125,10 +125,13 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
   }
 
   // persist: 'tab' (v0.9.0): the token, its scopes, expiry and checked email, sealed (tabseal.mjs) to a key pair made
-  // in this browser and kept in its IndexedDB (private key non-extractable), in this tab's sessionStorage, never in
-  // localStorage; gone when the tab closes. Read back only by resume(), which checks it and the account again.
-  const TAB_KEY = `g17.tab.v1.${clientId}`;
-  const tabStore = () => (persist ? env.tabStorage ?? globalThis.sessionStorage : null);
+  // in this browser and kept in its IndexedDB (private key non-extractable), in this tab's sessionStorage; gone when the
+  // tab closes. persist: 'device' (v0.10.0, Dinis 14 Dec 2026 ~01:43Z: "Keep it in local storage, I think"): the same
+  // sealed entry under its own name (so neither can be moved to the other), in this browser's localStorage, so it
+  // outlives the tab, but never the token's own hour. Read back only by resume(), which checks it and the account again.
+  const TAB_KEY = persist === 'device' ? `g17.device.v1.${clientId}` : `g17.tab.v1.${clientId}`;
+  const tabStore = () => (persist === 'device' ? env.deviceStorage ?? globalThis.localStorage
+    : persist ? env.tabStorage ?? globalThis.sessionStorage : null);
   let tabSeal = null;
   const sealer = () => (tabSeal ??= createTabSeal({ name: TAB_KEY, ...(env.tabKeys ? { keys: env.tabKeys } : {}) }));
   function dropTab() { try { tabStore()?.removeItem(TAB_KEY); } catch { /* storage unavailable: nothing kept */ } }
@@ -269,7 +272,8 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
       return res;
     },
     /**
-     * v0.9.0, with persist: 'tab': take back the token this tab kept, after a reload, if it is unexpired (over a minute
+     * v0.9.0, with persist: 'tab' (v0.10.0 also 'device'): take back the token this tab (or this browser) kept, after a
+     * reload or a restart, if it is unexpired (over a minute
      * left), names only permissions on this session's list, and its account checks again (userinfo) as the same
      * email. Resolves { scopes, email } or null (then show Sign in). Makes no pop-up, so it can run at page load.
      */

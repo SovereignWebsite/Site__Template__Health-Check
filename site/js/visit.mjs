@@ -901,8 +901,8 @@ export function mountVisit(doc, questions, live = false) {
         (realData ? '' : ' Use fictional answers only.')),
       actions(!blocked && btn(returning ? 'Continue as before' : 'Sign in with Google', signIn, 'primary google-login'),
         h('a', { href: '../visit/?example=sam' }, 'Use sample data')),
-      p((getConfig().staySignedIn === true ? 'This tab can stay signed in across reloads. ' : '') +
-        'On a shared or public computer, end your session and sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'),
+      p((getConfig().staySignedIn === true ? 'Your sign-in is kept in this browser, sealed, for up to an hour, even if you close the browser: anyone using this browser profile in that hour is signed in as you. ' : '') +
+        'On a shared or public computer, use End session and sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'),
       h('a', { href: '../how-it-works/' }, 'How Google Drive stores your checks')));
   }
   // The silent part ("Both: button now, silent later"; G17 v0.6.0 identity). At page load, and only while the sign-in
@@ -910,10 +910,11 @@ export function mountVisit(doc, questions, live = false) {
   // signed in. Google may show its own One Tap card or "Continue as" prompt on the page. On success the person is
   // shown signed in, with no Drive access: Drive still comes from a click, and its account must be the same person.
   // On a refusal or a timeout nothing changes: the Continue as before button stays.
-  // Before it, a reload in the same tab (Dinis, 13 Dec 2026: sign in once; a refresh in the same tab must not need a
-  // tap; config.staySignedIn, G17 v0.9.0 persist 'tab'): drive.resume() takes back the sign-in this tab kept, with no
-  // pop-up and no click. It asks Google nothing when this tab kept nothing. On success the person is signed in as
-  // after Sign in, with Drive (the token kept it), and their data opens at once; otherwise the steps below run as before.
+  // Before it, a reload, a new tab or a browser restart within the token's hour (Dinis, 13 Dec 2026: sign in once; a
+  // refresh must not need a tap; 14 Dec 2026: "Keep it in local storage, I think"; config.staySignedIn, G17 v0.10.0
+  // persist 'device'): drive.resume() takes back the sign-in this browser kept, with no pop-up and no click. It asks
+  // Google nothing when this browser kept nothing. On success the person is signed in as after Sign in, with Drive (the
+  // token kept it), and their data opens at once; otherwise the steps below run as before.
   let resumed = false;
   const liveDrive = () => createDriveStore({ questions, clientId, ...liveStoreOptions, staySignedIn: true });
   function resume() {
@@ -922,12 +923,12 @@ export function mountVisit(doc, questions, live = false) {
     resumed = true;
     return run(async () => {
       drive = liveDrive();
-      stage('Checking for a session in this tab…');
+      stage('Checking for a session in this browser…');
       const back = await drive.resume();
       if (back) {
         owner = back;
         rememberSignIn();
-        record('Signed in again from this tab, without a pop-up.');
+        record('Signed in again from this browser, without a pop-up.');
         if (!drive.driveGranted) return start();
         return openAccount();
       }

@@ -7,9 +7,10 @@ export const questionsDoc = readJSON('site/api/latest/data/questions.json');
 export const questions = questionsDoc.questions;
 
 // A minimal in-memory stand-in for the browser storage that site/api/latest/device.mjs uses (Node has neither):
-// localStorage, and indexedDB.open / deleteDatabase with one object store, get, put and delete. Also sessionStorage
-// (`tab`), where G17 v0.9.0 keeps the sealed sign-in of this tab (config.staySignedIn); a new visit() in the same test
-// is a reload in the same tab.
+// localStorage (`items`, where G17 v0.10.0 persist 'device' keeps the sealed sign-in of this browser,
+// config.staySignedIn), and indexedDB.open / deleteDatabase with one object store, get, put and delete. Also
+// sessionStorage (`tab`). A new visit() in the same test is a reload; clearing `tab` first is a new tab or a browser
+// restart.
 export function installDeviceStorage(t) {
   const databases = new Map(), items = new Map(), tab = new Map(), state = { failLocal: false, failDelete: false };
   const later = fn => setTimeout(fn, 0);
@@ -17,6 +18,8 @@ export function installDeviceStorage(t) {
     getItem(k) { if (state.failLocal) throw Error('SecurityError'); return items.has(k) ? items.get(k) : null; },
     setItem(k, v) { if (state.failLocal) throw Error('SecurityError'); items.set(k, String(v)); },
     removeItem(k) { if (state.failLocal) throw Error('SecurityError'); items.delete(k); },
+    get length() { if (state.failLocal) throw Error('SecurityError'); return items.size; },
+    key(i) { if (state.failLocal) throw Error('SecurityError'); return [...items.keys()][i] ?? null; },
   };
   const sessionStorage = {
     getItem: k => (tab.has(k) ? tab.get(k) : null),
@@ -106,7 +109,7 @@ export function fakeGoogle({ grant = (scope) => scope, account = () => 'syntheti
     if (!who) return json({ error: { code: 401, message: 'invalid token' } }, 401);
     const path = decodeURIComponent(u.pathname);
     if (path === '/oauth2/v3/userinfo') return json({ sub: log.userinfoSub ?? who, email: `${log.userinfoSub ?? who}@example.invalid`, name: 'Test Person 01' });
-    // G17's account check (account: 'verified', used with persist 'tab'), at Google's OpenID userinfo address.
+    // G17's account check (account: 'verified', used with persist 'device'), at Google's OpenID userinfo address.
     if (u.hostname === 'openidconnect.googleapis.com' && path === '/v1/userinfo') return json({ sub: who, email: `${who}@example.invalid`, email_verified: true });
     if (path === '/drive/v3/files' && method === 'GET') {
       assert.equal(u.searchParams.get('spaces'), 'appDataFolder');

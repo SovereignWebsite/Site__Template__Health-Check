@@ -94,6 +94,17 @@ if (!back) showSignInButton();                   // signIn()/grant() from a tap,
 
 What this costs: a script running in the page can still ask the browser to open the sealed entry (the key cannot be read out, but it can be used by the page's origin), so it could get the token after a reload as well as while the page is open. The seal protects against the storage being read on its own (a copied profile, a tool that dumps sessionStorage). A duplicated tab, a window the page opens, or a tab the browser restores after closing can carry the entry with it, within the same hour and the same account check. `resume()` makes one userinfo request at page load. Keep a strict Content-Security-Policy (script-src 'self', no inline script) and say so in the site's privacy text.
 
+## Stay signed in on this browser (v0.10.0)
+
+`persist: 'device'` is the same as `persist: 'tab'` except where the sealed entry lives: this browser's `localStorage`, under `g17.device.v1.<clientId>` (its own seal name, so tab and device entries cannot be swapped). It survives closing the tab and the browser, never the token's own hour: `resume()` refuses an entry with under a minute left or claiming more than an hour, and checks the account again with Google. `signOut()` removes it and revokes the token.
+
+```js
+const s = createSession({ clientId: CLIENT_ID, account: 'verified', persist: 'device' });
+const back = await s.resume();                   // after a browser restart too, within the token's hour
+```
+
+What this costs, beyond 'tab': anyone using the same browser profile within that hour is signed in as the person. Say so in the site's privacy text and tell people on a shared computer to sign out.
+
 ## Safari, iPhone and iPad (v0.8.0)
 
 Safari opens Google's window only when the token request runs in the tap itself. `signIn()` and `grant()` ask Google before they return, with nothing awaited, so:
@@ -133,13 +144,13 @@ The first time, Google or the browser shows "Continue as ..." (on the page, not 
 
 | File | Does | Scope |
 |---|---|---|
-| token.mjs | `loadGis()` (v0.8.0); `createSession`: `resume()` (v0.9.0, persist: 'tab'), `signIn()`, `grant(['appdata','file'])`, `has()`, `fetch()` (adds the token, Google API hosts only), `signOut()` (revokes) | openid, email, profile, drive.appdata, drive.file |
+| token.mjs | `loadGis()` (v0.8.0); `createSession`: `resume()` (v0.9.0, persist: 'tab'; v0.10.0 also 'device'), `signIn()`, `grant(['appdata','file'])`, `has()`, `fetch()` (adds the token, Google API hosts only), `signOut()` (revokes) | openid, email, profile, drive.appdata, drive.file |
 | keystore.mjs | `newUserKey`, `openUserKey`, `columnKey`, `encryptCell`, `decryptCell`, `generateRecoveryPhrase` | none |
 | appdata.mjs | `createAppData(session)`: `read`, `write`, `remove`, `saveKeyBlob`, `loadKeyBlob` | drive.appdata |
 | sheets.mjs | `createSheets(session, { columnKey })`: `create`, `append`, `read`, `columns`; column A is `_row`, a random id per row | drive.file |
 | gmail.mjs | `createGmail(session)`: `labels`, `list`, `get` and `thread` (headers; `{ full: true }` with readonly), `send`, `reply` (with Cc), `replyAll`; with modify: `modifyLabels`, `modifyThread`, `trash`, `untrash`, `createLabel`, `createDraft`, `updateDraft`, `listDrafts`, `getDraft`, `sendDraft`; `messageText(message)` (plain text, attachment list, no request) | gmail.metadata, gmail.readonly, gmail.send, gmail.modify |
 | identity.mjs | `createIdentity({ clientId, domain })`: `autoSignIn()` (ID token, auto_select, FedCM, checked: signature, issuer, audience, expiry, nonce), `current()`, `signOut()` (turns automatic sign-in off) | none (identity only, no access token) |
-| tabseal.mjs | `createTabSeal({ name, keys })`: `seal(value)`, `open(text)` with a browser-held ECDH key pair (IndexedDB, non-extractable), for persist: 'tab' (v0.9.0) | none |
+| tabseal.mjs | `createTabSeal({ name, keys })`: `seal(value)`, `open(text)` with a browser-held ECDH key pair (IndexedDB, non-extractable), for persist: 'tab' (v0.9.0) and 'device' (v0.10.0) | none |
 | errors.mjs | `GoogleApiError` with `status` (HTTP, or 0 for a local refusal) and, on sign-in errors, `reason` (v0.8.0) | |
 
 Security notes: notes/security.md. Changes: notes/release.md.

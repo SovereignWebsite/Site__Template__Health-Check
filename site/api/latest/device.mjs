@@ -29,13 +29,21 @@ export function signInRemembered(now = Date.now()) {
   return false;
 }
 
-// End of session: remove the sign-in flag, whatever an earlier version stored here, and G17's key pair for the
-// sign-in kept in a tab (config.staySignedIn; IndexedDB "g17-tabseal": a key that seals, never a token, email or
-// answer). G17 removes the tab's sealed entry itself at End session; without the pair no other tab's entry opens
-// either, so a reload there asks for a tap. Never throws, so a storage failure cannot block sign-in or sign-out.
+// End of session: remove the sign-in flag, whatever an earlier version stored here, the sign-in this browser kept
+// (config.staySignedIn, G17 v0.10.0 persist 'device': local storage `g17.device.v1.<clientId>`, sealed) and G17's key
+// pair for it (IndexedDB "g17-tabseal": a key that seals, never a token, email or answer). G17's own sign-out removes
+// the entry too (store.mjs endSession()); removing it here as well covers an End session with no store open. Without
+// the pair no entry opens, so a reload anywhere in this browser asks for a tap. Never throws, so a storage failure
+// cannot block sign-in or sign-out.
 export const TAB_KEYS_DATABASE = 'g17-tabseal';
+export const DEVICE_SIGN_IN_PREFIX = 'g17.device.v1.';
 export async function forgetDevice() {
   try { localStorage.removeItem(SIGNED_IN_FLAG); } catch { /* No local storage: nothing to remove. */ }
+  try {
+    const kept = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(DEVICE_SIGN_IN_PREFIX)) kept.push(k); }
+    for (const k of kept) localStorage.removeItem(k);
+  } catch { /* No local storage: nothing kept. */ }
   await forgetEarlierVersions();
   await deleteDatabase(TAB_KEYS_DATABASE);
 }

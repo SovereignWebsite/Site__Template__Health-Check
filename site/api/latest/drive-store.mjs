@@ -45,8 +45,8 @@ function checkResponse(item, questions, labelRule) {
 //                  clientProject (the Google Cloud project number its client ID must start with), sharing (false: no
 //                  report sharing; phase one of the live health sites has none, Dinis 13 Dec 2026 ~18:46Z).
 //   painStore      { savePains, listPains } (default ./pain-store.mjs).
-//   staySignedIn   true for the live Google visit only: keep the sign-in in this tab across a reload (resume()), if
-//                  config.staySignedIn is also true. Default false: the rehearsal and the example never keep it.
+//   staySignedIn   true for the live Google visit only: keep the sign-in in this browser for the token's hour, across a
+//                  reload or a browser restart (resume()), if config.staySignedIn is also true. Default false: the rehearsal and the example never keep it.
 export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = getConfig(), painStore = { savePains, listPains }, staySignedIn = false }) {
   const count = questionCount ?? questions.length;
   if (!Number.isInteger(count) || count < 1 || questions.length !== count || new Set(questions.map(q => q.id)).size !== count) invalidRecord();
@@ -203,8 +203,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         fail('auto_sign_in', 'Google did not sign you in automatically. Continue to sign in.');
       }
     }),
-    // After a reload in the same tab (G17 v0.9.0 persist 'tab', store.resume()): the sign-in this tab kept, taken back
-    // with no pop-up, so it runs at page load before autoSignIn. On success the person is signed in as after signIn(),
+    // After a reload or a browser restart (G17 v0.10.0 persist 'device', store.resume()): the sign-in this browser kept,
+    // within the token's hour, taken back with no pop-up, so it runs at page load before autoSignIn. On success the person is signed in as after signIn(),
     // with the token (and Drive, if it came with it: driveGranted); otherwise nobody is signed in, the kept entry is
     // removed and it resolves null, with no error for the person: the page carries on as before.
     resume: () => exclusive(async () => {

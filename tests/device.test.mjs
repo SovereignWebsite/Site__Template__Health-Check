@@ -158,3 +158,17 @@ test('Device: sign-in sets no prompt of its own; a blocked pop-up removes nothin
   await assert.rejects(blocked.grantDrive(), error('sign_in'));
   assert.ok(device.items.has(SIGNED_IN_FLAG));
 });
+
+// G17 v0.10.0 persist 'device' (config.staySignedIn): End session removes every sealed sign-in this browser kept, even
+// when no store is open to call G17's sign-out, and the key pair that opens it; other items stay.
+test('Device: forgetDevice removes every g17.device.v1 entry and the key database, and nothing else', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set('g17.device.v1.374618197906-a.apps.googleusercontent.com', 's1.sealed');
+  device.items.set('g17.device.v1.374618197906-b.apps.googleusercontent.com', 's1.sealed');
+  device.items.set('x.g17.device.v1.not-a-prefix', 'kept');
+  device.items.set('health.layout.v1', '{}');
+  device.items.set(SIGNED_IN_FLAG, String(Date.now()));
+  device.databases.set('g17-tabseal', new Map([['keys', new Map([['g17.device.v1.374618197906-a.apps.googleusercontent.com', {}]])]]));
+  await forgetDevice();
+  assert.deepEqual(device.leftovers().sort(), ['health.layout.v1', 'x.g17.device.v1.not-a-prefix']);
+});

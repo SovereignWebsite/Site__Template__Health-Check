@@ -28,3 +28,10 @@
 - Automatic sign-in shows a page who the browser's Google account is. On a shared computer, whoever is signed in to Google in that browser, and has used the site before, is signed in to the page as themselves (their own data, never another person's). Pages should offer End session, which calls `signOut()`.
 - The ID token's name and picture are Google's profile values: show them as text and check the picture's address before using it (https, Google's photo host).
 - v0.1.0 to v0.7.0 attested by cl-1.security.semgrep (v0.5.0: Site__Platform__Semgrep 9ed85f9; v0.6.0 and v0.7.0: da5d762); v0.8.0: ac7dec8; v0.9.0 not yet. identity.mjs is tested against a stand-in for google.accounts.id and keys made in the test, not yet against Google.
+
+## v0.10.0: persist: 'device'
+
+- What is kept, where: the access token, its permissions, expiry and the checked email, sealed, in localStorage; the key that opens it in IndexedDB, non-extractable. Nothing is in clear. A copy of the localStorage text alone, on another browser, cannot be opened.
+- What it adds over 'tab': the sign-in survives closing the tab and the browser, for the rest of the token's hour. Anyone who uses the same browser profile in that hour is signed in as the person, with that person's Drive permissions. Pages that turn it on must say so on their privacy page, and tell people on a shared computer to sign out (signOut() removes the entry and revokes the token at Google).
+- Same-origin script can use the kept sign-in, as it can use a token in memory: keep a strict CSP (script-src 'self', no inline script).
+- It never extends the token: Google's one-hour expiry is the limit, and resume() refuses an entry claiming more.

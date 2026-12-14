@@ -33,4 +33,4 @@ export const BODY_MAP_URL = new URL('../api/latest/data/body-map.json', import.m
 // (tools/stamp-assets.mjs) preloads each one, without running it, on the pages whose code imports its loader.
 export const loadStore = () => import(/* preload if imported */ '../api/latest/store.mjs');
 export const loadDriveStore = () => import(/* preload if imported */ '../api/latest/drive-store.mjs');
-export const loadG17 = () => import(/* preload if imported */ '../api/latest/g17/v0.9.0/index.mjs');
+export const loadG17 = () => import(/* preload if imported */ '../api/latest/g17/v0.10.0/index.mjs');

@@ -4,16 +4,18 @@
 // The bar is static HTML on each page. This module only:
 //   1. folds the build's version strip (nav.sws-top, written by .github/ci/build.mjs) into the bar: its version number
 //      goes into the bar's version link and its GitHub address into the bar's GitHub link, then the strip is removed;
-//   2. shows the signed-in state. When this tab holds the Google visit's sealed sign-in, "Sign in with Google" becomes
+//   2. shows the signed-in state. When this browser holds the Google visit's sealed sign-in, "Sign in with Google" becomes
 //      "Your Digital Me" and the Health check logo goes to Digital Me rather than the home page.
 // Presence only: the sealed entry is never read, decrypted or sent; only the storage's key names are looked at. No
 // storage is written and nothing goes over the network.
 
 // The sign-in each G17 release can keep, as [storage, key prefix]. Each key ends with the site's Google client id.
-// G17 v0.9.0 persist 'tab': sessionStorage `g17.tab.v1.<clientId>` (G17's token.mjs, its TAB_KEY).
-// When G17 v0.10.0 adds persist 'device' (localStorage `g17.device.v1.<clientId>`), add ['local', 'g17.device.v1.'].
+// G17 v0.9.0 persist 'tab': sessionStorage `g17.tab.v1.<clientId>` (API v0.1 and v0.2).
+// G17 v0.10.0 persist 'device' (API v0.3, which the site uses): localStorage `g17.device.v1.<clientId>` (G17's
+// token.mjs, its TAB_KEY with persist 'device').
 export const SIGN_IN_KEYS = Object.freeze([
   ['session', 'g17.tab.v1.'],
+  ['local', 'g17.device.v1.'],
 ]);
 
 // True when one of the stores holds a key starting with one of the prefixes. `stores` maps a name ('session',

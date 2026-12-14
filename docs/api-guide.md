@@ -23,14 +23,15 @@ site/api/
       data/             questions.json, questions.schema.json, body-map.json
       g17/v0.9.0/       the version's own copy of the G17 Google library, byte for byte
     v0.2/               released the same way: adds site-config.mjs (configure, getConfig)
-    v0.3/               in progress: started as a byte copy of v0.2; no manifest.json yet
+    v0.3/               in progress: started as a byte copy of v0.2; no manifest.json yet; carries G17 v0.10.0
+                        (g17/v0.10.0/) in place of v0.9.0
 ```
 
 The levels are the owner's: `/api/v0/` is the release line (breaking changes between lines), `/api/v0/v0.1/` an exact version. Only one version, the newest, may be in progress at a time.
 
 ### Self-contained versions
 
-Every version folder holds everything it imports: its modules, its data files and its own copy of each library it uses (here G17, at `g17/v0.9.0/`). Every import and `new URL('./data/...', import.meta.url)` is relative and stays inside the folder; `node tools/api-release.mjs check` fails if one climbs out. So a pinned folder works from a page at any depth on this site, and from another site, and two versions never share a file.
+Every version folder holds everything it imports: its modules, its data files and its own copy of each library it uses (here G17: `g17/v0.9.0/` in v0.1 and v0.2, `g17/v0.10.0/` in v0.3). Every import and `new URL('./data/...', import.meta.url)` is relative and stays inside the folder; `node tools/api-release.mjs check` fails if one climbs out. So a pinned folder works from a page at any depth on this site, and from another site, and two versions never share a file.
 
 A version is independent of every other: v0.2 is a copy of v0.1's files, not an import of them. When v0.2 is released, a page pinned to v0.1 still gets v0.1's bytes.
 
@@ -222,7 +223,13 @@ A breaking change (a renamed export, a changed data format) should start a new r
 
 ## The extra copy of G17 under site/vendor/
 
-site/vendor/g17/v0.9.0/ is no longer loaded by any page: each API version carries its own copy (g17/v0.9.0/ inside the version folder). The vendor copy stays as the reference the tests check every copy against (tests/g17-pin.test.mjs, tests/vendor.test.mjs), byte for byte with the G17 release. It is deployed with the site but unused (review HC50-2).
+site/vendor/g17/v0.9.0/ and site/vendor/g17/v0.10.0/ are not loaded by any page: each API version carries its own copy (g17/v0.9.0/ in v0.1 and v0.2, g17/v0.10.0/ in v0.3, inside the version folder). The vendor copies stay as the references the tests check every copy against (tests/g17-pin.test.mjs, tests/vendor.test.mjs), byte for byte with the G17 releases, each manifest pinned by its sha256 (v0.10.0: `3552b35884a83ef60e21099efdb73aadfa38e193fee5fc8197b5d5d584e17d22`, Site__Tool__Google__Appdata b9ef2d7). They are deployed with the site but unused (review HC50-2).
+
+To move a version in progress to a new G17 release: copy the release folder byte for byte into site/vendor/g17/vX/ and the version's g17/vX/, check its manifest's sha256 against the one the release names, point store.mjs's import and verify-release.mjs's root and pin at it, remove the version's older copy if nothing in it imports that, add the release's hashes to tests/g17-pin.test.mjs and tests/vendor.test.mjs, then `node tools/api-release.mjs sync`.
+
+## Staying signed in (v0.3)
+
+With `config.staySignedIn` true (the template's default) and `createDriveStore({ staySignedIn: true })` (the live Google visit only), `GoogleStore` asks G17 v0.10.0 for `createSession({ clientId, account: 'verified', persist: 'device' })`. G17 keeps the access token, its permissions, expiry and the checked email sealed in this browser's local storage under `g17.device.v1.<clientId>`, with the key that opens it non-extractable in IndexedDB (`g17-tabseal`). It survives closing the tab and the browser, never the token's own hour: `resume()` (called by `drive.resume()` at page load) refuses an entry with under a minute left or claiming more than an hour, checks the permissions and checks the account again with Google. Anyone using the same browser profile within that hour is signed in as the person, so a site using it says so on its privacy page and tells people on a shared computer to use End session and sign out of Google. `endSession()` (End session) calls G17's `signOut()` with its revoke skipped, so the entry goes and the person's grant at Google stays; it does so even when no G17 session is open in the page yet. `device.mjs` `forgetDevice()` also removes any `g17.device.v1.` entry and deletes the key database. Tests pass `env.deviceStorage` and `env.tabKeys` in place of local storage and IndexedDB. API v0.1 and v0.2 keep G17 v0.9.0's `persist: 'tab'` (this tab's session storage).
 
 ## Imports inside a version folder
 

@@ -85,7 +85,7 @@ test('latest/ must equal the newest version: an edit to the version in progress 
     sync(d);
     r = run('check', '--api', d);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, new RegExp(`${esc(cur)}: in progress \\(since ${esc(prev)}: \\d+ changed, \\d+ added, 0 removed\\)`));
+    assert.match(r.out, new RegExp(`${esc(cur)}: in progress \\(since ${esc(prev)}: \\d+ changed, \\d+ added, \\d+ removed\\)`));
     writeFileSync(join(d, 'latest/results.mjs'), 'export {};\n');
     assert.equal(run('check', '--api', d).code, 1, 'an edit made in latest/ is not the version');
   } finally { rmSync(d, { recursive: true, force: true }); }
