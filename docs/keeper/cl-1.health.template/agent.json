@@ -34,8 +34,8 @@
   },
   "team": [
     {
-      "agent": "cl-1.google.dev@dinis",
-      "session": "https://claude.ai/code/session_018yvwtLk6ZxtTCWS8hzD6vK",
+      "agent": "cl-1.google.dev@dinis (gen 6)",
+      "session": "https://claude.ai/code/session_018yvwtPKKdefAQhpEQAwnMK",
       "role": "code review"
     },
     {
@@ -57,12 +57,22 @@
       "role": "branches work/cg-1.knee-vr/*"
     }
   ],
-  "state": "keeper; template dev live; hourly wake on; round 13 (data points plan) next",
+  "state": "keeper; API v0.7 frozen 9c3faa4, v0.8 in progress; hourly wake on",
   "waiting_on": [
     {
-      "what": "Dinis's product calls: R10-04, R10-05/R9-02, R10-07/R8-08, R8-01, R8-03",
+      "what": "yes to attach SovereignWebsite/Site__Agent__Conductor with push, for the home area (cl-1.jml HT1)",
       "who": "Dinis",
-      "since": "2026-12-13T18:37Z"
+      "since": "2026-12-14T15:06Z"
+    },
+    {
+      "what": "old separate ratings on the single 0 to 10 scale (B18); encrypted-only browser copy (B19); free-text note answer type (asked by cl-1.health.mykneescore); SovereignWeb logo link; sovereignweb.org ownership",
+      "who": "Dinis",
+      "since": "2026-12-14T12:50Z"
+    },
+    {
+      "what": "designs T-19 (dashboard), T-20 (3D Digital Me), T-21 (single scale)",
+      "who": "ChatGPT cg-1.design, cg-1.knee-vr",
+      "since": "2026-12-14T12:50Z"
     }
   ],
   "hourly_task": "trig_018dZz6q64AvDcPJKtwLVZRA (:10 UTC, this session), Dinis yes 13 Dec ~22:05Z"

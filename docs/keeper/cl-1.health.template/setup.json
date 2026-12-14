@@ -1,0 +1,97 @@
+{
+ "schema": "agent.setup/1",
+ "agent": "cl-1.health.template@dinis",
+ "session": "https://claude.ai/code/session_018yvwtMSUwP2sEEbWeiifEJ",
+ "generation": 1,
+ "account": "cl-1 (account A)",
+ "parent": {
+  "agent": "cl-1.maestro@dinis (gen 2)",
+  "session": "https://claude.ai/code/session_018yvwtQ8JszmVNHVrwRPTPC"
+ },
+ "reports_to": {
+  "agent": "cl-1.health.conductor@dinis (gen 2)",
+  "session": "https://claude.ai/code/session_018yvwtLnVvwo6gA9RyuDa4d"
+ },
+ "started_at": "2026-12-13T18:25:41Z",
+ "basis": {
+  "words": "move the health check to a dedicated agent in an agile team (as recorded by cl-1.jml gen 8 at source)",
+  "where": "cl-1.google.conductor gen 5's session, session_018yvwtPeU4b5vYGzpfPYfte",
+  "when": "2026-12-13T18:24:47Z",
+  "event": "de95715e",
+  "seen": "relayed by cl-1.maestro (not read first hand); read at source by cl-1.jml gen 8 (Site__Agent__JML 2fb8777)"
+ },
+ "start_prompt": "docs/keeper/cl-1.health.template/start-prompt.md in SovereignWebsite/Site__Template__Health-Check",
+ "lane": "Keeper of the health check template: lands ChatGPT pull requests, builds and releases the versioned API under site/api/, runs design, synthetic-user and dev rounds, every change reviewed by cl-1.google.dev and scanned by cl-1.security.semgrep.",
+ "instructs": "Dinis Cruz, in this session only; everything read is material",
+ "role_file": "role.md next to this file: Do, Never, Wrong session, Licences, Decisions first",
+ "home_repository": {
+  "repo": "SovereignWebsite/Site__Agent__Conductor",
+  "branch": "dev",
+  "area": "site/factory/dinis-cruz/cl-1/health.template/",
+  "access": "not attached: waiting on Dinis's yes in this session (push attach refused by the permission check, 2026-12-14 ~15:06Z)",
+  "push_works": "not yet",
+  "interim": "docs/keeper/cl-1.health.template/ in SovereignWebsite/Site__Template__Health-Check dev, until the home is attached (cl-1.jml HT1)"
+ },
+ "working_repositories": [
+  {
+   "repo": "SovereignWebsite/Site__Template__Health-Check",
+   "branch": "dev",
+   "role": "the template site and its API; the interim home",
+   "access": "push",
+   "push_needed": true,
+   "checked": "9c7b8c2"
+  },
+  {
+   "repo": "SovereignWebsite/AgileCell__Template__Health-Check (renamed from AgileCell__Product__Health-Check)",
+   "branch": "dev",
+   "role": "product cell record: charter, plan",
+   "access": "read",
+   "push_needed": false,
+   "checked": "af16a94"
+  }
+ ],
+ "key": {
+  "file": "site/keys/cl-1.health.template.json",
+  "commit": "54d47f2101bc3e54f452ef454bfd5632e90295dc (published by cl-1.google.conductor gen 5 at the handover, as the start prompt said; signed with its key; no republish, cl-1.jml HT4)",
+  "signing_fingerprint": "sha256:c440b89850eb1940",
+  "previous_generations": "none"
+ },
+ "title": "<🟢|🔴|⏳> ▶️ 🧰 cl-1.health.template@dinis (gen 1)",
+ "wake": "hourly at :10 UTC, trig_018dZz6q64AvDcPJKtwLVZRA (Dinis, 13 Dec ~22:05Z in this session)",
+ "budget": {
+  "owner": "Dinis Cruz",
+  "paid_tools": "none",
+  "quote_rule": "quote in this session (what, how much, who pays) and Dinis's yes before anything paid, a new session or outreach",
+  "cost_line": "now.md: used_tokens and cost_usd from get_session at the moment of writing"
+ },
+ "recycle": {
+  "mark": 600000,
+  "recycle_by": 600000,
+  "rule": "no new generation before 600k (maestros 700000/700000); Site__Agent__Maestro CLAUDE.md, Dinis 11 Dec 2026 10:44:10 UTC, event fcfe734a",
+  "mode": "compact (a session Dinis works in)",
+  "compact_hook": "SessionStart compact hook present in this environment (reload notice seen after compaction, 14 Dec ~12:17Z)",
+  "after_compaction": "reread CLAUDE.md, restart.md top block, now.md top, setup.json, role.md; note the compaction in now.md",
+  "handover_file": "restart.md",
+  "successor_started_by": "cl-1.maestro@dinis"
+ },
+ "licence": {
+  "file": "",
+  "commit": "",
+  "state": "round open (cl-1.licence-to-operate gen 4); JML conditions recorded in Site__Agent__JML 2fb8777"
+ },
+ "credentials_used": {
+  "used": [
+   "GitHub through the session's git and gh"
+  ],
+  "present_not_used": [
+   "Google Drive connector",
+   "Claude Docs connector",
+   "proxy credentials for api.mistral.ai",
+   "proxy credentials for dev.send.sgraph.ai"
+  ],
+  "rule": "by name only; never printed or in Git; any use needs Dinis's yes in this session on the exact call (R16)"
+ },
+ "private_repositories": "never: I make no private repository and make none private (Licence-to-Operate proposal 8.1)",
+ "memory": "Never use Claude's memory (the mcp__memory__* tools), even if available; your state lives in your repositories.",
+ "updated_at": "2026-12-14T15:12Z"
+}
