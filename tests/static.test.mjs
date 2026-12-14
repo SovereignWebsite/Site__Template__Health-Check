@@ -74,7 +74,9 @@ test('only the meter, trusted device and layout preference modules use browser s
   assert.ok(files.length >= 6);
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
+    // The family bar looks at storage key names only (presence of the visit's sealed sign-in): never an item.
     const rules = f === join(site, 'js/meter.mjs') ? banned.slice(2) :
+      f === join(site, 'js/family-bar.mjs') ? banned.slice(2) :
       f === join(api, 'device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) :
       f === join(site, 'js/visit-layout.mjs') || f === join(site, 'js/admin-mapping.mjs') ? banned.slice(1) : banned;
     for (const re of rules) assert.ok(!re.test(s), `${f}: ${re}`);
@@ -151,7 +153,7 @@ test('the rehearsal loads local assets and explicitly selects the offline visit'
   const live = readFileSync(join(site, GOOGLE), 'utf8');
   assert.match(offline, /<body data-mode="rehearsal">/);
   assert.match(live, /<body data-mode="google">/);
-  const visitScripts = ['<script src="../js/load-guard.js">', '<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">'];
+  const visitScripts = ['<script src="../js/load-guard.js">', '<script type="module" src="../js/visit-page.mjs">', '<script type="module" src="../js/meter.mjs">', '<script type="module" src="../js/family-bar.mjs">'];
   assert.deepEqual(offline.match(/<script\b[^>]*>/gi), visitScripts);
   assert.deepEqual(live.match(/<script\b[^>]*>/gi), visitScripts);
   assert.doesNotMatch(offline, /accounts\.google\.com|googleapis\.com|<iframe\b/i);
@@ -167,7 +169,9 @@ test('the design lab uses bundled assets and keeps fictional answers offline', (
   assert.match(html, /<script\b[^>]*\bsrc=/i);
   assert.match(html, /<link\b[^>]*\brel=["']stylesheet["']/i);
   // The simulated credit meter is the one shared asset from outside the bundle (Dinis, 13 Dec 2026: every page costs 10p).
-  const shared = ['<link rel="stylesheet" href="../../assets/meter.css">', '<script type="module" src="../../js/meter.mjs">'];
+  // So is the SovereignWeb family bar at the top of every page (Dinis, 14 Dec 2026).
+  const shared = ['<link rel="stylesheet" href="../../assets/meter.css">', '<script type="module" src="../../js/meter.mjs">',
+    '<link rel="stylesheet" href="../../assets/family-bar.css">', '<script type="module" src="../../js/family-bar.mjs">'];
   for (const tag of shared) assert.equal(html.split(tag).length, 2, tag);
   for (const [tag] of html.matchAll(/<(?:script|link|img|source|video|audio)\b[^>]*>/gi)) {
     if (/\brel=["']canonical["']/i.test(tag) || shared.includes(tag)) continue;
@@ -230,7 +234,7 @@ test('the home page is a static product page: Google sign-in and the rehearsal a
   // Dinis, 13 Dec 2026: "make this home page as professional as possible (vs being a demo)". The rehearsal moved to
   // /visit/ (it already served the same visit); the home page only links to it and to the Google visit.
   assert.doesNotMatch(home, /accounts\.google\.com|googleapis\.com|data-mode=|id="(?:steps|screen|session|status)"/);
-  assert.deepEqual(home.match(/<script\b[^>]*>/gi), ['<script type="module" src="js/home.mjs">', '<script type="module" src="js/meter.mjs">']);
+  assert.deepEqual(home.match(/<script\b[^>]*>/gi), ['<script type="module" src="js/home.mjs">', '<script type="module" src="js/meter.mjs">', '<script type="module" src="js/family-bar.mjs">']);
   assert.match(home, /<a class="google-login" href="google\/">Sign in with Google<\/a>/);
   assert.ok(home.includes('<a href="visit/?example=1">Explore a sample</a>'));
   assert.match(home, /<nav aria-label="Health check"><a href="visit\/\?example=1">Try an example<\/a><a href="designs\/">Designs<\/a><a href="admin\/digital-me\/">Admin<\/a><a href="privacy\/">Privacy<\/a><\/nav>/);
@@ -274,7 +278,7 @@ test('the designs page links to every Design lab design, theme and pack, Digital
     assert.ok(section.includes(`theme=${theme}"`), theme);
   }
   for (const href of ['lab/?gallery=1', '../visit/', '../visit/?example=1']) assert.ok(section.includes(`href="${href}"`), href);
-  assert.deepEqual(page.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/meter.mjs">'], 'the simulated meter only');
+  assert.deepEqual(page.match(/<script\b[^>]*>/gi), ['<script type="module" src="../js/meter.mjs">', '<script type="module" src="../js/family-bar.mjs">'], 'the simulated meter and the family bar only');
   assert.ok(readFileSync(join(site, 'index.html'), 'utf8').includes('<a href="designs/">Designs</a>'));
   assert.doesNotMatch(section, /<script|<button|\son\w+=/i);
 });

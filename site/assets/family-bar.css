@@ -1,0 +1,41 @@
+/* The SovereignWeb family bar, at the top of every page (js/family-bar.mjs). Self-contained: it does not rely on the
+   page's own stylesheets, so it looks the same on the home page, the visit, the decks, the admin pages and the lab.
+   Dark teal in both colour schemes, so it needs no dark variant. */
+.family-bar { background:#0b3437; color:#fff; font:400 16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; letter-spacing:normal; text-align:left }
+.family-bar > div { display:flex; align-items:center; flex-wrap:wrap; column-gap:1rem; box-sizing:border-box; width:min(82rem, 100% - 2 * clamp(1rem,3.4vw,3.5rem)); margin-inline:auto; padding-block:.3rem }
+.family-bar a { display:flex; align-items:center; min-height:2.75rem; font-weight:400; color:inherit; text-decoration:none }
+.family-bar .family-mark { gap:.5rem; letter-spacing:.02em; font-size:1rem; font-weight:700 }
+.family-bar .family-mark svg, .family-bar .family-mark span span { color:#9ce9c7 }
+.family-bar .backer { border-left:1px solid #47716f; padding-left:1rem; font-size:.8rem; color:#d4ebe3 }
+.family-bar .family-version { font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; color:#d4ebe3 }
+.family-bar .family-template { margin-left:auto; font-size:.86rem; font-weight:600; color:#fff }
+.family-bar .family-source { font-size:.86rem; color:#d4ebe3 }
+.family-bar :is(.backer,.family-version,.family-template,.family-source):hover, .family-bar .family-mark:hover > span { text-decoration:underline }
+.family-bar a.google-login { display:inline-flex; gap:.55rem; justify-content:center; box-sizing:border-box; min-height:2.75rem; margin:0; padding:.4rem 1rem; font-size:.88rem; font-weight:650; line-height:1.25; color:#103e42; background:#fff; border:0; border-radius:.55rem; box-shadow:none; text-decoration:none }
+.family-bar a.google-login::before { content:'G'; display:inline-block; flex:none; width:1.25rem; border-radius:50%; text-align:center; font:bold .88rem/1.25rem Arial,sans-serif; color:#fff; background:#006956 }
+.family-bar a.google-login.signed-in::before { content:'\2713' }
+.family-bar a.google-login:hover { background:#c6fae6 }
+.family-bar a.google-login[aria-current=page] { outline:2px solid #9ce9c7; outline-offset:2px }
+.family-bar a:focus-visible { outline:3px solid #ffca6a; outline-offset:2px }
+/* The build's separate version strip: its version and GitHub link now live in this bar (family-bar.mjs removes it;
+   hidden here too, so it never flashes). The seeded pages' corner credit menu is this bar's job now. */
+nav.sws-top, .family-bar ~ .family-credit { display:none }
+@media print { .family-bar { display:none } }
+@media (forced-colors:active) { .family-bar a.google-login { border:2px solid ButtonText } }
+/* Narrow: SovereignWeb, the version and the sign-in button on the first line; Risk Mandate, Use this template and
+   GitHub on the second, GitHub at the right. */
+@media (max-width:46rem) {
+  .family-bar > div { column-gap:.7rem; padding-block:.3rem }
+  .family-bar > div::before { content:''; order:3; flex-basis:100%; height:0 }
+  .family-bar .family-mark { order:0; font-size:.92rem; gap:.3rem }
+  .family-bar .family-version { order:1; font-size:11px }
+  .family-bar a.google-login { order:2; margin-left:auto; padding:.35rem .7rem; font-size:.82rem; gap:.4rem }
+  .family-bar :is(.backer,.family-template,.family-source) { order:4; min-height:2.25rem }
+  .family-bar .backer { padding:0; border:0; font-size:.76rem }
+  .family-bar .family-template { margin-left:0; font-size:.8rem }
+  .family-bar .family-source { margin-left:auto; font-size:.8rem }
+}
+@media (max-width:26rem) {
+  .family-bar a.google-login::before { content:none }
+  .family-bar > div { column-gap:.65rem }
+}

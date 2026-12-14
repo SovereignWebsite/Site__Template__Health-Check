@@ -1,6 +1,9 @@
 *{box-sizing:border-box}
 html{background:var(--bg);color:var(--fg);font:100%/1.5 system-ui,sans-serif}
-body{margin:0 auto;width:min(90%,67rem);padding:1.1rem 0;overflow-wrap:anywhere}
+/* The page's column; the SovereignWeb family bar above it runs the full width (family-bar.css). */
+body{margin:0;padding:0 0 1.1rem;overflow-wrap:anywhere}
+body>:not(.family-bar){width:min(90%,67rem);margin-inline:auto}
+body>header{margin-top:1.1rem}
 header,footer,.line,.status,.buttons,.identity p,.check{display:flex;align-items:center;justify-content:space-between;gap:.7rem}
 header{padding-bottom:1rem;border-bottom:1px solid var(--line)}
 a,summary{color:var(--accent);text-underline-offset:4px;display:inline-flex;align-items:center;min-height:44px;font-weight:650}
@@ -46,7 +49,8 @@ blockquote,pre{background:var(--bg);padding:1rem;margin:1rem 0;overflow:auto;whi
 pre{font-size:.9rem;word-break:break-all}
 details{margin:1rem 0}
 @media(max-width:720px){
- body{width:94%;padding-top:.55rem}
+ body>:not(.family-bar){width:94%}
+ body>header{margin-top:.55rem}
  header{font-size:.91rem;padding-bottom:.5rem}
  main{display:block;margin:1rem 0}
  aside{display:grid;grid-template-columns:30% 1fr;align-items:center}

@@ -1,0 +1,114 @@
+// The SovereignWeb family bar on every page (Dinis, 14 Dec 2026) and its signed-in check (presence of the visit's
+// sealed sign-in in this tab: key names only, never an item).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { signedInHere, SIGN_IN_KEYS, versionOf, mountFamilyBar } from '../site/js/family-bar.mjs';
+
+const site = fileURLToPath(new URL('../site/', import.meta.url));
+const walk = (d, out = []) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); e.isDirectory() ? walk(p, out) : out.push(p); } return out; };
+const pages = walk(site).filter(f => f.endsWith('.html'));
+const REPO = 'https://github.com/SovereignWebsite/Site__Template__Health-Check';
+
+test('every page has the family bar, first after the skip link, with its links', () => {
+  assert.ok(pages.length >= 40, pages.length + ' pages');
+  for (const f of pages) {
+    const p = relative(site, f), up = '../'.repeat(p.split('/').length - 1);
+    const s = readFileSync(f, 'utf8');
+    const bars = s.match(/<nav class="family-bar" aria-label="SovereignWeb">[\s\S]*?<\/nav>/g) ?? [];
+    assert.equal(bars.length, 1, `${p}: one family bar`);
+    const bar = bars[0];
+    // The four links Dinis asked for, then the version and the GitHub star folded in from the build's strip.
+    assert.match(bar, /<a class="family-mark" href="https:\/\/sovereignweb\.site\/">[\s\S]*?Sovereign<span>Web<\/span>/, `${p}: SovereignWeb`);
+    assert.ok(bar.includes('<a class="backer" href="https://riskmandate.ai/">Powered by Risk Mandate</a>'), `${p}: Risk Mandate`);
+    assert.ok(bar.includes(`<a class="family-template" href="${up}customise/">Use this template</a>`), `${p}: Use this template`);
+    assert.ok(bar.includes(`<a class="google-login" href="${up}google/">Sign in with Google</a>`), `${p}: Sign in with Google`);
+    assert.ok(bar.includes(`<a class="family-version" href="${up}changes/" title="What changed in each version">Version</a>`), `${p}: version`);
+    assert.ok(bar.includes(`<a class="family-source" href="${REPO}" title="This site's source on GitHub">★ GitHub</a>`), `${p}: GitHub`);
+    // Straight after the skip link (or <body>), so the skip link stays first and the bar is the top of the page.
+    assert.match(s, /<body\b[^>]*>\n(?:<a\b[^>]*class="skip"[^>]*>[^<]*<\/a>\n)?<nav class="family-bar"/, `${p}: bar at the top`);
+    assert.ok(s.includes(`<link rel="stylesheet" href="${up}assets/family-bar.css">`), `${p}: family-bar.css`);
+    // /admin/agents/ has no script-src at all: its bar is static (no version number, no signed-in state).
+    const script = `<script type="module" src="${up}js/family-bar.mjs"></script>`;
+    assert.equal(s.includes(script), p !== 'admin/agents/index.html', `${p}: family-bar.mjs`);
+  }
+});
+
+test('the bar CSS lives in one shared stylesheet, which hides the build\'s separate version strip', () => {
+  const css = readFileSync(join(site, 'assets/family-bar.css'), 'utf8');
+  assert.match(css, /nav\.sws-top, \.family-bar ~ \.family-credit \{ display:none \}/);
+  assert.doesNotMatch(readFileSync(join(site, 'assets/landing.css'), 'utf8'), /\.family-bar/);
+});
+
+test('the module looks at key names only: it never reads, writes or removes a stored item, and sends nothing', () => {
+  const js = readFileSync(join(site, 'js/family-bar.mjs'), 'utf8');
+  assert.doesNotMatch(js, /\.(?:getItem|setItem|removeItem|clear)\s*\(|\bindexedDB\b|\bfetch\s*\(|sendBeacon|XMLHttpRequest|WebSocket|^import /m);
+  assert.deepEqual(SIGN_IN_KEYS.map(k => [...k]), [['session', 'g17.tab.v1.']]);
+  // The prefix is the one G17 seals the tab's sign-in under.
+  assert.match(readFileSync(join(site, 'api/latest/g17/v0.9.0/token.mjs'), 'utf8'), /const TAB_KEY = `g17\.tab\.v1\.\$\{clientId\}`;/);
+});
+
+// A Storage-like object that fails the test if anything but its key names is touched.
+function storage(keys, { throws = false } = {}) {
+  const deny = () => { throw new Error('item read'); };
+  return {
+    get length() { if (throws) throw new Error('SecurityError'); return keys.length; },
+    key: i => keys[i] ?? null,
+    getItem: deny, setItem: deny, removeItem: deny, clear: deny,
+  };
+}
+
+test('signedInHere: true only when the tab holds the sealed sign-in key', () => {
+  const id = '374618197906-abc.apps.googleusercontent.com';
+  assert.equal(signedInHere({ session: storage(['hc.view.home', 'g17.tab.v1.' + id]) }), true);
+  assert.equal(signedInHere({ session: storage(['hc.view.home', 'health.balance.v1']) }), false);
+  assert.equal(signedInHere({ session: storage([]) }), false);
+  // The remembered-email flag in localStorage (G17 remember) is not a sign-in this tab holds.
+  assert.equal(signedInHere({ session: storage([]), local: storage(['g17.remember.v1.' + id]) }), false);
+  assert.equal(signedInHere({ session: storage(['x.g17.tab.v1.' + id]) }), false, 'a prefix, not a substring');
+  // Missing or blocked storage counts as signed out, never as an error.
+  assert.equal(signedInHere({}), false);
+  assert.equal(signedInHere(null), false);
+  assert.equal(signedInHere({ session: storage(['g17.tab.v1.' + id], { throws: true }) }), false);
+  // G17 v0.10.0's persist 'device' is one more entry in the list.
+  const withDevice = [...SIGN_IN_KEYS, ['local', 'g17.device.v1.']];
+  assert.equal(signedInHere({ session: storage([]), local: storage(['g17.device.v1.' + id]) }, withDevice), true);
+  assert.equal(signedInHere({ session: storage([]), local: storage(['g17.device.v1.' + id]) }), false);
+});
+
+test('versionOf: the version from the build\'s strip or its footer chip', () => {
+  assert.equal(versionOf('v0.1.116: what changed'), 'v0.1.116');
+  assert.equal(versionOf(' v0.1.116 · 1a2b3c4 · 2026-12-14'), 'v0.1.116');
+  assert.equal(versionOf('v0.0.0'), 'v0.0.0');
+  assert.equal(versionOf(''), '');
+  assert.equal(versionOf(undefined), '');
+  assert.equal(versionOf('what changed'), '');
+});
+
+test('signed in, the home page opens Digital Me in its place; ?home keeps it; signed out, nothing moves (Dinis, 14 Dec)', () => {
+  const run = (href, signedIn) => {
+    const replaced = [];
+    const link = (h) => ({ href: h, textContent: '', classList: { toggle() {} }, setAttribute() {}, removeAttribute() {} });
+    const login = link('https://site.test/google/');
+    const template = link('https://site.test/customise/');
+    const bar = { querySelector: (s) => ({ 'a.google-login': login, 'a.family-template': template })[s] || null };
+    const url = new URL(href);
+    const doc = {
+      baseURI: href,
+      location: { href, search: url.search, replace: (u) => replaced.push(u) },
+      querySelector: (s) => (s === 'nav.family-bar' ? bar : null),
+      querySelectorAll: () => [],
+      getElementById: () => null,
+      defaultView: null,
+    };
+    const store = { length: signedIn ? 1 : 0, key: () => 'g17.tab.v1.client' };
+    mountFamilyBar(doc, { session: store, local: null });
+    return replaced;
+  };
+  assert.deepEqual(run('https://site.test/', true), ['https://site.test/digital-me/']);
+  assert.deepEqual(run('https://site.test/?home', true), []);
+  assert.deepEqual(run('https://site.test/', false), []);
+  assert.deepEqual(run('https://site.test/how-it-works/', true), []);
+});

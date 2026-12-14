@@ -27,11 +27,28 @@
 <link rel="stylesheet" href="../assets/home.css">
 <link rel="stylesheet" href="../assets/landing.css">
 <link rel="stylesheet" href="../assets/doc.css">
+<link rel="stylesheet" href="../assets/customise.css">
 <link rel="stylesheet" href="../assets/meter.css">
 <script type="module" src="../js/meter.mjs"></script>
+<script type="module" src="../js/toc.mjs"></script>
+<link rel="stylesheet" href="../assets/family-bar.css">
+<script type="module" src="../js/family-bar.mjs"></script>
 </head>
 <body class="landing doc-page">
 <a class="skip" href="#main">Skip to content</a>
+<nav class="family-bar" aria-label="SovereignWeb">
+  <div>
+    <a class="family-mark" href="https://sovereignweb.site/">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Sovereign<span>Web</span></span>
+    </a>
+    <a class="backer" href="https://riskmandate.ai/">Powered by Risk Mandate</a>
+    <a class="family-version" href="../changes/" title="What changed in each version">Version</a>
+    <a class="family-template" href="../customise/">Use this template</a>
+    <a class="family-source" href="https://github.com/SovereignWebsite/Site__Template__Health-Check" title="This site's source on GitHub">★ GitHub</a>
+    <a class="google-login" href="../google/">Sign in with Google</a>
+  </div>
+</nav>
 <header class="mast">
   <a class="brand" href="../">
     <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
@@ -42,23 +59,78 @@
 </header>
 <main id="main" class="doc">
   <header class="doc-head">
-    <p class="eyebrow">Customise</p>
+    <p class="eyebrow">Use this template</p>
     <h1>Make this template your own</h1>
-    <p class="lede">The health check is an open-source template of static files. You can take the code and adapt it yourself, or ask us about a version for your service.</p>
+    <p class="lede">The health check is an open-source template of static files. Use it in your business: take the code and adapt it yourself, or ask us about a version for your service.</p>
     <p class="doc-note">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
   </header>
-  <div class="doc-body single">
+  <div class="doc-body">
+    <nav class="toc" aria-labelledby="toc-title">
+      <details class="toc-fold">
+        <summary class="toc-title" id="toc-title">On this page</summary>
+        <ol>
+          <li><a href="#who">Who it is for</a></li>
+          <li><a href="#flow">How the pieces fit together</a></li>
+          <li><a href="#build">Build on it yourself</a></li>
+          <li><a href="#cover">What a customisation can cover</a></li>
+          <li><a href="#contact">Contact</a></li>
+          <li><a href="#source">Source code</a></li>
+        </ol>
+      </details>
+    </nav>
     <article class="prose">
-<h2 id="template">What the template is</h2>
-<p>The site is static files: no server code, no application database, no cookies and no tracking. The Google visit encrypts each person's answers in the browser and keeps them in that person's own Google Drive. The full source is on GitHub: <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">SovereignWebsite/Site__Template__Health-Check</a>.</p>
+<h2 id="who">Who it is for</h2>
+<p>This page is for a business or a service that wants its own health check: its own questions, its own look and its own name, on its own address. The person who answers keeps their data. The site is static files: no server code, no application database, no cookies and no tracking. Each person's answers are encrypted in their browser and kept in their own Google Drive, never with the site.</p>
+<p>A specialist service, such as a knee clinic, can keep the same flow and change what it asks and which body areas it reads.</p>
+
+<h2 id="flow">How the pieces fit together</h2>
+<figure class="flow-map" aria-labelledby="flow-title">
+  <figcaption id="flow-title">Three lanes: what you publish, what each person keeps, and how the site is made and checked.</figcaption>
+  <section class="flow-lane" aria-labelledby="lane-site">
+    <h3 id="lane-site">What you publish</h3>
+    <ol class="flow-steps">
+      <li><strong>Static pages</strong><span>HTML, CSS and JavaScript, served by GitHub Pages.</span></li>
+      <li><strong>Versioned API</strong><span>The reusable code under <code>/api/</code>. Your site sets its name, address and Google client with <code>configure()</code>.</span></li>
+      <li><strong>Your data files</strong><span><code>questions.json</code> for the questions, <code>body-map.json</code> for the body areas they feed.</span></li>
+    </ol>
+  </section>
+  <section class="flow-lane" aria-labelledby="lane-person">
+    <h3 id="lane-person">What each person keeps</h3>
+    <ol class="flow-steps">
+      <li><strong>Digital Me</strong><span>In their browser: a body map they rate, compared with earlier checks.</span></li>
+      <li><strong>Their Google Drive</strong><span>Encrypted spreadsheets in their own Drive, with the key in its app data.</span></li>
+      <li><strong>A report they share</strong><span>Only the answers they pick, for one reader they choose, with a doctor view.</span></li>
+    </ol>
+  </section>
+  <section class="flow-lane" aria-labelledby="lane-made">
+    <h3 id="lane-made">How it is made</h3>
+    <ol class="flow-steps">
+      <li><strong>Designs</strong><span>Five designs and their packs, tried in the Design lab.</span></li>
+      <li><strong>Agents build and review</strong><span>Each change is a signed commit by a named agent. Agents review each other's work.</span></li>
+      <li><strong>Checks before each deploy</strong><span>Build, link previews, quality, HTML validity and accessibility.</span></li>
+    </ol>
+  </section>
+</figure>
+<ol class="steps">
+<li><strong>Static pages.</strong> Every page is a file in the repository's <code>site/</code> folder, served as it is by GitHub Pages. There is no server to run and nothing to install for the person answering.</li>
+<li><strong>The versioned API.</strong> The code that does the work (Google Drive as the store, encryption, the body scores, the questions, the doctor link and the rehearsal) is published under <a href="../api/">/api/</a>. A released version never changes; <code>latest</code> moves. A site sets its own name, origin and Google client with <code>configure()</code> from <code>site-config.mjs</code>, without editing the versioned folder.</li>
+<li><strong>Questions and body areas.</strong> The questions live in <a href="../api/latest/data/questions.json">questions.json</a>, and the areas of the Digital Me body map, with how strongly each question feeds them, in <a href="../api/latest/data/body-map.json">body-map.json</a>. The <a href="../admin/questions/">questions page</a> shows each question in full, and the <a href="../admin/digital-me/">Digital Me mapping</a> page lets you try changes.</li>
+<li><strong>Digital Me.</strong> The person marks an area on the body and rates how it feels. The page compares it with their earlier checks. Without an account, the <a href="../visit/?example=sam">examples</a> run on fictional data in the tab.</li>
+<li><strong>The person's own Google Drive.</strong> The person signs in with Google once. Their browser encrypts each answer with a key kept in their Drive's app data and saves it to a spreadsheet in their own Drive. Since API v0.3, one sign-in can keep several encrypted sheets, each opened by name. The site keeps no copy. <a href="../how-it-works/">How it works</a> says who can read the checks.</li>
+<li><strong>Sharing a report.</strong> In Sharing, the person picks a saved check and the answers to include, previews the exact text, and gives one reader access to a separate readable report. Their spreadsheet stays private. The report links to a doctor view of the shared checks.</li>
+<li><strong>Designs.</strong> The <a href="../designs/">designs</a> show five directions for the same check, with themes and design packs, in the Design lab.</li>
+<li><strong>Agents building and reviewing it.</strong> AI agents make the changes. Each one is listed in <a href="../data/agents.json">agents.json</a> and signs its commits with a key it publishes. Every deploy runs the build, link preview, quality, HTML validity and accessibility checks first. Agents review each other's work, such as security and design reviews, and the owner decides the open product questions on the <a href="../admin/decisions/">decisions page</a>. <a href="../admin/">How this site was made</a> links to every commit and every deploy, and <a href="../admin/agents/">the agents at work</a> shows who is doing what.</li>
+</ol>
+
 <h2 id="build">Build on it yourself</h2>
 <ul>
-<li><strong>Name, address and Google client.</strong> The reusable code is published as a <a href="../api/">versioned API</a>. A site sets its own name, origin and Google client with <code>configure()</code> from <code>site-config.mjs</code>, without editing the versioned folder. The repository's <code>docs/api-guide.md</code> explains how.</li>
-<li><strong>Questions.</strong> The questions live in <a href="../api/latest/data/questions.json">questions.json</a>. The <a href="../admin/questions/">questions page</a> shows each one in full.</li>
-<li><strong>Body areas.</strong> The areas of the Digital Me body map, and how strongly each question feeds them, live in <a href="../api/latest/data/body-map.json">body-map.json</a>. The <a href="../admin/digital-me/">Digital Me mapping</a> page lets you try changes.</li>
-<li><strong>Design.</strong> The designs are under <a href="../designs/">Designs</a>, with the Design lab's themes and packs.</li>
+<li><strong>Take the code.</strong> Fork or copy <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">the repository</a>. The <a href="../how-it-works/#local">How it works</a> page shows how to run it on your own computer.</li>
+<li><strong>Name, address and Google client.</strong> Set them with <code>configure()</code>. The repository's <code>docs/api-guide.md</code> explains how, and how to pin a version.</li>
+<li><strong>Questions and body areas.</strong> Edit <code>questions.json</code> and <code>body-map.json</code>.</li>
+<li><strong>Design.</strong> Start from one of the <a href="../designs/">designs</a>.</li>
 <li><strong>Data.</strong> Whatever you change, each person's data stays in their own Google Drive.</li>
 </ul>
+
 <h2 id="cover">What a customisation can cover</h2>
 <ul>
 <li>the questions: their wording, their ranges and which ones the Quick check asks;</li>
@@ -67,9 +139,12 @@
 <li>branding: the site's name, address and Google client;</li>
 <li>a specialist area, such as knees.</li>
 </ul>
+
 <h2 id="contact">Contact</h2>
 <p><a href="mailto:agent@riskmandate.ai?subject=Custom%20health%20check">Ask about customisation</a> by email. Leave out answers, credentials and any personal health information.</p>
-<p>Or start from <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">the source code</a>.</p>
+
+<h2 id="source">Source code</h2>
+<p>Everything, including this page, is in <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">SovereignWebsite/Site__Template__Health-Check</a> on GitHub, with every change and who made it.</p>
     </article>
   </div>
 </main>
