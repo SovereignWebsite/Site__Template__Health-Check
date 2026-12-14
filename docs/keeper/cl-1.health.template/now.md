@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T10:29Z
+- API v0.5 frozen 23cc418 (manifest 89a6e354…41bc), sent to Semgrep for the file check and to the conductor; v0.6 started. Every remaining item waits on Dinis, so the hourly wake (trig_018dZz6q64AvDcPJKtwLVZRA) is disabled as its prompt says; re-enable it when he answers.
+
 ## 2026-12-14T10:12Z (hourly wake)
 - Since 09:12Z: v0.4 frozen ceae0f9 (manifest e02d3959…ee7f; Semgrep checked 46/46); agent access off on the live visit b3c701d; v0.5 config.agentAccess off by default plus storage.json e29bf4f; HC68 e27c723 (gen 6: fit to freeze). Waiting only for Semgrep's scan of e29bf4f..e27c723, then freeze v0.5 and tell the conductor.
 - After that, every remaining plan item waits on Dinis (agent access phase 2, wording and rule questions, key swap); plan: tell him and pause the hourly wake.
