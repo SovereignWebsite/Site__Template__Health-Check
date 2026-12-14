@@ -23,9 +23,10 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 export function clean(s, max = 300) {
   return String(s ?? '')
     .replace(/-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|$)/g, '[removed]')
-    .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|ya29\.[A-Za-z0-9._-]+)\b/g, '[removed]')
+    .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|ya29\.[A-Za-z0-9._-]+|GOCSPX[-][A-Za-z0-9_-]{20,})\b/g, '[removed]')
     .replace(/\btrig_[A-Za-z0-9]{8,}\b/g, '[scheduled task]')
     .replace(/\benv_[A-Za-z0-9]{8,}\b/g, '[environment]')
+    .replace(/(?:https:\/\/claude\.ai\/code\/)?\bsession_[A-Za-z0-9]{8,}\b/g, 'its session') // in the key file it links to (HC55-2)
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '[email removed]')
     .replace(/\u2014/g, ':')
     .replace(/\s+/g, ' ').trim().slice(0, max);
@@ -88,7 +89,7 @@ export function reviewInfo(file, text) {
 
 const emptyAgent = (id) => ({
   id, name: id, provider: providerOf(id), account: accountOf(id), role: '', relations: [], status: 'mentioned', status_text: '',
-  state: null, updated: null, open: [], home: null, record: null, key_file: null, session: null, generations: [],
+  state: null, updated: null, open: [], home: null, record: null, key_file: null, generations: [],
   counts: { commits: 0, co_authored: 0, landed_for_others: 0, reviews: 0, scans: 0, pull_requests: 0, pull_requests_landed: 0, mentions: 0 },
   first: null, last: null, latest: null, note: null,
 });
@@ -133,12 +134,12 @@ export async function collect(src, io) {
       const gen = x.gen ?? maxRetired + 1;
       const active = x.j.status === 'active' && !x.k.path.includes('/retired/');
       a.generations.push({
-        gen, status: active ? 'active' : 'retired', session: okUrl(x.j.session), fingerprint: clean(x.j.fingerprint, 40),
+        gen, status: active ? 'active' : 'retired', fingerprint: clean(x.j.fingerprint, 40),
         signing_fingerprint: clean(x.j.signing_fingerprint, 40), key_file: x.k.path, key_url: `${GH}${repo}/blob/dev/${x.k.path}`,
         note: x.j.retired ? clean(x.j.retired, 600) : null, commits: 0, reviews: 0, first: null, last: null,
       });
       signers.set(x.base, { id, gen });
-      if (active) { a.key_file = x.k.path; a.session = okUrl(x.j.session); }
+      if (active) a.key_file = x.k.path; // sessions stay in the key file it links to (review HC55-2)
       for (const m of String(x.j.retired || '').matchAll(/started by ((?:cl|cg)-\d+\.[a-z0-9.-]*[a-z0-9])/g)) rel(get(m[1]), 'started a generation');
     }
     a.generations.sort((p, q) => p.gen - q.gen);
@@ -403,9 +404,9 @@ function card(a, s) {
 <summary>${plural(a.generations.length, 'generation')} and ${a.generations.length === 1 ? 'its key' : 'their keys'}</summary>
 <div class="obs-scroll"><table>
 <caption class="obs-hidden">Generations of ${esc(a.id)}</caption>
-<thead><tr><th scope="col">Gen</th><th scope="col">Status</th><th scope="col">Signing key</th><th scope="col">Commits, reviews here</th><th scope="col">Commits from, to</th><th scope="col">Session</th></tr></thead>
+<thead><tr><th scope="col">Gen</th><th scope="col">Status</th><th scope="col">Signing key</th><th scope="col">Commits, reviews here</th><th scope="col">Commits from, to</th></tr></thead>
 <tbody>
-${a.generations.slice().reverse().map((g) => `<tr><th scope="row">${g.gen}</th><td>${esc(g.status)}</td><td><a href="${esc(g.key_url)}"><code>${esc(g.signing_fingerprint)}</code></a></td><td>${g.commits}, ${g.reviews || 0}</td><td>${g.first ? `${esc(when(g.first))} to ${esc(when(g.last))}` : 'none'}</td><td><code>${esc(String(g.session || '').replace(/^https:\/\/claude\.ai\/code\//, ''))}</code></td></tr>${g.note ? `\n<tr class="obs-note"><td></td><td colspan="5">${esc(g.note)}</td></tr>` : ''}`).join('\n')}
+${a.generations.slice().reverse().map((g) => `<tr><th scope="row">${g.gen}</th><td>${esc(g.status)}</td><td><a href="${esc(g.key_url)}"><code>${esc(g.signing_fingerprint)}</code></a></td><td>${g.commits}, ${g.reviews || 0}</td><td>${g.first ? `${esc(when(g.first))} to ${esc(when(g.last))}` : 'none'}</td></tr>${g.note ? `\n<tr class="obs-note"><td></td><td colspan="4">${esc(g.note)}</td></tr>` : ''}`).join('\n')}
 </tbody>
 </table></div>
 </details>` : '';
@@ -413,7 +414,7 @@ ${a.generations.slice().reverse().map((g) => `<tr><th scope="row">${g.gen}</th><
     a.record && link(a.record.url, 'keeper record'), a.record?.now_url && link(a.record.now_url, 'now.md'),
     a.home && link(a.home.url, 'home area'), a.key_file && link(`${GH}${s.repository}/blob/dev/${a.key_file}`, 'key file'),
   ].filter(Boolean);
-  const search = [a.id, a.name, a.role, a.provider, a.account, a.status, a.state, ...a.relations, ...a.generations.flatMap((g) => [g.signing_fingerprint, g.fingerprint, g.session])].filter(Boolean).join(' ').toLowerCase();
+  const search = [a.id, a.name, a.role, a.provider, a.account, a.status, a.state, ...a.relations, ...a.generations.flatMap((g) => [g.signing_fingerprint, g.fingerprint])].filter(Boolean).join(' ').toLowerCase();
   return `<article class="obs-card" id="${slug(a.id)}" data-agents="${esc(a.id)}" data-status="${esc(a.status)}" data-search="${esc(search)}">
 <header>
 <p class="obs-kicker"><span class="obs-badge obs-${esc(a.status)}">${esc(STATUS[a.status])}</span> ${esc(a.provider)}${a.account ? ` · ${esc(a.account)}` : ''}</p>

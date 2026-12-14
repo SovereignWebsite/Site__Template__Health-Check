@@ -122,6 +122,7 @@ test('clean removes tokens, keys, scheduled task ids, email addresses and em das
   const t = clean('a ghp_abcdefghijklmnopqrstuvwxyz0123456789 b sk-abcdefghijklmnopqrstuv c AKIAABCDEFGHIJKLMNOP d x@y.org -----BEGIN PRIVATE KEY----- e');
   for (const bad of ['ghp_', 'sk-abc', 'AKIA', 'x@y.org', 'BEGIN PRIVATE']) assert.ok(!t.includes(bad), bad);
   assert.ok(!clean('wake trig_018dZz6q64AvDcPJKtwLVZRA env_01ABCDEFGHJK').match(/trig_|env_/));
+  assert.equal(clean('client secret ' + 'GOCSPX' + '-abcdefghijklmnopqrstuvwxyz12 end'), 'client secret [removed] end', 'review HC55-1');
   assert.ok(!clean(`a ${String.fromCharCode(0x2014)} b`).includes(String.fromCharCode(0x2014)));
   assert.ok(clean('z'.repeat(1000)).length <= 300);
 });
