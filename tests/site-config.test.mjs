@@ -144,7 +144,8 @@ test('v0.1 is untouched: no site-config.mjs, its own captured config, and its ma
   assert.match(readFileSync(join(v01, 'doctor-link.mjs'), 'utf8'), /export const DOCTOR_URL = /);
   assert.ok(existsSync(join(site, 'api/v0/v0.2/site-config.mjs')));
   const out = execFileSync(process.execPath, [join(repo, 'tools/api-release.mjs'), 'check'], { cwd: repo, encoding: 'utf8' });
-  assert.match(out, /v0\.2: in progress/);
+  assert.match(out, /v0\.1: released .* files match the manifest/);
+  assert.match(out, /v0\.2: released .* files match the manifest/);
 });
 
 test('review HC51: undefined, odd keys and non-string origins are refused; label rules are copied; lock holds', async () => {

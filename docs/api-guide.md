@@ -22,7 +22,8 @@ site/api/
       config.js         the template's default configuration
       data/             questions.json, questions.schema.json, body-map.json
       g17/v0.9.0/       the version's own copy of the G17 Google library, byte for byte
-    v0.2/               in progress: started as a byte copy of v0.1, edited since; no manifest.json yet
+    v0.2/               released the same way: adds site-config.mjs (configure, getConfig)
+    v0.3/               in progress: started as a byte copy of v0.2; no manifest.json yet
 ```
 
 The levels are the owner's: `/api/v0/` is the release line (breaking changes between lines), `/api/v0/v0.1/` an exact version. Only one version, the newest, may be in progress at a time.
@@ -36,7 +37,7 @@ A version is independent of every other: v0.2 is a copy of v0.1's files, not an 
 ## The flow
 
 1. **Release.** `node tools/api-release.mjs release v0.2 --notes "what changed"` writes `notes/release.md` (your words, and the list of files changed since the last release), `notes/security.md` (optional `--security "..."`), then `manifest.json`. From that moment the folder is frozen.
-2. **Start the next one.** `node tools/api-release.mjs start v0.3` copies the newest release to the next folder, drops its manifest, writes `notes/release.md` saying it is in progress, and copies it to `latest/`. New work on the reusable code happens there.
+2. **Start the next one.** `node tools/api-release.mjs start v0.4` copies the newest release to the next folder, drops its manifest, writes `notes/release.md` saying it is in progress, and copies it to `latest/`. New work on the reusable code happens there.
 3. **Edit, then sync.** After every edit to the version in progress, `node tools/api-release.mjs sync` copies it to `latest/` and rewrites `index.json`. Never edit `latest/` itself.
 4. **Check.** `node tools/api-release.mjs check` (run by `tools/check.sh` before every push, and by `tests/api-release.test.mjs`):
    - every file in every released folder matches its manifest (bytes, sha256, SRI); a changed, added or removed file fails, with "released versions never change, make a new version";
@@ -82,10 +83,12 @@ All commands take `--api <dir>` to work on a copy (the tests do).
 {
  "v": 1,
  "rule": "anything named latest moves; everything else is written once and never changed",
- "latest": { "path": "/api/latest/", "version": "v0.2", "status": "in progress" },
- "newest_release": "v0.1",
+ "latest": { "path": "/api/latest/", "version": "v0.3", "status": "in progress" },
+ "newest_release": "v0.2",
  "versions": [
-  { "version": "v0.2", "path": "/api/v0/v0.2/", "status": "in progress" },
+  { "version": "v0.3", "path": "/api/v0/v0.3/", "status": "in progress" },
+  { "version": "v0.2", "path": "/api/v0/v0.2/", "status": "released", "released": "2026-12-14",
+    "manifest": "/api/v0/v0.2/manifest.json", "manifest_sha256": "..." },
   { "version": "v0.1", "path": "/api/v0/v0.1/", "status": "released", "released": "2026-12-14",
     "manifest": "/api/v0/v0.1/manifest.json", "manifest_sha256": "..." }
  ]

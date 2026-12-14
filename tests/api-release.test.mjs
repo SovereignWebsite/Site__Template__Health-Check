@@ -13,18 +13,24 @@ const repo = fileURLToPath(new URL('..', import.meta.url));
 const api = join(repo, 'site/api');
 const tool = join(repo, 'tools/api-release.mjs');
 const run = (...args) => { try { return { code: 0, out: execFileSync('node', [tool, ...args], { encoding: 'utf8', stdio: 'pipe' }) }; } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
+// The version in progress and the newest release follow the repository, so a freeze needs no test edit.
+const all = versions(api);
+const cur = all.at(-1).version;
+const prev = all.filter((v) => v.released).at(-1).version;
+const bump = (v) => v.replace(/\d+$/, (n) => String(Number(n) + 1));
+const esc = (v) => v.replace('.', '\\.');
 const copy = () => { const d = mkdtempSync(join(tmpdir(), 'hc-api-')); cpSync(api, d, { recursive: true }); return d; };
 
-test('the API in this repository passes its check: v0.1 released, v0.2 in progress, latest = v0.2', () => {
+test('the API in this repository passes its check: released versions hold, the newest is in progress, latest = it', () => {
   const r = run('check');
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /v0\.1: released 2026-12-14, \d+ files match the manifest/);
-  assert.match(r.out, /v0\.2: in progress/);
-  assert.match(r.out, /latest\/ = v0\.2/);
-  assert.deepEqual(versions(api).map((v) => [v.version, v.released]), [['v0.1', true], ['v0.2', false]]);
+  assert.match(r.out, new RegExp(`${esc(cur)}: in progress`));
+  assert.match(r.out, new RegExp(`latest/ = ${esc(cur)}`));
+  assert.ok(all.slice(0, -1).every((v) => v.released) && !all.at(-1).released, 'every version but the newest is released');
   const index = JSON.parse(readFileSync(join(api, 'index.json'), 'utf8'));
-  assert.equal(index.latest.version, 'v0.2');
-  assert.equal(index.newest_release, 'v0.1');
+  assert.equal(index.latest.version, cur);
+  assert.equal(index.newest_release, prev);
   assert.equal(index.rule, 'anything named latest moves; everything else is written once and never changed');
 });
 
@@ -69,17 +75,17 @@ test('a changed, added or removed file in a released version fails the check', (
   }
 });
 
-test('latest/ must equal the newest version: an edit to v0.2 alone fails until sync', () => {
+test('latest/ must equal the newest version: an edit to the version in progress alone fails until sync', () => {
   const d = copy();
   try {
-    appendFileSync(join(d, 'v0/v0.2/results.mjs'), '\n// work in progress\n');
+    appendFileSync(join(d, `v0/${cur}/results.mjs`), '\n// work in progress\n');
     let r = run('check', '--api', d);
     assert.equal(r.code, 1);
-    assert.match(r.out, /latest\/ is not a byte copy of v0\.2 \(changed results\.mjs\)/);
+    assert.match(r.out, new RegExp(`latest/ is not a byte copy of ${esc(cur)} \\(changed results\\.mjs\\)`));
     sync(d);
     r = run('check', '--api', d);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /v0\.2: in progress \(since v0\.1: \d+ changed, \d+ added, 0 removed\)/);
+    assert.match(r.out, new RegExp(`${esc(cur)}: in progress \\(since ${esc(prev)}: \\d+ changed, \\d+ added, 0 removed\\)`));
     writeFileSync(join(d, 'latest/results.mjs'), 'export {};\n');
     assert.equal(run('check', '--api', d).code, 1, 'an edit made in latest/ is not the version');
   } finally { rmSync(d, { recursive: true, force: true }); }
@@ -88,32 +94,33 @@ test('latest/ must equal the newest version: an edit to v0.2 alone fails until s
 test('release freezes the version in progress, start copies it to the next one; neither touches a released folder', () => {
   const d = copy();
   try {
-    appendFileSync(join(d, 'v0/v0.2/results.mjs'), '\n// a change\n');
-    assert.throws(() => start(d, 'v0.3'), /still in progress/);
-    release(d, 'v0.2', { notes: 'A test release.', date: '2026-12-15' });
+    appendFileSync(join(d, `v0/${cur}/results.mjs`), '\n// a change\n');
+    assert.throws(() => start(d, bump(cur)), /still in progress/);
+    release(d, cur, { notes: 'A test release.', date: '2026-12-15' });
     assert.equal(check(d).errors.length, 0, check(d).errors.join('\n'));
-    assert.throws(() => release(d, 'v0.2'), /already released/);
-    const notes = readFileSync(join(d, 'v0/v0.2/notes/release.md'), 'utf8');
-    assert.match(notes, /# v0\.2, after v0\.1/);
+    assert.throws(() => release(d, cur), /already released/);
+    const notes = readFileSync(join(d, `v0/${cur}/notes/release.md`), 'utf8');
+    assert.match(notes, new RegExp(`# ${esc(cur)}, after ${esc(prev)}`));
     assert.match(notes, /- changed: `results\.mjs`/);
-    assert.ok(readFileSync(join(d, 'latest/manifest.json')).equals(readFileSync(join(d, 'v0/v0.2/manifest.json'))));
-    assert.throws(() => start(d, 'v0.2'), /exists already/);
+    assert.ok(readFileSync(join(d, 'latest/manifest.json')).equals(readFileSync(join(d, `v0/${cur}/manifest.json`))));
+    assert.throws(() => start(d, cur), /exists already/);
     assert.throws(() => start(d, 'v0.1'), /exists already/);
-    start(d, 'v0.3');
-    assert.ok(!existsSync(join(d, 'v0/v0.3/manifest.json')));
-    assert.match(readFileSync(join(d, 'v0/v0.3/notes/release.md'), 'utf8'), /in progress/);
-    assert.ok(readFileSync(join(d, 'v0/v0.3/results.mjs')).equals(readFileSync(join(d, 'v0/v0.2/results.mjs'))));
+    const next = bump(cur);
+    start(d, next);
+    assert.ok(!existsSync(join(d, `v0/${next}/manifest.json`)));
+    assert.match(readFileSync(join(d, `v0/${next}/notes/release.md`), 'utf8'), /in progress/);
+    assert.ok(readFileSync(join(d, `v0/${next}/results.mjs`)).equals(readFileSync(join(d, `v0/${cur}/results.mjs`))));
     const r = check(d);
     assert.deepEqual(r.errors, []);
-    assert.ok(r.notes.includes('latest/ = v0.3'));
-    assert.equal(JSON.parse(readFileSync(join(d, 'index.json'), 'utf8')).newest_release, 'v0.2');
+    assert.ok(r.notes.includes(`latest/ = ${next}`));
+    assert.equal(JSON.parse(readFileSync(join(d, 'index.json'), 'utf8')).newest_release, cur);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
 test('a module that imports from outside its version folder fails the check', () => {
   const d = copy();
   try {
-    appendFileSync(join(d, 'v0/v0.2/results.mjs'), "\nimport '../../../js/meter.mjs';\n");
+    appendFileSync(join(d, `v0/${cur}/results.mjs`), "\nimport '../../../js/meter.mjs';\n");
     sync(d);
     const r = check(d);
     assert.ok(r.errors.some((e) => /climbs out of the version folder/.test(e)), r.errors.join('\n'));
@@ -125,7 +132,7 @@ test('a root-absolute or full-URL import in a version folder fails the check (re
     "\nconst u = new URL('/data/body-map.json', import.meta.url);\n"]) {
     const d = copy();
     try {
-      appendFileSync(join(d, 'v0/v0.2/results.mjs'), line);
+      appendFileSync(join(d, `v0/${cur}/results.mjs`), line);
       sync(d);
       const r = check(d);
       assert.ok(r.errors.some((e) => /is not a relative path inside the version folder/.test(e)), line + r.errors.join('\n'));

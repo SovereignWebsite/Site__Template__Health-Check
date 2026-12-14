@@ -53,7 +53,8 @@
     <h2>The folders</h2>
     <ul>
       <li><code>/api/v0/v0.1/</code>: the first release. Frozen: its <a href="v0/v0.1/manifest.json">manifest.json</a> lists every file with its size, sha256 and SRI hash, and its notes say <a href="v0/v0.1/notes/release.md">what is in it</a> and <a href="v0/v0.1/notes/security.md">what to know about its security</a>.</li>
-      <li><code>/api/v0/v0.2/</code>: the version in progress, started as a byte copy of v0.1. It has no manifest yet and may still change.</li>
+      <li><code>/api/v0/v0.2/</code>: the second release, frozen the same way (<a href="v0/v0.2/manifest.json">manifest.json</a>, <a href="v0/v0.2/notes/release.md">release notes</a>, <a href="v0/v0.2/notes/security.md">security notes</a>). A site sets its own name, origin and Google client with <code>configure()</code> from <code>site-config.mjs</code>, without editing the folder.</li>
+      <li><code>/api/v0/v0.3/</code>: the version in progress, started as a byte copy of v0.2. It has no manifest yet and may still change.</li>
       <li><code>/api/latest/</code>: a byte copy of the newest version, the one this site's own pages load.</li>
       <li><a href="index.json"><code>/api/index.json</code></a>: every version, whether it is released, and the sha256 of its manifest.</li>
     </ul>

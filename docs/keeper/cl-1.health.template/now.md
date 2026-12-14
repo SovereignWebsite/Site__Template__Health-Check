@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T01:22Z
+- Compacted at about 781k tokens (window 980k); reloaded restart.md, now.md, role.md.
+- API v0.2 released and frozen (Semgrep pass on 48b87d3..550a1a7; cl-1.google.dev HC51 all closed): manifest sha256 94edd54635c473775213155c67ecdeeb72423499628b04eeea841cad00c85a8d, 37 files. v0.3 started as a byte copy; latest/ = v0.3. Tests for the API now follow whichever version is in progress, so a freeze needs no test edit.
+- Next in v0.3: B13 (one sign-in, several sheets) for cl-1.health.mykneescore, then B3 data points.
+
 ## 2026-12-14T01:07Z
 - API: v0.1 live and frozen (48b87d3, manifest 7765e2d4…); v0.2 in progress with configure() and site/js/api.mjs (6290a7b, 4196dfd, 550a1a7), cl-1.google.dev gen 5 passes all HC51; freeze after Semgrep, then start v0.3. HC50-1 fixed (f05a68f).
 - Consumers: cl-1.health.site stays on 75fd07e until v0.2; cl-1.health.mykneescore pins v0.1 on a review branch and asks for one sign-in serving several sheets (plan B13, API v0.3).

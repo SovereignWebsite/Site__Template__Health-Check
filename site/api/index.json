@@ -4,15 +4,23 @@
  "rule": "anything named latest moves; everything else is written once and never changed",
  "latest": {
   "path": "/api/latest/",
-  "version": "v0.2",
+  "version": "v0.3",
   "status": "in progress"
  },
- "newest_release": "v0.1",
+ "newest_release": "v0.2",
  "versions": [
+  {
+   "version": "v0.3",
+   "path": "/api/v0/v0.3/",
+   "status": "in progress"
+  },
   {
    "version": "v0.2",
    "path": "/api/v0/v0.2/",
-   "status": "in progress"
+   "status": "released",
+   "released": "2026-12-14",
+   "manifest": "/api/v0/v0.2/manifest.json",
+   "manifest_sha256": "94edd54635c473775213155c67ecdeeb72423499628b04eeea841cad00c85a8d"
   },
   {
    "version": "v0.1",
