@@ -1,11 +1,16 @@
-# v0.5: in progress
+# v0.5, after v0.4
 
-Started 2026-12-14 as a byte copy of v0.4. Not released: no manifest.json yet, and its files may still change. The site runs it through /api/latest/. Pin v0.4 for code that must not change.
+Released 2026-12-14. Every file's bytes, sha256 and SRI hash are in ../manifest.json. This folder never changes: a fix is a new version.
 
 ## What changed
 
-- Agent access has an off switch, off by default: `config.agentAccess` (site-config.mjs and config.js; true or false, default false; handed straight to `createDriveStore` or `GoogleStore`, anything but `true` is off). Off, the drive store refuses `grantAgent()` with code `agent_access_off` before any request, and `GoogleStore.loadDataKeyBytes()` refuses too. The grants file is created only with `agentAccess` true, and is read and revocable when off (review HC68-1): `grants()` searches for it and, if there is one, lists its grants with their trust state and `off: true`; with none, `{ off: true, grants: [] }` after that one search. `revokeGrant()` is allowed (with no file: `agent_access_off`). `GoogleStore.writeGrants` refuses to make the file when off; `readGrants` and the new `grantsExist()` are allowed. `drive-store.mjs` loads `agent-grants.mjs` only by a dynamic import, when access is on or the file exists.
-- `data/storage.json`: every app data file, spreadsheet, Drive file and browser entry the API writes in live mode, and the browser keys this site's own pages keep (`health.balance.v1`, `hc.view.<id>`, `health.layout.v1`, `health.mapping.v1`), with its name pattern, whether it is clear or sealed, whether it holds answers, when it is made, what turns it on and, in the browser, which file writes it (`by`). Tests keep it in step with `storeFiles(prefix)`, with every storage key and IndexedDB database the code reads or writes, and with the store's title functions (`answersTitle`, `painsTitle`, `sheetTitle`, now exported). docs/api-guide.md has the same list as tables ("What the API writes in your Drive").
-- For page glue (site/js/api.mjs, outside this folder): agent-grants.mjs and qr.mjs are no longer re-exported; `loadAgentGrants()` and `loadQr()` load them on demand, never preloaded.
-- import-csv.mjs (cl-1.health.metrics): rows of a file are de-duplicated by the date as written in the file (year, month and day), not by the day of a local Date, so no time zone can merge two written dates (in Pacific/Apia, 2011-12-30 was skipped and a local Date of it is the 31st). Rows are still compared with entries already saved by those entries' local day; in a zone that skipped a day, a written date of the skipped day can still match a saved entry of the next day with the same value.
-- import-csv.mjs (review HC68-3): a time written with its zone (Z or an offset) is also de-duplicated by its exact instant, so one moment written with two offsets (2026-01-03T23:30-05:00 and 2026-01-04T04:30Z, same value) is one entry. A date alone or a local time is still compared by its written day only.
+Fifth release of the health check API. Agent access is off by default (config.agentAccess, exactly true to turn on): with it off no grant can be made, the data key's bytes are never read, the grants file is never created, an existing grants file is still listed and revocable, and agent-grants.mjs and qr.mjs load only when needed. data/storage.json lists every app-data file, spreadsheet, Drive file and browser store the API and pages use, with what turns each on (a test keeps it complete). CSV import de-duplicates by the date as written and by the exact instant for zoned times. Reviewed by cl-1.google.dev gen 6 (HC68 closed); attested by cl-1.security.semgrep, ceae0f9..e27c723.
+
+## Files
+
+- changed: `config.js`
+- changed: `drive-store.mjs`
+- changed: `import-csv.mjs`
+- changed: `site-config.mjs`
+- changed: `store.mjs`
+- added: `data/storage.json`
