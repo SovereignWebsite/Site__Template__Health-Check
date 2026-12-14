@@ -1,12 +1,43 @@
-# v0.7: in progress
+# v0.7, after v0.6
 
-Started 2026-12-14 as a byte copy of v0.6. Not released: no manifest.json yet, and its files may still change. The site runs it through /api/latest/. Pin v0.6 for code that must not change.
+Released 2026-12-14. Every file's bytes, sha256 and SRI hash are in ../manifest.json. This folder never changes: a fix is a new version.
 
-## What changed so far
+## What changed
 
-- G17 v0.11.0 in place of v0.10.0 (Site__Tool__Google__Appdata 9a022cd, site/api/v0/v0.11/v0.11.0/), byte for byte in `g17/v0.11.0/`; `g17/v0.10.0/` removed from this version (v0.3 to v0.6 keep it). Only `token.mjs` and `index.mjs` differ from v0.10.0. `store.mjs` imports it and `verify-release.mjs` pins its manifest (sha256 `c029d0f1f454f5e01cc9587c67624791a80a8caa2195e43f5d05532b7693d777`).
-- Review HC72-1 fixed: G17 v0.11.0 removes the kept sign-in on a failure path only while it is still the entry that session read or wrote, so the late failure of a timed-out resume no longer clears a newer sign-in.
-- Abortable resume: `resumeWithin` makes an `AbortController` per call, passes `{ signal }` to `resumeFn` and aborts it when the time runs out (a `resumeFn` that ignores it behaves as in v0.6; `onLate` stays). `drive.resume({ signal })` and `store.resume({ signal })` pass it to G17's `resume({ signal })`: once aborted they resolve `null` at once, remove nothing and leave the store free for the next step.
-- `data/storage.json`: the G17 entries name `g17/v0.11.0/`.
-- G17 v0.11.0's `loadGis()` change (waiting on an existing Google sign-in script tag) does not reach the site: the site loads that script with its own `gis.mjs`, unchanged, and never calls G17's `loadGis()`.
-- Outside the API, with this version: the visit calls `resumeWithin(opts => drive.resume(opts), ...)` and reuses the same store after a time-out once its aborted resume has settled (within a second; otherwise a new store, as before). End session also clears the visit timeline (`health.timeline.v1`, review HC88-1) and keeps its off switch (`health.timeline.off`).
+G17 v0.11.0 (HC72-1 fixed: a late failed resume no longer removes a newer kept sign-in); resumeWithin aborts its signal on timeout and drive.resume/store.resume pass { signal }, an aborted resume clears nothing; storage list names v0.11.0's files. With page glue from the same commits: End session clears the visit timeline (HC88-1), the rehearsal's agent access follows the site, the family-profile test passes in live, rehearsal and example. Reviewed by cl-1.google.dev gen 6; attested by cl-1.security.semgrep, 902f427..1e5a136.
+
+## Files
+
+- changed: `config.js`
+- changed: `data/storage.json`
+- changed: `device.mjs`
+- changed: `drive-store.mjs`
+- changed: `resume-within.mjs`
+- changed: `store.mjs`
+- changed: `verify-release.mjs`
+- added: `g17/v0.11.0/README.md`
+- added: `g17/v0.11.0/appdata.mjs`
+- added: `g17/v0.11.0/errors.mjs`
+- added: `g17/v0.11.0/gmail.mjs`
+- added: `g17/v0.11.0/identity.mjs`
+- added: `g17/v0.11.0/index.mjs`
+- added: `g17/v0.11.0/keystore.mjs`
+- added: `g17/v0.11.0/manifest.json`
+- added: `g17/v0.11.0/notes/release.md`
+- added: `g17/v0.11.0/notes/security.md`
+- added: `g17/v0.11.0/sheets.mjs`
+- added: `g17/v0.11.0/tabseal.mjs`
+- added: `g17/v0.11.0/token.mjs`
+- removed: `g17/v0.10.0/README.md`
+- removed: `g17/v0.10.0/appdata.mjs`
+- removed: `g17/v0.10.0/errors.mjs`
+- removed: `g17/v0.10.0/gmail.mjs`
+- removed: `g17/v0.10.0/identity.mjs`
+- removed: `g17/v0.10.0/index.mjs`
+- removed: `g17/v0.10.0/keystore.mjs`
+- removed: `g17/v0.10.0/manifest.json`
+- removed: `g17/v0.10.0/notes/release.md`
+- removed: `g17/v0.10.0/notes/security.md`
+- removed: `g17/v0.10.0/sheets.mjs`
+- removed: `g17/v0.10.0/tabseal.mjs`
+- removed: `g17/v0.10.0/token.mjs`
