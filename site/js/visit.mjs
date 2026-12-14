@@ -23,6 +23,7 @@ import { mountBody } from './visit-body.mjs';
 import { kindsFor } from './api.mjs';
 import { createEntryLog, memorySheet, latest, fromCheck, ENTRY_SHEET, ENTRY_QUESTIONS } from './api.mjs';
 import { saveStatus, changeLog } from './entry-view.mjs';
+import { loadingCard } from './visit-loading.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
 // check (api.mjs never imports G17 statically).
 const { createDriveStore } = await loadDriveStore();
@@ -39,6 +40,8 @@ function digitalMeEnabled(doc, live) {
 const bodyHooks = new WeakMap();
 // Each mounted visit's change log, by its document: the tests save what is queued before a test ends.
 export const visitLogs = new WeakMap();
+// The change log each window saves when it closes (one set of listeners per window, even when the visit mounts again).
+const unloadLogs = new WeakMap();
 export function mountVisit(doc, questions, live = false) {
   const screen = doc.getElementById('screen');
   const steps = doc.getElementById('steps');
@@ -73,11 +76,10 @@ export function mountVisit(doc, questions, live = false) {
   });
   const freshDesk = () => ({ area:'right_knee', kind:'pain', view:'Front', samples:!live && params.get('story') === 'sample' });
   let deskState = freshDesk();
+  // The latest rating of an area and symptom: from saved checks and every entry since (B14).
   function previousRating(area,kind) {
-    for (const row of rows.slice().reverse()) {
-      const rating = savedPains[row.id]?.find(p => p.area === area && p.kind === kind);
-      if (rating) return {level:rating.level,at:row.savedAt};
-    }
+    const rating = folded().pains.find(p => p.area === area && p.kind === kind);
+    if (rating) return { level: rating.level, at: rating.at };
   }
   const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk,
     previous, previousRating, unified: useDesk, onQuestion, onChange: painsChanged });
@@ -89,6 +91,24 @@ export function mountVisit(doc, questions, live = false) {
   const entryLog = createEntryLog({ questions, map: () => body.map, label: live ? visitLabel : SYNTHETIC_LABEL });
   if (!live) entryLog.attach(memorySheet());
   visitLogs.set(doc, entryLog);
+  // Closing the tab (review HC54-2): a change still waiting for the pause, or in an append in flight, would be lost. The
+  // log is saved at once when the page is hidden or closed, and while anything is waiting the browser asks before leaving.
+  const win = doc.defaultView;
+  if (win?.addEventListener) {
+    if (!unloadLogs.has(win)) {
+      const flush = () => { const log = unloadLogs.get(win)?.log; if (log?.pending) log.flush().catch?.(() => {}); };
+      win.addEventListener('pagehide', flush);
+      doc.addEventListener?.('visibilitychange', () => { if (doc.visibilityState === 'hidden') flush(); });
+      win.addEventListener('beforeunload', e => {
+        // The rehearsal keeps nothing past the tab, as its banner says: no question there.
+        const { log, live: google } = unloadLogs.get(win) || {};
+        if (!google || !log || !(log.pending || log.flushing)) return;
+        e.preventDefault();
+        e.returnValue = '';
+      });
+    }
+    unloadLogs.set(win, { log: entryLog, live });
+  }
   let entryOwner = null, entriesFailed = false;
   // The Drive sheet, through one gate: an append waits while a button's Google operation runs (the drive store does one
   // at a time), and run() waits for an append in flight.
@@ -106,7 +126,9 @@ export function mountVisit(doc, questions, live = false) {
   // The latest value of everything: saved checks, read as entries when the log has none for them, then every entry.
   // exclude: a check just saved, whose answers are being recorded now.
   function folded(exclude) {
-    const logged = entryLog.list();
+    // A check the person deleted (My data or History) no longer counts: its entries stay in the log, which only ever
+    // appends, but its values are not the latest any more. Only once the checks have been read.
+    const logged = entryLog.list().filter(e => !(historyReady && e.source === 'check' && e.checkId && !rows.some(r => r.id === e.checkId)));
     const inLog = new Set(logged.filter(e => e.source === 'check').map(e => e.checkId));
     const derived = rows.filter(r => r.id !== exclude && !inLog.has(r.id)).flatMap(r => fromCheck(r, savedPains[r.id] || []));
     return latest([...derived, ...logged.filter(e => !(exclude && e.checkId === exclude))]);
@@ -116,10 +138,11 @@ export function mountVisit(doc, questions, live = false) {
     try { return entryLog.record(entry); } catch { return null; } // an entry the log refuses is not a change it keeps
   }
   // One answer the person changed (a value the question accepts, and not the value it already has).
-  function answerChanged(q, value, source = 'edit') {
+  // confirm: the same value given again counts when the one held is old enough for Review to ask again (it is dated now).
+  function answerChanged(q, value, source = 'edit', confirm = false) {
     if (value === undefined || value === null || !validateAnswers([q], { [q.id]: value }).ok) return;
-    const before = folded().answers[q.id]?.value ?? null;
-    if (before === value) return;
+    const was = folded().answers[q.id], before = was?.value ?? null;
+    if (before === value && !(confirm && isStale(was.at))) return;
     remember({ kind: 'answer', target: q.id, value, previous: before, source });
   }
   // A rating on Digital Me: each area and symptom whose level changed, or that was cleared. The last one can be undone.
@@ -195,7 +218,11 @@ export function mountVisit(doc, questions, live = false) {
   // R10-06: once a question is on screen the check has started, so the map no longer asks the patient to start one.
   let asking = false;
   const idleText = () => asking ? 'Answer a question to see it change.' : 'Start a check and watch it change as you answer.';
+  // Review draws where the person is now (Dinis, 14 Dec 2026: "my digital me should represent where I am now"): the
+  // latest value of every answer and rating, with the draft over them. Tapping an area there shows its answers and rating.
+  let latestView = false;
   const drawBody = () => bodyView ? body.show(bodyView.answers, bodyView.text, false, savedPains[bodyView.id]) :
+    latestView ? body.show({ ...latestAnswers(), ...answers }, 'Where you are now: your latest answers and ratings.', true, undefined, folded().pains) :
     body.show(answers, Object.keys(answers).length ? 'From your answers in this check, as you go.' : idleText(), true);
   // One set of listeners per screen element, even when End and clear mounts the visit again.
   if (!bodyHooks.has(screen)) {
@@ -256,9 +283,14 @@ export function mountVisit(doc, questions, live = false) {
   // Keep one live region outside the inert form. Each change names an operation we are
   // actually waiting for. Never put account details, values or a guessed percentage here.
   let progress;
-  function stage(label, hint) {
-    progress = h('span', { class: 'visit-progress' }, h('strong', {}, label),
-      hint && h('span', {}, hint));
+  // at: the step of opening a person's data (OPEN_STEPS) this is. On the first screen after sign-in (the welcome
+  // layout) it is the full loading card (visit-loading.mjs); elsewhere one line, with its step.
+  const OPEN_STEPS = ['Connecting to Google Drive', 'Opening saved checks', 'Loading body map entries', 'Loading your change log'];
+  function stage(label, hint, at) {
+    const step = Number.isInteger(at);
+    progress = step && layout?.classList.contains('welcome') ? loadingCard(doc, { steps: OPEN_STEPS, at, label, hint }) :
+      h('span', { class: 'visit-progress' }, h('strong', {}, (step ? 'Step ' + (at + 1) + ' of ' + OPEN_STEPS.length + ' · ' : '') + label),
+        hint && h('span', {}, hint));
     status.replaceChildren(progress);
   }
   let waitingForSave = false;
@@ -351,6 +383,7 @@ export function mountVisit(doc, questions, live = false) {
     asking = tab === 0 && (kicker.startsWith('Section') || kicker.startsWith('New check  /  short'));
     screen.replaceChildren(...(heading ? [p(kicker, 'eyebrow'), h('h2', {}, heading)] : []), ...content.flat().filter(Boolean));
     bodyView = null;
+    latestView = false;
     drawBody();
   }
   // A saved check draws only its own stored answers and symptom entries.
@@ -629,22 +662,7 @@ export function mountVisit(doc, questions, live = false) {
       selected.clear();
       if (done) answerChanged(q, value);
     };
-    const control = q => {
-      if (q.type === 'number') return h('label', { class: 'q' }, q.text,
-        h('span', { class: 'hint' }, rangeHint(q)),
-        input('number', { min: q.min, max: q.max, step: q.step, name: q.id, value: answers[q.id] ?? '',
-          oninput: e => change(q, e.target.value === '' ? undefined : Number(e.target.value), false),
-          onchange: e => change(q, e.target.value === '' ? undefined : Number(e.target.value)) }));
-      const choices = q.type === 'scale' ? Array.from({ length: q.max - q.min + 1 }, (_, n) => {
-        const value = q.min + n;
-        return { value, label: String(value) };
-      }) : q.type === 'choice' ? q.options : [{ value: true, label: 'Yes' }, { value: false, label: 'No' }];
-      return h('fieldset', { class: 'q' }, h('legend', {}, q.text),
-        q.labels && p('1 = ' + q.labels.min + ' · ' + q.max + ' = ' + q.labels.max, 'hint'),
-        box('choices', choices.map(o => h('label', {}, input('radio', {
-          name: q.id, value: o.value + '', checked: answers[q.id] === o.value, onchange: () => change(q, o.value),
-        }), h('span', {}, o.label)))));
-    };
+    const control = q => answerControl(q, answers[q.id], v => change(q, v), v => change(q, v, false));
     const asked = q => {
       const reason = list !== groups && body.reason(q.id);
       if (!reason) return null;
@@ -731,34 +749,118 @@ export function mountVisit(doc, questions, live = false) {
           body.pains.map(e => p((body.map?.areas.find(a=>a.id===e.area)?.label || e.area) + ' · ' +
             ({pain:'Pain',stiff:'Stiffness',weak:'Weakness'}[e.kind]) + ' · ' + e.level + '/10')));
   }
-  function review() {
-    const issue = validateAnswers(questions, answers).errors[0];
-    if (issue) {
-      const missing = new Set(validateAnswers(questions, answers).errors.map(e => e.id));
-      const last = rows.at(-1), known = folded().answers;
-      const answer = q => box('answer review-entry', h('div', {}, q.text,
-        known[q.id] != null && p('Last saved · ' + formatValue(q, known[q.id].value), 'hint')),
-        h('strong', {}, missing.has(q.id) ? (answers[q.id] == null ? 'Unanswered' : 'Check value') : formatValue(q,answers[q.id])),
-        quiet(missing.has(q.id) ? 'Answer' : 'Edit', () => singleQuestion(q.id)));
-      show(1, 'Draft · ' + (questions.length - missing.size) + ' of ' + questions.length, 'Review your check',
-        p('You can review or change any answer now. All ' + questions.length + ' are needed to save a new check.', 'lede'),
-        last && p('Previous answers are from ' + checkDate(last.savedAt) + '. Your new ratings stay separate.', 'note'),
-        actions(Object.keys(known).length > 0 && btn('Update from last check', usePrevious),
-          alt('Next unanswered question', () => singleQuestion(issue.id)), alt('Digital Me dashboard', start)),
-        draftRatings(),
-        title('Still to answer · ' + missing.size), questions.filter(q=>missing.has(q.id)).map(answer),
-        missing.size < questions.length && title('Answered'), questions.filter(q=>!missing.has(q.id)).map(answer));
-      return;
+  // The control for one answer, the same in the questionnaire, Review and Change one value: a number field, or a row of
+  // choices. pick(value) when an answer is complete (a choice, or a number on change); typing(value) as a number is typed.
+  // value: the answer to show as chosen (undefined: none).
+  function answerControl(q, value, pick, typing) {
+    const num = e => e.target.value === '' ? undefined : Number(e.target.value);
+    if (q.type === 'number') {
+      const field = { min: q.min, max: q.max, step: q.step, name: q.id, value: value ?? '', onchange: e => pick(num(e)) };
+      if (typing) field.oninput = e => typing(num(e));
+      return h('label', { class: 'q' }, q.text, h('span', { class: 'hint' }, rangeHint(q)), input('number', field));
     }
-    const saved = pending && rows.find(row => row.id === pending.id);
-    if (saved) return savedCheck(saved);
-    show(1, 'Completed  /  18 of 18', 'Review your check',
-      draftRatings(),
-      digitalAction(1, [{ answers }], review),
-      p('Check each answer before saving. All 18 values will be encrypted in ' +
-        (live ? 'your private Google spreadsheet.' : 'a simulated spreadsheet in this tab.') + ' Sharing comes later.', 'lede'),
-      actions(btn('Save encrypted check', save), alt('Edit answers', () => { quick = false; question(0); })),
-      details({ answers }, true), actions(btn('Save encrypted check', save)));
+    const choices = q.type === 'scale' ? Array.from({ length: q.max - q.min + 1 }, (_, n) => ({ value: q.min + n, label: String(q.min + n) }))
+      : q.type === 'choice' ? q.options : [{ value: true, label: 'Yes' }, { value: false, label: 'No' }];
+    return h('fieldset', { class: 'q' }, h('legend', {}, q.text),
+      q.labels && p(q.min + ' = ' + q.labels.min + ' · ' + q.max + ' = ' + q.labels.max, 'hint'),
+      box('choices', choices.map(o => h('label', {}, input('radio', {
+        name: q.id, value: o.value + '', checked: value === o.value, onchange: () => pick(o.value),
+      }), h('span', {}, o.label)))));
+  }
+  // Review (Dinis, 14 Dec 2026: "here I should have questions that I have not answered ... not answering the whole lot
+  // in one go ... when I click answer, I should show here"). It asks only what is missing: each question with no latest
+  // value (saved checks and every entry since, B14), or whose latest value is more than STALE_DAYS old, answered in its
+  // own row and saved at once as an entry. The others fold into "Your answers", with the latest value, its date and an
+  // inline Change. Saving all 18 as a check stays on offer and is no longer needed to keep an answer.
+  // STALE_DAYS is this template's own choice, for asking again; it is not a clinical interval.
+  const STALE_DAYS = 28;
+  const isStale = at => Number.isFinite(Date.parse(at)) && Date.now() - Date.parse(at) > STALE_DAYS * 864e5;
+  // Each question with what is known now: the draft's answer when it is not yet an entry (sample answers, a profile),
+  // otherwise the latest value and when it was given.
+  function reviewItems() {
+    const known = folded().answers;
+    return questions.map(q => {
+      const k = known[q.id], d = answers[q.id];
+      const inDraft = d !== undefined && d !== null && validateAnswers([q], { [q.id]: d }).ok;
+      const draftOnly = inDraft && (!k || k.value !== d);
+      const value = inDraft ? d : k?.value;
+      const has = value !== undefined && value !== null;
+      return { q, value, at: draftOnly ? null : k?.at ?? null, draftOnly, has, stale: has && !draftOnly && isStale(k.at) };
+    });
+  }
+  // A check of every latest value: only when each question has one and they differ from the last check (or there are
+  // new ratings), so the same values are not saved twice.
+  function saveLatest() {
+    const items = reviewItems();
+    if (!items.every(i => i.has)) return review();
+    answers = Object.fromEntries(items.map(i => [i.q.id, i.value]));
+    // A back-dated profile (Test data) keeps its date while its answers are the ones being saved.
+    if (pending && (rows.some(r => r.id === pending.id) || questions.some(q => pending.answers[q.id] !== answers[q.id]))) pending = null;
+    return save();
+  }
+  function review() {
+    const open = new Set();
+    let answersOpen = null;
+    const slot = box('review-body');
+    const keep = live ? 'saved as an encrypted entry in your Drive' : 'kept as an entry in this tab';
+    function answerHere(q, v) {
+      if (v === undefined) return;
+      if (!validateAnswers([q], { [q.id]: v }).ok) return alertUser(q.text + ' Please give a value ' + rangeHint(q) + '.');
+      answers[q.id] = v;
+      pending = current = null;
+      selected.clear();
+      draftBegun = true;
+      answerChanged(q, v, 'edit', true);
+      open.delete(q.id);
+      paint(q.id);
+      status.textContent = 'Recorded · ' + q.text + ' ' + formatValue(q, v) + '.';
+    }
+    function paint(after) {
+      const items = reviewItems();
+      const ask = items.filter(i => !i.has || i.stale), done = items.filter(i => i.has && !i.stale);
+      const missing = items.filter(i => !i.has).length;
+      const last = rows.at(-1);
+      const changed = body.pains.length > 0 || !last || items.some(i => last.answers?.[i.q.id] !== i.value);
+      if (answersOpen === null) answersOpen = ask.length === 0;
+      const askRows = ask.map(({ q, value, at, stale }) => h('div', { class: 'review-ask', tabindex: '-1', 'data-question': q.id },
+        stale && p('Last given · ' + formatValue(q, value) + ' · ' + checkDate(at) + '. That was more than four weeks ago: choose an answer to confirm or change it.', 'hint'),
+        answerControl(q, undefined, v => answerHere(q, v))));
+      const doneRow = ({ q, value, at, draftOnly }) => {
+        const change = h('button', { type: 'button', class: 'quiet', 'aria-expanded': String(open.has(q.id)), 'aria-label': (open.has(q.id) ? 'Close: ' : 'Change: ') + q.text,
+          onclick: () => { open.has(q.id) ? open.delete(q.id) : open.add(q.id); paint(); } }, open.has(q.id) ? 'Close' : 'Change');
+        return [box('answer review-done', h('div', {}, q.text,
+          p(draftOnly ? 'In this draft · kept when you save the check' : 'Latest · ' + checkDate(at), 'hint')),
+          h('div', { class: 'review-value' }, h('strong', {}, formatValue(q, value)), change)),
+          open.has(q.id) && box('review-change', answerControl(q, value, v => answerHere(q, v)))];
+      };
+      const answersBox = done.length > 0 && h('details', { class: 'review-answers', open: answersOpen,
+        ontoggle: e => { answersOpen = e.target.open; } },
+        h('summary', {}, 'Your answers · ' + done.length), done.map(doneRow));
+      const saveBox = missing ? p('A full check keeps all ' + questions.length + ' answers together, so it needs the ' + missing +
+          ' still unanswered. You do not need one to keep an answer: each is ' + keep + ' as soon as you choose it.', 'note') :
+        changed ? box('review-save',
+          p('Every question has an answer. Save them together as one encrypted check' + (body.pains.length ? ', with your new body ratings,' : '') +
+            ' to compare them side by side in History. You do not need to: each answer is already ' + keep + '.', 'note'),
+          actions(btn('Save encrypted check', saveLatest), digitalAction(1, [{ answers: Object.fromEntries(items.map(i => [i.q.id, i.value])) }], review))) :
+        p('Your latest check, ' + checkDate(last.savedAt) + ', already holds these answers: nothing new to save as a check.', 'note');
+      slot.replaceChildren(...[
+        draftRatings(),
+        h('h3', { id: 'review-ask' }, ask.length ? 'To answer · ' + ask.length : 'Nothing to answer'),
+        ask.length ? askRows : p('Every question has an answer from the last ' + STALE_DAYS + ' days. Change any of them below.', 'hint'),
+        answersBox, saveBox].flat().filter(Boolean));
+      if (after) {
+        const next = askRows.find(r => questions.findIndex(q => q.id === r.getAttribute?.('data-question')) > questions.findIndex(q => q.id === after)) || askRows[0];
+        next?.focus?.({ preventScroll: true });
+        next?.scrollIntoView?.({ block: 'nearest' });
+      }
+      drawBody();
+    }
+    show(1, 'Review', 'Review your answers',
+      p('Only questions with no answer yet, or an answer more than four weeks old, are asked here. Answer in the row: it is ' +
+        keep + ' at once. Your other answers are folded below; change any of them the same way.', 'lede'),
+      saving(), actions(alt('Digital Me dashboard', start)), slot);
+    latestView = true;
+    paint();
   }
 
   function onOrigin() {
@@ -902,7 +1004,14 @@ export function mountVisit(doc, questions, live = false) {
       actions(alt('Refresh stored data', inspect), btn('Open history', history),
         removeOlderButton()),
       renderInspector(doc, snapshot, { questions, responses: rows, live, events }),
-      ...sheetActions(snapshot));
+      ...sheetActions(snapshot),
+      // Delete one check, or several (Dinis, 14 Dec 2026), never everything at once; and why the change log has no delete.
+      h('section', { class: 'data-delete', 'aria-labelledby': 'data-delete' },
+        h('h3', { id: 'data-delete' }, 'Delete a check'),
+        p(rows.length ? 'Choose one or more saved checks to delete, for example test checks. You confirm each by its date first; the others stay as they are.' :
+          'No saved checks to delete.'),
+        rows.length > 0 && actions(alt('Choose checks to delete', () => chooseDelete(inspect))),
+        p('Your change log (every answer and rating you changed) has no delete: it only ever adds entries, so you can always see what changed and when. To correct a value, change it, or use Undo in History: the correction is a new entry.', 'hint')));
   }
   async function connectDrive(next) {
     if (granted) return next();
@@ -915,7 +1024,7 @@ export function mountVisit(doc, questions, live = false) {
       return next();
     }
     if (!owner || !drive) return login();
-    stage('Connecting to Google Drive…', drive.driveGranted ? 'Looking for your saved checks.' : 'Confirm access in the Google window if asked.');
+    stage('Connecting to Google Drive…', drive.driveGranted ? 'Looking for your saved checks.' : 'Confirm access in the Google window if asked.', 0);
     // From the click, with nothing awaited before it (Safari): grantDrive() asks for the token first when none is held.
     try {
       ({ exists, legacy } = await drive.grantDrive());
@@ -956,19 +1065,35 @@ export function mountVisit(doc, questions, live = false) {
         return displayHistory();
       }, 'danger'), alt('Cancel', history)));
   }
-  // Delete whole checks the person chooses (Dinis, 13 Dec 2026), for example earlier test checks once real ones exist.
-  // Their entries for where it hurts go with them; every other check is read back unchanged (drive.removeChecks).
-  async function chooseDelete() {
+  // Delete whole checks the person chooses (Dinis, 13 Dec 2026), for example earlier test checks once real ones exist;
+  // from History or My data (Dinis, 14 Dec 2026: "I want to delete a specific one ... where is that thing to delete?").
+  // Only the ticked checks go, with their entries for where it hurts; every other check is read back unchanged
+  // (drive.removeChecks). The change log is not touched: it only ever appends. back: the page to return to.
+  async function chooseDelete(back = displayHistory) {
     await refresh();
-    const boxes = rows.slice().reverse().map(r => [r, input('checkbox', { 'aria-label': 'Delete the check of ' + checkDate(r.savedAt) })]);
     const confirm = input('checkbox');
-    show(2, 'Delete checks', 'Which checks should go?',
-      p('Tick the checks to delete. They are removed from your ' + PRODUCT + ' spreadsheet' + (live ? ' in Drive' : ' (simulated)') +
+    const named = h('p', { class: 'note', 'aria-live': 'polite' }, 'No check ticked yet.');
+    const confirmText = h('span', {}, 'I understand the ticked checks will be deleted.');
+    const ticked = () => boxes.filter(([, b]) => b.checked).map(([r]) => r);
+    // The confirmation names each ticked check by its date; changing the ticks asks for it again.
+    const name = () => {
+      const list = ticked().map(r => checkDate(r.savedAt));
+      confirm.checked = false;
+      named.textContent = list.length ? 'Ticked: ' + list.join('; ') + '.' : 'No check ticked yet.';
+      confirmText.textContent = list.length ? 'I understand ' + (list.length === 1 ? 'the check of ' + list[0] + ' will be deleted.' :
+        'these ' + list.length + ' checks will be deleted: ' + list.join('; ') + '.') : 'I understand the ticked checks will be deleted.';
+    };
+    const boxes = rows.slice().reverse().map(r => [r, input('checkbox', { 'aria-label': 'Delete the check of ' + checkDate(r.savedAt), onchange: name })]);
+    show(back === inspect ? 4 : 2, 'Delete checks', 'Which checks should go?',
+      p('Tick only the checks to delete, for example test checks. They are removed from your ' + PRODUCT + ' spreadsheet' + (live ? ' in Drive' : ' (simulated)') +
         ', with their entries for where it hurts. Your other checks are not touched.', 'lede'),
+      p('Your change log is kept: it only ever adds entries, and nothing here deletes one. A deleted check\'s answers stop counting as your latest values. To correct a value, change it: the correction is a new entry.', 'note'),
       boxes.map(([r, box]) => h('label', { class: 'tick row' }, box, when(r.savedAt, checkSummary(r.answers, r.locked)))),
-      tick(confirm, 'I understand the ticked checks will be deleted. Google Sheets keeps a version history for a time (File, Version history).'),
+      named,
+      tick(confirm, confirmText),
+      p('Google Sheets keeps a version history for a time (File, Version history).', 'hint'),
       actions(btn('Delete ticked checks', async () => {
-        const ids = boxes.filter(([, box]) => box.checked).map(([r]) => r.id);
+        const chosen = ticked(), ids = chosen.map(r => r.id);
         if (!ids.length) return alertUser('Tick at least one check to delete.');
         if (!confirm.checked) return alertUser('Tick the box to confirm first.');
         confirm.checked = false;
@@ -978,8 +1103,10 @@ export function mountVisit(doc, questions, live = false) {
         savedPains = rows.length && drive.pains ? await drive.pains() : {};
         historyReady = true;
         record('Deleted ' + removed + ' ' + (removed === 1 ? 'check' : 'checks') + ' and their entries for where it hurts, then read back the rest.');
-        return displayHistory();
-      }, 'danger'), alt('Cancel', history)));
+        await back();
+        alertUser('Deleted ' + (chosen.length === 1 ? 'the check of ' + checkDate(chosen[0].savedAt) : chosen.length + ' checks') + '. ' +
+          rows.length + ' ' + (rows.length === 1 ? 'check is' : 'checks are') + ' kept.');
+      }, 'danger'), alt('Cancel', back)));
   }
   // "What we know about you" (Dinis, 13 Dec 2026, plan item B4): after sign-in the person sees their data at once,
   // the latest value of every answer with its date and what it was before, and can change one value without answering
@@ -1034,16 +1161,7 @@ export function mountVisit(doc, questions, live = false) {
       status.textContent = '';
       answerChanged(q, v);
     };
-    const control = q.type === 'number'
-      ? h('label', { class: 'q' }, q.text, h('span', { class: 'hint' }, rangeHint(q)),
-        input('number', { min: q.min, max: q.max, step: q.step, name: q.id, value: value ?? '',
-          onchange: e => pick(e.target.value === '' ? undefined : Number(e.target.value)) }))
-      : h('fieldset', { class: 'q' }, h('legend', {}, q.text),
-        q.labels && p(q.min + ' = ' + q.labels.min + ' · ' + q.max + ' = ' + q.labels.max, 'hint'),
-        box('choices', (q.type === 'scale' ? Array.from({ length: q.max - q.min + 1 }, (_, n) => ({ value: q.min + n, label: String(q.min + n) }))
-          : q.type === 'choice' ? q.options : [{ value: true, label: 'Yes' }, { value: false, label: 'No' }])
-          .map(o => h('label', {}, input('radio', { name: q.id, value: o.value + '', checked: value === o.value, onchange: () => pick(o.value) }),
-            h('span', {}, o.label)))));
+    const control = answerControl(q, value, pick);
     show(1, 'Your data  /  Change one value', q.section,
       p((was ? 'Now: ' + formatValue(q, was.value) + ', from ' + longDate(was.at) + '. ' : '') +
         'Your change is saved as soon as you choose it, as an entry in your change log. Every other value stays as it is.', 'lede'),
@@ -1060,10 +1178,10 @@ export function mountVisit(doc, questions, live = false) {
   }
   async function refresh() {
     lockRows();
-    if (live) stage('Opening saved checks…', 'Reading and decrypting your answers in this tab.');
+    if (live) stage('Opening saved checks…', 'Reading and decrypting your answers in this tab.', 1);
     setRows(await drive.history());
     record('Read ' + rows.length + ' saved checks for this account.' + (olderRows.length ? ' ' + olderRows.length + ' older checks are locked (older format).' : ''));
-    if (live && rows.length && drive.pains) stage('Loading body map entries…', 'Matching past ratings to saved checks.');
+    if (live && rows.length && drive.pains) stage('Loading body map entries…', 'Matching past ratings to saved checks.', 2);
     savedPains = rows.length && drive.pains ? await drive.pains() : {};
     historyReady = true;
     await loadEntries();
@@ -1073,7 +1191,7 @@ export function mountVisit(doc, questions, live = false) {
   async function loadEntries() {
     attachEntries();
     if (!entryLog.attached) return;
-    if (live) stage('Loading your change log…', 'Reading and decrypting every saved change in this tab.');
+    if (live) stage('Loading your change log…', 'Reading and decrypting every saved change in this tab.', 3);
     try {
       await entryLog.load();
       entriesFailed = false;
@@ -1171,7 +1289,7 @@ export function mountVisit(doc, questions, live = false) {
       actions(btn('New check', () => freshStart(() => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); })),
         Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)),
       removeOlderButton() && actions(removeOlderButton()),
-      rows.length > 0 && actions(alt('Delete checks', chooseDelete)));
+      rows.length > 0 && actions(alt('Delete checks', () => chooseDelete(displayHistory))));
     if (rows.length) bodyFrom(rows.at(-1), 'From your latest saved check, ' + checkDate(rows.at(-1).savedAt) + '.');
   }
 
@@ -1203,11 +1321,28 @@ export function mountVisit(doc, questions, live = false) {
     if (!current && granted && !historyReady) return refresh().then(selectReport);
     return selectReport();
   }
+  // What sharing does, in plain words, before anything is chosen (Dinis, 14 Dec 2026: "it looks like you're actually
+  // going to share with another Gmail account. So we need to explain better what we actually are sharing"). Only what
+  // the code does: report-file.mjs shareSnapshot creates one text file in the person's Drive and gives the typed
+  // address a reader permission on it, with no notification email; revokeShare removes that permission only.
+  function shareExplained() {
+    return h('details', { class: 'record-guide share-explained', open: true },
+      h('summary', {}, 'What happens when you share'),
+      h('ul', {},
+        h('li', {}, 'A new, readable text file is created in ' + (live ? 'your own Google Drive (My Drive), named like “Synthetic Health Check ' + new Date().toISOString().slice(0, 10) + '.txt”.' :
+          'the simulated Drive in this tab. In the Google visit it is a file in your own Drive.')),
+        h('li', {}, 'It lists only the answers you tick from this check. Its last line is a link to this site’s doctor view; the link itself carries those answers and, unless you untick them on the next screen, the same questions from your earlier checks and this check’s ratings for where it hurts.'),
+        h('li', {}, 'The Google account you type gets read access to that one file, as a Drive reader. It does not get your private spreadsheet, your key, your other answers or your Google account.'),
+        h('li', {}, 'No email is sent. You copy the link and give it to the reader yourself.'),
+        h('li', {}, 'The reader can download or copy the file. Revoking access later stops them opening it, but cannot recall a copy they already made. The file stays in your Drive until you delete it there.')),
+      h('a', { href: '../privacy/' }, 'Privacy and access'));
+  }
   function selectReport() {
     if (!current) {
       show(3, 'Reports', 'Choose a saved check',
         p(rows.length ? 'Choose a check to preview. Nothing is shared until you confirm access.' :
           'Save a check or open one from history to select answers for a separate report.'),
+        rows.length > 0 && shareExplained(),
         rows.slice().reverse().map((r,i) => box('row', when(r.savedAt,checkSummary(r.answers,r.locked)),
           btn('Choose check ' + (rows.length-i), () => { current = r; selected.clear(); selectReport(); }))),
         actions(alt('Open history', history), alt('Review answers', review)));
@@ -1223,15 +1358,29 @@ export function mountVisit(doc, questions, live = false) {
       problem.hidden = false;
       if (field) { to.setAttribute('aria-invalid', 'true'); to.focus?.(); }
     };
+    // Every answer in one tick (Dinis, 14 Dec 2026: "I should be able to click on all of them to share all of it, a
+    // checkbox"). It follows the ticks below: ticked when all are, part-ticked when some are.
+    const ticks = [];
+    const all = input('checkbox', { name: 'all-answers', checked: selected.size === questions.length,
+      onchange: e => {
+        for (const [q, box] of ticks) { box.checked = e.target.checked; e.target.checked ? selected.add(q.id) : selected.delete(q.id); }
+        all.indeterminate = false;
+      } });
+    const sync = () => { all.checked = selected.size === questions.length; all.indeterminate = selected.size > 0 && !all.checked; };
+    const answerTick = q => {
+      const box = input('checkbox', { name: q.id, checked: selected.has(q.id),
+        onchange: e => { e.target.checked ? selected.add(q.id) : selected.delete(q.id); sync(); } });
+      ticks.push([q, box]);
+      return tick(box, q.text + '  ' + formatValue(q, current.answers[q.id]));
+    };
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
-      p('Choose which questions to share, in a separate readable file. The preview also includes earlier answers to those questions and any entries for where it hurts from this check, by default. Untick either option there to leave it out.', 'lede'),
+      p('Choose which answers to share. Nothing is shared until you review the exact report on the next screen and confirm.', 'lede'),
+      shareExplained(),
       p('Saved · ' + checkDate(current.savedAt)),
       rows.length > 1 && quiet('Choose another check', () => { current = null; selected.clear(); selectReport(); }),
       field('Test doctor’s Google account email address', to),
-      groups.map(g => box('section', title(g.name),
-        g.questions.map(q => tick(input('checkbox', { name: q.id, checked: selected.has(q.id),
-          onchange: e => e.target.checked ? selected.add(q.id) : selected.delete(q.id) }),
-        q.text + '  ' + formatValue(q, current.answers[q.id]))))),
+      box('select-all', tick(all, 'Select all ' + questions.length + ' answers from this check')),
+      groups.map(g => box('section', title(g.name), g.questions.map(answerTick))),
       problem,
       actions(btn('Preview report', preview), alt('Clear selection', () => { selected.clear(); selectReport(); })));
   }
@@ -1277,7 +1426,11 @@ export function mountVisit(doc, questions, live = false) {
     show(3, 'Report  /  2 of 2', 'Review the exact report',
       p('Reader · ' + target, 'note'), report, words,
       option('earlier', 'Include earlier checks'), hasPains && option('pains', 'Include where it hurts'),
-      p('This creates a readable Drive file. The reader can copy it. No email will be sent.', 'warning'),
+      box('warning share-steps', p('When you grant read access:'), h('ul', {},
+        h('li', {}, 'A new readable text file with exactly the report above is created in ' + (live ? 'your own Google Drive.' : 'the simulated Drive in this tab.')),
+        h('li', {}, 'The Google account ' + target + ' can read that one file. It gets nothing else: not your spreadsheet, your other answers or your key.'),
+        h('li', {}, 'No email is sent. Copy the link and give it to the reader yourself.'),
+        h('li', {}, 'The reader can download or copy it. Revoking access later stops them opening the file, but cannot recall a copy they already made.'))),
       tick(confirm, 'I control this test address and these answers are fictional.'),
       actions(btn('Grant read access', async () => {
         if (!confirm.checked) return alertUser('Confirm the test address and fictional answers first.');

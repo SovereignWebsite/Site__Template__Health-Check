@@ -882,3 +882,75 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .rail-portrait .region[aria-disabled=true] [data-part] { cursor:default }
 .rail-cue { color:white; font-size:.8rem; font-weight:600; text-align:center }
 .rail-prior { grid-column:1/-1; color:var(--sea); font-weight:600; font-size:.82rem }
+
+/* Opening a person's data (Dinis, 14 Dec 2026: the loading card "looks flat"). The card takes the Digital Me panel's
+   look: a dark panel with a still outline of the body figure, then the real steps (PR 18), each done, now or to come.
+   Every step is listed from the start and the figure has a fixed size, so the card does not change size as it moves on. */
+.layout.welcome .paper:has(.visit-loading) { max-width: 44rem }
+.layout.welcome #status:has(.visit-loading) { padding: clamp(.6rem, 2vw, 1rem) }
+.visit-loading { display: grid; grid-template-columns: minmax(6.5rem, 13rem) minmax(0, 1fr); gap: clamp(.9rem, 3vw, 1.6rem); align-items: stretch; min-height: 17rem }
+.visit-loading::before { content: none }
+.load-figure {
+  background: radial-gradient(ellipse at 52% 44%, #1a4559, transparent 69%),
+    linear-gradient(90deg, #98eaff09 1px, transparent 1px) 50%/24px 24px,
+    linear-gradient(#98eaff09 1px, transparent 1px) 50%/24px 24px, #091b2b;
+  border-radius: 1.1rem; display: grid; place-items: center; padding: 1rem .6rem; min-height: 15rem
+}
+.load-art { width: 100%; max-width: 7.5rem; height: auto; aspect-ratio: 120 / 260 }
+.load-body { fill: #8fd3e01f; stroke: #98eaff59; stroke-width: 1.5 }
+.load-floor { fill: none; stroke: #98eaff33; stroke-width: 1.2 }
+@media (prefers-reduced-motion: no-preference) {
+  .load-body { animation: load-breathe 2.4s ease-in-out infinite }
+}
+@keyframes load-breathe { 50% { fill: #8fd3e040; stroke: #b1f3dfa6 } }
+.load-words { display: flex; flex-direction: column; justify-content: center; gap: .45rem; padding: .4rem .2rem; min-width: 0 }
+.load-eyebrow { margin: 0; font: 750 .74rem/1.3 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .13em; color: var(--sea) }
+.load-now { font: 500 clamp(1.25rem, 3.4vw, 1.6rem)/1.2 Georgia, serif; letter-spacing: -.02em; color: var(--deep) }
+.load-hint { color: var(--muted); font-size: .93rem; min-height: 2.6em }
+.load-bar { width: 100%; height: .45rem; margin: .4rem 0 .2rem; accent-color: var(--sea) }
+.load-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; font-size: .92rem }
+.load-steps li { display: flex; align-items: center; gap: .55rem; color: var(--muted) }
+.load-steps li::before {
+  content: ""; flex: none; width: .95rem; height: .95rem; border-radius: 50%; border: .15rem solid var(--line); box-sizing: border-box
+}
+.load-steps li[data-state=done] { color: var(--ink) }
+.load-steps li[data-state=done]::before { background: var(--sea); border-color: var(--sea);
+  box-shadow: inset 0 0 0 .15rem white }
+.load-steps li[data-state=now] { color: var(--deep); font-weight: 650 }
+.load-steps li[data-state=now]::before { border-color: var(--mint); border-top-color: var(--sea) }
+@media (prefers-reduced-motion: no-preference) {
+  .load-steps li[data-state=now]::before { animation: visit-wait .9s linear infinite }
+}
+@media (max-width: 30rem) {
+  .visit-loading { grid-template-columns: 5.5rem minmax(0, 1fr); min-height: 0 }
+  .load-figure { min-height: 11rem; padding: .6rem .3rem }
+}
+/* The first steps, before the visit's own code runs (visit-page.mjs, PR 18): the same panel, drawn in CSS only. */
+#screen:has(> [data-stage]) {
+  display: grid; grid-template-columns: 6rem minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 1.1rem;
+  align-items: center; align-content: center; min-height: 11rem
+}
+#screen:has(> [data-stage])::before {
+  content: ""; grid-row: 1 / span 2; align-self: stretch; min-height: 10rem; border-radius: 1rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 260'%3E%3Cpath d='M60 12a15 15 0 1 1 0 30a15 15 0 1 1 0-30zM45 48h30c10 0 17 7 18 17l7 62c1 5-6 7-8 2l-9-48-2 50 4 98c0 7-11 7-12 0l-9-82h-8l-9 82c-1 7-12 7-12 0l4-98-2-50-9 48c-2 5-9 3-8-2l7-62c1-10 8-17 18-17z' fill='%238fd3e026' stroke='%2398eaff66' stroke-width='1.5'/%3E%3C/svg%3E") center / auto 80% no-repeat,
+    radial-gradient(ellipse at 52% 44%, #1a4559, transparent 69%), #091b2b
+}
+#screen > [data-stage] { margin: 0 0 .5rem; font-weight: 600; color: var(--deep) }
+#screen:has(> [data-stage]) > progress { width: 100%; accent-color: var(--sea) }
+
+/* Review asks only what is missing (Dinis, 14 Dec 2026): each question answered in its row; the rest fold away. */
+.review-ask { padding: .9rem 0 1rem; border-bottom: 1px solid var(--line) }
+.review-ask:focus { outline: 0 }
+.review-ask:focus-visible { outline: 3px solid #3361bf; outline-offset: 3px }
+.review-ask .hint { margin: 0 0 .4rem; color: var(--muted) }
+.review-ask .q { margin: 0 }
+.review-answers { margin: 1rem 0; border-top: 1px solid var(--line) }
+.review-answers > summary { cursor: pointer; padding: .8rem 0; font-weight: 650; color: var(--deep); min-height: 2.75rem }
+.review-done .hint { margin: .15rem 0 0; font-size: .88rem }
+.review-value { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; justify-content: flex-end }
+.review-change { padding: .5rem 0 1rem; border-bottom: 1px solid var(--line) }
+.review-save { margin-top: 1rem }
+.select-all { padding: .6rem .8rem; margin: .8rem 0; border: 1px solid var(--line); border-radius: .8rem; background: var(--wash); font-weight: 650 }
+.share-explained ul, .share-steps ul { margin: .4rem 0 .6rem; padding-left: 1.2rem; display: grid; gap: .3rem }
+.share-steps p { margin: 0 }
+.data-delete { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line) }

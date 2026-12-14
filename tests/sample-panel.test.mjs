@@ -86,7 +86,7 @@ test('Sample panel: profile 7 without a date saves now; the plain sample button 
   await ui.click('Fill with this profile');
   assert.match(ui.status.textContent, /excellent habits\. Saving dates this check now\./);
   const sleep = questions.find(q => q.id === 'sleep_hours').text;
-  assert.ok(ui.screen.textContent.includes(sleep + profileAnswers(questions, 7).sleep_hours));
+  assert.match(ui.screen.textContent, new RegExp(sleep.replace(/[?.()]/g, '\\$&') + 'In this draft[^]{0,60}?' + profileAnswers(questions, 7).sleep_hours + ' hours'));
   await ui.click('Save encrypted check');
   assert.ok(ui.screen.textContent.includes('Saved · ' + checkDate(new Date().toISOString()).split(/,| at/)[0]));
   const fresh = await rehearsal(t);

@@ -49,10 +49,11 @@ export function mountBody(doc, questions, opts = {}) {
   const paper = doc.querySelector?.('.paper');
   const fetcher = doc.defaultView?.fetch;
   const api = {
-    // saved: a saved check's entries for where it hurts, shown with its answers.
-    show(answers, text, mine, saved) {
-      pending = [answers, text, mine, saved];
-      panel?.update(answers, text, mine, mine ? pains : saved);
+    // saved: a saved check's entries for where it hurts, shown with its answers. base: with mine, the latest ratings
+    // drawn under the draft's own (Review: where the person is now); the draft's rating of an area and kind wins.
+    show(answers, text, mine, saved, base) {
+      pending = [answers, text, mine, saved, base];
+      panel?.update(answers, text, mine, mine ? pains : saved, base);
     },
     get map() { return map; },
     setPains(list) {
@@ -60,7 +61,7 @@ export function mountBody(doc, questions, opts = {}) {
       pains = list;
       opts.onChange?.(previous, list);
       adapt(previous);
-      if (pending?.[2]) panel?.update(pending[0], pending[1], true, pains);
+      if (pending?.[2]) panel?.update(pending[0], pending[1], true, pains, pending[4]);
     },
     get areaIds() { return areaIds; },
     // The quick check's questions (body-score.mjs quickSet), or null until the map has loaded.
@@ -90,7 +91,7 @@ export function mountBody(doc, questions, opts = {}) {
       panel.root.open = doc.defaultView.matchMedia?.('(min-width: 64rem)').matches ?? true;
       paper.prepend(panel.root);
       paper.classList.add('with-body');
-      if (pending) panel.update(pending[0], pending[1], pending[2], pending[2] ? pains : pending[3]);
+      if (pending) panel.update(pending[0], pending[1], pending[2], pending[2] ? pains : pending[3], pending[4]);
       opts.onReady?.();
     }).catch(() => { /* The visit works without the body map. */ });
   return api;

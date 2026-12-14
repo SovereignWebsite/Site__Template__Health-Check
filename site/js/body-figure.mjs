@@ -95,7 +95,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
   const label = Object.fromEntries(map.areas.map(a => [a.id, a.label]));
   // An entry's area in words; an older entry on an old pair id reads "Knees (both)".
   const entryLabel = id => areaLabel(map, id);
-  let pains = [], fixed = [], editable = true, last = { answers: {}, source: '' };
+  let pains = [], fixed = [], base = [], editable = true, last = { answers: {}, source: '' };
 
   // The figure is one group of buttons (R8-05): one Tab stop, arrow keys between areas (roving tabindex), Enter or
   // Space chooses the area in the form below, as a tap does.
@@ -246,7 +246,9 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
   function draw() {
     // Replace only this reading in the preview. Otherwise a previous higher value masks a correction.
     const shown = editable ? pains : fixed;
-    const preview = editable && painForm.open && editing ? shown.filter(p => !matches(p)).concat(reading()) : shown;
+    const own = editable && painForm.open && editing ? shown.filter(p => !matches(p)).concat(reading()) : shown;
+    // The latest ratings under the draft's own (Review), so the map shows where the person is now.
+    const preview = editable && base.length ? base.filter(b => !own.some(p => p.area === b.area && p.kind === b.kind)).concat(own) : own;
     const s = scores(last.answers, questions, map, preview);
     // Keep the number visible even when the map is folded. The portrait uses a continuous
     // scale, whereas this map groups the combined score into bands.
@@ -272,7 +274,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
     const scored = id => areasFor(map, id).find(x => s[x] != null);
     const entry = selected ? preview.find(matches) : preview.findLast(p => scored(p.area));
     reported.hidden = calculation.hidden = !entry;
-    reported.textContent = entry ? (preview === shown ? 'Reported' : 'Preview') + ' · ' +
+    reported.textContent = entry ? (own === shown ? (shown.includes(entry) || !editable ? 'Reported' : 'Latest') : 'Preview') + ' · ' +
       entryLabel(entry.area) + ' ' + kindWord(entry.kind) + ' ' + entry.level + '/10' : '';
     calculation.textContent = entry ? 'Map · ' + entryLabel(entry.area) + ' · ' + levelOf(s[scored(entry.area)], map.levels).label +
       '. Each colour covers a range. The highest rating for this area sets the minimum score. Linked answers can raise it.' : '';
@@ -315,8 +317,9 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
     root,
     // answers: the answers to draw; text: where they come from; mine: the person's current draft, which can take pains;
     // painsNow: the draft's entries, or a saved check's entries (shown, not editable).
-    update(answers, text, mine = true, painsNow) {
+    update(answers, text, mine = true, painsNow, latest) {
       last = { answers: answers || {}, source: text || '' };
+      base = mine && Array.isArray(latest) ? latest.filter(p => p && Number.isInteger(p.level)).map(p => ({ area: p.area, kind: p.kind, level: p.level })) : [];
       const changed = mine !== editable || (mine && painsNow && painsNow !== pains);
       editable = mine;
       if (mine && painsNow) pains = painsNow;

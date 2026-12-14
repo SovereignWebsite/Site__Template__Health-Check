@@ -55,7 +55,9 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
     t.after(() => assert.equal(network.mock.callCount(), 0));
   }
   const boxes = Object.fromEntries(['screen', 'steps', 'session', 'status'].map(id => [id, new Element('div')]));
-  const document = { location: { origin, search }, getElementById: id => boxes[id], createElement: tag => new Element(tag) };
+  // The window: only the listeners the visit adds (pagehide, beforeunload), so a test can close the tab.
+  const win = { handlers: {}, addEventListener(type, fn) { this.handlers[type] = fn; } };
+  const document = { location: { origin, search }, getElementById: id => boxes[id], createElement: tag => new Element(tag), defaultView: win };
   // Entries still waiting for the pause are saved before the test ends, not into the next test's stand-in (B14).
   t.after(async () => { const log = visitLogs.get(document); if (log) { await log.flush(); await log.settle(); } });
   await mountVisit(document, questions, live);
@@ -101,7 +103,7 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
     input.emit('input');
     input.emit('change'); // a typed value is complete when the field is left (a change event)
   }
-  return { ...boxes, doc: document, find, button, click, tap, checks, tick, enter };
+  return { ...boxes, doc: document, win, find, button, click, tap, checks, tick, enter };
 }
 
 test('Visit: a blank assessment cannot be saved or shared', async t => {
@@ -111,8 +113,9 @@ test('Visit: a blank assessment cannot be saved or shared', async t => {
   assert.match(ui.status.textContent, /Please answer this question/);
   assert.ok(ui.status.textContent.includes(questions[0].text));
   await ui.click('Review');
-  assert.match(ui.screen.textContent, /Still to answer · 18/);
-  assert.ok(ui.find('Next unanswered question'));
+  assert.match(ui.screen.textContent, /To answer · 18/);
+  assert.ok(questions.every(q => ui.screen.controls().some(e => e.tagName === 'INPUT' && e.name === q.id)), 'each question answerable in its row');
+  assert.match(ui.screen.textContent, /needs the 18 still unanswered/);
   assert.ok(!ui.find('Save encrypted check'));
   await ui.click('Sharing');
   assert.ok(!ui.find('Choose answers to share'));
@@ -138,8 +141,11 @@ test('Visit: manually complete all sections, including zero and No', async t => 
     await ui.click(i < groups.length - 1 ? 'Continue' : 'Review answers');
   }
   assert.ok(ui.button('Save encrypted check'));
+  assert.match(ui.screen.textContent, /Nothing to answer/);
+  assert.match(ui.screen.textContent, /Your answers · 18/);
   assert.match(ui.screen.textContent, /0 hours/);
-  assert.ok(ui.screen.textContent.includes(questions.find(q => q.type === 'boolean').text + 'No'));
+  const yesNo = questions.find(q => q.type === 'boolean').text;
+  assert.match(ui.screen.textContent, new RegExp(yesNo.replace(/[?.()]/g, '\\$&') + 'Latest · [^]{0,40}?No'));
 });
 
 // Round 1, R1-03: the homepage card says "8 checks" (24 Oct to 12 Dec) but the example opened with the last three.
@@ -212,12 +218,13 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
   await ui.click('Fill with sample answers');
   await ui.click('Save encrypted check');
   await ui.click('Choose answers to share');
-  assert.equal(ui.checks().length, questions.length);
+  assert.equal(ui.checks().length, questions.length + 1, 'Select all, then one per answer');
   assert.ok(ui.checks().every(e => !e.checked));
+  assert.match(ui.screen.textContent, /What happens when you share/);
   await ui.click('Preview report');
   assert.match(ui.status.textContent, /Choose one or more answers/);
   assert.ok(!ui.find('Grant read access'));
-  ui.tick(ui.checks()[0]);
+  ui.tick(ui.checks()[1]);
   await ui.click('Preview report');
   assert.ok(ui.screen.textContent.includes(questions[0].text));
   assert.ok(questions.slice(1).every(q => !ui.screen.textContent.includes(q.text)));
@@ -441,7 +448,7 @@ test('Configured client: save without a passphrase, reopen in a clean tab straig
   await second.click('Preview report');
   assert.doesNotMatch(second.screen.textContent, /Enter the test doctor’s email address/);
   assert.match(second.status.textContent, /Choose one or more answers/);
-  second.tick(second.checks()[0]);
+  second.tick(second.checks()[1]);
   await second.click('Preview report');
   assert.ok(!second.screen.textContent.includes(questions[1].text));
   second.tick(second.checks().at(-1));
@@ -1226,26 +1233,35 @@ test('Synthetic Sam can update one answer, navigate a partial review and pick a 
   assert.match(ui.screen.textContent,/Left knee · pain/);
   await ui.click('Sharing');
   await ui.click('Choose check 8');
-  assert.equal(ui.checks().length,18);
+  assert.equal(ui.checks().length,19);
   assert.ok(ui.checks().every(c=>!c.checked));
   await ui.click('Choose another check');
   assert.ok(ui.find('Choose check 1'));
+  // Review asks only what has no recent answer: Sam's latest check has all 18, so nothing is asked and nothing is saved
+  // again; "Your answers" holds the latest values, each with an inline Change (Dinis, 14 Dec 2026).
   await ui.click('Review');
+  assert.match(ui.screen.textContent,/Nothing to answer/);
+  assert.match(ui.screen.textContent,/Your answers · 18/);
+  assert.match(ui.screen.textContent,/already holds these answers/);
   assert.ok(!ui.find('Save encrypted check'));
-  await ui.click('Next unanswered question');
-  assert.match(ui.screen.textContent, /Last saved/);
+  const sleep = questions.find(q => q.id === 'sleep_hours');
+  await ui.click('Change: ' + sleep.text);
   ui.enter('6.5','number');
-  await ui.click('Review draft');
-  assert.match(ui.screen.textContent,/Still to answer · 17/);
-  await ui.click('History');
-  await ui.click('Review');
-  assert.match(ui.screen.textContent,/Still to answer · 17/);
-  await ui.click('Update from last check');
+  assert.match(ui.status.textContent,/Recorded · .*6.5 hours/);
   assert.match(ui.screen.textContent,/6.5 hours/);
+  assert.ok(ui.find('Change: ' + sleep.text), 'the row folds back with its new value');
+  // The change is an entry at once, and a full check of the latest values is offered, not needed.
+  const log = visitLogs.get(ui.doc);
+  assert.ok(log.list().some(e => e.target === 'sleep_hours' && e.value === 6.5 && e.source === 'edit'));
   assert.ok(ui.find('Save encrypted check'));
   await ui.click('History');
-  assert.ok(ui.find('Open check 8'));
-  assert.ok(!ui.find('Open check 9'));
+  await ui.click('Review');
+  assert.match(ui.screen.textContent,/6.5 hours/);
+  await ui.click('Save encrypted check');
+  assert.match(ui.screen.textContent,/Your saved check/);
+  assert.match(ui.screen.textContent,/6.5 hours/);
+  await ui.click('History');
+  assert.ok(ui.find('Open check 9'));
 });
 
 for (const [id, expected] of [['jo',/Lower back · pain/],['alex',/Recent results/]]) {
@@ -1266,11 +1282,10 @@ test('Review after a verified save keeps a new body rating separate from the old
   await ui.tap('Save encrypted check');
   await ui.rate(4);
   await ui.tap('02Review');
-  assert.match(ui.screen.textContent,/Draft · 0 of 18/);
+  assert.match(ui.screen.textContent,/Nothing to answer/);
   assert.match(ui.screen.textContent,/Right knee · Pain · 4\/10/);
-  assert.doesNotMatch(ui.screen.textContent,/Save encrypted check/);
-  await ui.tap('Update from last check');
-  assert.match(ui.screen.textContent,/Right knee · Pain · 4\/10/);
+  // The answers are the saved check's; the new rating is what a new check would add.
+  assert.match(ui.screen.textContent,/with your new body ratings/);
   assert.match(ui.screen.textContent,/Save encrypted check/);
 });
 
@@ -1291,4 +1306,190 @@ test('History and Sharing reuse the opening read until an explicit refresh', asy
   assert.equal(urls.length,initial);
   await ui.click('Refresh history');
   assert.ok(urls.length > initial);
+});
+
+// ---- Owner's feedback, 14 Dec 2026 (Dinis, signed in on the Google visit) ----
+
+test('Review asks only what has no answer, each answered in its row and kept at once as an entry; answered ones fold away', async t => {
+  const ui = await visit(t);
+  await ui.click('Review');
+  assert.match(ui.screen.textContent, /To answer · 18/);
+  assert.doesNotMatch(ui.screen.textContent, /Your answers ·/);
+  const log = visitLogs.get(ui.doc);
+  const yesNo = questions.find(q => q.type === 'boolean');
+  ui.tick(ui.screen.controls().find(e => e.name === yesNo.id && e.value === 'true'));
+  assert.match(ui.status.textContent, /Recorded · .*Yes/);
+  assert.match(ui.screen.textContent, /To answer · 17/);
+  assert.match(ui.screen.textContent, /Your answers · 1/);
+  assert.ok(ui.find('Change: ' + yesNo.text), 'the answer folds into Your answers with an inline Change');
+  assert.ok(!ui.screen.controls().some(e => e.name === yesNo.id), 'no control until Change is pressed');
+  assert.ok(log.list().some(e => e.kind === 'answer' && e.target === yesNo.id && e.value === true && e.source === 'edit'));
+  // A number is kept when it is complete (on change), in its own row.
+  const n = questions.find(q => q.type === 'number');
+  const field = ui.screen.controls().find(e => e.name === n.id);
+  field.value = String(n.min); field.emit('change');
+  assert.match(ui.screen.textContent, /To answer · 16/);
+  // Change opens the same control in the row; a new value is a new entry and the row folds again.
+  await ui.click('Change: ' + yesNo.text);
+  assert.ok(ui.find('Close: ' + yesNo.text));
+  ui.tick(ui.screen.controls().find(e => e.name === yesNo.id && e.value === 'false'));
+  assert.ok(ui.find('Change: ' + yesNo.text));
+  const mine = log.list().filter(e => e.target === yesNo.id);
+  assert.deepEqual(mine.map(e => [e.value, e.previous]), [[true, null], [false, true]]);
+  // A full check is not needed to keep these answers, and is offered once every question has one.
+  assert.match(ui.screen.textContent, /You do not need one to keep an answer/);
+  assert.ok(!ui.find('Save encrypted check'));
+});
+
+test('Review asks again for an answer more than four weeks old; giving the same value confirms it as a new entry', async t => {
+  installDeviceStorage(t);
+  const { sim } = mockGoogle(t);
+  const seed = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+  await seed.signIn(); await seed.grantDrive();
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  const old = new Date(Date.now() - 60 * 864e5).toISOString();
+  await seed.save({ ...response, savedAt: old });
+  await seed.signOut();
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Review');
+  assert.match(ui.screen.textContent, /To answer · 18/);
+  assert.match(ui.screen.textContent, /Last given · .*more than four weeks ago/);
+  const q = questions.find(x => x.type === 'boolean');
+  ui.tick(ui.screen.controls().find(e => e.name === q.id && e.value === String(response.answers[q.id])));
+  assert.match(ui.screen.textContent, /To answer · 17/);
+  const log = visitLogs.get(ui.doc);
+  const confirmed = log.list().find(e => e.target === q.id);
+  assert.equal(confirmed.value, response.answers[q.id]);
+  assert.equal(confirmed.previous, response.answers[q.id], 'the same value, given again now');
+  await log.flush(); await log.settle();
+});
+
+test('Review draws where the person is now: the latest answers and ratings on the body map, not an empty draft', async t => {
+  const ui = await deskVisit(t);
+  await ui.rate(4);
+  await ui.tap('Fill with sample answers');
+  await ui.tap('Save encrypted check');
+  await ui.tap('02Review');
+  assert.match(ui.panel.textContent, /Where you are now: your latest answers and ratings\./);
+  assert.match(ui.panel.textContent, /Right knee: [^(]*\(pain 4 of 10\)/);
+  assert.doesNotMatch(ui.panel.textContent, /No answers yet/);
+});
+
+test('My data: delete one chosen check, confirmed by its date; the other check and the change log stay', async t => {
+  const ui = await visit(t);
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('History');
+  await ui.click('New check');
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  const log = visitLogs.get(ui.doc);
+  const logged = log.list().length;
+  await ui.click('My data');
+  assert.match(ui.screen.textContent, /Delete a check/);
+  assert.match(ui.screen.textContent, /change log .* has no delete/);
+  await ui.click('Choose checks to delete');
+  assert.match(ui.screen.textContent, /Which checks should go\?/);
+  assert.match(ui.screen.textContent, /nothing here deletes one/);
+  const [newest, , confirmBox] = ui.checks();
+  ui.tick(newest);
+  const { checkDate } = await import('../site/api/latest/results.mjs');
+  const name = newest.attributes.get('aria-label').replace('Delete the check of ', '');
+  assert.ok(ui.screen.textContent.includes('I understand the check of ' + name + ' will be deleted.'));
+  await ui.click('Delete ticked checks');
+  assert.match(ui.status.textContent, /Tick the box to confirm/);
+  ui.tick(confirmBox);
+  await ui.click('Delete ticked checks');
+  assert.match(ui.screen.textContent, /How your data is stored/, 'back on My data');
+  assert.match(ui.status.textContent, new RegExp('Deleted the check of ' + name + '\\. 1 check is kept\\.'));
+  assert.ok(checkDate);
+  assert.equal(log.list().length, logged, 'no entry deleted');
+  await ui.click('History');
+  assert.ok(ui.find('Open check 1'));
+  assert.ok(!ui.find('Open check 2'));
+});
+
+test('History: Delete checks removes only the ticked check, and changing the ticks asks for the confirmation again', async t => {
+  const ui = await visit(t);
+  for (let i = 0; i < 3; i++) {
+    if (i) { await ui.click('History'); await ui.click('New check'); }
+    await ui.click('Fill with sample answers');
+    await ui.click('Save encrypted check');
+  }
+  await ui.click('History');
+  await ui.click('Delete checks');
+  const [a, b, c, confirmBox] = ui.checks();
+  const kept = [a, c].map(x => x.attributes.get('aria-label'));
+  ui.tick(b);
+  ui.tick(confirmBox);
+  ui.tick(a); // a new tick clears the confirmation, which named one check
+  assert.equal(confirmBox.checked, false);
+  a.checked = false; a.emit('change');
+  ui.tick(confirmBox);
+  await ui.click('Delete ticked checks');
+  assert.match(ui.screen.textContent, /Your checks/);
+  assert.ok(ui.find('Open check 2') && !ui.find('Open check 3'));
+  await ui.click('Delete checks');
+  assert.deepEqual(ui.checks().slice(0, -1).map(x => x.attributes.get('aria-label')), kept);
+});
+
+test('Sharing: one tick selects every answer, and the screen says what file is made, where, for whom and what cannot be recalled', async t => {
+  const ui = await visit(t);
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('Choose answers to share');
+  const text = ui.screen.textContent;
+  assert.match(text, /A new, readable text file is created/);
+  assert.match(text, /only the answers you tick/);
+  assert.match(text, /read access to that one file, as a Drive reader/);
+  assert.match(text, /No email is sent/);
+  assert.match(text, /cannot recall a copy they already made/);
+  const [all, ...each] = ui.checks();
+  assert.equal(each.length, questions.length);
+  ui.tick(all);
+  assert.ok(each.every(x => x.checked));
+  each[0].checked = false; each[0].emit('change');
+  assert.equal(all.checked, false);
+  assert.equal(all.indeterminate, true);
+  each[0].checked = true; each[0].emit('change');
+  assert.equal(all.checked, true);
+  await ui.click('Preview report');
+  assert.ok(questions.every(q => ui.screen.textContent.includes(q.text)));
+  assert.match(ui.screen.textContent, /When you grant read access:/);
+  assert.ok(ui.screen.textContent.includes('The Google account ' + createRehearsal().recipient + ' can read that one file'));
+});
+
+test('Closing the tab saves the change log at once, and asks first only in the Google visit while a change is waiting', async t => {
+  const rehearsal = await visit(t);
+  await rehearsal.click('Review');
+  const q = questions.find(x => x.type === 'boolean');
+  rehearsal.tick(rehearsal.screen.controls().find(e => e.name === q.id && e.value === 'true'));
+  const log = visitLogs.get(rehearsal.doc);
+  assert.equal(log.pending, 1);
+  const quiet = { preventDefault() { this.asked = true; } };
+  rehearsal.win.handlers.beforeunload(quiet);
+  assert.ok(!quiet.asked, 'the rehearsal keeps nothing past the tab: no question');
+  rehearsal.win.handlers.pagehide();
+  await log.settle();
+  assert.equal(log.pending, 0, 'saved at once, without waiting for the pause');
+
+  installDeviceStorage(t);
+  mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Review');
+  ui.tick(ui.screen.controls().find(e => e.name === q.id && e.value === 'true'));
+  const live = visitLogs.get(ui.doc);
+  assert.equal(live.pending, 1);
+  const leaving = { preventDefault() { this.asked = true; } };
+  ui.win.handlers.beforeunload(leaving);
+  assert.ok(leaving.asked);
+  assert.equal(leaving.returnValue, '');
+  ui.win.handlers.pagehide();
+  await live.settle();
+  assert.equal(live.pending, 0);
+  const after = { preventDefault() { this.asked = true; } };
+  ui.win.handlers.beforeunload(after);
+  assert.ok(!after.asked, 'nothing waiting: no question');
 });
