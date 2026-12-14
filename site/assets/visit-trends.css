@@ -47,3 +47,4 @@
   .vt-plot svg { fill: ButtonText }
   .vt-plot [aria-pressed=true] svg { fill: Highlight }
 }
+.vt-plot .vt-kind { color: var(--deep); font-weight: 600 }

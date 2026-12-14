@@ -48,6 +48,7 @@ body .sws-top { border:0; font-size:11px; color:#52696b; padding:.25rem var(--gu
 .plot svg { display:block; width:100%; margin:.5rem 0 }
 .chart-dates { text-align:center; font-size:.68rem; font-variant-numeric:tabular-nums }
 .chart-dates b { display:block; font-size:.8rem; color:var(--deep) }
+.chart-dates .point-kind { display:block; font-size:.6rem; color:var(--deep); font-weight:600 }
 .benefits { display:grid; grid-template-columns:repeat(3,1fr); border-block:1px solid var(--line); gap:2rem; padding:2rem 0; margin-top:1.8rem }
 .benefit { display:flex; gap:1rem }
 .benefit > span { align-self:flex-start; flex:none; color:#126251; font-size:.8rem; font-weight:650; border-radius:50%; background:#ddf1ea; padding:.6rem .74rem }

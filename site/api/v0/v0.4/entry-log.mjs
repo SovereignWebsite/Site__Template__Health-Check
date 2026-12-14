@@ -114,6 +114,77 @@ export function fromCheck(check, pains = []) {
   ];
 }
 
+// The timeline the charts draw (Dinis, 14 Dec 2026): saved checks and the change log together, one point per change,
+// oldest first. An answer changed on Tuesday is a point on Tuesday, not only in the next check.
+//
+//   timeline(log.list(), checks, { pains: savedPains, since: sessionStart })
+//   -> [{ id, kind: 'check' | 'entry', at, savedAt, checkId, source, answers, locked, pains, entries, folded }]
+//
+// A check point: the check's own answers (and its locked list) and its ratings (pains[check.id], or else its own
+// 'check' entries), with every 'check' entry that names it in entries, so a check and its own entries are one point,
+// never two. A 'check' entry whose check is not in checks (deleted, or not read yet) is left out: the check no longer
+// counts (as in the visit's latest values). An entry point: one entry from Digital Me, an edit, an undo or an import,
+// with only its own value: answers { [question]: value } or pains [{ area, kind, level }]. A cleared rating has level
+// null (a point with no reading). source is the entry's source, or 'check'.
+//
+// The double point (Dinis, 14 Dec 2026: "A rating tapped and then saved in a check shows twice in Over time, once as
+// the Entry and once as the Visit"). While the person fills in a check, each rating they tap and each answer they give
+// is saved at once as an entry; the check saved a moment later carries the same values. Drawn as they are, each value
+// would be two points a few minutes apart. The rule: for each value a check carries (an answer, or an area, symptom and
+// level), take the most recent entry for that same thing (made in Digital Me, an edit or an undo, not an import) that
+// is before the check, or at most a minute after it (clocks). If its value is the check's value, and it was made in this
+// session (at or after since) or within the same minute as the check (minuteMs either side), and no other check that
+// carries this thing lies between them, the entry is folded into the check: one point, the check, and the entry is
+// listed in that point's folded. An entry folds into one check at most. A value that differs, an entry from an earlier
+// session (since) more than a minute away, or an imported value stays its own point. Only the charts fold: the change
+// log (entry-view.mjs changeRows) lists every entry, always.
+export const FOLD_SOURCES = Object.freeze(['digital-me', 'edit', 'undo']);
+export function timeline(entries = [], checks = [], { pains = {}, since = null, minuteMs = 60000 } = {}) {
+  const time = v => Date.parse(v);
+  const session = since == null ? null : time(since instanceof Date ? since.toISOString() : since);
+  const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const order = (list, at) => list.map((x, i) => [x, i]).filter(([x]) => Number.isFinite(time(at(x))))
+    .sort(([a, i], [b, j]) => time(at(a)) - time(at(b)) || i - j).map(([x]) => x);
+  const logged = order(entries.filter(Boolean), e => e.savedAt);
+  const points = order(checks.filter(c => c && validId(c.id)), c => c.savedAt).map(c => {
+    const own = logged.filter(e => e.source === 'check' && e.checkId === c.id);
+    const rated = Array.isArray(pains?.[c.id]) ? pains[c.id] :
+      own.filter(e => e.kind === 'pain').map(e => ({ area: e.target, kind: e.symptom, level: e.value }));
+    return { id: c.id, kind: 'check', at: c.savedAt, savedAt: c.savedAt, checkId: c.id, source: 'check',
+      answers: c.answers || {}, locked: c.locked || [], pains: rated.filter(p => p && level(p.level)), entries: own, folded: [] };
+  });
+  // What each check carries, by entry key (entryKey): an answer given, or a rating.
+  const carried = points.map(p => new Map([
+    ...Object.entries(p.answers).filter(([id, v]) => present(v) && !p.locked.includes(id)).map(([id, v]) => ['answer:' + id, v]),
+    ...p.pains.map(r => ['pain:' + r.area + ':' + r.kind, r.level])]));
+  const loose = logged.filter(e => e.source !== 'check');
+  const folded = new Set();
+  points.forEach((p, n) => {
+    const at = time(p.at);
+    for (const [key, value] of carried[n]) {
+      // The previous check that carries this thing: an entry before it belongs to that check's time, not this one.
+      const before = carried.slice(0, n).findLastIndex(m => m.has(key));
+      const after = before < 0 ? -Infinity : time(points[before].at);
+      const e = loose.findLast(x => entryKey(x) === key && time(x.savedAt) <= at + minuteMs);
+      if (!e || folded.has(e) || !FOLD_SOURCES.includes(e.source) || !same(e.value, value)) continue;
+      const t = time(e.savedAt);
+      if (t <= after) continue;
+      const inSession = session !== null && Number.isFinite(session) && t >= session;
+      if (!inSession && Math.abs(at - t) >= minuteMs) continue;
+      folded.add(e);
+      p.folded.push(e);
+    }
+  });
+  const single = loose.filter(e => !folded.has(e)).map(e => ({
+    id: e.id, kind: 'entry', at: e.savedAt, savedAt: e.savedAt, checkId: null, source: e.source,
+    answers: e.kind === 'answer' ? { [e.target]: e.value ?? null } : {}, locked: [],
+    pains: e.kind === 'pain' ? [{ area: e.target, kind: e.symptom, level: e.value ?? null }] : [], entries: [e], folded: [] }));
+  // Oldest first; at the same moment, a check before an entry.
+  const rank = p => (p.kind === 'check' ? 0 : 1);
+  return [...points, ...single].map((p, i) => [p, i])
+    .sort(([a, i], [b, j]) => time(a.at) - time(b.at) || rank(a) - rank(b) || i - j).map(([p]) => p);
+}
+
 // An entry as a row of the sheet (drive-store sheet().append), and back.
 export function toItem(entry) {
   return { id: entry.id, savedAt: entry.savedAt, label: entry.label, answers: {

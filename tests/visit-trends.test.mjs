@@ -84,3 +84,26 @@ test('Long histories page without hiding the latest recorded rating behind newer
   assert.match(pages.textContent,/8–12 of 12/);
   assert.equal(panel.find('rect').length,0);
 });
+
+test('Timeline points: an entry is a column only in its own chart, labelled Entry; a folded rating is one column', async () => {
+  const { timeline } = await import('../site/api/latest/entry-log.mjs');
+  const checks=[{...row(1,{sleep_quality:3}),id:'c1'},{...row(5,{sleep_quality:4}),id:'c5'}];
+  const e=(id,day,fields) => ({id,savedAt:new Date(Date.UTC(2026,11,day,9)).toISOString(),symptom:null,previous:null,checkId:null,...fields});
+  const entries=[
+    e('a',3,{kind:'answer',target:'sleep_quality',value:2,source:'edit'}),
+    e('b',2,{kind:'pain',target:'right_knee',symptom:'pain',value:6,source:'digital-me'}),
+    // Tapped on the morning of the second check, in this session, then saved in it: one column, the check's.
+    e('c',5,{kind:'pain',target:'right_knee',symptom:'pain',value:4,source:'digital-me'}),
+  ];
+  const points=timeline(entries,checks,{pains:{c5:[pain(4,'right_knee')]},since:new Date(Date.UTC(2026,11,5,8)).toISOString()});
+  const panel=visitTrends(doc,h,points,{},null,{areas,questions});
+  const plot=panel.byClass('vt-plot');
+  assert.deepEqual(plot.find('b').map(n=>n.textContent),['N/A','6','4']);
+  assert.equal(plot.find('button').filter(b=>b.attrs.class==='vt-entry').length,1);
+  assert.match(plot.find('button')[1].attrs['aria-label'],/^Entry, /);
+  assert.equal(plot.attrs['aria-label'],'Right knee · pain by check and entry');
+  assert.match(panel.byClass('vt-result').textContent,/4\/10.*-2 points/);
+  panel.choose(1);
+  assert.deepEqual(panel.byClass('vt-plot').find('b').map(n=>n.textContent),['3','2','4']);
+  assert.equal(panel.byClass('vt-pages'),undefined);
+});

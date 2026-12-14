@@ -1,5 +1,8 @@
 // The same visit IDs join saved answers and symptoms. A blank check remains a gap.
 // Only read observations already opened in this visit. No writes or additional requests.
+// rows: saved checks, or the timeline (entry-log.mjs timeline), whose points carry their own pains. An entry point
+// ({ kind: 'entry' }) is a column only in the chart of the answer or rating it changed, labelled Entry; every check is
+// a column in every chart, a blank one a gap.
 import { checkDate } from './api.mjs';
 import { labels } from './graph-model.mjs';
 
@@ -10,14 +13,15 @@ const readable = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
 const day = iso => new Date(iso).toLocaleDateString('en-GB', { day:'numeric', month:'short' });
 const clock = iso => new Date(iso).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
 const title = id => id.charAt(0).toUpperCase() + id.slice(1).replaceAll('_', ' ');
+const isEntry = r => r.kind === 'entry';
 
 export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions = [] } = {}) {
-  const visits = rows.filter(r => Number.isFinite(Date.parse(r.savedAt)))
+  const all = rows.filter(r => Number.isFinite(Date.parse(r.savedAt)))
     .sort((a,b) => Date.parse(a.savedAt) - Date.parse(b.savedAt));
   const symptoms = new Map();
   // Start with the most recently rated area. Never split an old pair into two new sides.
-  for (const r of [...visits].reverse()) {
-    for (const {area, kind, level} of savedPains?.[r.id] || []) {
+  for (const r of [...all].reverse()) {
+    for (const {area, kind, level} of r.pains || savedPains?.[r.id] || []) {
       if (!Object.hasOwn(kinds,kind) || !Number.isInteger(level) || !readable(level,0,10)) continue;
       const id = area + ':' + kind;
       if (!symptoms.has(id)) {
@@ -32,15 +36,17 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
     }
   }
   const metrics = [...symptoms.values()];
+  const own = metric => { metric.visits = all.filter(r => !isEntry(r) || metric.values.has(r)); return metric; };
+  metrics.forEach(own);
   for (const q of questions) {
     if (mainMetrics.has(q.id) || !['number','scale'].includes(q.type)) continue;
     const values = new Map();
-    for (const row of visits) {
+    for (const row of all) {
       const v = row.answers?.[q.id];
       if (!row.locked?.includes(q.id) && readable(v,q.min,q.max)) values.set(row,v);
     }
-    if (values.size) metrics.push({ label:labels[q.id] || title(q.id), values,
-      max:q.max, rating:q.type === 'scale', unit:q.unit });
+    if (values.size) metrics.push(own({ label:labels[q.id] || title(q.id), values,
+      max:q.max, rating:q.type === 'scale', unit:q.unit }));
   }
   if (!metrics.length) return null;
   const button = (text, fn, attrs={}) => h('button', { type:'button', onclick:fn, ...attrs }, text);
@@ -54,12 +60,14 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
   const earlier = button('Earlier', () => move(1), {class:'secondary'});
   const later = button('Later', () => move(-1), {class:'secondary'});
   const range = h('span', {'aria-live':'polite'});
+  const pages = metrics.some(m => m.visits.length > pageSize) && h('div', {class:'vt-pages'}, earlier, range, later);
   const panel = h('section', { class:'visit-trends', 'aria-label':'Compare saved readings' },
-    h('div', {class:'vt-header'}, h('h3', {}, 'Compare readings'), choice), result, plot,
-    visits.length > pageSize && h('div', {class:'vt-pages'}, earlier, range, later),
-    action);
+    h('div', {class:'vt-header'}, h('h3', {}, 'Compare readings'), choice), result, plot, pages, action);
+  let visits;
   function select(next) {
     metric = next;
+    visits = metric.visits;
+    if (pages) pages.hidden = visits.length <= pageSize;
     index = visits.findLastIndex(r => metric.values.has(r));
     page = Math.floor((visits.length - 1 - index) / pageSize);
     action.replaceChildren();
@@ -91,7 +99,7 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
       detail = diff + ' since ' + checkDate(previous.savedAt) + ' (' + reading(prior) + ')';
     }
     result.replaceChildren(h('strong', {}, reading(value)), h('div', {},
-      h('b', {}, checkDate(visits[index].savedAt)), h('span', {}, detail)));
+      h('b', {}, checkDate(visits[index].savedAt) + (isEntry(visits[index]) ? ' · Entry' : '')), h('span', {}, detail)));
   }
   // Each column is one check, regardless of elapsed time. A reported zero has a baseline mark.
   function bar(v, ceiling) {
@@ -116,17 +124,20 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
     const ceiling = metric.rating ? metric.max : [...metric.values.values()].reduce((a,b) => Math.max(a,b),1);
     const columns = visits.slice(start,end).map((r,j) => {
       const value = metric.values.get(r);
+      // An entry (a change made between checks) says so under its time.
       const column = button([h('b', {}, value == null ? 'N/A' : String(value)), bar(value,ceiling),
-        h('span', {}, day(r.savedAt)), h('small', {}, clock(r.savedAt))], () => {
+        h('span', {}, day(r.savedAt)), h('small', {}, clock(r.savedAt)), isEntry(r) && h('small', {class:'vt-kind'}, 'Entry')], () => {
         index = start+j;
         columns.forEach((item,i) => item.setAttribute('aria-pressed',String(j===i)));
         details();
-      }, { 'aria-label':checkDate(r.savedAt) + ' · ' + reading(value), 'aria-pressed':String(index===start+j) });
+      }, { 'aria-label':(isEntry(r) ? 'Entry, ' : '') + checkDate(r.savedAt) + ' · ' + reading(value), 'aria-pressed':String(index===start+j),
+        ...(isEntry(r) ? { class:'vt-entry' } : {}) });
       return column;
     });
-    plot.setAttribute('aria-label', metric.label + ' by check');
+    const mixed = visits.some(isEntry);
+    plot.setAttribute('aria-label', metric.label + (mixed ? ' by check and entry' : ' by check'));
     plot.replaceChildren(...columns);
-    range.textContent = 'Checks ' + (start+1) + '–' + end + ' of ' + visits.length;
+    range.textContent = (mixed ? 'Readings ' : 'Checks ') + (start+1) + '–' + end + ' of ' + visits.length;
     earlier.disabled = !start;
     later.disabled = end === visits.length;
     details();

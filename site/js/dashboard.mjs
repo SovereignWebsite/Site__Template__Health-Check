@@ -38,14 +38,18 @@ export function cellSummary(headers, cells = [], isLocked) {
 
 // options.deltas: each tile also says how its latest readable value differs from the first readable one in the chart
 // (the signed-in dashboard; Dinis, 13 Dec 2026: "the post login home page should be kinda a dashboard and show starts").
+// rows: saved checks, or the timeline (entry-log.mjs timeline): its entry points ({ kind: 'entry' }) are drawn only in
+// the chart of the answer they changed, labelled Entry; every check is in every chart (a locked answer reads Locked).
+const isEntry = r => r.kind === 'entry';
 export function dashboard(doc, h, rows, example = false, options = {}) {
-  const items = [...rows].sort((a,b) => Date.parse(a.savedAt) - Date.parse(b.savedAt)).slice(-8);
+  const all = [...rows].sort((a,b) => Date.parse(a.savedAt) - Date.parse(b.savedAt));
+  const series = id => all.filter(r => !isEntry(r) || num(r.answers?.[id]) !== null).slice(-8);
+  let items = series(metrics[0][0]);
   const panel = h('section', { class:'trends', 'aria-label': example ? 'Example results' : 'Your recent results' });
   const plot = h('div', { class:'plot' });
   const choices = h('div', { class:'metrics' });
-  const latest = items.at(-1);
   const controls = metrics.map(([id, label, unit, , tile = unit], i) => {
-    const n = num(latest.answers?.[id]);
+    const n = num(series(id).at(-1).answers?.[id]);
     return h('button', { type:'button', onclick: () => draw(i) },
       // R6-03: the space before the unit is outside it, and the unit is one box (home.css), so a narrow tile puts
       // "days a week" whole under the number rather than splitting it ("5 days a / week").
@@ -53,15 +57,20 @@ export function dashboard(doc, h, rows, example = false, options = {}) {
       options.deltas && change(id, unit));
   });
   function change(id, unit) {
-    const known = items.flatMap(r => num(r.answers?.[id]) === null ? [] : [[num(r.answers[id]), r.savedAt]]);
+    const known = series(id).flatMap(r => num(r.answers?.[id]) === null ? [] : [[num(r.answers[id]), r.savedAt]]);
     if (known.length < 2) return h('small', { class:'delta' }, known.length ? 'First check' : 'No readable value');
     const d = Math.round((known.at(-1)[0] - known[0][0]) * 10) / 10;
     const size = d === 0 ? 'No change' : (d > 0 ? '+' : '') + d + (unit === '/ 5' ? (Math.abs(d) === 1 ? ' point' : ' points') : ' ' + unit);
     return h('small', { class:'delta' + (d > 0 ? ' up' : d < 0 ? ' down' : '') }, size + ' since ' + date(known[0][1]));
   }
   choices.append(...controls);
+  const count = h('span', {});
+  const counted = () => {
+    const entries = items.filter(isEntry).length, checks = items.length - entries;
+    count.textContent = checks + (checks === 1 ? ' check' : ' checks') + (entries ? ', ' + entries + (entries === 1 ? ' entry' : ' entries') : '');
+  };
   panel.append(h('div', { class:'chart-title' }, h('strong', {}, example ? 'Example results' : options.title || 'Recent results'),
-    h('span', {}, items.length + (items.length === 1 ? ' check' : ' checks'))), choices, plot);
+    count), choices, plot);
   // The chart widens with its card instead of growing taller (Dinis, 13 Dec 2026: "make most use of screen width"):
   // the drawing is W units wide and 140 high, W chosen so the chart stays between 140 and 220 pixels tall.
   let shown = 0, W = 420;
@@ -77,6 +86,8 @@ export function dashboard(doc, h, rows, example = false, options = {}) {
     const k = W === 420 ? 1 : (plot.clientWidth || W) / W;
     controls.forEach((c,j) => c.setAttribute('aria-pressed', String(i === j)));
     const [id,,unit,caption] = metrics[i];
+    items = series(id);
+    counted();
     const values = items.map(r => num(r.answers?.[id]));
     const known = values.flatMap((v,j) => v === null ? [] : [[v,j]]);
     if (!known.length) {
@@ -98,7 +109,7 @@ export function dashboard(doc, h, rows, example = false, options = {}) {
         return el;
       };
       const chart = svg('svg',{viewBox:'0 0 ' + W + ' 140', role:'img', 'aria-label': caption + '. ' +
-        items.map((r,j) => date(r.savedAt) + ' ' + (values[j] ?? 'locked')).join(', ')});
+        items.map((r,j) => date(r.savedAt) + (isEntry(r) ? ' entry ' : ' ') + (values[j] ?? 'locked')).join(', ')});
       const defs = svg('defs',{}), gradient = svg('linearGradient',{id:'hc-fill',x1:0,x2:0,y1:0,y2:1});
       [0,1].forEach(offset => gradient.append(svg('stop',{offset,'stop-color':'#32ba97','stop-opacity': offset ? 0.025 : 0.34})));
       defs.append(gradient);
@@ -108,16 +119,18 @@ export function dashboard(doc, h, rows, example = false, options = {}) {
       chart.append(svg('polygon',{points:points+' '+data.at(-1)[0]+',136 '+data[0][0]+',136', fill:'url(#hc-fill)'}),
         svg('polyline',{points,fill:'none',stroke:'#087760','stroke-width':3,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke'}));
       data.forEach(([cx,cy,j],n) => {
-        const dot = svg('circle',{cx,cy,r: (n === data.length-1 ? 6 : 4) / k,fill:'#fff',stroke:'#087760','stroke-width':3,'vector-effect':'non-scaling-stroke'});
+        // An entry (a change between checks) is a filled dot; a check is an open one.
+        const dot = svg('circle',{cx,cy,r: (n === data.length-1 ? 6 : 4) / k,fill: isEntry(items[j]) ? '#087760' : '#fff',stroke:'#087760','stroke-width':3,'vector-effect':'non-scaling-stroke'});
         const title = svg('title',{});
-        title.textContent = date(items[j].savedAt) + ' · ' + values[j] + ' ' + unit;
+        title.textContent = date(items[j].savedAt) + ' · ' + values[j] + ' ' + unit + ' · ' + (isEntry(items[j]) ? 'Entry' : 'Check');
         dot.append(title);
         chart.append(dot);
       });
       plot.append(chart);
     }
     plot.append(h('div', { class:'chart-dates' }, ...items.map((r,j) => h('span', {},
-      h('b', {}, values[j] === null ? 'Locked' : String(values[j])), date(r.savedAt)))));
+      h('b', {}, values[j] === null ? 'Locked' : String(values[j])), date(r.savedAt),
+      isEntry(r) && h('small', { class:'point-kind' }, 'Entry')))));
   }
   draw(0);
   const RO = doc.defaultView?.ResizeObserver;

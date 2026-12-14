@@ -138,3 +138,22 @@ test('R5-05: a History row summary uses the answers as read, marks locked and mi
   assert.deepEqual(cells, stored, 'the stored cells are not changed');
   assert.equal(cellSummary(['response_id'], ['r1'], isEncrypted), 'Sleep not answered · Activity not answered · Energy not answered');
 });
+
+test('Dashboard: the timeline\'s entry points show in the chart of the answer they changed, labelled Entry', async () => {
+  const { timeline } = await import('../site/api/latest/entry-log.mjs');
+  const checks = samples.slice(-3).map((row, i) => ({ ...row, id: 'c' + i }));
+  // Energy changed on a day between the last two checks, outside any session: its own point.
+  const tuesday = new Date(Date.parse(checks[1].savedAt) + 2 * 864e5).toISOString();
+  const entries = [{ id: 'e1', savedAt: tuesday, kind: 'answer', target: 'energy', symptom: null, value: 2, previous: 4, source: 'edit', checkId: null }];
+  const panel = dashboard(doc, h, timeline(entries, checks), false, { deltas: true });
+  noNaN(panel);
+  // Sleep: the three checks only.
+  assert.equal(panel.all().filter(n => n.tag === 'circle').length, 3);
+  assert.match(panel.textContent, /3 checks/);
+  assert.doesNotMatch(panel.textContent, /Entry/);
+  panel.all().filter(n => n.tag === 'button')[2].onclick();
+  assert.equal(panel.all().filter(n => n.tag === 'circle').length, 4);
+  assert.match(panel.textContent, /3 checks, 1 entry/);
+  assert.equal(panel.all().filter(n => n.attributes.get('class') === 'point-kind').length, 1);
+  assert.equal(panel.all().filter(n => n.tag === 'circle' && n.attributes.get('fill') !== '#fff').length, 1);
+});

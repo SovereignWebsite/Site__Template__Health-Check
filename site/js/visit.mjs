@@ -21,7 +21,7 @@ import { mountLayout } from './visit-layout.mjs';
 import { meDesk } from './me-desk.mjs';
 import { mountBody } from './visit-body.mjs';
 import { kindsFor } from './api.mjs';
-import { createEntryLog, memorySheet, latest, fromCheck, ENTRY_SHEET, ENTRY_QUESTIONS } from './api.mjs';
+import { createEntryLog, memorySheet, latest, fromCheck, timeline, ENTRY_SHEET, ENTRY_QUESTIONS } from './api.mjs';
 import { saveStatus, changeLog } from './entry-view.mjs';
 import { loadingCard } from './visit-loading.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
@@ -136,6 +136,11 @@ export function mountVisit(doc, questions, live = false) {
     const derived = rows.filter(r => r.id !== exclude && !inLog.has(r.id)).flatMap(r => fromCheck(r, savedPains[r.id] || []));
     return latest([...derived, ...logged.filter(e => !(exclude && e.checkId === exclude))]);
   }
+  // What the charts draw (Your results, Compare readings, Over time): the saved checks and every entry, one point per
+  // change, a check and its own entries one point, and a value given in this tab's session and then saved in a check
+  // one point, the check (entry-log.mjs timeline has the rule). The change log still lists every entry.
+  const sessionStart = new Date().toISOString();
+  const points = () => timeline(entryLog.list(), rows, { pains: savedPains, since: sessionStart });
   const latestAnswers = () => Object.fromEntries(Object.entries(folded().answers).map(([id, a]) => [id, a.value]));
   function remember(entry) {
     try { return entryLog.record(entry); } catch { return null; } // an entry the log refuses is not a change it keeps
@@ -506,7 +511,7 @@ export function mountVisit(doc, questions, live = false) {
     if (rows.length) {
       const first = rows[0], last = rows.at(-1);
       return box('home-dash',
-        dashboard(doc, h, rows, false, { deltas: true, title: 'Your results' }),
+        dashboard(doc, h, points(), false, { deltas: true, title: 'Your results' }),
         h('section', { class: 'dash-side', 'aria-label': 'Your checks' },
           p('Last check', 'eyebrow'),
           h('p', { class: 'dash-date' }, longDate(last.savedAt)),
@@ -532,8 +537,9 @@ export function mountVisit(doc, questions, live = false) {
           locked && quiet('Inspect stored data', inspect))));
   }
   function trends() {
-    if (!rows.length) return null;
-    return visitTrends(doc,h,rows,savedPains,(area,kind) => run(() => {
+    const all = points();
+    if (!all.length) return null;
+    return visitTrends(doc,h,all,savedPains,(area,kind) => run(() => {
       initialArea = area;
       initialKind = kind;
       start();
@@ -541,15 +547,16 @@ export function mountVisit(doc, questions, live = false) {
   }
   function mountDesk() {
     if (!deskSlot || !body.map || !useDesk) return;
-    const saved = rows.map(row => ({ at:row.savedAt, source:'Visit', pains:savedPains[row.id] || [] }));
+    const saved = points().filter(p => p.kind === 'check').map(p => ({ at:p.at, source:'Visit', pains:p.pains }));
     const load = live && !historyReady && alt('Load saved visits', () => connectDrive(async () => {
       await refresh();
       start();
     }));
     const resumeDraft = Object.keys(answers).length > 0 && !rows.some(row => row.id === pending?.id);
-    // Saved entries for where it hurts, read on every paint; a check's own entries are drawn as the check (Visit).
-    const entries = () => entryLog.list().filter(e => e.kind === 'pain' && e.source !== 'check' && e.value !== null)
-      .map(e => ({ at: e.savedAt, source: 'Entry', pains: [{ area: e.target, kind: e.symptom, level: e.value }] }));
+    // Saved entries for where it hurts, read on every paint, from the timeline: a check's own entries, and a rating
+    // tapped in this session and then saved in the check, are drawn once, as the check (Visit).
+    const entries = () => points().filter(p => p.kind === 'entry' && p.pains.some(r => r.level !== null))
+      .map(p => ({ at: p.at, source: 'Entry', pains: p.pains }));
     deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions, answers, previous, onQuestion, initialArea, initialKind,
       entries, latest: () => folded().pains, saving: saving(), undo: ratingUndo,
       next:resumeDraft ? alt('Resume check', questionnaire) : alt('Start check', newCheck) }));
@@ -1290,7 +1297,7 @@ export function mountVisit(doc, questions, live = false) {
       useDesk && body.map && alt('Open body timeline', start),
       digitalAction(2, rows, displayHistory),
       p(rows.length ? (shareOn ? 'Open a check to view it or share selected answers.' : 'Open a check to view it.') : olderRows.length ? 'No new checks saved yet.' : 'No checks saved yet.', 'lede'),
-      rows.length > 0 && dashboard(doc,h,rows),
+      rows.length > 0 && dashboard(doc,h,points()),
       trends(),
       actions(alt('Refresh history', async () => { await refresh(); displayHistory(); }), alt('View spreadsheet', inspect)),
       rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
