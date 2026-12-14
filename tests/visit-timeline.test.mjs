@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRecorder, cleanUrl, safeText, readTimeline, clearTimeline, TIMELINE_KEY, MAX_VISITS, MAX_EVENTS } from '../site/js/timeline-recorder.mjs';
+import { createRecorder, cleanUrl, safeText, readTimeline, clearTimeline, isRecordingOff, setRecordingOff, TIMELINE_KEY, OFF_KEY, MAX_VISITS, MAX_EVENTS } from '../site/js/timeline-recorder.mjs';
 import { mountTimeline, summarise, groups } from '../site/js/timeline-page.mjs';
 
 const DRIVE_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345';
@@ -31,7 +31,7 @@ function fakeWindow(answer = async () => new Response('{"ok":true}', { status: 2
   }
   const g = {
     location: { href: 'https://health-check.template.sovereignweb.site/visit/?example=1#history', hash: '#history' },
-    performance: { now: () => clock, getEntriesByType: () => [] },
+    performance: { now: () => clock, getEntriesByType: () => [], entries: [], getEntriesByName(name) { this.looked = (this.looked || 0) + 1; return this.entries.filter(e => e.name === name); } },
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
     addEventListener() {},
@@ -46,7 +46,7 @@ test('cleanUrl: no query string, fragment or id; data: and blob: give their sche
   assert.deepEqual(cleanUrl(`https://www.googleapis.com/drive/v3/files/${DRIVE_ID}?alt=media&fields=id,name#x`),
     { host: 'www.googleapis.com', path: '/drive/v3/files/{id}' });
   assert.deepEqual(cleanUrl(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/Answers!A1:append?valueInputOption=RAW`),
-    { host: 'sheets.googleapis.com', path: '/v4/spreadsheets/{id}/values/Answers!A1:append' });
+    { host: 'sheets.googleapis.com', path: '/v4/spreadsheets/{id}/values/{id}' });
   assert.deepEqual(cleanUrl('https://www.googleapis.com/drive/v3/files?q=name%3D%27health-check.json%27&spaces=appDataFolder'),
     { host: 'www.googleapis.com', path: '/drive/v3/files' });
   assert.equal(cleanUrl('https://gmail.googleapis.com/gmail/v1/users/someone%40example.com/messages').path, '/gmail/v1/users/{id}/messages');
@@ -55,6 +55,51 @@ test('cleanUrl: no query string, fragment or id; data: and blob: give their sche
   assert.deepEqual(cleanUrl('data:application/json,{"answer":7}'), { host: '', path: 'data:' });
   assert.deepEqual(cleanUrl('blob:https://h.example/0b8f'), { host: '', path: 'blob:' });
   assert.equal(cleanUrl('https://h.example/openidconnect/userinfo').path, '/openidconnect/userinfo', 'plain words stay');
+});
+
+// Review HC73-1: each part judged on its own, decoded, by stricter rules.
+test('cleanUrl HC73-1: the three examples from the review lose their identifying part', () => {
+  assert.equal(cleanUrl('https://www.googleapis.com/drive/v3/files/abcdefghijklmnopqrst').path, '/drive/v3/files/{id}');
+  assert.equal(cleanUrl('https://oauth2.googleapis.com/tokeninfo/ya29.a0AfH6SMBx').path, '/tokeninfo/{id}');
+  assert.equal(cleanUrl('https://h.example/visit/sam-smith-1980').path, '/visit/{id}');
+});
+
+test('cleanUrl HC73-1: the part after files, spreadsheets, users and the rest is always an id', () => {
+  for (const word of ['files', 'spreadsheets', 'users', 'messages', 'threads', 'values', 'sheets', 'documents', 'drives', 'permissions', 'revisions', 'comments', 'tokeninfo']) {
+    assert.equal(cleanUrl(`https://h.example/x/${word}/me`).path, `/x/${word}/{id}`, word);
+    assert.equal(cleanUrl(`https://h.example/x/${word}/me/more`).path, `/x/${word}/{id}/more`, word);
+  }
+  assert.equal(cleanUrl('https://h.example/x/files').path, '/x/files', 'with nothing after it, nothing changes');
+  assert.equal(cleanUrl('https://h.example/x/files/').path, '/x/files/');
+});
+
+test('cleanUrl HC73-1: @, ~, a ya29 prefix or more than 40 characters make an id', () => {
+  assert.equal(cleanUrl('https://h.example/a/someone%40example.com/b').path, '/a/{id}/b');
+  assert.equal(cleanUrl('https://h.example/~sam/page').path, '/{id}/page');
+  assert.equal(cleanUrl('https://h.example/a/%7Esam').path, '/a/{id}', 'decoded before it is judged');
+  assert.equal(cleanUrl('https://h.example/a/ya29-token').path, '/a/{id}');
+  assert.equal(cleanUrl('https://h.example/a/' + 'a-b'.repeat(14)).path, '/a/{id}');
+  assert.equal(cleanUrl('https://h.example/a/' + 'a-b'.repeat(13) + 'a').path, '/a/' + 'a-b'.repeat(13) + 'a', '40 characters with hyphens stay');
+});
+
+test('cleanUrl HC73-1: a part with a dot stays only as a version or a plain file name', () => {
+  for (const keep of ['v0.6', 'v0.10.0', 'v1', 'drive-store.mjs', 'visit.css', 'questions.json', 'health1.svg', 'site.webmanifest', 'font.woff2', 'README.md', 'icon.PNG'])
+    assert.equal(cleanUrl('https://h.example/a/' + keep).path, '/a/' + keep, keep);
+  for (const drop of ['sam.smith', 'report.pdf', '1.2', 'photo-20261214.jpg', 'abcdefghijklmnopqrstuvwxyz.json', 'ya29.json', 'a@b.json', 'x.y'])
+    assert.equal(cleanUrl('https://h.example/a/' + drop).path, '/a/{id}', drop);
+});
+
+test('cleanUrl HC73-1: a part with a digit stays only as v1, a word and one digit, or 1 to 3 digits', () => {
+  for (const keep of ['v3', 'v12', 'oauth2', '1', '42', '404']) assert.equal(cleanUrl('https://h.example/a/' + keep).path, '/a/' + keep, keep);
+  for (const drop of ['1234', 'sam-smith-1980', 'abc12', 'page2b', 'V3', 'a1b2', '12345678']) assert.equal(cleanUrl('https://h.example/a/' + drop).path, '/a/{id}', drop);
+});
+
+test('cleanUrl HC73-1: 16 or more characters without a hyphen make an id; words and page slugs stay', () => {
+  assert.equal(cleanUrl('https://h.example/a/abcdefghijklmnop').path, '/a/{id}');
+  assert.equal(cleanUrl('https://h.example/a/abcdefghijklmno').path, '/a/abcdefghijklmno', '15 letters stay');
+  assert.equal(cleanUrl('https://h.example/a/a-long-page-slug-with-words').path, '/a/a-long-page-slug-with-words');
+  for (const path of ['/api/v0/v0.6/drive-store.mjs', '/oauth2/v3/userinfo', '/presentations/sovereign-health-check/', '/upload/drive/v3/files', '/', '/admin/timeline/'])
+    assert.equal(cleanUrl('https://h.example' + path).path, path, path);
 });
 
 test('safeText keeps short plain words and numbers only', () => {
@@ -120,13 +165,45 @@ test('each request: method, host, path, status, start, duration, size and step; 
   assert.deepEqual(marks.map(m => [m.name, m.detail]), [['history read', 3], ['ok', undefined]]);
 });
 
-test('without content-length the size is the body length, read from a copy; the caller still reads the body', async () => {
-  const w = fakeWindow(async () => new Response('abcdefghij'));
-  const rec = createRecorder({ g: w.g, storage: null, id: 4 }).start();
-  const res = await w.g.fetch('https://h.example/data.json');
-  assert.equal(await res.text(), 'abcdefghij');
-  await new Promise(r => setTimeout(r, 5));
-  assert.equal(rec.visit.events[0].bytes, 10);
+// Review HC73-2: the response is never copied or read; without content-length the size comes from resource timing.
+test('without content-length no copy is made; the size comes from the resource timing entry, else stays unknown', async () => {
+  let clones = 0;
+  const answer = () => { const r = new Response('abcdefghij'); const clone = r.clone.bind(r); r.clone = () => { clones++; return clone(); }; return r; };
+  const w = fakeWindow(async () => answer());
+  const storage = memoryStorage();
+  const rec = createRecorder({ g: w.g, storage, id: 4 }).start();
+  const res = await w.g.fetch('https://h.example/data.json?token=abc', { method: 'GET' });
+  assert.equal(await res.text(), 'abcdefghij', 'the caller still reads the body');
+  await w.g.fetch(new Request('https://h.example/other.json'));
+  await w.g.fetch('../third.json');
+  await w.g.fetch('https://h.example/opaque.json');
+  assert.equal(clones, 0, 'no clone() call');
+  assert.deepEqual(rec.visit.events.map(e => e.bytes), [undefined, undefined, undefined, undefined]);
+  // The latest entry by full address: encodedBodySize, or transferSize when the body size is 0.
+  w.g.performance.entries.push(
+    { name: 'https://h.example/data.json?token=abc', encodedBodySize: 3, transferSize: 300 },
+    { name: 'https://h.example/data.json?token=abc', encodedBodySize: 10, transferSize: 310 },
+    { name: 'https://h.example/other.json', encodedBodySize: 0, transferSize: 77 },
+    { name: 'https://h.example/opaque.json', encodedBodySize: 0, transferSize: 0 });
+  assert.equal(rec.flush(), true);
+  assert.deepEqual(rec.visit.events.map(e => e.bytes), [10, 77, undefined, undefined], 'unknown when there is no entry or no size');
+  const raw = storage.items.get(TIMELINE_KEY);
+  assert.ok(!raw.includes('token') && !raw.includes('https://'), 'the full address is never stored');
+  // Found (or found without a size): looked up once and dropped; not found: looked up again on the next save.
+  const looked = w.g.performance.looked;
+  rec.flush();
+  assert.equal(w.g.performance.looked - looked, 1, 'only the address with no entry yet is looked up again');
+  w.g.performance.entries.push({ name: 'https://health-check.template.sovereignweb.site/third.json', encodedBodySize: 5, transferSize: 0 });
+  rec.flush();
+  assert.equal(rec.visit.events[2].bytes, 5, 'a relative address is resolved against the page');
+  // With content-length there is nothing to look up.
+  const v = fakeWindow(async () => new Response('abc', { headers: { 'content-length': '3' } }));
+  const r2 = createRecorder({ g: v.g, storage: null, id: 6 }).start();
+  await v.g.fetch('https://h.example/x');
+  r2.flush();
+  assert.equal(r2.visit.events[0].bytes, 3);
+  assert.equal(v.g.performance.looked, undefined);
+  assert.doesNotMatch(readFileSync(new URL('../site/js/timeline-recorder.mjs', import.meta.url), 'utf8'), /\.clone\(|arrayBuffer|\.text\(\)|\.json\(\)/);
 });
 
 test('XMLHttpRequest: recorded without its body, and send still happens', () => {
@@ -201,14 +278,14 @@ function fakeDocument() {
   const byId = new Map();
   const make = tag => {
     const e = new EventTarget();
-    Object.assign(e, { tagName: tag.toUpperCase(), children: [], attrs: {}, style: {}, className: '', value: '', disabled: false,
+    Object.assign(e, { tagName: tag.toUpperCase(), children: [], attrs: {}, style: {}, className: '', value: '', disabled: false, hidden: false,
       setAttribute(k, v) { this.attrs[k] = String(v); }, append(...c) { this.children.push(...c); }, replaceChildren(...c) { this.children = c; } });
     let text = '';
     Object.defineProperty(e, 'textContent', { get() { return text + e.children.map(c => c.textContent ?? '').join(''); }, set(v) { text = String(v); e.children = []; } });
     Object.defineProperty(e, 'innerHTML', { set() { throw Error('innerHTML is not allowed'); } });
     return e;
   };
-  for (const id of ['tl-visit', 'tl-status', 'tl-summary', 'tl-groups', 'tl-waterfall', 'tl-clear']) byId.set(id, make(id === 'tl-visit' ? 'select' : 'div'));
+  for (const id of ['tl-visit', 'tl-status', 'tl-summary', 'tl-groups', 'tl-waterfall', 'tl-clear', 'tl-recording', 'tl-toggle', 'tl-off-clear']) byId.set(id, make(id === 'tl-visit' ? 'select' : 'div'));
   return { doc: { createElement: make, getElementById: id => byId.get(id) ?? null }, byId };
 }
 const all = (e, out = []) => { out.push(e); for (const c of e.children || []) all(c, out); return out; };
@@ -272,10 +349,82 @@ test('the admin page explains the timeline, links from /admin/, and the privacy 
   const page = read('admin/timeline/index.html');
   assert.match(page, /<h1>Visit timeline<\/h1>/);
   assert.ok(page.includes('<script type="module" src="../../js/timeline-page.mjs"></script>'));
-  for (const words of ['Only in this browser.', 'No health values.', 'never sent anywhere', '<code>health.timeline.v1</code>']) assert.ok(page.includes(words), words);
+  for (const words of ['Only in this browser.', 'No health values.', 'never sent anywhere', '<code>health.timeline.v1</code>', '<code>health.timeline.off</code>',
+    'id="tl-toggle"', 'Stop recording', 'id="tl-off-clear"']) assert.ok(page.includes(words), words);
   assert.ok(read('admin/index.html').includes('<a href="timeline/">Visit timeline</a>'));
-  assert.ok(read('privacy/index.html').includes('<code>health.timeline.v1</code>'));
+  const privacy = read('privacy/index.html');
+  for (const words of ['<code>health.timeline.v1</code>', '<code>health.timeline.off</code>', 'record a timeline of what they load by default',
+    'stays in this browser', 'holds no health values', 'You can turn it off on the <a href="../admin/timeline/">visit timeline</a> page']) assert.ok(privacy.includes(words), words);
   const entry = read('js/visit-page.mjs');
   assert.match(entry, /^import \{ start as startTimeline, mark \} from '\.\/timeline-recorder\.mjs';$/m);
   assert.ok(entry.indexOf('startTimeline();') < entry.indexOf('loadQuestions()'), 'recording starts before the first request');
+});
+
+// Review HC73-3: on by default, and the person can turn it off in this browser.
+test('turned off (health.timeline.off is 1): start() wraps nothing and stores nothing; the default is on', async () => {
+  const storage = memoryStorage();
+  assert.equal(isRecordingOff(storage), false, 'on by default');
+  assert.equal(setRecordingOff(true, storage), true);
+  assert.equal(storage.items.get(OFF_KEY), '1');
+  assert.equal(isRecordingOff(storage), true);
+  const w = fakeWindow();
+  const proto = w.g.XMLHttpRequest.prototype, { open, send } = proto;
+  const rec = createRecorder({ g: w.g, storage, id: 50 }).start();
+  assert.equal(w.g.fetch, w.original, 'fetch is not wrapped');
+  assert.equal(proto.open, open);
+  assert.equal(proto.send, send);
+  await w.g.fetch('https://h.example/a');
+  assert.equal(rec.mark('m'), null);
+  w.runTimers();
+  assert.equal(rec.flush(), false);
+  rec.stop();
+  assert.equal(storage.items.has(TIMELINE_KEY), false, 'nothing stored');
+  assert.deepEqual(rec.visit.events, []);
+  // On again: recording as before.
+  assert.equal(setRecordingOff(false, storage), true);
+  assert.equal(storage.items.has(OFF_KEY), false);
+  const v = fakeWindow();
+  const r2 = createRecorder({ g: v.g, storage, id: 51 }).start();
+  assert.notEqual(v.g.fetch, v.original);
+  r2.mark('m');
+  assert.equal(r2.flush(), true);
+  r2.stop();
+  // Storage that fails: reading leaves recording on, writing reports false.
+  storage.state.fail = true;
+  assert.equal(isRecordingOff(storage), false);
+  assert.equal(setRecordingOff(true, storage), false);
+  assert.equal(setRecordingOff(true, null), false);
+  assert.equal(isRecordingOff(null), false);
+});
+
+test('the admin page switch shows the state, toggles it, offers to clear when turned off, and tolerates storage failure', () => {
+  const { doc, byId } = fakeDocument();
+  let kept = FIXTURE.slice().reverse(), off = false, fail = false, cleared = 0;
+  mountTimeline(doc, { read: () => kept, clear: () => { cleared++; kept = []; return true; }, isOff: () => off,
+    setOff: v => { if (fail) return false; off = v; return true; } });
+  const toggle = byId.get('tl-toggle'), offer = byId.get('tl-off-clear'), state = byId.get('tl-recording'), status = byId.get('tl-status');
+  assert.equal(toggle.textContent, 'Stop recording');
+  assert.equal(toggle.attrs['aria-pressed'], 'true');
+  assert.match(state.textContent, /^Recording is on/);
+  assert.equal(offer.hidden, true);
+  toggle.dispatchEvent(new Event('click'));
+  assert.equal(off, true);
+  assert.equal(toggle.textContent, 'Start recording');
+  assert.equal(toggle.attrs['aria-pressed'], 'false');
+  assert.match(state.textContent, /^Recording is off/);
+  assert.equal(offer.hidden, false, 'turning it off offers to clear what is kept');
+  assert.match(status.textContent, /^Recording stopped\. What is already kept stays until you clear it/);
+  offer.dispatchEvent(new Event('click'));
+  assert.equal(cleared, 1);
+  assert.equal(offer.hidden, true);
+  assert.equal(status.textContent, 'Timeline cleared from this browser.');
+  toggle.dispatchEvent(new Event('click'));
+  assert.equal(off, false);
+  assert.equal(toggle.textContent, 'Stop recording');
+  assert.equal(status.textContent, 'Recording started: the next visit you open is recorded.');
+  fail = true;
+  toggle.dispatchEvent(new Event('click'));
+  assert.equal(off, false);
+  assert.equal(toggle.textContent, 'Stop recording');
+  assert.equal(status.textContent, 'This browser would not keep the change, so recording is still on.');
 });

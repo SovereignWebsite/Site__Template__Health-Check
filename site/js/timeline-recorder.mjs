@@ -1,10 +1,11 @@
 // The visit timeline (B20; Dinis, 14 Dec 2026: "I want the timeline, and I want to understand in detail every single
 // request that is made and everything that we're loading ... because we need to benchmark it"). Started by the visit
 // page (visit-page.mjs), it records what the page loads and when, for /admin/timeline/:
-//   - every fetch() and XMLHttpRequest: the method, the host, the path without its query string and with any long
-//     id-like part (a Drive file or spreadsheet id, anything with an @) replaced by {id}, the status, when it started
-//     (milliseconds since the page began to load), how long it took to answer and to finish, and its size where known
-//     (content-length, or the length of the body as read by a copy of the response);
+//   - every fetch() and XMLHttpRequest: the method, the host, the path without its query string and with any part that
+//     names one thing (a Drive file or spreadsheet id, a user, a token, anything with an @) replaced by {id}, the
+//     status, when it started (milliseconds since the page began to load), how long it took to answer, and its size
+//     where known: content-length, or else the browser's resource timing for that address. The body is never read
+//     (review HC73-2: no copy of the response, so a large Drive or Sheets read is not held twice);
 //   - the navigation timing of the page and its resource timing entries (scripts, modules, styles, images);
 //   - marks the page code adds with mark(name, detail), each with a short name and a short detail.
 // Never a request or response body, a header, a token, an email address, an answer or any health value. Each event
@@ -12,7 +13,10 @@
 // Kept in this browser only (localStorage, TIMELINE_KEY): the newest MAX_VISITS visits, MAX_EVENTS events each. Every
 // read and write is guarded, so the visit works the same when storage is unavailable. Nothing is ever sent: this module
 // makes no request of its own.
+// Recording is on by default (Dinis asked for it). OFF_KEY set to '1' turns it off in this browser (review HC73-3): the
+// person does that with Stop recording on /admin/timeline/, and start() then does nothing at all.
 export const TIMELINE_KEY = 'health.timeline.v1';
+export const OFF_KEY = 'health.timeline.off';
 export const MAX_VISITS = 5;
 export const MAX_EVENTS = 1000;
 const MAX_RESOURCES = 300;
@@ -20,15 +24,39 @@ const MAX_RESOURCES = 300;
 const round = n => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 10) / 10 : null);
 const int = n => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.round(n) : null);
 
-// A path part that names one thing rather than a kind of thing: Drive and Sheets ids (long runs of letters, digits,
-// _ and - with a digit or mixed case), long numbers, anything with an @, anything very long.
+// Path parts that name one thing rather than a kind of thing are replaced by {id} (review HC73-1). Each part is judged
+// on its own, decoded:
+//   - the part right after one of AFTER_ID (files, spreadsheets, users, tokeninfo...) is always an id;
+//   - a part with @ or ~, one that starts with ya29 (a Google token), or one longer than 40 characters is an id;
+//   - a part with a dot stays only when it is a version (v0.6) or a plain file name with a known extension whose stem
+//     has no run of 4 or more digits and is not an id by these rules;
+//   - a part with a digit stays only when it is v1, a word and one digit (oauth2) or 1 to 3 digits;
+//   - a part of 16 or more characters with no hyphen is an id;
+//   - anything else stays (lower-case words and page slugs such as sovereign-health-check).
+const AFTER_ID = new Set(['files', 'spreadsheets', 'users', 'messages', 'threads', 'values', 'sheets', 'documents', 'drives',
+  'permissions', 'revisions', 'comments', 'tokeninfo']);
+const FILE_TYPES = new Set(['mjs', 'js', 'css', 'json', 'html', 'htm', 'png', 'svg', 'webp', 'jpg', 'jpeg', 'woff', 'woff2', 'ico',
+  'txt', 'md', 'xml', 'webmanifest']);
+const decode = part => { try { return decodeURIComponent(part); } catch { return part; } };
+// The rules every part and every file stem must pass.
+const marked = s => /[@~]/.test(s) || /^ya29/i.test(s) || s.length > 40;
+const long = s => s.length >= 16 && !s.includes('-');
 function idLike(part) {
-  let s = part;
-  try { s = decodeURIComponent(part); } catch { /* keep it as it is */ }
+  const s = decode(part);
   if (!s) return false;
-  if (s.includes('@') || s.length > 40) return true;
-  if (/^\d{6,}$/.test(s)) return true;
-  return /^[A-Za-z0-9_-]{16,}$/.test(s) && (/\d/.test(s) || (/[a-z]/.test(s) && /[A-Z]/.test(s)));
+  if (marked(s)) return true;
+  if (s.includes('.')) {
+    if (/^v\d+(\.\d+)*$/.test(s)) return false;
+    const dot = s.lastIndexOf('.');
+    const stem = s.slice(0, dot), type = s.slice(dot + 1).toLowerCase();
+    return !(FILE_TYPES.has(type) && /^[A-Za-z0-9_.-]+$/.test(stem) && !/\d{4,}/.test(stem) && !marked(stem) && !long(stem));
+  }
+  if (/\d/.test(s)) return !(/^v\d+$/.test(s) || /^[a-z]+\d$/.test(s) || /^\d{1,3}$/.test(s));
+  return long(s);
+}
+export function cleanPath(pathname) {
+  const parts = String(pathname).split('/');
+  return parts.map((p, i) => (p && ((i > 0 && AFTER_ID.has(decode(parts[i - 1]))) || idLike(p)) ? '{id}' : p)).join('/');
 }
 
 // { host, path } for any URL a page can request: no query string, no fragment, no id. data: and blob: give only
@@ -37,7 +65,7 @@ export function cleanUrl(raw, base) {
   let u;
   try { u = new URL(String(raw), base); } catch { return { host: '', path: '(unreadable address)' }; }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return { host: '', path: u.protocol.slice(0, 12) };
-  const path = u.pathname.split('/').map(p => (idLike(p) ? '{id}' : p)).join('/');
+  const path = cleanPath(u.pathname);
   return { host: u.host, path: path.length > 160 ? path.slice(0, 157) + '...' : path };
 }
 
@@ -66,6 +94,21 @@ export function readTimeline(storage = storageOf(globalThis)) {
 
 export function clearTimeline(storage = storageOf(globalThis)) {
   try { storage?.removeItem(TIMELINE_KEY); return true; } catch { return false; }
+}
+
+// Whether the person has turned the timeline off in this browser. Storage that cannot be read leaves it on, as the
+// default is.
+export function isRecordingOff(storage = storageOf(globalThis)) {
+  try { return storage?.getItem(OFF_KEY) === '1'; } catch { return false; }
+}
+
+// Turn recording off (off true) or back on in this browser. Returns false when storage could not be written.
+export function setRecordingOff(off, storage = storageOf(globalThis)) {
+  try {
+    if (!storage) return false;
+    if (off) storage.setItem(OFF_KEY, '1'); else storage.removeItem(OFF_KEY);
+    return true;
+  } catch { return false; }
 }
 
 // Write one visit (replacing an earlier copy of it), keeping the newest MAX_VISITS. A full storage drops older visits
@@ -122,9 +165,27 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
   const visit = { id, host: where.host, page: where.path, mode, nav: null, events: [], resources: [], dropped: 0 };
   let timer = null, started = false;
   const restore = [];
+  // The full address of each request whose size is still unknown, in memory only and never stored: the key its
+  // resource timing entry is found by. Dropped once the size is found.
+  const pending = new Map();
 
+  // Fill the sizes still unknown from the browser's resource timing (the body as received, or the transfer size).
+  function sizesFromTiming() {
+    for (const [event, url] of pending) {
+      try {
+        const entry = perf?.getEntriesByName?.(url)?.at?.(-1);
+        if (!entry) continue;
+        const body = int(entry.encodedBodySize), moved = int(entry.transferSize);
+        const size = body ? body : moved ? moved : null;
+        if (size != null) event.bytes = size;
+        pending.delete(event);
+      } catch { pending.delete(event); }
+    }
+  }
   function flush() {
+    if (!started) return false;
     if (timer != null) { try { g.clearTimeout(timer); } catch { /* none */ } timer = null; }
+    sizesFromTiming();
     visit.nav = navigation(perf);
     visit.resources = resources(perf, base());
     return saveVisit(storage, visit);
@@ -134,6 +195,7 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
     try { timer = g.setTimeout(flush, 500); } catch { timer = null; }
   }
   function add(event) {
+    if (!started) return null;
     const at = step();
     if (at) event.step = at;
     if (visit.events.length >= MAX_EVENTS) { visit.dropped++; return null; }
@@ -142,17 +204,18 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
     return event;
   }
 
+  const addressOf = input => (input && typeof input === 'object' && typeof input.url === 'string' ? input.url : input);
   function describe(input, init) {
     const isRequest = input && typeof input === 'object' && typeof input.url === 'string';
-    return { method: method(init?.method ?? (isRequest ? input.method : 'GET')), ...cleanUrl(isRequest ? input.url : input, base()) };
+    return { method: method(init?.method ?? (isRequest ? input.method : 'GET')), ...cleanUrl(addressOf(input), base()) };
   }
-  function sizeOf(res, event, t0) {
+  // The size from content-length; without it, the address is kept in memory so flush() can find the size in the
+  // resource timing. The response itself is never copied or read.
+  function sizeOf(res, event, input) {
     try {
-      const n = Number(res.headers?.get?.('content-length'));
-      if (res.headers?.get?.('content-length') != null && Number.isFinite(n)) event.bytes = int(n);
-      if (event.bytes == null && res.body && res.type !== 'opaque' && !res.bodyUsed && typeof res.clone === 'function') {
-        res.clone().arrayBuffer().then(b => { event.bytes = b.byteLength; event.done = round(now() - t0); later(); }, () => {});
-      }
+      const len = res.headers?.get?.('content-length');
+      if (len != null && Number.isFinite(Number(len))) event.bytes = int(Number(len));
+      if (event.bytes == null) pending.set(event, new URL(String(addressOf(input)), base()).href);
     } catch { /* the size stays unknown */ }
   }
 
@@ -174,7 +237,7 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
         try {
           event.status = int(res?.status);
           event.duration = round(now() - t0);
-          sizeOf(res, event, t0);
+          sizeOf(res, event, input);
           later();
         } catch { /* recording never changes the answer */ }
         return res;
@@ -224,8 +287,9 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
 
   return {
     visit,
+    // Does nothing at all when the person has turned the timeline off in this browser (OFF_KEY).
     start() {
-      if (started) return this;
+      if (started || isRecordingOff(storage)) return this;
       started = true;
       try { wrapFetch(); } catch { /* the page works without it */ }
       try { wrapXhr(); } catch { /* as above */ }
@@ -245,7 +309,7 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
       return add({ kind: 'mark', name: n, ...(d != null ? { detail: d } : {}), start: round(now()) });
     },
     flush,
-    stop() { flush(); for (const undo of restore.splice(0)) undo(); },
+    stop() { flush(); for (const undo of restore.splice(0)) undo(); pending.clear(); },
   };
 }
 

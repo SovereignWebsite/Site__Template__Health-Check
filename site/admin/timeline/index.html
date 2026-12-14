@@ -69,7 +69,13 @@
 <li><strong>Only in this browser.</strong> The timeline is kept in this browser's local storage (<code>health.timeline.v1</code>), the newest 5 visits and the first 1,000 events of each. It is never sent anywhere: not to this site, not to Google, not to anyone. Clear removes it.</li>
 <li><strong>No health values.</strong> For each request it keeps the method (such as GET), the host, the path with its query string removed and any file or spreadsheet identifier replaced by <code>{id}</code>, the status, the timings and the size. Never what was sent or received, never a header, a token, an email address, an answer or a rating.</li>
 <li><strong>Marks.</strong> The visit page also notes named moments, such as each loading step, so you can see where the time goes between requests.</li>
+<li><strong>On by default, and you can turn it off.</strong> The visit pages record the timeline unless you turn it off here. Stop recording keeps your choice in this browser (<code>health.timeline.off</code>) and offers to clear what is already kept; Start recording turns it back on.</li>
 </ul>
+</section>
+<section aria-labelledby="tl-switch">
+<h2 id="tl-switch">Recording</h2>
+<p id="tl-recording">Reading whether recording is on in this browser.</p>
+<p class="tl-controls"><button type="button" id="tl-toggle" aria-pressed="true">Stop recording</button> <button type="button" id="tl-off-clear" class="quiet" hidden>Also clear what is kept</button></p>
 </section>
 <section aria-labelledby="tl-choose">
 <h2 id="tl-choose">Choose a visit</h2>

@@ -1,8 +1,9 @@
 // /admin/timeline/, the visit timeline (B20). Shows what timeline-recorder.mjs kept in this browser for the newest
 // visits: every request, every file the page loaded and every mark, on a waterfall by start and duration, with totals
 // and the same addresses grouped. Built with the DOM and textContent only. Reads and clears through the recorder's own
-// functions, so only the recorder touches the browser's storage. Nothing is sent anywhere.
-import { readTimeline, clearTimeline, MAX_VISITS, MAX_EVENTS } from './timeline-recorder.mjs';
+// functions, so only the recorder touches the browser's storage. Nothing is sent anywhere. Stop recording turns the
+// timeline off in this browser (review HC73-3) and offers to clear what is kept; Start recording turns it back on.
+import { readTimeline, clearTimeline, isRecordingOff, setRecordingOff, MAX_VISITS, MAX_EVENTS } from './timeline-recorder.mjs';
 
 const REQUEST = new Set(['fetch', 'xhr']);
 const isRequest = e => REQUEST.has(e.kind);
@@ -130,10 +131,22 @@ export function drawVisit(doc, parts, visit) {
   parts.waterfall.replaceChildren(list);
 }
 
-// The whole page: the list of visits, the chosen one drawn, and Clear. read and clear are for the tests.
-export function mountTimeline(doc, { read = readTimeline, clear = clearTimeline } = {}) {
+// The whole page: the recording switch, the list of visits, the chosen one drawn, and Clear. read, clear, isOff and
+// setOff are for the tests.
+export function mountTimeline(doc, { read = readTimeline, clear = clearTimeline, isOff = isRecordingOff, setOff = setRecordingOff } = {}) {
   const $ = id => doc.getElementById(id);
-  const parts = { select: $('tl-visit'), status: $('tl-status'), summary: $('tl-summary'), groups: $('tl-groups'), waterfall: $('tl-waterfall'), clear: $('tl-clear') };
+  const parts = { select: $('tl-visit'), status: $('tl-status'), summary: $('tl-summary'), groups: $('tl-groups'), waterfall: $('tl-waterfall'), clear: $('tl-clear'),
+    recording: $('tl-recording'), toggle: $('tl-toggle'), offClear: $('tl-off-clear') };
+  // The switch shows the current state in words and on its button.
+  function showRecording() {
+    if (!parts.toggle) return;
+    const off = isOff();
+    if (parts.recording) parts.recording.textContent = off ? 'Recording is off in this browser: visits are not recorded.' :
+      'Recording is on in this browser: each visit page records its timeline here.';
+    parts.toggle.textContent = off ? 'Start recording' : 'Stop recording';
+    parts.toggle.setAttribute('aria-pressed', off ? 'false' : 'true');
+    if (parts.offClear) parts.offClear.hidden = !(off && visits.length);
+  }
   let visits = [];
   function draw(id) {
     const v = visits.find(x => String(x.id) === String(id)) ?? visits[0];
@@ -153,12 +166,25 @@ export function mountTimeline(doc, { read = readTimeline, clear = clearTimeline 
     draw(visits[0]?.id);
   }
   parts.select.addEventListener('change', () => draw(parts.select.value));
-  parts.clear.addEventListener('click', () => {
+  function clearAll() {
     const done = clear();
     load();
+    showRecording();
     parts.status.textContent = done ? 'Timeline cleared from this browser.' : 'The timeline could not be cleared in this browser.';
+  }
+  parts.clear.addEventListener('click', clearAll);
+  parts.offClear?.addEventListener('click', clearAll);
+  parts.toggle?.addEventListener('click', () => {
+    const off = !isOff();
+    const done = setOff(off);
+    showRecording();
+    if (!done) parts.status.textContent = 'This browser would not keep the change, so recording is still ' + (isOff() ? 'off.' : 'on.');
+    else parts.status.textContent = !off ? 'Recording started: the next visit you open is recorded.' :
+      visits.length ? 'Recording stopped. What is already kept stays until you clear it: choose Also clear what is kept.' :
+        'Recording stopped. Nothing is kept in this browser.';
   });
   load();
+  showRecording();
   return { load, draw };
 }
 

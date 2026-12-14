@@ -107,10 +107,11 @@ test('only the meter, trusted device and layout preference modules use browser s
   const mapping = readFileSync(join(site, 'js/admin-mapping.mjs'), 'utf8');
   assert.match(mapping, /export const MAPPING_KEY = 'health\.mapping\.v1';/);
   assert.deepEqual(mapping.match(/\.(?:get|set|remove)Item\([^,)]*/g), ['.getItem(MAPPING_KEY', '.setItem(MAPPING_KEY']);
-  // The visit timeline (B20) keeps addresses, timings and sizes only, under one key.
+  // The visit timeline (B20) keeps addresses, timings and sizes only, under one key, and its off switch (HC73-3) under another.
   const timeline = readFileSync(join(site, 'js/timeline-recorder.mjs'), 'utf8');
   assert.match(timeline, /export const TIMELINE_KEY = 'health\.timeline\.v1';/);
-  assert.deepEqual(timeline.match(/\.(?:get|set|remove)Item\([^,)]*/g), ['.getItem(TIMELINE_KEY', '.removeItem(TIMELINE_KEY', '.setItem(TIMELINE_KEY']);
+  assert.match(timeline, /export const OFF_KEY = 'health\.timeline\.off';/);
+  assert.deepEqual(timeline.match(/\.(?:get|set|remove)Item\([^,)]*/g), ['.getItem(TIMELINE_KEY', '.removeItem(TIMELINE_KEY', '.getItem(OFF_KEY', '.setItem(OFF_KEY', '.removeItem(OFF_KEY', '.setItem(TIMELINE_KEY']);
   const gis = readFileSync(loader, 'utf8');
   assert.deepEqual([...new Set(gis.match(/https?:\/\/[^'"`\s]+/g))], [GIS]);
   assert.deepEqual(gis.match(/\b\w+\.src\s*=[^;]*;/g), ['s.src = GIS_URL;']);
