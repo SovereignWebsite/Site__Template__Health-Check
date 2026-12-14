@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T00:13Z (hourly wake)
+- B1 landed 75fd07e (G17 v0.9.0 persist tab, resume at load; worker, reviewed by me; cl-1.google.dev PASS). Charter line updated in AgileCell__Product__Health-Check d6ed6d3.
+- ChatGPT PRs landed: #14 narration scripts (1438683), #15 reported rating visible and last saved reading (7c61c78); both closed with links. Review and scan asked.
+- B5 left and right areas: worker in a worktree (body-map side ids with aliases for old pair ids, portrait and schematic per side, doctor-link codes). Next: review and land it.
+
 ## 2026-12-13T23:42Z
 - B12 (R8-08, R10-07) landed: body-map.json areas carry "kinds" (organs pain only, kept since Dinis asked for organs in where it hurts on 13 Dec morning; stiffness on joints and the back; weakness on limbs and joints); body-score kindsFor; the portrait hides kinds an area does not take and switches to one it does; the schematic's select does the same; admin mapping validates the field. Checked in Chromium. Stored entries of any kind still read.
 
