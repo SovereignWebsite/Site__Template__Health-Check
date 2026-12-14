@@ -963,6 +963,24 @@ test('Where it hurts: a rating before the first question carries into that check
   assert.match(ui.panel.textContent,/Knees: Pain 6 of 10/);
 });
 
+test('Quick check retains the knee rating and explains why the mapped energy question was added', async t => {
+  const ui = await deskVisit(t);
+  await ui.rate(3);
+  await ui.tap('Start check');
+  assert.match(ui.panel.textContent, /Reported · Knees pain 3\/10/);
+  assert.match(ui.panel.textContent, /Map · Knees · Watch/);
+  for (let i = 0; i < 6 && !ui.screen.textContent.includes('Where it hurts'); i++) {
+    for (const input of ui.screen.controls().filter(el => el.tagName === 'INPUT')) {
+      if (input.type === 'number') { input.value = '0'; input.emit('input'); }
+      if (input.type === 'radio') input.emit('change');
+    }
+    await ui.tap('Continue');
+  }
+  assert.match(ui.screen.textContent, /Your rating for Knees added this question.*daily energy without assuming a cause/);
+  assert.match(ui.screen.textContent, /How would you rate your energy/);
+  assert.match(ui.panel.textContent, /Reported · Knees pain 3\/10/);
+});
+
 test('R10-06 and R10-08: once the check starts the map asks for an answer, and the adaptive check-in sits below the questions', async t => {
   const ui=await deskVisit(t);
   assert.match(ui.panel.textContent,/Start a check and watch it change as you answer\./);

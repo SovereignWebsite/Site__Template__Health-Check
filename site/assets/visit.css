@@ -776,3 +776,10 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .known-list dd{margin:0;display:grid;grid-template-columns:1fr auto;align-items:start;gap:.2rem .8rem}
 .known-list dd .hint{display:block;color:#52696b;font-size:.92rem}
 @media (max-width:599px){.known-list{grid-template-columns:1fr}.known-list dd{margin-bottom:.6rem}}
+
+/* Keep the reported number distinct from the calculated bands in the compact map. */
+.body-reading:not([hidden]) { flex-basis:100%; color:var(--deep); font-size:.94rem; font-variant-numeric:tabular-nums }
+.me-score .me-origin { display:block; text-align:right; font-size:.78rem; color:var(--muted); font-weight:600 }
+.me-desk .me-prior { display:block; margin:0 0 .65rem auto; background:var(--wash); color:var(--deep); border-color:#a1ccbf; font-size:.86rem; text-align:left; font-variant-numeric:tabular-nums }
+.me-desk .me-prior:enabled:hover { background:#dcf5eb; border-color:var(--sea) }
+.me-desk .me-prior[hidden] { display:none }

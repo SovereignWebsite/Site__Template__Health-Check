@@ -32,11 +32,11 @@ const h = (tag, attrs = {}, ...children) => {
   return el;
 };
 
-function desk() {
+function desk(saved = []) {
   let pains = [];
   const body = { map, get pains() { return pains; }, setPains(p) { pains = p; } };
   const state = { area: 'knees', kind: 'pain', view: 'Front', log: [], samples: true };
-  const root = meDesk(doc, h, { body, state, saved: [], live: false, load: null, next: h('button', {}, 'Start check') });
+  const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Start check') });
   const button = name => root.all().find(e => e.tagName === 'button' &&
     (e.getAttribute('aria-label') === name || e.textContent === name));
   const story = () => root.all().find(e => e.getAttribute('class') === 'me-story');
@@ -130,4 +130,22 @@ test('R11-02: fictional samples are named by day only; a tab reading keeps its t
   const names = story().children.map(b => b.getAttribute('aria-label'));
   assert.ok(names.some(n => /^Sample \d{1,2} \w{3} \d+ of 10$/.test(n)), names.join(' | '));
   assert.ok(names.some(n => /^Tab \d{1,2} \w{3} \d\d:\d\d:\d\d 3 of 10$/.test(n)), names.join(' | '));
+});
+
+test('The saved shortcut keeps zero, skips gaps, ignores other kinds and keeps the editable draft separate', () => {
+  const visit=(day, pains) => ({ at:'2026-11-'+day+'T12:00:00Z', source:'Visit', pains });
+  const { root, button }=desk([visit(17,[{area:'knees',kind:'pain',level:0}]),
+    visit(18,[{area:'knees',kind:'stiff',level:7}]),visit(19,[])]);
+  const shortcut=root.all().find(el=>el.getAttribute('class')==='me-prior');
+  assert.match(shortcut.textContent,/Last saved · 0\/10 · 17 Nov 2026/);
+  button('3 out of 10').click();
+  shortcut.click();
+  assert.match(root.textContent,/Knees · Pain · 0\/10/);
+  assert.equal(button('Return to now'),doc.active);
+  button('Return to now').click();
+  assert.match(root.textContent,/Knees · Pain · 3\/10/);
+  button('Stiffness').click();
+  assert.match(shortcut.textContent,/Last saved · 7\/10/);
+  button('Weakness').click();
+  assert.equal(shortcut.hidden,true);
 });
