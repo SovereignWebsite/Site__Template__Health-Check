@@ -2,6 +2,13 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T16:12Z (hourly wake)
+- v0.8 in progress: free text c31ff99 with review fixes 1b7f151 (HC74 closed, HC93-1 closed); typed results 27a4e3b; HC75 fixes (carrier rule, invisible characters, row-level errors) with a worker. Then review, Semgrep, freeze v0.8, tell the conductor and cl-1.health.mykneescore.
+- ChatGPT PR #26 (nine adult shapes, smoother 3D) landed 134706e and closed.
+- JML passed with the interim home (Site__Agent__JML c3e64b0); setup.json, role.md, restart.md 8594cb4.
+- Live: six pages load; /google/ console error is Google's GIS inline style.
+- Waiting on Dinis: attach Site__Agent__Conductor (push); old ratings on the single scale; encrypted browser copy; logo; sovereignweb.org.
+
 ## 2026-12-14T15:06Z
 - API v0.7 frozen 9c3faa4 (manifest a28d26df...1dcc, 48 files; review passes; Semgrep 8a14dfd, freeze check 68f4a48); v0.8 started; conductor told. T-18 review fixes 1e5a136.
 - Licence to Operate round open (cl-1.licence-to-operate gen 4; 54d47f2 was google.conductor's commit, corrected). JML review under way (cl-1.jml gen 8).
