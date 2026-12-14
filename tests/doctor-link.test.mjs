@@ -84,16 +84,17 @@ test('doctor link: the two review ticks leave out earlier checks or where it hur
   const { describePayload } = await import('../site/api/latest/doctor-link.mjs');
   const labels = Object.fromEntries(map.areas.map(a => [a.id, a.label]));
   const full = buildPayload(questions, rows, rows[2], selected, pains);
-  assert.equal(describePayload(full, labels), 'The "Open in Digital Me" link carries your 3 ticked answers from this check (3 Dec 2026), ' +
-    'the same questions from your 2 earlier checks (dates: 1 Oct 2026, 2 Nov 2026) and where it hurts: Right knee pain 7, Lower back stiffness 3. Nothing else.');
+  assert.equal(describePayload(full, labels), 'The "Open in Digital Me" link carries your 3 ticked answers from this check (3 Dec 2026) and ' +
+    'where it hurts: Right knee pain 7, Lower back stiffness 3; from your 2 earlier checks, the same questions: ' +
+    '1 Oct 2026 (3 answers; nothing about where it hurts); 2 Nov 2026 (3 answers; nothing about where it hurts). Nothing else.');
   const noEarlier = buildPayload(questions, rows, rows[2], selected, pains, { earlier: false });
   assert.equal(noEarlier.c.length, 1);
   assert.deepEqual(noEarlier.c[0].p, full.c.at(-1).p);
-  assert.match(describePayload(noEarlier, labels), /no earlier checks and where it hurts: Right knee pain 7/);
+  assert.match(describePayload(noEarlier, labels), /and where it hurts: Right knee pain 7, Lower back stiffness 3; no earlier checks\. Nothing else\.$/);
   const noPains = buildPayload(questions, rows, rows[2], selected, pains, { pains: false });
   assert.equal(noPains.c.length, 3);
   assert.ok(noPains.c.every(c => c.p === undefined));
-  assert.match(describePayload(noPains, labels), /2 earlier checks .* and nothing about where it hurts\. Nothing else\.$/);
+  assert.match(describePayload(noPains, labels), /\(3 Dec 2026\) and nothing about where it hurts; from your 2 earlier checks, .*2 Nov 2026 \(3 answers; nothing about where it hurts\)\. Nothing else\.$/);
   // The words describe what the decoded link holds, nothing more.
   const link = doctorLink(noPains);
   const back = decodePayload(fromHash(link.slice(link.indexOf('#'))), questions, map);
@@ -114,7 +115,7 @@ test('Left and right (B5): a link made before the split, with the old "knees" co
   const before = { v: 1, c: [{ t: '2026-12-12', a: { sleep_hours: 6 }, p: [['knees', 7, 'pain'], ['hips', 2, 'stiff']] }] };
   const link = doctorLink(before);
   for (const m of [map, AREA_MAP]) assert.deepEqual(decodePayload(fromHash(link.slice(link.indexOf('#'))), questions, m), before);
-  assert.match(describePayload(before), /where it hurts: Knees \(both\) pain 7, Hips \(both\) stiffness 2\. Nothing else\.$/);
+  assert.match(describePayload(before), /where it hurts: Knees \(both\) pain 7, Hips \(both\) stiffness 2; no earlier checks\. Nothing else\.$/);
   // The 14 side codes decode too, each with its own words.
   const sides = { v: 1, c: [{ t: '2026-12-14', a: {}, p: [['right_knee', 7, 'pain'], ['left_wrist_hand', 3, 'weak']] }] };
   const back = decodePayload(fromHash(doctorLink(sides).slice(doctorLink(sides).indexOf('#'))), questions, AREA_MAP);
@@ -122,12 +123,12 @@ test('Left and right (B5): a link made before the split, with the old "knees" co
   assert.match(describePayload(back), /Right knee pain 7, Left wrist and hand weakness 3/);
 });
 
-test('R9-07: one earlier check reads "date", more read "dates"', async () => {
+test('R9-07: one earlier check reads "1 earlier check", more read "2 earlier checks", each with its date', async () => {
   const { describePayload } = await import('../site/api/latest/doctor-link.mjs');
   const one = { v: 1, c: [{ t: '2026-12-13', a: { sleep_hours: 5 }, p: [] }, { t: '2026-12-13', a: { sleep_hours: 6 }, p: [] }] };
-  assert.match(describePayload(one), /from your 1 earlier check \(date: 13 Dec 2026\)/);
+  assert.match(describePayload(one), /from your 1 earlier check, the same questions: 13 Dec 2026 \(1 answer; nothing about where it hurts\)\. Nothing else\.$/);
   const two = { v: 1, c: [one.c[0], one.c[0], one.c[1]] };
-  assert.match(describePayload(two), /from your 2 earlier checks \(dates: 13 Dec 2026, 13 Dec 2026\)/);
+  assert.match(describePayload(two), /from your 2 earlier checks, the same questions: 13 Dec 2026 \(1 answer; nothing about where it hurts\); 13 Dec 2026 \(1 answer; nothing about where it hurts\)\. Nothing else\.$/);
 });
 
 test('R9-03: checks on the same day get distinct labels; a date seen once stays plain', () => {
@@ -173,7 +174,7 @@ test('history: every earlier check and its ratings go with the link by default',
   assert.ok(fit.data.c.every((c, i) => c.p[0][1] === i % 11), 'each check keeps its own rating');
   const back = decodePayload(fromHash(doctorLink(fit.data).replace(/^[^#]*/, '')), questions, map);
   assert.equal(back.c.length, 12);
-    assert.match(describeLink(fit.data), /the same questions from your 11 earlier checks .* and your ratings for where it hurts in 11 earlier checks\. Nothing else\.$/);
+  assert.match(describeLink(fit.data), /from your 11 earlier checks, the same questions: .*\(18 answers; where it hurts: Right knee pain 10\)\. Nothing else\.$/);
   // Leaving out the history or the ratings.
   assert.equal(fitPayload(questions, rows, rows.at(-1), all, painsById, { earlier: false }).data.c.length, 1);
   assert.ok(fitPayload(questions, rows, rows.at(-1), all, painsById, { pains: false }).data.c.every(c => !c.p));
@@ -193,4 +194,61 @@ test('history: a long history fits the link by leaving out the oldest checks, an
   // One answer per check: the check limit applies before the length limit.
   const one = fitPayload(questions, rows, rows.at(-1), new Set(['sleep_hours']), {});
   assert.deepEqual([one.included, one.limited, one.data.c.length], [MAX_CHECKS - 1, true, MAX_CHECKS]);
+});
+
+// Review HC71-1: the review screen promises it shows exactly what the link carries, so each earlier check is described
+// with its date, its answers and its ratings for where it hurts, in the same words as this check's.
+test('review HC71-1: describePayload names each earlier check\'s areas and levels, like this check\'s', async () => {
+  const { earlierChecks } = await import('../site/api/latest/doctor-link.mjs');
+  const data = { v: 1, c: [
+    { t: '2026-10-01', a: { sleep_hours: 6 }, p: [['lower_back', 8, 'pain'], ['left_knee', 2, 'stiff']] },
+    { t: '2026-11-02', a: {}, p: [['knees', 4, 'weak']] },
+    { t: '2026-12-03', a: { sleep_hours: 7, wake_rested: true }, p: [['lower_back', 5, 'pain']] },
+  ] };
+  const words = describeLink(data);
+  assert.match(words, /1 Oct 2026 \(1 answer; where it hurts: Lower back pain 8, Left knee stiffness 2\)/);
+  assert.match(words, /2 Nov 2026 \(0 answers; where it hurts: Knees \(both\) weakness 4\)/);
+  assert.match(words, /from this check \(3 Dec 2026\) and where it hurts: Lower back pain 5;/, 'the same words as for this check');
+  assert.doesNotMatch(words, /your ratings for where it hurts in/, 'no count in place of the ratings');
+  assert.deepEqual(earlierChecks(data), [
+    { t: '2026-10-01', date: '1 Oct 2026', answers: [['sleep_hours', 6]], pains: ['Lower back pain 8', 'Left knee stiffness 2'] },
+    { t: '2026-11-02', date: '2 Nov 2026', answers: [], pains: ['Knees (both) weakness 4'] },
+  ]);
+  assert.deepEqual(earlierChecks({ v: 1, c: [data.c[2]] }), [], 'this check alone: no earlier checks');
+  // From a built payload: an earlier check's own rating, not this check's.
+  const painsById = { c0: [{ area: 'lower_back', level: 8, kind: 'pain' }] };
+  const built = buildPayload(questions, rows, rows[2], selected, painsById);
+  assert.match(describeLink(built), /1 Oct 2026 \(3 answers; where it hurts: Lower back pain 8\); 2 Nov 2026 \(3 answers; nothing about where it hurts\)/);
+  assert.deepEqual(earlierChecks(built)[0].answers.map(([id]) => id).sort(), [...selected].sort());
+});
+
+// The link's limits, by what fitPayload does, not by any wording: MAX_CHECKS (60) and MAX_CHARS (32000).
+test('fitPayload keeps at most 60 checks, dropping the oldest, and fits an oversized history under 32000 characters', () => {
+  assert.equal(MAX_CHECKS, 60);
+  assert.equal(MAX_CHARS, 32000);
+  // 61 checks with one short answer each: the check limit bites, not the length; the oldest goes.
+  const many = history(61);
+  const fit = fitPayload(questions, many, many.at(-1), new Set(['sleep_hours']), {});
+  assert.equal(fit.data.c.length, 60);
+  assert.deepEqual([fit.included, fit.available, fit.limited], [59, 60, true]);
+  assert.equal(fit.data.c[0].t, many[1].savedAt.slice(0, 10), 'the oldest check is the one left out');
+  assert.equal(fit.data.c.at(-1).t, many.at(-1).savedAt.slice(0, 10));
+  assert.ok(encodePayload(fit.data).length < MAX_CHARS, 'well under the length limit');
+  // 60 checks fit whole.
+  const sixty = history(60);
+  const whole = fitPayload(questions, sixty, sixty.at(-1), new Set(['sleep_hours']), {});
+  assert.deepEqual([whole.data.c.length, whole.limited], [60, false]);
+  // Every answer and many ratings in each of 60 checks: far over 32000 characters whole; the oldest are left out
+  // until it fits, and one more earlier check would not.
+  const all = new Set(questions.map(q => q.id));
+  const painsById = Object.fromEntries(sixty.map(r => [r.id, Object.keys(map.areas.reduce((o, a) => ({ ...o, [a.id]: 1 }), {})).slice(0, 12)
+    .map((area, i) => ({ area, level: i % 11, kind: 'pain' }))]));
+  const unfitted = { v: 1, c: sixty.map(r => ({ t: r.savedAt.slice(0, 10), a: Object.fromEntries([...all].map(id => [id, r.answers[id]])), p: painsById[r.id].map(e => [e.area, e.level, e.kind]) })) };
+  assert.ok(encodePayload(unfitted).length > MAX_CHARS, 'the whole history is oversized');
+  const big = fitPayload(questions, sixty, sixty.at(-1), all, painsById);
+  assert.equal(big.limited, true);
+  assert.ok(encodePayload(big.data).length <= MAX_CHARS, 'fits under 32000 characters');
+  const oneMore = { v: 1, c: [unfitted.c.at(-2 - big.included), ...big.data.c] };
+  assert.ok(encodePayload(oneMore).length > MAX_CHARS, 'as many as fit, no fewer');
+  assert.ok(doctorLink(big.data).includes('#d='));
 });

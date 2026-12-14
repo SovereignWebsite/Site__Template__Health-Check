@@ -11,7 +11,7 @@ import { syntheticUsers } from './api.mjs';
 import { loadDriveStore, DriveStoreError } from './api.mjs';
 import { createRehearsal } from './api.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
-import { fitPayload, doctorLink, decodePayload, describePayload, fromHash, AREA_MAP, doctorUrl, KINDS, MAX_CHECKS, MAX_CHARS } from './api.mjs';
+import { fitPayload, doctorLink, decodePayload, describePayload, earlierChecks, fromHash, AREA_MAP, doctorUrl, KINDS, MAX_CHECKS, MAX_CHARS } from './api.mjs';
 import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions, realData } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
@@ -312,9 +312,10 @@ export function mountVisit(doc, questions, live = false) {
   // everything else.
   let reportProblem = null, rows = [], olderRows = [], shares = [], selected = new Set(), recipient = sim?.recipient || '';
   // What the doctor link carries besides the ticked answers: the history (earlier checks) and the ratings for where it
-  // hurts, both on by default (Dinis, 14 Dec 2026: "select all should include the saved checks since it is important
-  // for the doctor to have the history"). Back to the default whenever a check is chosen to share.
-  const SHARE_DEFAULT = { earlier: true, pains: true };
+  // hurts. The history goes with Select all (Dinis, 14 Dec 2026: "select all should include the saved checks since it
+  // is important for the doctor to have the history"), so it is off until Select all, or the person, ticks it (review
+  // HC71-2: one ticked answer does not send the history). Back to the default whenever a check is chosen to share.
+  const SHARE_DEFAULT = { earlier: false, pains: true };
   let include = { ...SHARE_DEFAULT };
   // Only describe completed actions in this tab. Keep values, addresses and credentials out of the timeline.
   const events = [];
@@ -1180,7 +1181,7 @@ export function mountVisit(doc, questions, live = false) {
         h('span', {}, d.removed ? 'forgotten ' + checkDate(d.removed) : 'added ' + checkDate(d.added))))),
       k?.device && actions(k?.devicesTrusted === true && devices.some(d => d.current && !d.removed) && alt('Rename this device', renameDevice),
         alt('Forget this device', confirmForgetDevice)),
-      p('Each device is named by its browser and system, and the phone\'s model where the browser tells it, never a version number. Rename this device to call it what you like. End session keeps this device\'s key: it names the device, it is not a sign-in. Forget this device deletes it from this browser and marks it forgotten in your list.', 'hint'));
+      p('Each device is named by its browser and system, and the phone\'s model where the browser tells it, never the browser\'s version number (the system\'s name can include its version, such as Windows 11). Rename this device to call it what you like. End session keeps this device\'s key: it names the device, it is not a sign-in. Forget this device deletes it from this browser and marks it forgotten in your list.', 'hint'));
   }
   // Rename this device (Dinis Cruz, 14 Dec 2026: a label for the device): the new name goes into the signed device list.
   async function renameDevice() {
@@ -1734,7 +1735,7 @@ export function mountVisit(doc, questions, live = false) {
         h('li', {}, 'A new, readable text file is created in ' + (live ? 'your own Google Drive (My Drive), named like “Synthetic Health Check ' + new Date().toISOString().slice(0, 10) + '.txt” (the date in UTC, as the file name uses).' :
           'the simulated Drive in this tab. In the Google visit it is a file in your own Drive.')),
         h('li', {}, 'It lists only the answers you tick from this check. Its last line is a link to this site’s doctor view, and the link itself carries those answers.'),
-        h('li', {}, 'Select all also sends your history: the same questions from your earlier saved checks, and your ratings for where it hurts from each check. It goes with the link because the doctor needs the trend over time, not one day. You can untick your history, or any answer, before you share, and the next screen shows exactly what the link carries.'),
+        h('li', {}, 'Select all also sends your history: the same questions from your earlier saved checks, and your ratings for where it hurts from each check. It goes with the link because the doctor needs the trend over time, not one day. You can untick your history, or any answer, before you share, and the next screen shows exactly what the link carries: each answer and rating from this check, and each earlier check with its date, its answers and its ratings.'),
         h('li', {}, 'One link holds at most ' + MAX_CHECKS + ' checks and ' + MAX_CHARS.toLocaleString('en-GB') + ' characters. With a longer history, the most recent earlier checks that fit go with it, and this screen says how many.'),
         h('li', {}, 'The Google account you type gets read access to that one file, as a Drive reader. It does not get your private spreadsheet, your key, your other answers or your Google account.'),
         h('li', {}, 'The link is not encrypted: anyone who gets it, or finds it where it was kept (a forwarded email, a chat, browser history), can read everything it carries, your history included. Give it only to the person you mean it for.'),
@@ -1769,7 +1770,7 @@ export function mountVisit(doc, questions, live = false) {
     // the history are, part-ticked when some are.
     const before = Math.max(0, rows.findIndex(r => r === current || (r.id && r.id === current.id)));
     const ticks = [];
-    const pastTick = before > 0 && input('checkbox', { name: 'share-history', checked: include.earlier,
+    const pastTick = before > 0 && input('checkbox', { name: 'share-history', checked: include.earlier === true,
       onchange: e => { include = { ...include, earlier: e.target.checked }; sync(); } });
     const whole = () => selected.size === questions.length && (!pastTick || include.earlier);
     const all = input('checkbox', { name: 'all-answers', checked: whole(),
@@ -1778,13 +1779,20 @@ export function mountVisit(doc, questions, live = false) {
         if (pastTick) { pastTick.checked = e.target.checked; include = { earlier: e.target.checked, pains: e.target.checked || include.pains }; }
         sync();
       } });
-    // How much of the history one link holds, for the answers ticked now (every answer while none is ticked).
+    // How much of the history one link holds, for the answers ticked now (every answer while none is ticked). The two
+    // labels count the earlier checks that go, after fitPayload's limits, not every earlier check (review HC71-2).
     const fits = h('p', { class: 'note share-fit', 'aria-live': 'polite' });
+    const allWords = h('span', {}), pastWords = h('span', {});
+    const checksWords = n => n === 1 ? '1 earlier check' : n + ' earlier checks';
     const sync = () => {
       all.checked = whole();
       all.indeterminate = !all.checked && selected.size > 0;
       if (!pastTick) return;
       const fit = fitPayload(questions, rows, current, selected.size ? selected : new Set(questions.map(q => q.id)), savedPains, { ...include, earlier: true });
+      const allFit = fitPayload(questions, rows, current, new Set(questions.map(q => q.id)), savedPains, { ...include, earlier: true });
+      allWords.textContent = 'Select all: the ' + questions.length + ' answers from this check and your history (' + checksWords(allFit.included) +
+        ', with your ratings for where it hurts)';
+      pastWords.textContent = 'Include your history: the same questions from your ' + checksWords(fit.included) + ', so the doctor sees the trend';
       fits.textContent = !include.earlier ? 'Your history is not included: the link carries this check only.' :
         fit.limited ? 'One link holds at most ' + MAX_CHECKS + ' checks and ' + MAX_CHARS.toLocaleString('en-GB') + ' characters, so the ' +
           fit.included + ' most recent of your ' + fit.available + ' earlier checks go with it. The older ones stay in your history.' :
@@ -1796,7 +1804,6 @@ export function mountVisit(doc, questions, live = false) {
       ticks.push([q, box]);
       return tick(box, q.text + '  ' + formatValue(q, current.answers[q.id]));
     };
-    const earlierWords = before === 1 ? '1 earlier check' : before + ' earlier checks';
     sync();
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
       p('Choose which answers to share. Nothing is shared until you review the exact report on the next screen and confirm.', 'lede'),
@@ -1804,9 +1811,8 @@ export function mountVisit(doc, questions, live = false) {
       p('Saved · ' + checkDate(current.savedAt)),
       rows.length > 1 && quiet('Choose another check', () => { current = null; selected.clear(); include = { ...SHARE_DEFAULT }; selectReport(); }),
       field('Test doctor’s Google account email address', to),
-      box('select-all', tick(all, pastTick ? 'Select all: the ' + questions.length + ' answers from this check and your history (' + earlierWords +
-        ', with your ratings for where it hurts)' : 'Select all ' + questions.length + ' answers from this check'),
-        pastTick && tick(pastTick, 'Include your history: the same questions from your ' + earlierWords + ', so the doctor sees the trend'),
+      box('select-all', tick(all, pastTick ? allWords : 'Select all ' + questions.length + ' answers from this check'),
+        pastTick && tick(pastTick, pastWords),
         pastTick && fits),
       groups.map(g => box('section', title(g.name), g.questions.map(answerTick))),
       problem,
@@ -1840,6 +1846,21 @@ export function mountVisit(doc, questions, live = false) {
       return alertUser(err.message);
     }
     const report = pre(text), words = p(describePayload(payload), 'note'), limit = p(fitWords(fit), 'note share-fit');
+    // Each earlier check the link carries, in full (review HC71-1): its date, every answer with the question's words and
+    // its readable value, and each rating for where it hurts, with the same words as this check's. Built as text nodes.
+    const past = h('div', { class: 'share-earlier' });
+    const byId = new Map(questions.map(q => [q.id, q]));
+    const fillPast = data => {
+      const checks = earlierChecks(data);
+      past.replaceChildren(...(checks.length ? [
+        p('What each earlier check in the link carries (' + (checks.length === 1 ? '1 check' : checks.length + ' checks') + ', oldest first):', 'note'),
+        h('ul', {}, checks.map(c => h('li', {}, h('strong', {}, c.date),
+          h('ul', {},
+            c.answers.map(([id, v]) => h('li', {}, (byId.get(id)?.text ?? id) + ': ' + (byId.has(id) ? formatValue(byId.get(id), v) : String(v)))),
+            c.answers.length ? null : h('li', {}, 'No answers'),
+            h('li', {}, c.pains.length ? 'Where it hurts: ' + c.pains.join(', ') : 'Nothing about where it hurts')))))] : []));
+    };
+    fillPast(payload);
     const confirm = input('checkbox');
     // The ratings tick is offered when this check, or an earlier one the link can carry, has a rating for where it hurts.
     const at = rows.findIndex(r => r === current || (r.id && r.id === current.id));
@@ -1854,11 +1875,12 @@ export function mountVisit(doc, questions, live = false) {
       include = choice;
       report.textContent = text;
       words.textContent = describePayload(payload);
+      fillPast(payload);
       limit.textContent = fitWords(fit);
       confirm.checked = false;
     } }), label);
     show(3, 'Report  /  2 of 2', 'Review the exact report',
-      p('Reader · ' + target, 'note'), report, words, limit,
+      p('Reader · ' + target, 'note'), report, words, past, limit,
       at > 0 && option('earlier', 'Include your history (earlier checks)'), hasPains && option('pains', 'Include your ratings for where it hurts'),
       box('warning share-steps', p('When you grant read access:'), h('ul', {},
         h('li', {}, 'A new readable text file with exactly the report above is created in ' + (live ? 'your own Google Drive.' : 'the simulated Drive in this tab.')),

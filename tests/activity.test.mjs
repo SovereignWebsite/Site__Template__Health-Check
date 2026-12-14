@@ -100,6 +100,44 @@ test('activity: capped at the newest 500', t => {
   assert.equal(log.at(-1)[1], ACTIVITY_CAP + 40);
 });
 
+// Review HC71-3: each cap on its own, so dropping any one of them fails a test. A plain storage stand-in, read raw.
+const memoryStorage = (items) => {
+  const kept = new Map(items ? [[ACTIVITY_KEY, JSON.stringify({ v: 1, items })]] : []);
+  return { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: k => kept.delete(k),
+    raw: () => JSON.parse(kept.get(ACTIVITY_KEY)).items };
+};
+test('activity cap on write: logActivity keeps at most 500 items in storage, the newest', () => {
+  assert.equal(ACTIVITY_CAP, 500);
+  // Exactly 500 already kept: one more write must drop the oldest in what is stored, not only in what is read.
+  const full = Array.from({ length: ACTIVITY_CAP }, (_, i) => ['page:home', i + 1, 10]);
+  const store = memoryStorage(full);
+  assert.equal(logActivity(store, 'top-up', -500, 9999), true);
+  const raw = store.raw();
+  assert.equal(raw.length, ACTIVITY_CAP, 'the stored list, read raw');
+  assert.deepEqual(raw[0], ['page:home', 2, 10], 'the oldest dropped');
+  assert.deepEqual(raw.at(-1), ['top-up', 9999, -500]);
+  // Below the cap nothing is dropped.
+  const some = memoryStorage(full.slice(0, 3));
+  logActivity(some, 'page:home', 10, 50);
+  assert.equal(some.raw().length, 4);
+});
+test('activity cap on read: readActivity gives at most the newest 500, whatever storage holds', () => {
+  const store = memoryStorage(Array.from({ length: ACTIVITY_CAP + 100 }, (_, i) => ['page:home', i + 1, 10]));
+  const log = readActivity(store);
+  assert.equal(log.length, ACTIVITY_CAP);
+  assert.equal(log[0][1], 101);
+  assert.equal(log.at(-1)[1], ACTIVITY_CAP + 100);
+  assert.equal(store.raw().length, ACTIVITY_CAP + 100, 'reading writes nothing back');
+});
+test('activity cost cap: an item whose cost is beyond 100000 pence either way is dropped on reading', () => {
+  const store = memoryStorage([['page:home', 1, 100000], ['page:home', 2, -100000], ['page:home', 3, 100001], ['top-up', 4, -100001], ['page:home', 5, 10]]);
+  assert.deepEqual(readActivity(store).map(x => x[1]), [1, 2, 5]);
+  // A write keeps only what reads back within the cap: the next write drops the oversized item for good.
+  const after = memoryStorage([['page:home', 1, 100001]]);
+  logActivity(after, 'page:home', 10, 2);
+  assert.deepEqual(after.raw(), [['page:home', 2, 10]]);
+});
+
 test('activity: the fixed list names every metered page, and the visit sends only listed actions', () => {
   const pages = new Set(walk(site).filter(f => f.endsWith('.html')).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/id="hc-credit" data-page="([^"]+)"/g)].map(m => m[1])));
   for (const id of pages) if (!['visit', 'welcome'].includes(id)) assert.equal(viewEvent(id), 'page:' + id, id + ' has its own event');
@@ -125,4 +163,16 @@ test('activity page: registered, with the chip, its explanation, the list and Cl
   const script = readFileSync(join(site, 'js/activity-page.mjs'), 'utf8');
   assert.doesNotMatch(script, /localStorage|sessionStorage|indexedDB|fetch\(/, 'the page reads only through meter.mjs');
   for (const p of ['privacy/index.html', 'how-it-works/index.html']) assert.match(readFileSync(join(site, p), 'utf8'), /href="\.\.\/activity\/"/, p);
+});
+
+// Review HC71-4: the privacy page says where the activity is kept, that it never leaves the browser and holds only
+// activity; and the code keeps to it (the meter and the activity page make no request and use only local storage).
+test('privacy page: the credit activity stays in this browser\'s local storage and holds only activity', () => {
+  const privacy = readFileSync(join(site, 'privacy/index.html'), 'utf8');
+  assert.ok(privacy.includes('It is kept in this browser’s local storage (<code>' + ACTIVITY_KEY + '</code>, the newest ' + ACTIVITY_CAP + ' items) and never leaves it'));
+  assert.ok(privacy.includes('It holds only that activity, never a health value'));
+  for (const f of ['js/meter.mjs', 'js/activity-page.mjs']) {
+    const src = readFileSync(join(site, f), 'utf8');
+    assert.doesNotMatch(src, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|navigator\.share/, f);
+  }
 });

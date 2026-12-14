@@ -150,7 +150,8 @@ export { verify as verifyDeviceSignature };
 // A short, coarse name for this device, for the person's device list (Dinis Cruz, 14 Dec 2026: "yes add a label for
 // the device (can you try to identify it)"): the browser family, the system and, where the browser says it, the
 // phone's model, such as "Chrome on Android Pixel 8", "Safari on iPhone", "Firefox on Windows", "Edge on Windows 11",
-// "Edge on Mac". Never a browser version number, never the user agent string itself, nothing that tells one person's
+// "Edge on Mac". Never a browser version number (the system's name can carry its version, "Windows 11", and a model its
+// number, "Pixel 8"), never the user agent string itself, nothing that tells one person's
 // device from another's of the same model; the label is all that is kept. It meets the device list's label rule
 // (letters, digits and spaces, 1 to 40 characters: the rule of the released versions too, so a list written here
 // still opens there), so a model's other characters become spaces and a long model is cut.
@@ -218,16 +219,17 @@ export function deviceLabel(source = globalThis.navigator ?? '', hints = {}) {
 }
 // This device's label, asking the browser for its model and platform version first where it can (Chromium's
 // userAgentData; nothing is asked of a browser without it). Never throws; gives up on the hints after a second.
-export async function detectDeviceLabel(nav = globalThis.navigator) {
+// The timer is cleared however the hints end: answered, refused or timed out (review HC70-3). timers: the tests' own
+// { setTimeout, clearTimeout } (default: the global ones).
+export async function detectDeviceLabel(nav = globalThis.navigator, { timers = globalThis } = {}) {
   let hints = {};
+  let timer;
   try {
     const ask = nav?.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']);
     if (ask && typeof ask.then === 'function') {
-      let timer;
-      hints = await Promise.race([ask, new Promise(resolve => { timer = setTimeout(() => resolve({}), 1000); })]) || {};
-      clearTimeout(timer);
+      hints = await Promise.race([ask, new Promise(resolve => { timer = timers.setTimeout(() => resolve({}), 1000); })]) || {};
     }
-  } catch { hints = {}; }
+  } catch { hints = {}; } finally { if (timer !== undefined) timers.clearTimeout(timer); }
   try { return deviceLabel(nav ?? '', hints); } catch { return 'A browser'; }
 }
 // A label the person typed for a device, tidied (spaces trimmed and collapsed) and checked against the list's rule:

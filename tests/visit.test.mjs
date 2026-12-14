@@ -245,7 +245,7 @@ test('Visit: save, select one answer, confirm access, inspect the file and revok
   assert.deepEqual(ui.checks().map(e => e.checked), [false]);
   assert.doesNotMatch(ui.screen.textContent, /Include your ratings for where it hurts/);
   assert.doesNotMatch(ui.screen.textContent, /Include your history/);
-  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check .*no earlier checks and nothing about where it hurts\. Nothing else\./);
+  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check .*and nothing about where it hurts; no earlier checks\. Nothing else\./);
   assert.ok(ui.screen.textContent.includes('#d='));
   ui.tick(ui.checks().at(-1));
   await ui.click('Grant read access');
@@ -1241,9 +1241,9 @@ test('Synthetic Sam can update one answer, navigate a partial review and pick a 
   assert.match(ui.screen.textContent,/Left knee · pain/);
   await ui.click('Sharing');
   await ui.click('Choose check 8');
-  // Select all, the history tick (on by default: Dinis, 14 Dec 2026), then one per answer.
+  // Select all, the history tick (off until Select all or the person ticks it: review HC71-2), then one per answer.
   assert.equal(ui.checks().length,20);
-  assert.deepEqual(ui.checks().map(c=>c.checked), [false, true, ...questions.map(() => false)]);
+  assert.deepEqual(ui.checks().map(c=>c.checked), [false, false, ...questions.map(() => false)]);
   await ui.click('Choose another check');
   assert.ok(ui.find('Choose check 1'));
   // Review asks only what has no recent answer: Sam's latest check has all 18, so nothing is asked and nothing is saved
@@ -1284,10 +1284,12 @@ test('Sharing: Select all includes the history and its ratings; the history can 
   assert.match(ui.screen.textContent, /One link holds at most 60 checks and 32,000 characters/);
   await ui.click('Choose check 8');
   assert.match(ui.screen.textContent, /Select all: the 18 answers from this check and your history \(7 earlier checks, with your ratings for where it hurts\)/);
-  assert.match(ui.screen.textContent, /All 7 earlier checks go with it\./);
+  assert.match(ui.screen.textContent, /Your history is not included: the link carries this check only\./, 'off until Select all (review HC71-2)');
   const [all, past, ...answers] = ui.checks();
+  assert.equal(past.checked, false);
   ui.tick(all);
   assert.ok(answers.every(c => c.checked) && past.checked && all.checked);
+  assert.match(ui.screen.textContent, /All 7 earlier checks go with it\./);
   // Unticking the history leaves the answers ticked and Select all part-ticked.
   past.checked = false; await past.emit('change');
   assert.equal(all.checked, false);
@@ -1298,8 +1300,13 @@ test('Sharing: Select all includes the history and its ratings; the history can 
   assert.ok(past.checked && all.checked);
   await ui.click('Preview report');
   const words = ui.screen.textContent;
-  assert.match(words, /link carries your 18 ticked answers from this check .*the same questions from your 7 earlier checks/);
-  assert.match(words, /where it hurts: Right knee pain 3, Left knee pain 1 and your ratings for where it hurts in 7 earlier checks\. Nothing else\./);
+  assert.match(words, /link carries your 18 ticked answers from this check \([^)]*\) and where it hurts: Right knee pain 3, Left knee pain 1; from your 7 earlier checks, the same questions: /);
+  // Review HC71-1: each earlier check, with its date, its answers and its ratings, in the words and in the list below.
+  assert.match(words, /\(18 answers; where it hurts: Right knee pain 2, Left knee pain 1\); /, 'the oldest check\'s own ratings');
+  assert.match(words, /What each earlier check in the link carries \(7 checks, oldest first\):/);
+  const steps = questions.find(q => q.id === 'steps_estimate');
+  assert.ok(words.includes(steps.text + ': ' + formatValue(steps, 9000)), 'the oldest check\'s own answer, with its readable value');
+  assert.ok(words.includes('Where it hurts: Right knee pain 6, Left knee pain 2'), 'the third check\'s ratings');
   assert.match(words, /Include your history \(earlier checks\)/);
   assert.match(words, /Include your ratings for where it hurts/);
   const pres = e => e.tagName === 'PRE' ? [e] : (e.children ?? []).flatMap(c => typeof c === 'object' ? pres(c) : []);
@@ -1316,9 +1323,74 @@ test('Sharing: Select all includes the history and its ratings; the history can 
   assert.equal(ui.checks()[0], earlier, 'the same tick, not a redrawn one');
   assert.equal(ui.screen.children[1], heading, 'the step was not redrawn');
   assert.equal(confirmBox.checked, false);
-  assert.match(ui.screen.textContent, /no earlier checks and where it hurts: Right knee pain 3, Left knee pain 1\. Nothing else\./);
+  assert.match(ui.screen.textContent, /and where it hurts: Right knee pain 3, Left knee pain 1; no earlier checks\. Nothing else\./);
+  assert.doesNotMatch(ui.screen.textContent, /What each earlier check/, 'the list goes with the history');
   ratings.checked = false; await ratings.emit('change');
-  assert.match(ui.screen.textContent, /no earlier checks and nothing about where it hurts\. Nothing else\./);
+  assert.match(ui.screen.textContent, /and nothing about where it hurts; no earlier checks\. Nothing else\./);
+});
+
+// The doctor link's payload, decoded from the report on the review screen.
+function linkData(ui) {
+  const pres = e => e.tagName === 'PRE' ? [e] : (e.children ?? []).flatMap(c => typeof c === 'object' ? pres(c) : []);
+  const report = pres(ui.screen)[0].textContent;
+  return decodePayload(fromHash(report.slice(report.indexOf('#d=')).split('\n')[0]), questions, AREA_MAP);
+}
+// Review HC71-2: the history goes with Select all, not with one ticked answer; the person can still tick it.
+test('Sharing: one ticked answer does not send the history; Select all, or the history tick, does', async t => {
+  const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=sam');
+  await ui.click('Sharing');
+  await ui.click('Choose check 8');
+  let [all, past, first] = ui.checks();
+  ui.tick(first);
+  assert.equal(past.checked, false, 'one answer: the history stays off');
+  assert.equal(all.indeterminate, true);
+  await ui.click('Preview report');
+  assert.match(ui.screen.textContent, /link carries your 1 ticked answer from this check .*; no earlier checks\. Nothing else\./);
+  let data = linkData(ui);
+  assert.equal(data.c.length, 1, 'the link carries this check only');
+  // Back to the first screen: the person ticks the history themselves.
+  await ui.click('Edit selection');
+  [all, past, first] = ui.checks();
+  assert.equal(past.checked, false);
+  assert.equal(first.checked, true);
+  ui.tick(past);
+  assert.equal(past.checked, true);
+  assert.match(ui.screen.textContent, /All 7 earlier checks go with it\./);
+  await ui.click('Preview report');
+  data = linkData(ui);
+  assert.equal(data.c.length, 8);
+  // Unticking Select all takes the history off again.
+  await ui.click('Edit selection');
+  [all, past] = ui.checks();
+  all.checked = true; await all.emit('change');
+  assert.equal(past.checked, true);
+  all.checked = false; await all.emit('change');
+  assert.equal(past.checked, false);
+});
+
+// Review HC71-2: the labels count the earlier checks that actually go, after fitPayload's limits, not every earlier
+// check. Each encoded check is made to cost about 5000 characters here, so of Sam's 7 earlier checks only 5 fit
+// beside this one under 32000 characters.
+test('Sharing: the history labels count only the earlier checks that fit in the link', async t => {
+  const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=sam');
+  await ui.click('Sharing');
+  const Real = globalThis.TextEncoder;
+  class Heavy extends Real {
+    encode(text) {
+      const s = String(text);
+      if (!s.startsWith('{"v":1,"c":[')) return super.encode(s);
+      return new Uint8Array(3750 * (s.match(/"t":"/g) || []).length);
+    }
+  }
+  globalThis.TextEncoder = Heavy;
+  t.after(() => { globalThis.TextEncoder = Real; });
+  await ui.click('Choose check 8');
+  const text = ui.screen.textContent;
+  assert.match(text, /Select all: the 18 answers from this check and your history \(5 earlier checks, with your ratings for where it hurts\)/);
+  assert.match(text, /Include your history: the same questions from your 5 earlier checks, so the doctor sees the trend/);
+  assert.doesNotMatch(text, /7 earlier checks, with|your 7 earlier checks, so/);
+  ui.tick(ui.checks()[0]);
+  assert.match(ui.screen.textContent, /so the 5 most recent of your 7 earlier checks go with it/);
 });
 
 for (const [id, expected] of [['jo',/Lower back · pain/],['alex',/Recent results/]]) {

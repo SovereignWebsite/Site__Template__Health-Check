@@ -72,6 +72,8 @@ function build(overrides) {
 
 let current = build();
 let locked = false;
+// The keys the last successful configure() call was given explicitly (v0.6, review HC70-1). Starts empty: no call.
+let given = Object.freeze([]);
 
 // Set the site's configuration: the defaults in ./config.js with these overrides. Throws (and keeps the last good
 // configuration) on anything it cannot accept. Returns the frozen result. { lock: true } refuses any later call, so
@@ -79,9 +81,15 @@ let locked = false;
 export function configure(overrides, { lock = false } = {}) {
   if (locked) throw new Error('configure(): the configuration is locked for this page');
   current = build(overrides);
+  given = Object.freeze(Object.keys(overrides ?? {}));
   if (lock) locked = true;
   return current;
 }
+
+// The keys the configuration in force was explicitly given by the last successful configure() call, as a frozen array
+// (v0.6, review HC70-1); empty before any call, or after configure() with no overrides. Page glue that adds its own
+// settings uses it to leave alone every key the site has already set, locked or not.
+export const configuredKeys = () => given;
 
 // Whether configure(..., { lock: true }) has been called on this page (v0.6). Page glue that adds its own settings
 // checks this first, so it never throws on a page another script has already locked (review HC69-2).

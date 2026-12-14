@@ -1,13 +1,13 @@
 // The device's label in the person's device list (Dinis Cruz, 14 Dec 2026: "yes add a label for the device (can you
 // try to identify it)"): worked out from userAgentData where the browser has it, else from the user agent string,
-// with no version number, and renamed by the person through the same signed write as every change to the list.
+// with no browser version number (a system's own version, Windows 11, and a model's number, Pixel 8, can appear), and renamed by the person through the same signed write as every change to the list.
 // Sample user agents and userAgentData stand-ins only; fictional data.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { questions, fakeGoogle } from './helpers.mjs';
 import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
-import { deviceLabel, detectDeviceLabel, checkDeviceLabel, checkDevices, memoryDeviceStore } from '../site/api/latest/device-key.mjs';
+import { deviceLabel, detectDeviceLabel, checkDeviceLabel, checkDevices, memoryDeviceStore, deviceEntry } from '../site/api/latest/device-key.mjs';
 import { createDriveStore } from '../site/api/latest/drive-store.mjs';
 import { config } from '../site/api/latest/config.js';
 
@@ -169,4 +169,92 @@ test('My data offers Rename this device on a trusted list, through the drive sto
   assert.match(src, /alt\('Rename this device', renameDevice\)/);
   assert.match(src, /await drive\.renameThisDevice\(name\.value\)/);
   assert.match(src, /k\?\.devicesTrusted === true && devices\.some\(d => d\.current && !d\.removed\)/);
+});
+
+// Fake timers for detectDeviceLabel: each setTimeout is held until fire(); clearTimeout records the id.
+function fakeTimers() {
+  let next = 1;
+  const live = new Map(), cleared = [];
+  return {
+    setTimeout: (fn, ms) => { const id = next++; live.set(id, { fn, ms }); return id; },
+    clearTimeout: (id) => { cleared.push(id); live.delete(id); },
+    fire: () => { for (const [id, t] of [...live]) { live.delete(id); t.fn(); } },
+    live, cleared,
+  };
+}
+const android = (getHighEntropyValues) => ({ userAgent: UA.reduced,
+  userAgentData: { brands: [{ brand: 'Google Chrome' }], mobile: true, platform: 'Android', getHighEntropyValues } });
+
+test('review HC70-3: detectDeviceLabel gives up on the hints after 1 s, and clears its timer however the hints end', async () => {
+  // Never answers: the label comes from what is known without the hints, once the 1 s timer fires.
+  const timers = fakeTimers();
+  const pending = detectDeviceLabel(android(() => new Promise(() => {})), { timers });
+  await Promise.resolve();
+  assert.equal(timers.live.size, 1, 'one timer waiting');
+  assert.equal([...timers.live.values()][0].ms, 1000, 'a 1 s timeout');
+  timers.fire();
+  assert.equal(await pending, 'Chrome on Android');
+  assert.deepEqual(timers.cleared, [1], 'the timer is cleared after it fired too');
+  // Answers: the timer is cleared at once.
+  const ok = fakeTimers();
+  assert.equal(await detectDeviceLabel(android(async () => ({ model: 'Pixel 8' })), { timers: ok }), 'Chrome on Android Pixel 8');
+  assert.equal(ok.live.size, 0, 'no timer left waiting after an answer');
+  assert.deepEqual(ok.cleared, [1]);
+  // Refused early: the timer is cleared too, and nothing throws.
+  const no = fakeTimers();
+  assert.equal(await detectDeviceLabel(android(() => Promise.reject(new Error('denied'))), { timers: no }), 'Chrome on Android');
+  assert.equal(no.live.size, 0, 'no timer left waiting after a refusal');
+  assert.deepEqual(no.cleared, [1]);
+  // No high entropy call: no timer at all.
+  const none = fakeTimers();
+  assert.equal(await detectDeviceLabel({ userAgent: UA.iphone }, { timers: none }), 'Safari on iPhone');
+  assert.equal(none.live.size + none.cleared.length, 0);
+});
+
+test('review HC70-3: with the real timers, a never answering browser still gets a label after about a second', async () => {
+  const started = Date.now();
+  assert.equal(await detectDeviceLabel(android(() => new Promise(() => {}))), 'Chrome on Android');
+  const took = Date.now() - started;
+  assert.ok(took >= 900 && took < 5000, `took ${took} ms`);
+});
+
+test('renaming a device keeps the removals in the list (mutant: a rename that drops removed)', async () => {
+  const fake = fakeGoogle();
+  const drive = await signedDrive(fake, memoryDeviceStore(), 'Firefox on Linux');
+  await drive.save({ ...response, label: 'Synthetic check 1' });
+  await drive.keys();
+  const other = await signedDrive(fake, memoryDeviceStore(), 'Safari on iPhone');
+  const theirs = (await other.keys()).devices.find(d => d.current).fingerprint;
+  await other.forgetThisDevice();
+  const removedAt = devicesFile(fake).devices.find(d => d.fingerprint === theirs).removed;
+  assert.ok(removedAt, 'the other device is marked removed');
+  await drive.renameThisDevice('Kitchen tablet');
+  const file = devicesFile(fake);
+  assert.equal(file.devices.find(d => d.fingerprint === theirs).removed, removedAt, 'the removal is kept, at its own time');
+  assert.equal(file.devices.filter(d => d.removed).length, 1, 'and only that device is marked removed');
+  assert.equal((await drive.keys()).devices.find(d => d.fingerprint === theirs).removed, removedAt);
+});
+
+test('renaming a device the list marks forgotten is refused, even while this browser still holds its key', async () => {
+  const fake = fakeGoogle();
+  const here = memoryDeviceStore();
+  const drive = await signedDrive(fake, here, 'Firefox on Linux');
+  await drive.save({ ...response, label: 'Synthetic check 1' });
+  await drive.keys();
+  const record = await here.get();
+  await drive.forgetThisDevice();
+  // The key put back in this browser (as a second tab that kept it could still hold it): the list says forgotten.
+  await here.create(record);
+  const before = JSON.stringify(devicesFile(fake));
+  await assert.rejects(drive.renameThisDevice('Again'), (e) => e?.code === 'no_device' && /not in your device list/.test(e.message));
+  assert.equal(JSON.stringify(devicesFile(fake)), before, 'nothing written');
+});
+
+test('deviceEntry keeps only a label that meets the list rule (mutant: no label guard)', () => {
+  const key = { fingerprint: 'a'.repeat(64), publicJwk: { kty: 'EC' } };
+  const at = '2026-12-14T10:00:00.000Z';
+  assert.equal(deviceEntry(key, 'Kitchen tablet', at).label, 'Kitchen tablet');
+  assert.equal(deviceEntry(key, 'a'.repeat(40), at).label, 'a'.repeat(40));
+  for (const bad of ['', 'Dad\'s phone', 'a'.repeat(41), '<b>x</b>', 'Edge on Windows 11.0']) assert.equal(deviceEntry(key, bad, at).label, 'A browser', bad);
+  assert.deepEqual(deviceEntry(key, 'Firefox on Linux', at), { fingerprint: key.fingerprint, publicJwk: key.publicJwk, label: 'Firefox on Linux', added: at });
 });

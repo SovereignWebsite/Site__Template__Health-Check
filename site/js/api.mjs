@@ -7,12 +7,25 @@
 // so it calls nothing. A site that reuses the pages adds, for example:
 //   configure({ origin: 'https://example.health.site', productName: 'Example check', storePrefix: 'example' }, { lock: true });
 // (site-config.mjs lists every key and refuses a bad value or an unknown key).
-// This site's own settings live in ./site-settings.mjs (the template's: the agent access demo). They are added on top
-// of the configuration already in force, so a site that configured itself first keeps its keys; and if that site
-// locked its configuration, they are not applied at all, so nothing throws (review HC69-2).
-import { configure as configureSite, getConfig as configNow, configLocked } from '../api/latest/site-config.mjs';
+// This site's own settings live in ./site-settings.mjs (the template's: agent access). They fill in only the keys
+// no earlier configure() call set (configuredKeys(), v0.6): a site that configured itself first keeps its own values,
+// even unlocked (review HC70-1); and if that site locked its configuration, they are not applied at all, so nothing
+// throws (review HC69-2).
+import * as siteConfig from '../api/latest/site-config.mjs';
 import { siteSettings } from './site-settings.mjs';
-if (!configLocked() && Object.keys(siteSettings).length) configureSite({ ...configNow(), ...siteSettings });
+
+// Add settings to a site-config module's configuration in force, for the keys it was not explicitly given. Returns
+// the keys it added (none when locked). The tests run it against their own instance of site-config.mjs.
+export function addSiteSettings(settings, cfg = siteConfig) {
+  if (cfg.configLocked()) return [];
+  const given = cfg.configuredKeys();
+  const added = Object.keys(settings).filter((k) => !given.includes(k));
+  if (!added.length) return [];
+  const now = cfg.getConfig();
+  cfg.configure({ ...Object.fromEntries(given.map((k) => [k, now[k]])), ...Object.fromEntries(added.map((k) => [k, settings[k]])) });
+  return added;
+}
+addSiteSettings(siteSettings);
 export * from '../api/latest/site-config.mjs';
 export * from '../api/latest/site-origin.mjs';
 export * from '../api/latest/body-score.mjs';

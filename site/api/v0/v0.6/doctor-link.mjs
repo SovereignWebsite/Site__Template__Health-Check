@@ -163,20 +163,29 @@ export const AREA_MAP = { areas: Object.keys(AREA_LABELS).map(id => ({ id, label
 const KIND_WORDS = { pain: 'pain', stiff: 'stiffness', weak: 'weakness' };
 const longDate = t => new Date(t + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
-const listWords = parts => parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1);
+
+const areaWords = labels => id => labels[id] ?? (id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' '));
+const painList = (p, label) => p.map(([area, level, kind]) => label(area) + ' ' + KIND_WORDS[kind] + ' ' + level).join(', ');
+
+// Each earlier check the payload carries (every check but the last, oldest first), for the review screen to list in
+// full (review HC71-1): { t, date (long form), answers: [[questionId, value]], pains: ['Lower back pain 8', ...] }, with
+// the same area words as the current check. labels: area id to its label, as describePayload's.
+export function earlierChecks(data, labels = { ...AREA_LABELS, ...PAIR_LABELS }) {
+  const label = areaWords(labels);
+  return data.c.slice(0, -1).map(c => ({ t: c.t, date: longDate(c.t), answers: Object.entries(c.a),
+    pains: (c.p ?? []).map(([area, level, kind]) => label(area) + ' ' + KIND_WORDS[kind] + ' ' + level) }));
+}
 
 // What the "Open in Digital Me" link carries, in plain words, from the payload itself (the review screen and the
 // rehearsal's reader copy show it, since the link's data is encoded). labels: area id to its label (body-map.json).
+// Every earlier check is named with its date, how many answers it carries and each rating for where it hurts, with the
+// same words as this check's (review HC71-1); the review screen lists each earlier check's answers too (earlierChecks).
 export function describePayload(data, labels = { ...AREA_LABELS, ...PAIR_LABELS }) {
   const cur = data.c.at(-1), earlier = data.c.slice(0, -1);
-  const label = id => labels[id] ?? (id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' '));
-  const parts = ['your ' + plural(Object.keys(cur.a).length, 'ticked answer') + ' from this check (' + longDate(cur.t) + ')'];
-  parts.push(earlier.length ? 'the same questions from your ' + plural(earlier.length, 'earlier check') + ' (' + (earlier.length === 1 ? 'date' : 'dates') + ': ' +
-    earlier.map(c => longDate(c.t)).join(', ') + ')' : 'no earlier checks');
-  const pains = cur.p ?? [];
-  parts.push(pains.length ? 'where it hurts: ' + pains.map(([area, level, kind]) => label(area) + ' ' + KIND_WORDS[kind] + ' ' + level).join(', ')
-    : 'nothing about where it hurts');
-  const rated = earlier.filter(c => c.p?.length).length;
-  if (rated) parts.push('your ratings for where it hurts in ' + plural(rated, 'earlier check'));
-  return 'The "Open in Digital Me" link carries ' + listWords(parts) + '. Nothing else.';
+  const label = areaWords(labels);
+  const hurts = c => c.p?.length ? 'where it hurts: ' + painList(c.p, label) : 'nothing about where it hurts';
+  const now = 'your ' + plural(Object.keys(cur.a).length, 'ticked answer') + ' from this check (' + longDate(cur.t) + ') and ' + hurts(cur);
+  const past = earlier.length ? 'from your ' + plural(earlier.length, 'earlier check') + ', the same questions: ' +
+    earlier.map(c => longDate(c.t) + ' (' + plural(Object.keys(c.a).length, 'answer') + '; ' + hurts(c) + ')').join('; ') : 'no earlier checks';
+  return 'The "Open in Digital Me" link carries ' + now + '; ' + past + '. Nothing else.';
 }

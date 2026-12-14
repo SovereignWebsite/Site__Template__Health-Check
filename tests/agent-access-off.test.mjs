@@ -232,19 +232,47 @@ test('review HC69-2: the glue applies site settings on top, never over a locked 
   const m = await import('../site/api/latest/site-config.mjs?hc69-locked');
   m.configure({ productName: 'Family site', agentAccessDemo: false }, { lock: true });
   assert.equal(m.configLocked(), true);
-  const src = readFileSync(new URL('../site/js/api.mjs', import.meta.url), 'utf8');
-  assert.match(src, /if \(!configLocked\(\) && Object\.keys\(siteSettings\)\.length\) configureSite\(\{ \.\.\.configNow\(\), \.\.\.siteSettings \}\);/);
-  // The same logic as the glue, run against that locked instance: it does nothing and throws nothing.
-  const apply = (s) => { if (!m.configLocked() && Object.keys(s).length) m.configure({ ...m.getConfig(), ...s }); };
-  assert.doesNotThrow(() => apply({ agentAccessDemo: true }));
+  const { addSiteSettings } = await import('../site/js/api.mjs');
+  assert.doesNotThrow(() => addSiteSettings({ agentAccessDemo: true }, m));
+  assert.deepEqual(addSiteSettings({ agentAccessDemo: true }, m), [], 'locked: nothing added');
   assert.equal(m.getConfig().agentAccessDemo, false);
   assert.equal(m.getConfig().productName, 'Family site');
   // Unlocked: earlier keys are kept and the settings are added on top.
   const u = await import('../site/api/latest/site-config.mjs?hc69-unlocked');
   u.configure({ productName: 'Other site' });
-  if (!u.configLocked()) u.configure({ ...u.getConfig(), agentAccessDemo: true });
+  addSiteSettings({ agentAccessDemo: true }, u);
   assert.equal(u.getConfig().productName, 'Other site');
   assert.equal(u.getConfig().agentAccessDemo, true);
+});
+
+test('review HC70-1: site settings never override a key an earlier unlocked configure() set', async () => {
+  const { addSiteSettings } = await import('../site/js/api.mjs');
+  const src = readFileSync(new URL('../site/js/api.mjs', import.meta.url), 'utf8');
+  assert.match(src, /^addSiteSettings\(siteSettings\);$/m, 'the glue applies the template settings through the helper');
+  const u = await import('../site/api/latest/site-config.mjs?hc70-unlocked');
+  assert.deepEqual([...u.configuredKeys()], [], 'no call yet: nothing configured');
+  u.configure({ agentAccess: false, productName: 'Family site' });
+  assert.deepEqual([...u.configuredKeys()].sort(), ['agentAccess', 'productName']);
+  assert.ok(Object.isFrozen(u.configuredKeys()), 'a frozen copy');
+  const added = addSiteSettings({ agentAccess: true, agentAccessDemo: true }, u);
+  assert.deepEqual(added, ['agentAccessDemo'], 'only the untouched key is added');
+  assert.equal(u.getConfig().agentAccess, false, 'the site\'s explicit false stands');
+  assert.equal(u.getConfig().agentAccessDemo, true, 'an untouched key still gets the site setting');
+  assert.equal(u.getConfig().productName, 'Family site');
+  assert.deepEqual([...u.configuredKeys()].sort(), ['agentAccess', 'agentAccessDemo', 'productName']);
+  // Applying again changes nothing; a failed configure() keeps the last good keys.
+  assert.deepEqual(addSiteSettings({ agentAccess: true, agentAccessDemo: true }, u), []);
+  assert.throws(() => u.configure({ agentAccess: 'yes' }));
+  assert.deepEqual([...u.configuredKeys()].sort(), ['agentAccess', 'agentAccessDemo', 'productName']);
+  u.configure();
+  assert.deepEqual([...u.configuredKeys()], [], 'configure() with no overrides: nothing configured');
+  // Locked: untouched, and no throw.
+  const l = await import('../site/api/latest/site-config.mjs?hc70-locked');
+  const before = l.configure({ productName: 'Locked site' }, { lock: true });
+  assert.doesNotThrow(() => addSiteSettings({ agentAccess: true, agentAccessDemo: true }, l));
+  assert.equal(l.getConfig(), before, 'the locked configuration is the same object');
+  assert.equal(l.getConfig().agentAccess, false);
+  assert.equal(l.getConfig().agentAccessDemo, false);
 });
 
 test('agent access is documented for people at /agent-access/, linked from My data, Privacy, How it works and Customise (Dinis Cruz, 14 Dec 2026)', () => {
