@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T01:45Z
+- ChatGPT PRs #17-#20 landed (23e2b02, 779126e, 621cdfe, 09b07ad) and closed with links. Kept: home page privacy statements, full shared-computer warning, a failed Google load still opens the sample. Left out: PR 20's .github build step (pages committed instead, with a drift test). Held for Dinis: "Ask about customisation" mail link, "Powered by Risk Mandate" (HC52-3), top-level paths for the five destinations.
+- Review cl-1.google.dev HC52 (Site__Agent__Dev ffd6bb3): HC52-1 drift check added to check.sh (pages.yml is .github, waits for Dinis); HC52-2 retry keeps a known example name and the fictional way out goes to the sample; HC52-4 (usePrevious may carry stale answers under a new date) noted as a product choice. Semgrep hand review: nothing found; scan queued.
+- Waiting on Dinis: customisation link, Risk Mandate line, destination paths, localStorage for the sealed token, cl-1.google.dev gen 5 key swap.
+
 ## 2026-12-14T01:22Z
 - Compacted at about 781k tokens (window 980k); reloaded restart.md, now.md, role.md.
 - API v0.2 released and frozen (Semgrep pass on 48b87d3..550a1a7; cl-1.google.dev HC51 all closed): manifest sha256 94edd54635c473775213155c67ecdeeb72423499628b04eeea841cad00c85a8d, 37 files. v0.3 started as a byte copy; latest/ = v0.3. Tests for the API now follow whichever version is in progress, so a freeze needs no test edit.

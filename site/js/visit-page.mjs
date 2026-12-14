@@ -48,6 +48,6 @@ try {
   status.setAttribute('role', 'alert');
   status.textContent = failure;
   screen.inert = false;
-  screen.textContent = 'Check your connection and try again. If this keeps happening, you can still explore a fictional example in the Design lab.';
+  screen.textContent = 'Check your connection and try again. If this keeps happening, you can still explore a fictional example.';
   document.dispatchEvent(new Event('visit-load-error'));
 }

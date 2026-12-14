@@ -44,7 +44,7 @@ function startup({ mode = 'google', origin = 'https://site.test', fail, example 
     if (fail === 'questions') return Promise.reject(Error('private detail'));
     return Promise.resolve([]);
   };
-  const search = '?private=discard-me&retry=123' + (example ? '&example=1' : '');
+  const search = '?private=discard-me&retry=123' + (example ? '&example=' + example : '');
   const context = vm.createContext({
     document, Event, URLSearchParams, location: { origin, search, hash: '#private' }, liveOrigin: 'https://site.test',
     setTimeout: cb => { timer = cb; }, addEventListener() {},
@@ -74,7 +74,7 @@ for (const fail of Object.keys(upTo)) {
     assert.equal(page.status.role, 'alert');
     assert.equal(page.screen.inert, false);
     assert.match(page.links()[0], /^\.\.\/google\/\?retry=\d+$/);
-    assert.deepEqual(page.links().slice(1), ['../designs/lab/?design=2', '../']);
+    assert.deepEqual(page.links().slice(1), ['../visit/?example=sam', '../']);
   });
 }
 
@@ -96,14 +96,15 @@ test('a slow download offers a way out while keeping the current step visible', 
   for (const [text, value, max] of page.progress) if (text) assert.deepEqual([max, text.startsWith('Step ' + (value + 1) + ' of 6')], [6, true]);
 });
 
-test('a simulation retry keeps only the sample selector, and no off-origin page loads Google', async () => {
-  for (const example of [true, false]) {
+test('a simulation retry keeps only a known sample name (review HC52-2), and no off-origin page loads Google', async () => {
+  for (const example of ['1', 'sam', 'jo', 'evil', false]) {
     const page = startup({ mode: 'rehearsal', example, fail: 'questions' });
     await page.ready;
     assert.deepEqual(page.calls, ['questions', 'verify', 'preload', 'interface']);
     assert.equal(page.progress[0][2], 5);
     assert.match(page.status.textContent, /questionnaire/);
-    assert.match(page.links()[0], example ? /^\.\.\/visit\/\?example=1&retry=\d+$/ : /^\.\.\/visit\/\?retry=\d+$/);
+    const kept = ['1', 'sam', 'jo'].includes(example);
+    assert.match(page.links()[0], kept ? new RegExp(`^\\.\\./visit/\\?example=${example}&retry=\\d+$`) : /^\.\.\/visit\/\?retry=\d+$/, String(example));
   }
   const fork = startup({ origin: 'https://fork.test' });
   await fork.ready;

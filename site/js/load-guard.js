@@ -10,14 +10,16 @@
   const recovery = () => {
     const screen = document.getElementById('screen');
     const google = document.body.dataset.mode === 'google';
-    const example = !google && new URLSearchParams(location.search).get('example') === '1';
+    // Only a fixed example name is carried (the list in visit-pages.mjs; a classic script cannot import it).
+    const asked = !google && new URLSearchParams(location.search).get('example');
+    const example = ['sam', 'alex', 'jo', '1'].includes(asked) ? asked : '';
     // Never carry a fragment, account, answer or arbitrary query into a retry.
-    const path = google ? '../google/?' : example ? '../visit/?example=1&' : '../visit/?';
+    const path = google ? '../google/?' : example ? '../visit/?example=' + example + '&' : '../visit/?';
     const actions = document.createElement('div');
     actions.className = 'actions';
     for (const [text, href] of [
       ['Try again', path + 'retry=' + Date.now()],
-      ['Explore a fictional example', '../designs/lab/?design=2'],
+      ['Explore a fictional example', '../visit/?example=sam'],
       ['Back to home', '../'],
     ]) {
       const link = document.createElement('a');
