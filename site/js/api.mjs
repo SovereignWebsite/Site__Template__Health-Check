@@ -43,6 +43,7 @@ export * from '../api/latest/question-overrides.mjs';
 export * from '../api/latest/questionnaire.mjs';
 export * from '../api/latest/rehearsal.mjs';
 export * from '../api/latest/results.mjs';
+export * from '../api/latest/resume-within.mjs';
 export * from '../api/latest/sheet-format.mjs';
 export * from '../api/latest/synthetic.mjs';
 export * from '../api/latest/verify-release.mjs';

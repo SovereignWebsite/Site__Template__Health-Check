@@ -523,7 +523,7 @@ test('the visit: the template labels saves "Synthetic test visit" and keeps the 
   // Every live store (Sign in, the sign-in kept in this tab, automatic sign-in) is made by liveDrive(), with the site options.
   assert.equal(src.match(/createDriveStore\(\{ questions, clientId, \.\.\.liveStoreOptions, staySignedIn: true \}\)/g)?.length, 1);
   assert.equal(src.match(/createDriveStore\(/g)?.length, 2, 'liveDrive() and the rehearsal');
-  assert.equal(src.match(/drive = liveDrive\(\);/g)?.length, 2, 'Sign in and the load path both use it');
+  assert.equal(src.match(/drive = liveDrive\(\);/g)?.length, 3, 'Sign in, the load path and its silent sign-in (a new store after resume) all use it');
   assert.equal(src.match(/label: live \? visitLabel : SYNTHETIC_LABEL/g)?.length, 3, 'the rehearsal always saves the synthetic label');
   assert.doesNotMatch(src, /label: 'Synthetic test visit'/);
   for (const bad of [undefined, null, '', '   ', 'x'.repeat(121), 42]) assert.equal(vc.pickVisitLabel(bad), 'Synthetic test visit', String(bad));

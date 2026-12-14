@@ -54,7 +54,8 @@ class Element {
   }
 }
 
-async function visit(t, live = false, origin = liveOrigin, search = '') {
+// hold: return at once, before the page has finished opening (mounted: its promise), to look at it while it waits.
+async function visit(t, live = false, origin = liveOrigin, search = '', { hold = false } = {}) {
   if (!live) {
     const network = t.mock.method(globalThis, 'fetch', () => { throw Error('Unexpected network call'); });
     t.after(() => assert.equal(network.mock.callCount(), 0));
@@ -66,7 +67,8 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
     createElementNS: (ns, tag) => new Element(tag), defaultView: win };
   // Entries still waiting for the pause are saved before the test ends, not into the next test's stand-in (B14).
   t.after(async () => { const log = visitLogs.get(document); if (log) { await log.flush(); await log.settle(); } });
-  await mountVisit(document, questions, live);
+  const mounted = mountVisit(document, questions, live);
+  if (!hold) await mounted;
   const controls = () => Object.values(boxes).flatMap(box => box.controls());
   const buttons = () => controls().filter(e => e.tagName === 'BUTTON');
   function name(e) {
@@ -109,7 +111,7 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
     input.emit('input');
     input.emit('change'); // a typed value is complete when the field is left (a change event)
   }
-  return { ...boxes, doc: document, win, find, button, click, tap, checks, tick, enter };
+  return { ...boxes, doc: document, win, find, button, click, tap, checks, tick, enter, mounted };
 }
 
 test('Visit: a blank assessment cannot be saved or shared', async t => {
@@ -272,7 +274,8 @@ function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
   // request made after that (after any await) is blocked, as WebKit blocks window.open without the tap's activation.
   // `requests` records inClick at each requestAccessToken. `closed` answers the next request as a closed window,
   // `declineDrive` as a consent with Drive unticked.
-  const state = { popupBlocked: false, safari: false, inClick: false, requests: [], closed: false, declineDrive: false };
+  // `userinfo`: a promise every userinfo request waits for first (a slow Google, for the kept sign-in at page load).
+  const state = { popupBlocked: false, safari: false, inClick: false, requests: [], closed: false, declineDrive: false, userinfo: null };
   const ids = { initialize: [], prompt: 0, disableAutoSelect: 0 };
   const prior = globalThis.google;
   t.after(() => { if (prior) globalThis.google = prior; else delete globalThis.google; });
@@ -332,6 +335,7 @@ function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
     // Google's userinfo says whether the email address is verified; the live store (account: 'verified', G17 v0.10.0
     // persist 'device') checks it with each token.
     // G17 checks the account at Google's OpenID userinfo address; the rehearsal answers at the OAuth one, the same answer.
+    if (state.userinfo && /userinfo/.test(url)) await state.userinfo;
     if (url === 'https://openidconnect.googleapis.com/v1/userinfo') url = 'https://www.googleapis.com/oauth2/v3/userinfo';
     if (url.endsWith('/oauth2/v3/userinfo')) {
       return sim.driveEnv.fetch(url, init).then(async res => res.ok ? Response.json({ ...(await res.json()), email_verified: true,
@@ -1985,4 +1989,113 @@ test('My data: rename this device; the new name shows in Your devices, and a bad
   assert.match(ui.status.textContent, /This device is now called Kitchen tablet\./);
   assert.match(ui.screen.textContent, /Kitchen tablet \(this device\)/);
   assert.doesNotMatch(ui.screen.textContent, /Rehearsal browser/);
+});
+
+// Checking your sign-in (found live on a family site): with the sign-in flag, the page no longer draws the sign-in card
+// while it waits for Google to answer about the sign-in this browser kept; the card comes only once nothing was found.
+// The wait is bounded: 8 seconds (resumeWithin, v0.6).
+const SIGN_IN_CARD = /Sign in with Google|Continue as before/;
+async function until(check, what) {
+  for (let i = 0; i < 2000; i++) {
+    if (check()) return;
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.fail('Timed out waiting for ' + what);
+}
+// Hold the page's 8 second timers (the resume bound) until fire(); every other timer runs as usual.
+function holdResumeTimer(t) {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+  const held = new Map(), cleared = [];
+  let next = 0;
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...args) => {
+    if (ms !== 8000) return realSet(fn, ms, ...args);
+    const id = { held: ++next };
+    held.set(id, fn);
+    return id;
+  });
+  t.mock.method(globalThis, 'clearTimeout', id => {
+    if (id && typeof id === 'object' && 'held' in id) { cleared.push(id.held); held.delete(id); return; }
+    return realClear(id);
+  });
+  return { held, cleared, fire() { const fns = [...held.values()]; held.clear(); for (const fn of fns) fn(); } };
+}
+async function keptSignIn(t, options) {
+  const device = installDeviceStorage(t);
+  const google = mockGoogle(t, options);
+  const first = await visit(t, true);
+  await first.click('Sign in with Google');
+  assert.ok(device.items.has(SIGNED_IN_FLAG) && device.items.has('g17.device.v1.' + driveClientId));
+  return { device, google };
+}
+
+test('Checking your sign-in: with the flag and a slow Google, no sign-in card until the kept sign-in answers', async t => {
+  const { google } = await keptSignIn(t);
+  let answer;
+  google.state.userinfo = new Promise(resolve => { answer = resolve; });
+  const ui = await visit(t, true, liveOrigin, '', { hold: true });
+  await until(() => /Checking for a session/.test(ui.status.textContent), 'the resume step');
+  assert.match(ui.screen.textContent, /Checking your sign-in in this browser\. This takes a few seconds\./);
+  assert.match(ui.screen.textContent, /Use sample data/);
+  assert.doesNotMatch(ui.screen.textContent, SIGN_IN_CARD, 'no sign-in card while Google is asked');
+  assert.ok(!ui.find('Sign in with Google') && !ui.find('Continue as before'));
+  answer();
+  await ui.mounted;
+  assert.match(ui.session.textContent, /Signed in/);
+  assert.doesNotMatch(ui.screen.textContent, SIGN_IN_CARD);
+  assert.doesNotMatch(ui.screen.textContent, /Checking your sign-in/);
+});
+
+test('Checking your sign-in: with the flag, nothing kept and the silent sign-in refused, the sign-in card appears', async t => {
+  const device = installDeviceStorage(t);
+  device.items.set(SIGNED_IN_FLAG, String(Date.now() - 60_000));
+  const { ids } = mockGoogle(t, { id: 'reject' });
+  const ui = await visit(t, true, liveOrigin, '', { hold: true });
+  await until(() => ui.screen.children.length, 'the first screen');
+  assert.match(ui.screen.textContent, /Checking your sign-in/);
+  assert.doesNotMatch(ui.screen.textContent, SIGN_IN_CARD);
+  await ui.mounted;
+  assert.equal(ids.prompt, 1, 'the silent sign-in was tried');
+  assert.ok(ui.find('Continue as before'));
+  assert.doesNotMatch(ui.screen.textContent, /Checking your sign-in/);
+  assert.equal(ui.session.textContent, '');
+  assert.equal(ui.status.textContent, '');
+});
+
+test('Checking your sign-in: with no flag the sign-in card is drawn at once, and Google is asked nothing', async t => {
+  installDeviceStorage(t);
+  const { ids, urls, prompts } = mockGoogle(t, { id: 'success' });
+  const ui = await visit(t, true, liveOrigin, '', { hold: true });
+  await until(() => ui.screen.children.length, 'the first screen');
+  assert.match(ui.screen.textContent, /Sign in with Google/);
+  assert.doesNotMatch(ui.screen.textContent, /Checking your sign-in/);
+  await ui.mounted;
+  assert.ok(ui.find('Sign in with Google'));
+  assert.equal(ids.prompt, 0);
+  assert.deepEqual(urls, []);
+  assert.deepEqual(prompts, []);
+});
+
+test('Checking your sign-in: a kept sign-in with no answer in 8 seconds gives the sign-in card; its late answer signs nobody in', async t => {
+  const { google } = await keptSignIn(t, { id: 'reject' });
+  const timers = holdResumeTimer(t);
+  let answer;
+  google.state.userinfo = new Promise(resolve => { answer = resolve; });
+  const ui = await visit(t, true, liveOrigin, '', { hold: true });
+  await until(() => timers.held.size === 1, 'the 8 second bound');
+  assert.match(ui.screen.textContent, /Checking your sign-in/);
+  assert.doesNotMatch(ui.screen.textContent, SIGN_IN_CARD);
+  timers.fire();
+  await ui.mounted;
+  assert.deepEqual(timers.cleared, [1], 'the bound is cleared once, after it fired');
+  assert.equal(google.ids.prompt, 1, 'then the silent sign-in, refused here');
+  assert.ok(ui.find('Continue as before'));
+  assert.equal(ui.session.textContent, '');
+  // Google answers at last: ignored.
+  google.state.userinfo = null;
+  answer();
+  for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ui.session.textContent, '', 'a late answer signs nobody in');
+  assert.ok(ui.find('Continue as before'));
+  await ui.click('Continue as before');
+  assert.match(ui.session.textContent, /Signed in/, 'the card still works');
 });

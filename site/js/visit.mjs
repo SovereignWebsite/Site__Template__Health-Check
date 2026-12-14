@@ -3,7 +3,7 @@ import { getConfig } from './api.mjs';
 import { visitPages, examples } from './visit-pages.mjs';
 import { visitTrends } from './visit-trends.mjs';
 import { dashboard, samples, checkSummary } from './dashboard.mjs';
-import { forgetDevice, rememberSignIn, signInRemembered } from './api.mjs';
+import { forgetDevice, rememberSignIn, signInRemembered, resumeWithin } from './api.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
 import { sections, validateAnswers, rangeHint } from './api.mjs';
 import { formatValue, download, toJSON, checkDate } from './api.mjs';
@@ -1036,34 +1036,61 @@ export function mountVisit(doc, questions, live = false) {
   // persist 'device'): drive.resume() takes back the sign-in this browser kept, with no pop-up and no click. It asks
   // Google nothing when this browser kept nothing. On success the person is signed in as after Sign in, with Drive (the
   // token kept it), and their data opens at once; otherwise the steps below run as before.
+  // While that runs, a person whose browser holds the sign-in flag sees "Checking your sign-in" (checking()), not the
+  // sign-in card: drawn first, the card looked signed out until Google answered (found live on a family site). The
+  // card is drawn only once nothing was found: no kept sign-in within RESUME_SECONDS (resumeWithin, v0.6) and no flag,
+  // or the silent sign-in refused; or if anything throws on the way. With no flag the card is drawn at once, as before.
+  // A kept sign-in that answers after the time is ignored: that drive store is dropped (see resume-within.mjs).
   let resumed = false;
+  const RESUME_SECONDS = 8;
   const liveDrive = () => createDriveStore({ questions, clientId, ...liveStoreOptions, staySignedIn: true });
+  function checking() {
+    layout?.classList.add('welcome');
+    steps.replaceChildren();
+    session.replaceChildren();
+    const card = box('account-entry',
+      p('Personal health check', 'eyebrow'),
+      h('h2', {}, 'Open Digital Me'),
+      p('Checking your sign-in in this browser. This takes a few seconds.'),
+      actions(h('a', { href: '../visit/?example=sam' }, 'Use sample data')));
+    screen.replaceChildren(card);
+    return card;
+  }
   function resume() {
-    login();
-    if (resumed || !live || doc.location.origin !== liveOrigin) return;
+    const here = live && doc.location.origin === liveOrigin;
+    if (resumed || !here) return login();
     resumed = true;
+    const card = signInRemembered() ? checking() : (login(), null);
+    // Not signed in and still showing "Checking": the sign-in card, whatever ended the check.
+    const settle = () => { if (card && screen.children[0] === card && !owner) login(); };
     return run(async () => {
-      drive = liveDrive();
-      stage('Checking for a session in this browser…');
-      const back = await drive.resume();
-      if (back) {
-        owner = back;
-        rememberSignIn();
-        record('Signed in again from this browser, without a pop-up.');
-        if (!drive.driveGranted) return start();
-        return openAccount();
-      }
-      if (!signInRemembered()) { drive = null; return; }
       try {
-        stage('Checking your Google account…', 'Choose an account if Google asks. If you skip the prompt, you can sign in here.');
-        owner = await drive.autoSignIn();
-      } catch {
-        clearVisit();
-        return;
+        const kept = drive = liveDrive();
+        stage('Checking for a session in this browser…');
+        const back = await resumeWithin(() => kept.resume(), { seconds: RESUME_SECONDS });
+        if (back && drive === kept) {
+          owner = back;
+          rememberSignIn();
+          record('Signed in again from this browser, without a pop-up.');
+          if (!drive.driveGranted) return start();
+          return openAccount();
+        }
+        // Nothing kept, or no answer in time: the store still busy with resume() is never used again.
+        if (!signInRemembered()) { drive = null; return; }
+        try {
+          drive = liveDrive();
+          stage('Checking your Google account…', 'Choose an account if Google asks. If you skip the prompt, you can sign in here.');
+          owner = await drive.autoSignIn();
+        } catch {
+          clearVisit();
+          return;
+        }
+        rememberSignIn();
+        record('Google confirmed who is signed in, without a pop-up. No Drive data requested.');
+        start();
+      } finally {
+        settle();
       }
-      rememberSignIn();
-      record('Google confirmed who is signed in, without a pop-up. No Drive data requested.');
-      start();
     });
   }
   // One consent (Dinis, 13 Dec 2026: "let's just ask what is needed once"): who you are and Drive access together, so
