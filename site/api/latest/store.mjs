@@ -279,13 +279,17 @@ export async function fromRow(questions, header, row, key, sheet) {
   return resp;
 }
 
-// The questions file's content (B10): a JSON object of version 1, at most QUESTIONS_MAX_BYTES. The full check of what it
+// The questions file's content (B10): a JSON object of version 1, at most QUESTIONS_MAX_BYTES of UTF-8. The full check of what it
 // holds is question-overrides.mjs validateOverrides, which needs the template's questions and the body map.
 export const QUESTIONS_MAX_BYTES = 64 * 1024;
+// A questions file written elsewhere since this page read it (review HC62-1): the caller reads it again and merges.
+const questionsChanged = () => {
+  throw new StoreError('Your questions file was changed in another tab or on another device since it was read.', { code: 'changed' });
+};
 function questionsText(doc) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.version !== 1) throw new StoreError('the questions file must be a JSON object with version 1', { code: 'invalid_questions' });
   const text = JSON.stringify(doc);
-  if (text.length > QUESTIONS_MAX_BYTES) throw new StoreError('the questions file is too large', { code: 'invalid_questions' });
+  if (new TextEncoder().encode(text).length > QUESTIONS_MAX_BYTES) throw new StoreError('the questions file is too large', { code: 'invalid_questions' });
   return text;
 }
 export class DemoStore {
@@ -415,16 +419,22 @@ export class DemoStore {
       former: async () => { this.#needDrive(); return []; },
     });
   }
-  // The twin of GoogleStore's questions file (B10): the same name and size limit, in this page's memory.
-  async readQuestionOverrides() {
+  // The twin of GoogleStore's questions file (B10): the same name, size limit and version check, in this page's memory.
+  #questionsVersion = null;
+  #questionsWrites = 0;
+  async readQuestionOverrides({ withVersion = false } = {}) {
     this.#needDrive();
     const s = this.appData.get(storeFiles(this.storePrefix).questions);
-    return s ? JSON.parse(s) : null;
+    const doc = s ? JSON.parse(s) : null;
+    return withVersion ? { doc, version: s ? this.#questionsVersion : null } : doc;
   }
-  async writeQuestionOverrides(doc) {
+  async writeQuestionOverrides(doc, { expect } = {}) {
     this.#needDrive();
     const text = questionsText(doc);
-    this.appData.set(storeFiles(this.storePrefix).questions, text);
+    const file = storeFiles(this.storePrefix).questions;
+    if (expect !== undefined && expect !== (this.appData.has(file) ? this.#questionsVersion : null)) questionsChanged();
+    this.appData.set(file, text);
+    this.#questionsVersion = `demo-${++this.#questionsWrites}`;
     return { saved: true };
   }
   // For the demo page: a copy of the twin sheet and app data, exactly as stored.
@@ -603,11 +613,13 @@ function guardedData(session, { remove = false, pointer = () => false, update = 
     },
   });
 }
-// The app data list: Drive's createdTime is metadata every app data file has, readable under drive.appdata.
-const LIST_FIELDS = 'nextPageToken,incompleteSearch,files(id,name,createdTime)';
+// The app data list: Drive's createdTime and modifiedTime are metadata every app data file has, readable under
+// drive.appdata. modifiedTime tells a questions file written elsewhere since it was read (review HC62-1).
+const LIST_FIELDS = 'nextPageToken,incompleteSearch,files(id,name,createdTime,modifiedTime)';
+const timeOrNone = t => t === undefined || typeof t === 'string';
 function listedFiles(data, name) {
   if (!Array.isArray(data?.files) || data.nextPageToken || data.incompleteSearch ||
-      data.files.some(f => !validId(f?.id) || f.name !== name || (f.createdTime !== undefined && typeof f.createdTime !== 'string'))) invalidRecord();
+      data.files.some(f => !validId(f?.id) || f.name !== name || !timeOrNone(f.createdTime) || !timeOrNone(f.modifiedTime))) invalidRecord();
   return data.files;
 }
 // Oldest first: by createdTime, then by id, so every tab and device picks the same file. A file without a readable
@@ -1025,23 +1037,41 @@ export class GoogleStore {
   // (<prefix>.questions.json), plain JSON like the spreadsheet pointers and the Digital Me admin's mapping file: app data
   // is hidden, and only this site's sign-in can read it (the data key that opens the sheets is kept there too, so
   // encrypting this file with it would keep it from no one who could read it). It holds question wording, ranges and
-  // body areas, never an answer. Read: the object, or null when there is none. Write: create it, or replace its content
+  // body areas, never an answer; the wording the person writes can itself be health information (review HC62-3). Read: the object, or null when there is none. Write: create it, or replace its content
   // (the only app data file ever replaced); two first writes at once (two tabs) may make two, and the oldest is used.
   #questionsData() {
     const name = this.files.questions;
     return guardedData(this.#guarded, { update: true, pointer: (n) => n === name });
   }
-  async readQuestionOverrides() {
+  // withVersion: -> { doc, version }, version the file's Drive modifiedTime (null: no file; undefined: Drive gave none),
+  // taken before the content is read, so a write in between makes the version older, never newer, than the content.
+  async readQuestionOverrides({ withVersion = false } = {}) {
     this.#needDrive();
-    const doc = await this.#g17(() => this.#questionsData().read(this.files.questions));
+    const data = this.#questionsData();
+    const version = withVersion ? await this.#questionsVersion(data) : undefined;
+    const doc = await this.#g17(() => data.read(this.files.questions));
     if (doc !== null && (typeof doc !== 'object' || Array.isArray(doc))) invalidRecord();
-    return doc;
+    return withVersion ? { doc, version: doc === null ? null : version } : doc;
   }
-  async writeQuestionOverrides(doc) {
+  // expect: the version readQuestionOverrides({ withVersion }) gave. When it is given and the file's modifiedTime is not
+  // that any more (or a file now exists where there was none), nothing is written: code 'changed' (review HC62-1). Drive
+  // has no conditional write for app data, so the check is made just before G17's write; the moment between the two
+  // remains, and every save merges with a fresh read in any case (question-overrides.mjs).
+  async writeQuestionOverrides(doc, { expect } = {}) {
     this.#needDrive();
     const value = JSON.parse(questionsText(doc));
-    await this.#g17(() => this.#questionsData().write(this.files.questions, value));
+    const data = this.#questionsData();
+    if (expect !== undefined) {
+      const now = await this.#questionsVersion(data);
+      if (now !== undefined && now !== expect) questionsChanged();
+    }
+    await this.#g17(() => data.write(this.files.questions, value));
     return { saved: true };
+  }
+  async #questionsVersion(data) {
+    const file = await this.#g17(() => data.find(this.files.questions));
+    if (!file) return null;
+    return typeof file.modifiedTime === 'string' ? file.modifiedTime : undefined;
   }
   // After a verified migration only: delete the older passphrase-wrapped key, so no copy of it remains to unlock.
   async retireWrappedKey() {

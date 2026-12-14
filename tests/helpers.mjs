@@ -87,7 +87,9 @@ export function fakeGoogle({ grant = (scope) => scope, account = () => 'syntheti
   const files = new Map(); // app data: id -> { name, content }
   const sheets = new Map(); // spreadsheet id -> rows
   const titles = new Map(); // spreadsheet id -> title
-  let n = 0, ids = 0;
+  let n = 0, ids = 0, writes = 0;
+  // Drive's modifiedTime: a new one on each create and each replace of an app data file (review HC62-1).
+  const modified = () => new Date(Date.UTC(2026, 11, 14, 10, 0, 0, ++writes)).toISOString();
   const gis = {
     initTokenClient(cfg) {
       return { requestAccessToken() {
@@ -115,7 +117,8 @@ export function fakeGoogle({ grant = (scope) => scope, account = () => 'syntheti
       assert.equal(u.searchParams.get('spaces'), 'appDataFolder');
       const name = /^name = '([^']+)' and trashed = false$/.exec(u.searchParams.get('q'))[1];
       // Drive's order is not promised: the stand-in lists newest first, so a store that took files[0] would be wrong.
-      return json({ files: [...files].filter(([, f]) => f.name === name).reverse().map(([id, f]) => ({ id, name: f.name, ...(f.createdTime ? { createdTime: f.createdTime } : {}) })) });
+      return json({ files: [...files].filter(([, f]) => f.name === name).reverse().map(([id, f]) => ({ id, name: f.name, ...(f.createdTime ? { createdTime: f.createdTime } : {}),
+        ...(f.modifiedTime ? { modifiedTime: f.modifiedTime } : {}) })) });
     }
     if (path.startsWith('/drive/v3/files/') && u.searchParams.get('alt') === 'media') return json(JSON.parse(files.get(path.split('/').pop()).content));
     if (path === '/upload/drive/v3/files' && method === 'POST') {
@@ -123,11 +126,16 @@ export function fakeGoogle({ grant = (scope) => scope, account = () => 'syntheti
       const parts = init.body.split(`--${boundary}`).slice(1, 3).map((p) => p.split('\r\n\r\n')[1].replace(/\r\n$/, ''));
       const meta = JSON.parse(parts[0]);
       const id = `file-${++ids}`;
-      files.set(id, { name: meta.name, parents: meta.parents, content: parts[1], createdTime: new Date(Date.UTC(2026, 11, 14, 9, 0, 0, ids)).toISOString() });
+      files.set(id, { name: meta.name, parents: meta.parents, content: parts[1], createdTime: new Date(Date.UTC(2026, 11, 14, 9, 0, 0, ids)).toISOString(), modifiedTime: modified() });
       return json({ id, name: meta.name });
     }
     if (path.startsWith('/drive/v3/files/') && method === 'DELETE') { files.delete(path.split('/').pop()); return new Response(null, { status: 204 }); }
-    if (path.startsWith('/upload/drive/v3/files/') && method === 'PATCH') { files.get(path.split('/').pop()).content = init.body; return json({ id: path.split('/').pop() }); }
+    if (path.startsWith('/upload/drive/v3/files/') && method === 'PATCH') {
+      const f = files.get(path.split('/').pop());
+      f.content = init.body;
+      f.modifiedTime = modified();
+      return json({ id: path.split('/').pop() });
+    }
     if (path === '/v4/spreadsheets' && method === 'POST') {
       const id = `synthetic-sheet-${++ids}`;
       sheets.set(id, []);

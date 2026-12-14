@@ -213,7 +213,8 @@ test('B10 controller: changes apply at once, save after a pause in memory, and l
 test('B10 controller: a failed save shows an error and Retry saves the latest document', async () => {
   let fail = true; const written = [];
   const own = createQuestionOverrides({ questions, map, debounceMs: 0 });
-  own.attach({ read: async () => null, write: async d => { if (fail) throw Object.assign(new Error('Google could not confirm this operation.'), { code: 'request' }); written.push(d); } });
+  // Each save reads the file first (review HC62-1): this backend gives back what was last written.
+  own.attach({ read: async () => written.at(-1) ?? null, write: async d => { if (fail) throw Object.assign(new Error('Google could not confirm this operation.'), { code: 'request' }); written.push(d); } });
   own.hide('mood');
   await own.settle();
   assert.equal(own.status.state, 'error');

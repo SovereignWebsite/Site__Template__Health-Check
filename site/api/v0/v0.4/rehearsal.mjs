@@ -56,7 +56,9 @@ export function createRehearsal({ config } = {}) {
   const extraTitles = new Map(); // A further sheet's title -> its spreadsheet id.
   const titles = new Map(); // Each spreadsheet's id -> its title.
   const PAIN_TITLE = painTitle(config);
-  let fileNumber = 0, appDataNumber = 0;
+  let fileNumber = 0, appDataNumber = 0, appDataWrites = 0;
+  // Each app data write a new modifiedTime, as Drive gives (a questions file written elsewhere is told by it, review HC62-1).
+  const modified = () => new Date(Date.UTC(2026, 0, 1) + (++appDataWrites)).toISOString();
 
   function drive({ origin, pathname, searchParams }, method, headers, body, grants) {
     if (!grants.has(scope('drive.file')) || !grants.has(scope('drive.appdata'))) return denied();
@@ -110,7 +112,7 @@ export function createRehearsal({ config } = {}) {
     if (method === 'GET' && pathname === files && searchParams.get('spaces') === 'appDataFolder') {
       const query = searchParams.get('q');
       const matches = [...appData.values()].filter(({ name }) => query === "name = '" + name + "' and trashed = false");
-      return Response.json({ files: matches.map(({ id, name }) => ({ id, name })) });
+      return Response.json({ files: matches.map(({ id, name, modifiedTime }) => ({ id, name, ...(modifiedTime ? { modifiedTime } : {}) })) });
     }
     if (method === 'GET' && pathname.startsWith(files + '/') && searchParams.get('alt') === 'media') {
       const record = appData.get(pathname.slice(files.length + 1));
@@ -126,6 +128,7 @@ export function createRehearsal({ config } = {}) {
       const record = appData.get(pathname.slice(files.length + 8));
       if (!record) return missing();
       record.value = JSON.parse(body);
+      record.modifiedTime = modified();
       return Response.json({ id: record.id, name: record.name });
     }
     if (method === 'POST' && pathname === '/upload' + files && searchParams.get('uploadType') === 'multipart') {
@@ -134,7 +137,7 @@ export function createRehearsal({ config } = {}) {
         const name = metadata.name;
         if ([...appData.values()].some(file => file.name === name)) return denied();
         const id = 'appdata-' + (++appDataNumber);
-        appData.set(id, { id, name, value: JSON.parse(content) });
+        appData.set(id, { id, name, value: JSON.parse(content), modifiedTime: modified() });
         return Response.json({ id, name });
       }
       if (metadata.mimeType !== 'text/plain' || metadata.parents) return denied();

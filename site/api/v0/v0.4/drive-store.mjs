@@ -96,6 +96,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       }
       if (err.status === 401 || err.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
       if (err.code === 'sheet_changed') fail('sheet_changed', SHEET_CHANGED);
+      // The questions file was written elsewhere since it was read (review HC62-1): the caller reads it again and merges.
+      if (err.code === 'changed') fail('changed', 'Your questions were changed in another tab or on another device since they were read.');
       if (['invalid_record', 'cell_open_failed', 'cell_format', 'wrong_sheet'].includes(err.code)) invalidRecord();
       // Keep raw API errors, account identifiers and file references out of the UI.
       throw new DriveStoreError('request', 'Google could not confirm this operation. Check Drive and reopen history before retrying.', err.status);
@@ -351,13 +353,15 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // The person's own questions and changes (B10): the app data file store.mjs keeps (<prefix>.questions.json).
     // questionOverrides() -> the document or null; saveQuestionOverrides(doc) -> { saved: true }. Check what it holds
     // with question-overrides.mjs (createQuestionOverrides does, on every read and before every write).
-    questionOverrides: () => exclusive(async () => {
+    // questionOverrides({ withVersion: true }) -> { doc, version }, and saveQuestionOverrides(doc, { expect: version })
+    // refuses with code 'changed' when the file was written elsewhere since (Drive's modifiedTime, review HC62-1).
+    questionOverrides: (options = {}) => exclusive(async () => {
       requireAccess();
-      return store.readQuestionOverrides();
+      return store.readQuestionOverrides({ withVersion: Boolean(options?.withVersion) });
     }),
-    saveQuestionOverrides: doc => exclusive(async () => {
+    saveQuestionOverrides: (doc, options = {}) => exclusive(async () => {
       requireAccess();
-      return store.writeQuestionOverrides(doc);
+      return store.writeQuestionOverrides(doc, options?.expect === undefined ? {} : { expect: options.expect });
     }),
     // A further encrypted spreadsheet beside the answers (B13: one sign-in, several sheets), e.g. a profile:
     // sheet('profile', profileQuestions) after sign-in. The same session, scopes and data key: no second consent. Its

@@ -117,11 +117,15 @@ export function validateEntry(entry, { questions = [], map = null, measures = ME
 // A question marked recorded (question-overrides.mjs history, B10): one of the person's own questions, read back from
 // the log. Its range or options may have changed since an answer was given, so a stored answer is checked by its kind
 // only: a number for a number or a rating, one of the values an option may have for a choice.
+// type 'any': a question of the person's own whose definition is not known here (review HC62-2): a number or a choice.
 function recordedOk(q, v) {
   if (q.type === 'number' || q.type === 'scale') return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9;
   if (q.type === 'choice') return typeof v === 'string' && v.length <= 40 && /^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(v);
+  if (q.type === 'any') return recordedOk({ type: 'number' }, v) || recordedOk({ type: 'choice' }, v);
   return false;
 }
+// The id of a question of the person's own (question-overrides.mjs ADDED_ID).
+const OWN_ID = /^my-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // A key per thing that has a value: an answer, or an area and symptom.
 export const entryKey = e => e.kind === 'answer' ? 'answer:' + e.target : e.kind === 'measure' ? 'measure:' + e.target : 'pain:' + e.target + ':' + e.symptom;
@@ -265,6 +269,12 @@ export function checkStoredEntry(e, { questions = [], map = null, measures = MEA
     return e;
   }
   if (present(e.observedAt) && e.observedAt !== e.savedAt) fail('Only a measurement has a date of its own.');
+  // An answer to a question of the person's own that the questions given do not hold (their questions file could not
+  // be read just now, or an older version wrote over it): read leniently, by its kind only, so it is still shown, as
+  // "your own question" with its value as given, never dropped (review HC62-2). Read again once the questions load.
+  if (e.kind === 'answer' && questions.length && typeof e.target === 'string' && e.target.length <= 48 && OWN_ID.test(e.target) && !questions.some(q => q.id === e.target)) {
+    return validateEntry(e, { questions: [{ id: e.target, type: 'any', recorded: true }] });
+  }
   if ((e.kind === 'answer' && questions.length) || (e.kind === 'pain' && map)) return validateEntry(e, { questions, map });
   if (!ENTRY_SOURCES.includes(e.source)) fail(`An entry's source must be one of ${ENTRY_SOURCES.join(', ')}.`);
   if (e.checkId !== null && !validId(e.checkId)) fail('A check id is letters, digits, _ or -.');
@@ -301,6 +311,8 @@ export function memorySheet({ delayMs = 150, timers = globalThis } = {}) {
 // map: the body map, or a function that returns it (it may load later).
 // label: the clear label on each row (short, no health content; it must meet the drive store's label rule).
 // now(): the clock; timers: { setTimeout, clearTimeout }; id(): a new entry id.
+// The entry behind each row left out of a load as not valid (parse), for reparse().
+const held = new WeakMap();
 export function createEntryLog({ sheet = null, questions = [], history = null, map = null, now = () => new Date(), debounceMs = 800,
   label = ENTRY_LABEL, timers = globalThis, id = () => globalThis.crypto.randomUUID() } = {}) {
   if (typeof label !== 'string' || !label.trim() || label.length > 120) throw new EntryLogError('configuration', 'An entry label is 1 to 120 characters.');
@@ -340,7 +352,9 @@ export function createEntryLog({ sheet = null, questions = [], history = null, m
       try { checkStoredEntry(e, { questions: historyNow(), map: m }); }
       catch (err) {
         if (!(err instanceof EntryLogError)) throw err;
-        bad.push(Object.freeze({ id: e.id, message: err.message }));
+        const left = Object.freeze({ id: e.id, message: err.message });
+        held.set(left, e); // read again by reparse(), once the questions or the map it names are known
+        bad.push(left);
         continue;
       }
       byId.set(e.id, e);
@@ -531,6 +545,21 @@ export function createEntryLog({ sheet = null, questions = [], history = null, m
       const have = new Set([...rows.map(e => e.id), ...bad.map(e => e.id)]);
       if (!inflight) queue = queue.filter(e => !have.has(e.id));
       emit({ skipped: bad.length });
+      return this.list();
+    },
+    // Check the rows the last load() left out again, against the questions and the map as they are now (the person's
+    // own questions loaded since, review HC62-2): each that is now valid is listed; the rest stay in skipped.
+    reparse() {
+      if (!skipped.length) return this.list();
+      const m = mapNow(), have = new Set(stored.map(e => e.id)), still = [];
+      for (const left of skipped) {
+        const e = held.get(left);
+        if (!e) { still.push(left); continue; }
+        try { checkStoredEntry(e, { questions: historyNow(), map: m }); }
+        catch (err) { if (!(err instanceof EntryLogError)) throw err; still.push(left); continue; }
+        if (!have.has(e.id)) { stored.push(e); have.add(e.id); }
+      }
+      if (still.length !== skipped.length) { skipped = still; emit({ skipped: still.length }); }
       return this.list();
     },
     // Every entry, saved and still queued, oldest first.

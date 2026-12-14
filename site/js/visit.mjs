@@ -110,6 +110,8 @@ export function mountVisit(doc, questions, live = false) {
     asked.splice(0, asked.length, ...next.questions);
     groups = sections(asked);
     if (next.map) body.relink(next.map.questions);
+    // Entries left out of the log because their question was not known yet are read again (review HC62-2).
+    if (entriesLoaded) entryLog.reparse();
   }
   own.onChange(applyQuestions);
   let questionsFailed = false;
@@ -141,11 +143,13 @@ export function mountVisit(doc, questions, live = false) {
     if (entryOwner && entryOwner !== owner.sub) { entryLog.reset(); own.reset(); }
     entryOwner = owner.sub;
     if (!own.attached) {
-      const write = async doc => {
+      const write = async (doc, options) => {
         while (busy) await new Promise(resolve => setTimeout(resolve, 250));
-        return drive.saveQuestionOverrides(doc);
+        return drive.saveQuestionOverrides(doc, options);
       };
-      own.attach({ read: () => drive.questionOverrides(), write });
+      // Each save reads the file again with its Drive version and merges (review HC62-1); a write is refused when the
+      // file changed between that read and the write.
+      own.attach({ read: () => drive.questionOverrides(), readVersioned: () => drive.questionOverrides({ withVersion: true }), write });
     }
     if (entryLog.attached) return;
     const sheet = drive.sheet(ENTRY_SHEET, ENTRY_QUESTIONS);
@@ -1427,11 +1431,13 @@ export function mountVisit(doc, questions, live = false) {
     if (rows.length) bodyFrom(rows.at(-1), 'From your latest saved check, ' + checkDate(rows.at(-1).savedAt) + '.');
   }
 
+  // The questions the change log names: the person's, and each of their own known only from before (kept, review HC62-2).
+  const named = () => [...effective.all, ...effective.history.filter(q => q.recorded && !effective.all.some(x => x.id === q.id))];
   // Every change (B14, Dinis, 14 Dec 2026: "visualize that, like a change control ... I can see every single entry that
   // I added"): the audit trail of every answer and rating, newest first, with what it was before and where it came from.
   function changes(options = {}) {
     return changeLog(doc, h, {
-      entries: entryLog.list(), checks: rows, pains: savedPains, questions: effective.all, areas: body.map?.areas || [],
+      entries: entryLog.list(), checks: rows, pains: savedPains, questions: named(), areas: body.map?.areas || [],
       live, failed: entriesFailed, memory: !live, skipped: entryLog.skipped.length, ...options,
       undo: e => run(async () => {
         undoEntry(e);

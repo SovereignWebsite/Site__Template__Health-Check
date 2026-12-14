@@ -94,7 +94,9 @@ export function changeLog(doc, h, { entries, checks, pains, questions, areas, li
   }
   const q = id => questions.find(x => x.id === id);
   const area = id => areas.find(a => a.id === id)?.label ?? id;
-  const what = e => e.kind === 'answer' ? (q(e.target)?.text ?? e.target) : e.kind === 'measure' ? (measureById(e.target)?.label ?? e.target) :
+  // An answer to a question of the person's own whose wording is not known here (their questions file could not be
+  // read just now): named as such, with its value as saved (review HC62-2).
+  const what = e => e.kind === 'answer' ? (q(e.target)?.text ?? (/^my-/.test(e.target) ? 'Your own question (' + e.target + ')' : e.target)) : e.kind === 'measure' ? (measureById(e.target)?.label ?? e.target) :
     area(e.target) + ' · ' + (KIND[e.symptom] ?? e.symptom);
   const value = (e, v) => v === null || v === undefined ? null : e.kind === 'answer' ? (q(e.target) ? formatValue(q(e.target), v) : String(v)) : v + '/10';
   const delta = e => {
