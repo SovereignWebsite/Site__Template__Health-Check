@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions, readJSON } from './helpers.mjs';
@@ -61,6 +62,17 @@ test('R8-05: every area on the figure is a named button, one Tab stop with arrow
   assert.equal(select.value, 'heart');
   byArea('left_ankle_foot').emit('click');
   assert.equal(select.value, 'left_ankle_foot');
+});
+
+test('every clickable area is named from the moment it is drawn, in source order too (axe aria-command-name)', () => {
+  const src = readFileSync(new URL('../site/js/body-figure.mjs', import.meta.url), 'utf8');
+  assert.match(src, /role: 'button', tabindex: [^}]*'aria-label': label\[id\] \}/, 'aria-label given where the button is made');
+  const { regions } = panel();
+  for (const g of regions) {
+    assert.ok((g.getAttribute('aria-label') || '').trim(), g.getAttribute('data-area'));
+    const title = g.children?.find?.(c => c.tagName === 'title');
+    if (title) assert.ok(title.textContent.trim(), 'title for ' + g.getAttribute('data-area'));
+  }
 });
 
 test('R8-05: the name gives the level and any pain entered', () => {

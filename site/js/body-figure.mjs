@@ -119,8 +119,10 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
   let current = keyed[0];
   for (const id of ORDER) {
     if (!label[id]) continue;
-    const g = svgEl(doc, 'g', { class: 'region', 'data-area': id, 'aria-controls': 'pain-editor', role: 'button', tabindex: id === current ? 0 : -1 });
+    // Named from the start (axe aria-command-name, reported on a site built from this template): paint() refines it.
+    const g = svgEl(doc, 'g', { class: 'region', 'data-area': id, 'aria-controls': 'pain-editor', role: 'button', tabindex: id === current ? 0 : -1, 'aria-label': label[id] });
     const t = svgEl(doc, 'title');
+    t.textContent = label[id];
     g.append(t);
     for (const shape of art ? [] : SHAPES[id]) {
       const [tag, attrs] = hitShape(shape);
