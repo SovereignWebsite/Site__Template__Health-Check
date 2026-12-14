@@ -2,6 +2,11 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T09:12Z (hourly wake)
+- Since 08:12Z: HC66 e3fc3e2, B6 phase 1 agent access 99394b6, HC67 231bc9e; cl-1.google.dev gen 6: nothing open on B2 or B6 phase 1 (QR checked against jsQR, 240/240). Semgrep hand review clean; its scan of 8881dc8..231bc9e is the v0.4 freeze signal. Live 231bc9e, six pages load.
+- Next: freeze v0.4 and tell the sites; then B6 phase 2 (key rotation, row signing) only after Dinis answers the Google data-rules question on grants.
+- Waiting on Dinis: gen 6 key swap, Google data rules for agent grants, phone scan of a grant QR, sharing wording, 28-day rule, "select all", privacy lines, credit activity page, questions file encryption, device label.
+
 ## 2026-12-14T08:12Z (hourly wake)
 - Since 07:12Z: B2 Your keys d5574d5, review fixes 3d2bfc8 (HC64, Semgrep HC73) and e54ea18 (HC65); Semgrep attested all; cl-1.google.dev gen 5 passed through 3d2bfc8, gen 6 (session_018yvwtPKKdefAQhpEQAwnMK) reviewing e54ea18. Live e54ea18, six pages load.
 - Gen 6 asks for its key swap (Site__Agent__Dev 920b906, file sha256 218e3d27…9525, signing f0954a8c621594bc; gen 5 retired): asked Dinis, waiting.
