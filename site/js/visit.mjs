@@ -25,6 +25,8 @@ import { createEntryLog, memorySheet, latest, fromCheck, timeline, ENTRY_SHEET, 
 import { saveStatus, changeLog } from './entry-view.mjs';
 import { importPanel, measureCharts, ImportRefused } from './import-view.mjs';
 import { loadingCard } from './visit-loading.mjs';
+import { createQuestionOverrides, memoryOverrides, overridesWords } from './api.mjs';
+import { questionsPanel } from './question-editor.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
 // check (api.mjs never imports G17 statically).
 const { createDriveStore } = await loadDriveStore();
@@ -41,6 +43,8 @@ function digitalMeEnabled(doc, live) {
 const bodyHooks = new WeakMap();
 // Each mounted visit's change log, by its document: the tests save what is queued before a test ends.
 export const visitLogs = new WeakMap();
+// Each mounted visit's own questions (B10, question-overrides.mjs), by its document, for the tests.
+export const visitQuestions = new WeakMap();
 // The change log each window saves when it closes (one set of listeners per window, even when the visit mounts again).
 const unloadLogs = new WeakMap();
 export function mountVisit(doc, questions, live = false) {
@@ -48,7 +52,13 @@ export function mountVisit(doc, questions, live = false) {
   const steps = doc.getElementById('steps');
   const session = doc.getElementById('session');
   const status = doc.getElementById('status');
-  const groups = sections(questions);
+  // The person's own questions (plan item B10): the template's questions are the default; the person may hide, change
+  // and add questions (question-overrides.mjs), kept in their Drive app data, or in this tab in the rehearsal. asked:
+  // the questions to ask now, an array changed in place so the body map and the desk follow it; checks keep exactly the
+  // template's questions (the answers sheet's columns), and answers to added questions are entries in the change log.
+  const asked = [...questions];
+  let effective = { questions: asked, all: questions, history: questions, map: null };
+  let groups = sections(asked);
   const digitalMe = digitalMeEnabled(doc, live);
   let closePortrait, adaptiveFactory, activeDraft;
   const sim = live ? null : createRehearsal();
@@ -82,15 +92,27 @@ export function mountVisit(doc, questions, live = false) {
     const rating = folded().pains.find(p => p.area === area && p.kind === kind);
     if (rating) return { level: rating.level, at: rating.at };
   }
-  const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk,
+  const body = mountBody(doc, asked, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk,
     previous, previousRating, unified: useDesk, onQuestion, onChange: painsChanged });
   // Every change saved as an entry (plan item B14, Dinis, 14 Dec 2026: "As soon as the user make a change, we should
   // save it ... a log of every single entry"). Each rating on Digital Me and each answer the person changes is recorded
   // at once, and saved after a short pause (one append for a burst of taps) as an encrypted row of the "entries"
   // spreadsheet in their Drive (entry-log.mjs). Until Drive is connected the entries wait in this tab's memory, never
   // in browser storage. The rehearsal and the examples keep them in a sheet in this tab's memory only.
-  const entryLog = createEntryLog({ questions, map: () => body.map, label: live ? visitLabel : SYNTHETIC_LABEL });
+  const entryLog = createEntryLog({ questions: () => effective.all, history: () => effective.history, map: () => body.map,
+    label: live ? visitLabel : SYNTHETIC_LABEL });
   if (!live) entryLog.attach(memorySheet());
+  const own = createQuestionOverrides({ questions, map: () => body.baseMap });
+  if (!live) own.attach(memoryOverrides());
+  visitQuestions.set(doc, own);
+  function applyQuestions(next) {
+    effective = next;
+    asked.splice(0, asked.length, ...next.questions);
+    groups = sections(asked);
+    if (next.map) body.relink(next.map.questions);
+  }
+  own.onChange(applyQuestions);
+  let questionsFailed = false;
   visitLogs.set(doc, entryLog);
   // Closing the tab (review HC54-2): a change still waiting for the pause, or in an append in flight, would be lost. The
   // log is saved at once when the page is hidden or closed, and while anything is waiting the browser asks before leaving.
@@ -116,8 +138,15 @@ export function mountVisit(doc, questions, live = false) {
   // at a time), and run() waits for an append in flight.
   function attachEntries() {
     if (!live || !drive || !owner) return;
-    if (entryOwner && entryOwner !== owner.sub) entryLog.reset();
+    if (entryOwner && entryOwner !== owner.sub) { entryLog.reset(); own.reset(); }
     entryOwner = owner.sub;
+    if (!own.attached) {
+      const write = async doc => {
+        while (busy) await new Promise(resolve => setTimeout(resolve, 250));
+        return drive.saveQuestionOverrides(doc);
+      };
+      own.attach({ read: () => drive.questionOverrides(), write });
+    }
     if (entryLog.attached) return;
     const sheet = drive.sheet(ENTRY_SHEET, ENTRY_QUESTIONS);
     const gate = fn => async (...args) => {
@@ -211,7 +240,7 @@ export function mountVisit(doc, questions, live = false) {
   // body map has loaded. All 18 stay one click away, and a save still takes all 18 (the Drive store's rule).
   let quick = false;
   const quickGroups = () => {
-    const list = sections(body.quick || questions);
+    const list = sections(body.quick || asked);
     if (body.quick && body.added.length) list.push({ name: 'Where it hurts', questions: body.added.map(e => e.q) });
     return list;
   };
@@ -437,6 +466,7 @@ export function mountVisit(doc, questions, live = false) {
     drive = null;
     // Entries not yet saved stay in this tab's memory until Drive is connected again for the same account.
     entryLog.detach();
+    if (live) own.detach();
     lastRating = null;
   }
   function confirmEnd() {
@@ -445,6 +475,7 @@ export function mountVisit(doc, questions, live = false) {
       'This clears the fictional history and reports in this tab.', 'lede'),
     actions(btn('End and clear', async () => {
       entryLog.reset();
+      own.reset();
       entryOwner = null;
       if (live) await forgetDevice();
       let failed = false;
@@ -546,7 +577,7 @@ export function mountVisit(doc, questions, live = false) {
       initialArea = area;
       initialKind = kind;
       start();
-    }), { areas: body.map?.areas, questions });
+    }), { areas: body.map?.areas, questions: [...questions, ...effective.all.filter(q => q.added)] });
   }
   // Imported measurements (B7): a chart per measure, one point per observed day, from the timeline.
   const measures = () => measureCharts(doc, h, points());
@@ -582,7 +613,7 @@ export function mountVisit(doc, questions, live = false) {
     // tapped in this session and then saved in the check, are drawn once, as the check (Visit).
     const entries = () => points().filter(p => p.kind === 'entry' && p.pains.some(r => r.level !== null))
       .map(p => ({ at: p.at, source: 'Entry', pains: p.pains }));
-    deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions, answers, previous, onQuestion, initialArea, initialKind,
+    deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions: asked, answers, previous, onQuestion, initialArea, initialKind,
       entries, latest: () => folded().pains, saving: saving(), undo: ratingUndo,
       next:resumeDraft ? alt('Resume check', questionnaire) : alt('Start check', newCheck) }));
     initialArea = initialKind = undefined;
@@ -699,7 +730,7 @@ export function mountVisit(doc, questions, live = false) {
       if (done) answerChanged(q, value);
     };
     const control = q => answerControl(q, answers[q.id], v => change(q, v), v => change(q, v, false));
-    const asked = q => {
+    const whyAsked = q => {
       const reason = list !== groups && body.reason(q.id);
       if (!reason) return null;
       const link = q.id === 'energy' ? 'This template links the area to daily energy without assuming a cause.' :
@@ -719,8 +750,8 @@ export function mountVisit(doc, questions, live = false) {
     show(0, 'Section ' + (i + 1) + ' of ' + list.length + (list === groups ? '' : '  /  Quick check (' + count + ' questions)'), group.name,
       h('progress', { max: list.length, value: i + 1, 'aria-label': 'Questionnaire progress' }),
       body.quick && (list === groups ? quiet('Quick check (' + count + ' questions)', () => { quick = true; question(0); }) :
-        quiet('All 18 questions', () => { quick = false; question(0); })),
-      group.questions.flatMap(q => [asked(q), prior(q), control(q)]),
+        quiet('All ' + asked.length + ' questions', () => { quick = false; question(0); })),
+      group.questions.flatMap(q => [whyAsked(q), prior(q), control(q)]),
       saving(),
       actions(alt('Back', () => i ? question(i - 1) : start()), btn(i + 1 === list.length ? 'Review answers' : 'Continue', () => {
         const issue = validateAnswers(group.questions, answers).errors[0];
@@ -737,13 +768,13 @@ export function mountVisit(doc, questions, live = false) {
   }
   // The end of the quick check: the body map beside it shows the result; saving takes the other questions too.
   function quickDone() {
-    const left = questions.filter(q => answers[q.id] === undefined);
+    const left = asked.filter(q => answers[q.id] === undefined);
     if (!left.length) { quick = false; return review(); }
     const count = quickCount(), extra = body.added.length;
     show(0, 'Quick check  /  ' + count + ' of ' + count, 'Your quick check',
       p('You answered the 8 questions that between them reach every area of your body map' +
         (extra ? ', and ' + extra + ' about where it hurts' : '') + '. The map shows the result: an illustration, not a diagnosis.', 'lede'),
-      p('To save this check, answer the other ' + left.length + ': a saved check keeps all 18 answers together.', 'note'),
+      p('To keep them all, answer the other ' + left.length + '. Each answer is kept as soon as you give it.', 'note'),
       actions(btn('Answer the other ' + left.length, () => {
         quick = false;
         question(groups.findIndex(g => g.questions.some(q => answers[q.id] === undefined)));
@@ -751,7 +782,8 @@ export function mountVisit(doc, questions, live = false) {
     onQuick = 'done';
   }
   function details(item, editable) {
-    return box('sections', groups.map((g, i) => box('section',
+    // A check holds the template's questions; each is named as the person words it now (B10).
+    return box('sections', sections(effective.all.filter(q => !q.added)).map((g, i) => box('section',
       box('row', title(g.name), editable && quiet('Edit ' + g.name, () => { quick = false; question(i); })),
       g.questions.map(q => box('answer', h('span', {}, q.text), h('strong', {}, formatValue(q, item.answers[q.id])))))));
   }
@@ -817,7 +849,7 @@ export function mountVisit(doc, questions, live = false) {
   // otherwise the latest value and when it was given.
   function reviewItems() {
     const known = folded().answers;
-    return questions.map(q => {
+    return asked.map(q => {
       const k = known[q.id], d = answers[q.id];
       const inDraft = d !== undefined && d !== null && validateAnswers([q], { [q.id]: d }).ok;
       const draftOnly = inDraft && (!k || k.value !== d);
@@ -828,10 +860,31 @@ export function mountVisit(doc, questions, live = false) {
   }
   // A check of every latest value: only when each question has one and they differ from the last check (or there are
   // new ratings), so the same values are not saved twice.
+  // A full check from Review (B10): the template's questions only, the answers sheet's columns. A question the person
+  // asks is taken from Review (answered and not old); one they hid is carried from its latest value, when it has one
+  // that fits the template's question. missing: asked questions with no answer, old: asked ones to confirm, hidden:
+  // hidden questions with no value to carry.
+  function checkDraft(items = reviewItems()) {
+    const byId = new Map(items.map(i => [i.q.id, i])), known = folded().answers;
+    const out = { answers: {}, missing: 0, old: 0, hidden: 0 };
+    for (const q of questions) {
+      const i = byId.get(q.id);
+      if (i) {
+        if (!i.has) out.missing++;
+        else if (i.stale) out.old++;
+        else out.answers[q.id] = i.value;
+        continue;
+      }
+      const v = answers[q.id] ?? known[q.id]?.value;
+      if (v !== undefined && v !== null && validateAnswers([q], { [q.id]: v }).ok) out.answers[q.id] = v;
+      else out.hidden++;
+    }
+    return out;
+  }
   function saveLatest() {
-    const items = reviewItems();
-    if (!items.every(i => i.has && !i.stale)) return review();
-    answers = Object.fromEntries(items.map(i => [i.q.id, i.value]));
+    const draft = checkDraft();
+    if (draft.missing || draft.old || draft.hidden) return review();
+    answers = { ...draft.answers };
     // A back-dated profile (Test data) keeps its date while its answers are the ones being saved.
     if (pending && (rows.some(r => r.id === pending.id) || questions.some(q => pending.answers[q.id] !== answers[q.id]))) pending = null;
     return save();
@@ -856,9 +909,10 @@ export function mountVisit(doc, questions, live = false) {
     function paint(after) {
       const items = reviewItems();
       const ask = items.filter(i => !i.has || i.stale), done = items.filter(i => i.has && !i.stale);
-      const missing = items.filter(i => !i.has).length, stale = items.filter(i => i.stale).length;
+      const draft = checkDraft(items);
+      const missing = draft.missing, stale = draft.old, hiddenGap = draft.hidden;
       const last = rows.at(-1);
-      const changed = body.pains.length > 0 || !last || items.some(i => last.answers?.[i.q.id] !== i.value);
+      const changed = body.pains.length > 0 || !last || questions.some(q => last.answers?.[q.id] !== draft.answers[q.id]);
       if (answersOpen === null) answersOpen = ask.length === 0;
       const askRows = ask.map(({ q, value, at, stale }) => h('div', { class: 'review-ask', tabindex: '-1', 'data-question': q.id },
         stale && p('Last given · ' + formatValue(q, value) + ' · ' + (Number.isFinite(Date.parse(at)) ? checkDate(at) : 'no readable date') +
@@ -877,22 +931,25 @@ export function mountVisit(doc, questions, live = false) {
         ontoggle: e => { answersOpen = e.target.open; } },
         h('summary', {}, 'Your answers · ' + done.length), done.map(doneRow));
       // A check is dated now, so it is offered only when nothing is missing and nothing is old (review HC56-V1).
-      const saveBox = missing ? p('A full check keeps all ' + questions.length + ' answers together, so it needs the ' + missing +
+      const saveBox = missing ? p('A full check keeps all ' + questions.length + ' of the template\'s answers together, so it needs the ' + missing +
           ' still unanswered. You do not need one to keep an answer: each is ' + keep + ' as soon as you choose it.', 'note') :
+        hiddenGap ? p('A full check keeps all ' + questions.length + ' of the template\'s answers together, and ' + (hiddenGap === 1 ? 'a question you hid has' : hiddenGap + ' questions you hid have') +
+          ' no answer to carry into it. Show ' + (hiddenGap === 1 ? 'it' : 'them') + ' again in My data, Your questions, to answer, or keep to entries: each answer is ' + keep + ' as soon as you choose it.', 'note') :
         stale ? p('A full check is dated today, so first confirm or change the ' + (stale === 1 ? 'answer' : stale + ' answers') +
           ' asked again above (more than four weeks old, or with a date this device cannot confirm). You do not need a check to keep an answer: each is ' + keep + ' as soon as you choose it.', 'note') :
         changed ? box('review-save',
           p('Every question has an answer. Save them together as one encrypted check' + (body.pains.length ? ', with your new body ratings,' : '') +
             ' to compare them side by side in History. You do not need to: each answer is already ' + keep + '.', 'note'),
-          actions(btn('Save encrypted check', saveLatest), digitalAction(1, [{ answers: Object.fromEntries(items.map(i => [i.q.id, i.value])) }], review))) :
+          actions(btn('Save encrypted check', saveLatest), digitalAction(1, [{ answers: draft.answers }], review))) :
         p('Your latest check, ' + checkDate(last.savedAt) + ', already holds these answers: nothing new to save as a check.', 'note');
       slot.replaceChildren(...[
         draftRatings(),
         h('h3', { id: 'review-ask' }, ask.length ? 'To answer · ' + ask.length : 'Nothing to answer'),
         ask.length ? askRows : p('Every question has an answer from the last ' + STALE_DAYS + ' days. Change any of them below.', 'hint'),
+        effective.all.some(q => q.hidden || q.added || q.changed) && p('Your own questions are asked here too, and questions you hid are not. Change them in My data, Your questions.', 'hint'),
         answersBox, saveBox].flat().filter(Boolean));
       if (after) {
-        const next = askRows.find(r => questions.findIndex(q => q.id === r.getAttribute?.('data-question')) > questions.findIndex(q => q.id === after)) || askRows[0];
+        const next = askRows.find(r => asked.findIndex(q => q.id === r.getAttribute?.('data-question')) > asked.findIndex(q => q.id === after)) || askRows[0];
         next?.focus?.({ preventScroll: true });
         next?.scrollIntoView?.({ block: 'nearest' });
       }
@@ -1048,6 +1105,11 @@ export function mountVisit(doc, questions, live = false) {
       actions(alt('Refresh stored data', inspect), btn('Open history', history),
         removeOlderButton()),
       renderInspector(doc, snapshot, { questions, responses: rows, live, events }),
+      h('section', { class: 'data-questions', 'aria-labelledby': 'data-questions' },
+        h('h3', { id: 'data-questions' }, 'Your questions'),
+        p(overridesWords(own.document) + ' Hide, change or add questions: ' + (live ? 'kept in your Google Drive\'s app data for this site.' : 'kept in this tab only in the rehearsal.')),
+        questionsFailed && p('Your saved questions could not be read just now, so the template\'s questions are in use. Refresh stored data to try again.', 'warning'),
+        actions(alt('Change your questions', yourQuestions))),
       ...sheetActions(snapshot),
       importer(),
       // Delete one check, or several (Dinis, 14 Dec 2026), never everything at once; and why the change log has no delete.
@@ -1057,6 +1119,17 @@ export function mountVisit(doc, questions, live = false) {
           'No saved checks to delete.'),
         rows.length > 0 && actions(alt('Choose checks to delete', () => chooseDelete(inspect))),
         p('Your change log (every answer and rating you changed) has no delete: it only ever adds entries, so you can always see what changed and when. To correct a value, change it, or use Undo in History: the correction is a new entry.', 'hint')));
+  }
+  // Your questions (B10): hide, change or add questions. Each change applies at once and is saved after a short pause.
+  async function yourQuestions() {
+    if (!granted) return connectDrive(yourQuestions);
+    if (live && !historyReady) await refresh();
+    show(4, 'My data  /  Your questions', 'Your questions',
+      actions(alt('Back to My data', inspect), alt('Review your answers', review)),
+      questionsPanel(doc, h, { own, template: questions, areas: body.map?.areas || [], heading: false,
+        links: id => (effective.map ?? body.map)?.questions?.[id] ?? [],
+        saving: saveStatus(doc, h, own, { live, signedIn: () => Boolean(owner && granted) }),
+        alert: text => { status.textContent = text; }, live }));
   }
   async function connectDrive(next) {
     if (granted) return next();
@@ -1229,7 +1302,18 @@ export function mountVisit(doc, questions, live = false) {
     if (live && rows.length && drive.pains) stage('Loading body map entries…', 'Matching past ratings to saved checks.', 2);
     savedPains = rows.length && drive.pains ? await drive.pains() : {};
     historyReady = true;
+    await loadQuestions();
     await loadEntries();
+  }
+  // The person's own questions (B10), read before the change log so the entries that answer them are read as valid.
+  // A file that cannot be read does not stop the checks from opening: the template's questions are used, and My data
+  // says so. Nothing is written over it.
+  async function loadQuestions() {
+    attachEntries();
+    if (!own.attached) return;
+    await body.ready;
+    try { await own.load(); questionsFailed = false; }
+    catch { questionsFailed = true; }
   }
   // The change log (B14): from Drive once it is connected; entries made before then are saved now. A log that cannot
   // be read does not stop the checks from opening: History says so.
@@ -1261,7 +1345,9 @@ export function mountVisit(doc, questions, live = false) {
   }
   async function save() {
     if (!granted) return connectDrive(save);
-    pending ||= { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: live ? visitLabel : SYNTHETIC_LABEL, answers: { ...answers } };
+    // A check holds the template's questions only (B10: answers to the person's own questions are entries).
+    pending ||= { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: live ? visitLabel : SYNTHETIC_LABEL,
+      answers: Object.fromEntries(questions.map(q => [q.id, answers[q.id]])) };
     lockRows();
     const result = await drive.save(pending);
     record(result.created ? 'Appended one row with all 18 answers encrypted.' : 'Matched an existing check. No duplicate row added.');
@@ -1345,7 +1431,7 @@ export function mountVisit(doc, questions, live = false) {
   // I added"): the audit trail of every answer and rating, newest first, with what it was before and where it came from.
   function changes(options = {}) {
     return changeLog(doc, h, {
-      entries: entryLog.list(), checks: rows, pains: savedPains, questions, areas: body.map?.areas || [],
+      entries: entryLog.list(), checks: rows, pains: savedPains, questions: effective.all, areas: body.map?.areas || [],
       live, failed: entriesFailed, memory: !live, skipped: entryLog.skipped.length, ...options,
       undo: e => run(async () => {
         undoEntry(e);

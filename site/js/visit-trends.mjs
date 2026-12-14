@@ -45,7 +45,7 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
       const v = row.answers?.[q.id];
       if (!row.locked?.includes(q.id) && readable(v,q.min,q.max)) values.set(row,v);
     }
-    if (values.size) metrics.push(own({ label:labels[q.id] || title(q.id), values,
+    if (values.size) metrics.push(own({ label:labels[q.id] || (q.added ? q.text : title(q.id)), values,
       max:q.max, rating:q.type === 'scale', unit:q.unit }));
   }
   if (!metrics.length) return null;

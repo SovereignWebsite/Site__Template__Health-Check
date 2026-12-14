@@ -104,13 +104,23 @@ export function validateEntry(entry, { questions = [], map = null, measures = ME
     const q = questions.find(x => x.id === target);
     if (!q) fail(`No question has the id ${target}.`);
     if (present(entry.symptom)) fail('An answer has no symptom.');
-    for (const v of [value, previous]) if (v !== null && !validateAnswers([q], { [q.id]: v }).ok) fail(`${q.id}: the value is not one this question accepts.`);
+    const accepts = q.recorded ? v => recordedOk(q, v) : v => validateAnswers([q], { [q.id]: v }).ok;
+    for (const v of [value, previous]) if (v !== null && !accepts(v)) fail(`${q.id}: the value is not one this question accepts.`);
     return { kind, target, symptom: null, value, previous, source, checkId };
   }
   if (!map?.areas?.some(a => a.id === target)) fail(`No body area has the id ${target}.`);
   if (!kindsFor(map, target).includes(entry.symptom)) fail(`${target}: the symptom must be one of ${kindsFor(map, target).join(', ')}.`);
   for (const v of [value, previous]) if (v !== null && !level(v)) fail('A rating is a whole number from 0 to 10.');
   return { kind, target, symptom: entry.symptom, value, previous, source, checkId };
+}
+
+// A question marked recorded (question-overrides.mjs history, B10): one of the person's own questions, read back from
+// the log. Its range or options may have changed since an answer was given, so a stored answer is checked by its kind
+// only: a number for a number or a rating, one of the values an option may have for a choice.
+function recordedOk(q, v) {
+  if (q.type === 'number' || q.type === 'scale') return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9;
+  if (q.type === 'choice') return typeof v === 'string' && v.length <= 40 && /^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(v);
+  return false;
 }
 
 // A key per thing that has a value: an answer, or an area and symptom.
@@ -285,10 +295,13 @@ export function memorySheet({ delayMs = 150, timers = globalThis } = {}) {
   });
 }
 
-// questions: the questionnaire; map: the body map, or a function that returns it (it may load later).
+// questions: the questionnaire, or a function that returns it (B10: the person's effective questions, which may change);
+// a new entry is checked against it. history: what an entry read back is checked against (default: questions), for
+// example question-overrides.mjs applyOverrides().history, so an answer to a question since hidden or changed still reads.
+// map: the body map, or a function that returns it (it may load later).
 // label: the clear label on each row (short, no health content; it must meet the drive store's label rule).
 // now(): the clock; timers: { setTimeout, clearTimeout }; id(): a new entry id.
-export function createEntryLog({ sheet = null, questions = [], map = null, now = () => new Date(), debounceMs = 800,
+export function createEntryLog({ sheet = null, questions = [], history = null, map = null, now = () => new Date(), debounceMs = 800,
   label = ENTRY_LABEL, timers = globalThis, id = () => globalThis.crypto.randomUUID() } = {}) {
   if (typeof label !== 'string' || !label.trim() || label.length > 120) throw new EntryLogError('configuration', 'An entry label is 1 to 120 characters.');
   let sink = null, stored = [], queue = [], inflight = null, timer = null, again = false, busyTries = 0;
@@ -299,6 +312,8 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
   let status = { state: 'idle', at: null, pending: 0, error: null, memory: false, skipped: 0, moved: 0, unreadable: 0 };
   const listeners = new Set();
   const mapNow = () => (typeof map === 'function' ? map() : map);
+  const questionsNow = () => (typeof questions === 'function' ? questions() : questions) || [];
+  const historyNow = () => (history === null ? questionsNow() : (typeof history === 'function' ? history() : history) || []);
   function emit(next) {
     status = Object.freeze({ ...status, ...next, pending: queue.length, memory: Boolean(sink?.memory) });
     for (const fn of listeners) { try { fn(status); } catch { /* a listener's fault is its own */ } }
@@ -322,7 +337,7 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
         if (JSON.stringify(seen) !== JSON.stringify(e)) throw new EntryLogError('invalid_record', 'Two saved entries share an id with different content.');
         continue;
       }
-      try { checkStoredEntry(e, { questions, map: m }); }
+      try { checkStoredEntry(e, { questions: historyNow(), map: m }); }
       catch (err) {
         if (!(err instanceof EntryLogError)) throw err;
         bad.push(Object.freeze({ id: e.id, message: err.message }));
@@ -437,7 +452,7 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
   return {
     // Validate, stamp (id, saved_at, label) and queue one entry; it is saved after the pause. -> the entry as stored.
     record(entry) {
-      const checked = validateEntry(entry, { questions, map: mapNow() });
+      const checked = validateEntry(entry, { questions: questionsNow(), map: mapNow() });
       const savedAt = now().toISOString();
       const e = Object.freeze({ id: id(), savedAt, label, ...checked, observedAt: checked.observedAt ?? savedAt });
       queue.push(e);
@@ -452,9 +467,9 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     // -> the entries as stored.
     recordMany(list) {
       if (!Array.isArray(list) || list.length > MAX_RECORD) throw new EntryLogError('invalid_entry', 'Record 0 to ' + MAX_RECORD + ' entries at a time.');
-      const m = mapNow();
+      const m = mapNow(), qs = questionsNow();
       const checked = list.map((entry, index) => {
-        try { return validateEntry(entry, { questions, map: m }); }
+        try { return validateEntry(entry, { questions: qs, map: m }); }
         catch (err) { if (err instanceof EntryLogError) err.index = index; throw err; }
       });
       if (!checked.length) return [];

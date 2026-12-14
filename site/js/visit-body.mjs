@@ -25,8 +25,12 @@ export function adaptNote({ entry, gone, n }, areaLabel, covers) {
 // opts.answers() gives the draft's answers (kept when a pain goes); opts.onAdapt() runs when the quick check's added
 // questions change (body-score.mjs adaptQuick); opts.onChange(before, after) runs when the person rates, changes or
 // clears an entry for where it hurts (the visit saves each change as an entry, B14), never on reset().
+// questions: the questions to ask, an array the visit may change in place (B10: the person's own questions); after a
+// change it calls relink(links) with the body map's links for them (question-overrides.mjs applyOverrides().map).
 export function mountBody(doc, questions, opts = {}) {
-  let panel = null, pending = null, pains = [], areaIds = [], quick = null, map = null, added = [], line = null;
+  let panel = null, pending = null, pains = [], areaIds = [], quick = null, map = null, base = null, added = [], line = null;
+  let settled;
+  const ready = new Promise(resolve => { settled = resolve; });
   const label = id => map?.areas.find(a => a.id === id)?.label ?? id;
   function adapt(previousPains) {
     if (!quick) return;
@@ -56,6 +60,18 @@ export function mountBody(doc, questions, opts = {}) {
       panel?.update(answers, text, mine, mine ? pains : saved, base);
     },
     get map() { return map; },
+    // The map as this site serves it, before the person's own links (B10); null until it has loaded.
+    get baseMap() { return base; },
+    // Resolves once the map has loaded, or failed to (then baseMap stays null).
+    ready,
+    // The person's questions changed (B10): use these links, and choose the quick check again from the questions now.
+    relink(links) {
+      if (!map) return;
+      map.questions = links;
+      quick = quickSet(questions, map, 8);
+      added = added.filter(e => questions.includes(e.q));
+      if (pending) panel?.update(pending[0], pending[1], pending[2], pending[2] ? pains : pending[3], pending[4]);
+    },
     setPains(list) {
       const previous = pains;
       pains = list;
@@ -72,11 +88,12 @@ export function mountBody(doc, questions, opts = {}) {
     reset() { pains = []; added = []; setLine(''); panel?.reset(); },
     get pains() { return pains; },
   };
-  if (!paper || !fetcher) return api;
+  if (!paper || !fetcher) { settled(); return api; }
   doc.getElementById('digital-me-body')?.remove();
   fetcher.call(doc.defaultView, new URL(BODY_MAP_URL), { credentials: 'omit' })
     .then(r => r.ok ? r.json() : Promise.reject(Error('body map'))).then(loaded => {
       map = loaded;
+      base = Object.freeze({ ...loaded, questions: Object.freeze({ ...loaded.questions }) });
       areaIds = map.areas.map(a => a.id);
       quick = quickSet(questions, map, 8);
       panel = bodyPanel(doc, { questions, map, onPains: list => { const was = pains; pains = list; opts.onChange?.(was, list); adapt(was); },
@@ -92,7 +109,8 @@ export function mountBody(doc, questions, opts = {}) {
       paper.prepend(panel.root);
       paper.classList.add('with-body');
       if (pending) panel.update(pending[0], pending[1], pending[2], pending[2] ? pains : pending[3], pending[4]);
+      settled();
       opts.onReady?.();
-    }).catch(() => { /* The visit works without the body map. */ });
+    }).catch(() => { settled(); /* The visit works without the body map. */ });
   return api;
 }

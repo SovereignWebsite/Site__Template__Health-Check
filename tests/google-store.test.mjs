@@ -426,7 +426,7 @@ test('a second site on the same account: its own app data names, spreadsheet tit
   const names = [...fake.files.values()].map(f => f.name).sort();
   assert.deepEqual(names, [CONFIG_FILE, DATA_KEY_FILE, 'knee-score-config.json', 'knee-score-data-key.json'].sort());
   assert.deepEqual([...fake.titles.values()], ['Health check responses', 'Knee score responses']);
-  assert.deepEqual(storeFiles(), { key: KEY_FILE, dataKey: DATA_KEY_FILE, config: CONFIG_FILE, painConfig: 'health-check-pains-config.json' });
+  assert.deepEqual(storeFiles(), { key: KEY_FILE, dataKey: DATA_KEY_FILE, config: CONFIG_FILE, painConfig: 'health-check-pains-config.json', questions: 'health-check.questions.json' });
 });
 
 test('the reuse options refuse what would mix sites or loosen checks by mistake', () => {

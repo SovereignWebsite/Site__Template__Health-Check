@@ -121,7 +121,10 @@ export function storeFiles(prefix = STORE_PREFIX) {
   if (typeof prefix !== 'string' || prefix.length > 40 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prefix) || /(?:^|-)(?:data|pains)$/.test(prefix)) {
     throw new StoreError('the store prefix must be lower case letters, digits and single hyphens, at most 40, not ending in data or pains', { code: 'configuration' });
   }
-  return Object.freeze({ key: `${prefix}-key.json`, dataKey: `${prefix}-data-key.json`, config: `${prefix}-config.json`, painConfig: `${prefix}-pains-config.json` });
+  // questions (v0.4, B10): the person's own questions and changes (question-overrides.mjs), <prefix>.questions.json. A
+  // prefix has no dot, so no other prefix's name, and no sheet pointer (<prefix>.sheet.<name>.json), can equal it.
+  return Object.freeze({ key: `${prefix}-key.json`, dataKey: `${prefix}-data-key.json`, config: `${prefix}-config.json`, painConfig: `${prefix}-pains-config.json`,
+    questions: `${prefix}.questions.json` });
 }
 const DEFAULT_FILES = storeFiles();
 export const KEY_FILE = DEFAULT_FILES.key;
@@ -276,6 +279,15 @@ export async function fromRow(questions, header, row, key, sheet) {
   return resp;
 }
 
+// The questions file's content (B10): a JSON object of version 1, at most QUESTIONS_MAX_BYTES. The full check of what it
+// holds is question-overrides.mjs validateOverrides, which needs the template's questions and the body map.
+export const QUESTIONS_MAX_BYTES = 64 * 1024;
+function questionsText(doc) {
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.version !== 1) throw new StoreError('the questions file must be a JSON object with version 1', { code: 'invalid_questions' });
+  const text = JSON.stringify(doc);
+  if (text.length > QUESTIONS_MAX_BYTES) throw new StoreError('the questions file is too large', { code: 'invalid_questions' });
+  return text;
+}
 export class DemoStore {
   // storePrefix: the site's app data prefix (config.storePrefix), as GoogleStore takes it; it names a further sheet's
   // pointer (review HC53-3). The default is the health check's.
@@ -402,6 +414,18 @@ export class DemoStore {
       reopen: async () => { this.#needDrive(); return { id: table()?.id ?? null, changed: false }; },
       former: async () => { this.#needDrive(); return []; },
     });
+  }
+  // The twin of GoogleStore's questions file (B10): the same name and size limit, in this page's memory.
+  async readQuestionOverrides() {
+    this.#needDrive();
+    const s = this.appData.get(storeFiles(this.storePrefix).questions);
+    return s ? JSON.parse(s) : null;
+  }
+  async writeQuestionOverrides(doc) {
+    this.#needDrive();
+    const text = questionsText(doc);
+    this.appData.set(storeFiles(this.storePrefix).questions, text);
+    return { saved: true };
   }
   // For the demo page: a copy of the twin sheet and app data, exactly as stored.
   snapshot() {
@@ -553,11 +577,13 @@ function inspection(questions, sheetId, values, hasKey, demo = false, keyFile = 
 // at once (two tabs or devices) can each write one, so several such files may share a name (review HC53-1): the list
 // is then narrowed to the oldest (oldestFirst), so G17's find, read and write all use that one, never Google's files[0].
 // Any other name (a key, the answers pointer) with more than one file is still refused.
-function guardedData(session, { remove = false, pointer = () => false } = {}) {
+// update: replace a file's content (PATCH). Only the person's questions file is ever replaced (B10), through its own
+// instance of this guard (GoogleStore #questionsData), used with that one name; every other instance refuses it.
+function guardedData(session, { remove = false, pointer = () => false, update = false } = {}) {
   return createAppData({
     has: session.has,
     async fetch(url, init = {}) {
-      if (init.method === 'PATCH' || (init.method === 'DELETE' && !remove)) invalidRecord();
+      if ((init.method === 'PATCH' && !update) || (init.method === 'DELETE' && !remove)) invalidRecord();
       const u = new URL(url);
       const list = u.pathname === '/drive/v3/files';
       if (list) u.searchParams.set('fields', LIST_FIELDS);
@@ -994,6 +1020,28 @@ export class GoogleStore {
     await this.#g17(() => this.#appData.write(this.files.dataKey, record));
     const stored = await this.#g17(() => this.#appData.read(this.files.dataKey));
     if (stored?.raw !== record.raw) invalidRecord();
+  }
+  // The person's own questions and changes (B10, question-overrides.mjs): one JSON file in app data, this.files.questions
+  // (<prefix>.questions.json), plain JSON like the spreadsheet pointers and the Digital Me admin's mapping file: app data
+  // is hidden, and only this site's sign-in can read it (the data key that opens the sheets is kept there too, so
+  // encrypting this file with it would keep it from no one who could read it). It holds question wording, ranges and
+  // body areas, never an answer. Read: the object, or null when there is none. Write: create it, or replace its content
+  // (the only app data file ever replaced); two first writes at once (two tabs) may make two, and the oldest is used.
+  #questionsData() {
+    const name = this.files.questions;
+    return guardedData(this.#guarded, { update: true, pointer: (n) => n === name });
+  }
+  async readQuestionOverrides() {
+    this.#needDrive();
+    const doc = await this.#g17(() => this.#questionsData().read(this.files.questions));
+    if (doc !== null && (typeof doc !== 'object' || Array.isArray(doc))) invalidRecord();
+    return doc;
+  }
+  async writeQuestionOverrides(doc) {
+    this.#needDrive();
+    const value = JSON.parse(questionsText(doc));
+    await this.#g17(() => this.#questionsData().write(this.files.questions, value));
+    return { saved: true };
   }
   // After a verified migration only: delete the older passphrase-wrapped key, so no copy of it remains to unlock.
   async retireWrappedKey() {

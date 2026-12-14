@@ -18,6 +18,7 @@ export * from '../api/latest/entry-log.mjs';
 export * from '../api/latest/gis.mjs';
 export * from '../api/latest/import-csv.mjs';
 export * from '../api/latest/measures.mjs';
+export * from '../api/latest/question-overrides.mjs';
 export * from '../api/latest/questionnaire.mjs';
 export * from '../api/latest/rehearsal.mjs';
 export * from '../api/latest/results.mjs';

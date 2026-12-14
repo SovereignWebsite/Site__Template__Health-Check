@@ -121,6 +121,13 @@ export function createRehearsal({ config } = {}) {
       appData.delete(pathname.slice(files.length + 1));
       return removed();
     }
+    // Replacing a file's content: the store does it only for the person's questions file (B10).
+    if (method === 'PATCH' && pathname.startsWith('/upload' + files + '/') && searchParams.get('uploadType') === 'media') {
+      const record = appData.get(pathname.slice(files.length + 8));
+      if (!record) return missing();
+      record.value = JSON.parse(body);
+      return Response.json({ id: record.id, name: record.name });
+    }
     if (method === 'POST' && pathname === '/upload' + files && searchParams.get('uploadType') === 'multipart') {
       const [metadata, content] = uploadParts(headers, body);
       if (metadata.parents?.[0] === 'appDataFolder' && metadata.mimeType === 'application/json') {

@@ -4,7 +4,7 @@ import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
 import { driveClientId, liveOrigin } from '../site/js/visit-config.mjs';
 import { questions, installDeviceStorage, readJSON } from './helpers.mjs';
 import { SIGNED_IN_FLAG } from '../site/api/latest/device.mjs';
-import { mountVisit, visitLogs } from '../site/js/visit.mjs';
+import { mountVisit, visitLogs, visitQuestions } from '../site/js/visit.mjs';
 import { sections } from '../site/api/latest/questionnaire.mjs';
 import { GoogleStore } from '../site/api/latest/store.mjs';
 import { createDriveStore } from '../site/api/latest/drive-store.mjs';
@@ -1648,4 +1648,69 @@ test('My data: import measurements from a chosen CSV in the rehearsal; History c
   assert.match(ui.screen.textContent, /Your measurements/);
   assert.match(ui.screen.textContent, /Weight Latest 82\.1 kg, 4 Jan 2026 · 2 readings/);
   assert.match(ui.screen.textContent, /Weight82\.4 kg \(imported, 3 Jan 2026\)Import/);
+});
+
+test('B10 Your questions in the rehearsal: hide, change and add, kept in this tab; Review asks the person\'s set; History shows the added answers', async t => {
+  const ui = await visit(t);
+  await ui.click('My data');
+  assert.match(ui.screen.textContent, /Your questions/);
+  assert.match(ui.screen.textContent, /The template's questions, as they are\. Hide, change or add questions: kept in this tab only in the rehearsal\./);
+  await ui.click('Change your questions');
+  assert.match(ui.screen.textContent, /in this tab only \(rehearsal: nothing goes to Drive, and a reload clears them\)/);
+  assert.doesNotMatch(ui.screen.textContent, /false|null/, 'no stray false or null written into the page');
+  const caffeine = questions.find(q => q.id === 'caffeine_drinks'), sleep = questions.find(q => q.id === 'sleep_hours');
+  await ui.click('Hide: ' + caffeine.text);
+  assert.match(ui.status.textContent, /Hidden: .*Its answers so far are kept\./);
+  // Change a template question: a narrower range is kept; a wider one is refused and nothing changes.
+  await ui.click('Change: ' + sleep.text);
+  const byId = prefix => ui.screen.controls().filter(e => e.tagName === 'INPUT' && String(e.id).startsWith(prefix));
+  byId('yq-min')[0].value = '-1';
+  await ui.click('Save change');
+  assert.match(ui.status.textContent, /can be narrowed, from 0 to 16 at most/);
+  byId('yq-text')[0].value = 'Hours of sleep on a usual night? (fictional)';
+  byId('yq-min')[0].value = '4';
+  byId('yq-max')[0].value = '12';
+  await ui.click('Save change');
+  assert.match(ui.status.textContent, /^Changed: Hours of sleep on a usual night\? \(fictional\)/);
+  // Add a question of your own.
+  await ui.click('Add a question');
+  byId('yq-text')[0].value = 'How many flights of stairs did you climb today?';
+  byId('yq-min')[0].value = '0';
+  byId('yq-max')[0].value = '50';
+  byId('yq-step')[0].value = '1';
+  byId('yq-unit')[0].value = 'flights';
+  // This test page has no body map (no fetch): no areas to offer. The browser check adds one.
+  assert.ok(!ui.find('Add a body area'));
+  await ui.click('Add question');
+  assert.match(ui.status.textContent, /Added: How many flights of stairs did you climb today\?/);
+  assert.match(ui.screen.textContent, /1 hidden, 1 changed, 1 of your own\./);
+  const own = visitQuestions.get(ui.doc);
+  await own.settle();
+  assert.equal(own.status.state, 'saved');
+  assert.equal(own.status.memory, true);
+  assert.match(ui.screen.textContent, /Kept in this tab \d\d:\d\d \(rehearsal: not saved to Drive\)/);
+  const id = 'my-how-many-flights-of-stairs-did-you';
+  assert.deepEqual(own.document.added.map(a => [a.id, a.type, a.min, a.max, a.unit]), [[id, 'number', 0, 50, 'flights']]);
+
+  // Review asks the person's set: 17 template questions (one hidden) and their own.
+  await ui.click('Review');
+  assert.match(ui.screen.textContent, /To answer · 18/);
+  const inputs = ui.screen.controls().filter(e => e.tagName === 'INPUT');
+  assert.ok(!inputs.some(e => e.name === 'caffeine_drinks'), 'a hidden question is not asked');
+  assert.ok(ui.screen.textContent.includes('Hours of sleep on a usual night? (fictional)'));
+  const stairs = inputs.find(e => e.name === id);
+  assert.ok(stairs, 'the added question is asked');
+  stairs.value = '7';
+  await stairs.emit('change');
+  const log = visitLogs.get(ui.doc);
+  const entry = log.list().find(e => e.target === id);
+  assert.deepEqual([entry.kind, entry.value, entry.source], ['answer', 7, 'edit']);
+  // The full check still needs the template's 18, including the one hidden, which has no value to carry.
+  assert.match(ui.screen.textContent, /needs the 17 still unanswered/);
+  await log.flush(); await log.settle();
+
+  // History: the change log names the added question.
+  await ui.click('History');
+  assert.match(ui.screen.textContent, /How many flights of stairs did you climb today\?/);
+  assert.match(ui.screen.textContent, /set to 7 flights/);
 });

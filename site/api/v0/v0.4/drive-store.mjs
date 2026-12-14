@@ -348,6 +348,17 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       if (!opened) return {};
       return painStore.listPains(store);
     }),
+    // The person's own questions and changes (B10): the app data file store.mjs keeps (<prefix>.questions.json).
+    // questionOverrides() -> the document or null; saveQuestionOverrides(doc) -> { saved: true }. Check what it holds
+    // with question-overrides.mjs (createQuestionOverrides does, on every read and before every write).
+    questionOverrides: () => exclusive(async () => {
+      requireAccess();
+      return store.readQuestionOverrides();
+    }),
+    saveQuestionOverrides: doc => exclusive(async () => {
+      requireAccess();
+      return store.writeQuestionOverrides(doc);
+    }),
     // A further encrypted spreadsheet beside the answers (B13: one sign-in, several sheets), e.g. a profile:
     // sheet('profile', profileQuestions) after sign-in. The same session, scopes and data key: no second consent. Its
     // rows are checked as a check is (an id, a time, a label that meets the label rule, every question answered and
