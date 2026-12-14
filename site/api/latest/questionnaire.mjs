@@ -56,7 +56,9 @@ const LONE_SURROGATE = /\p{Cs}/u;
 const TEXT_INVISIBLE = /[\p{Cf}\u2028\u2029\u034f\u115f\u1160\u3164\uffa0\u{1d173}-\u{1d17a}]/u;
 // a subdivision flag (such as England's): the waving black flag (U+1F3F4), one or more tag characters (U+E0020 to
 // U+E007E) and the cancel tag (U+E007F), and nowhere else;
-const TAG_FLAG = /\u{1f3f4}[\u{e0020}-\u{e007e}]+\u{e007f}/gu;
+// Only the three RGI subdivision flags (England, Scotland, Wales): any other run of tag characters is invisible
+// ASCII that could hide instructions from an AI reading the note (Semgrep HC96-1, "ASCII smuggling").
+const TAG_FLAG = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}/gu;
 // and the zero width joiner (U+200D) only joining two emoji (Extended_Pictographic), with an emoji variation selector
 // (U+FE0F) or a skin tone modifier (U+1F3FB to U+1F3FF) allowed before it, as in a family or a profession emoji.
 const JOINED = /(?<=\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]?)\u200d(?=\p{Extended_Pictographic})/gu;
