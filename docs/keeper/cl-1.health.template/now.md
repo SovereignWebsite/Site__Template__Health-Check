@@ -2,6 +2,13 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T04:12Z (hourly wake)
+- API v0.3 released and frozen 8fd6e02 (manifest f7eeda17…0303), Semgrep attested cea8870..272de13 (196b9a7) and verified the frozen files (ee96069); cl-1.google.dev passes. Sent to health.site, mykneescore, metrics (gen 2, session_018yvwtQXDHWTgbpaNmrMyYz) and supplements. v0.4 in progress.
+- ChatGPT PRs #21 (Digital Me Observatory), #22 (home action follows sign-in), #23 (symptoms together) landed d835c73, 8ea4f16, 4b81f81, closed; HC59 fixed b1b79f1. Body map areas named at creation 0090c76 (axe finding from health.sovereignweb.site).
+- Live 0090c76 checked: all pages load; /google/ CSP console note is Google's GIS button styles (kept strict).
+- Now: v0.4 charts from checks plus entries, and the double point in Over time (worker).
+- Waiting on Dinis: sharing wording, 28-day rule, "select all" reading, privacy sentences, credit activity page (UI actions only in localStorage).
+
 ## 2026-12-14T03:12Z (hourly wake)
 - Landed since 02:08Z: B14 autosave entry log 7e4354a; family bar on every page, home opens Digital Me when signed in d6da433; admin agent observatory cea8870 (+ HC55 8c14b1b); HC53/HC54 store fixes 5241cf0 (enc3 cells); Review inline, delete one check, sharing wording, loading, save on close 0aa0178; HC58-1 enc3 only 88ec889; HC56 9faf0c7; G17 v0.10.0 persist 'device' (Dinis: localStorage) 5d7f074; HC57 tests 272de13. cl-1.google.dev passes all to 272de13 and clears v0.3 to freeze after Semgrep; Semgrep hand reviews clean, attestations landing; freeze on the last one.
 - Live 272de13 checked in Chromium (home, example visit, history, agents, customise, google): all load with the family bar; one CSP console warning on /google/ (inline style) under investigation.
