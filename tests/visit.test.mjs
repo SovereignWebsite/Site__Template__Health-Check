@@ -13,7 +13,7 @@ import { createUserKey } from '../site/api/latest/crypto.mjs';
 import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
 import { ENTRY_SHEET, ENTRY_QUESTIONS } from '../site/api/latest/entry-log.mjs';
 import { formatValue } from '../site/api/latest/results.mjs';
-import { getConfig } from '../site/api/latest/site-config.mjs';
+import { getConfig, configure } from '../site/api/latest/site-config.mjs';
 import { memoryDeviceStore } from '../site/api/latest/device-key.mjs';
 import { createAgentKey } from '../site/api/latest/agent-grants.mjs';
 // What sign-in asks for, in one consent (Dinis, 13 Dec 2026): who you are, drive.appdata and drive.file.
@@ -1773,7 +1773,38 @@ test('My data: give an Example agent access, check its fingerprint, see the gran
   assert.ok(openGrant && verifyGrant);
 });
 
+// A site built from the template, with agent access off (the shared default; this template's own site turns it on in
+// site/js/site-settings.mjs, Dinis Cruz, 14 Dec 2026): set here for the test, put back after it.
+function familySiteOff(t) {
+  const was = getConfig();
+  configure({ ...was, agentAccess: false });
+  t.after(() => configure(was));
+}
+
+test('this template\'s live Google visit has agent access on: My data offers it, with the warning and the Google line (Dinis Cruz, 14 Dec 2026)', async t => {
+  assert.equal(getConfig().agentAccess, true, 'site-settings.mjs, applied by api.mjs');
+  mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('My data');
+  assert.match(ui.screen.textContent, /An AI agent you use/);
+  assert.doesNotMatch(ui.screen.textContent, /Agent access is off on this site/);
+  assert.ok(ui.find('Give an agent access'));
+  assert.match(ui.screen.textContent, /How agent access works, step by step/, 'the link to /agent-access/');
+  const agent = await createAgentKey('Test agent');
+  await ui.click('Give an agent access');
+  assert.ok(!ui.find('Example agent'), 'no fictional agent on the live visit');
+  ui.screen.controls().find(e => e.tagName === 'TEXTAREA').value = agent.text;
+  await ui.click('Check this key');
+  assert.match(ui.screen.textContent, /This gives that agent the key to all your health data in this site\. Anything it decrypts is sent to that agent's provider \(for example Anthropic or OpenAI\)\. You cannot take a key back once given; marking it revoked stops this site listing it, and only a key rotation \(coming later\) shuts it out\./);
+  assert.match(ui.screen.textContent, /Google's rules for this site's access to your Drive still apply to this site; once the agent holds your key, what it does with your data is between you and that agent's provider\./);
+  assert.ok(ui.find('Give access'));
+});
+
 test('agent access is off on the live Google visit unless config.agentAccess is true: one line, no buttons, no grants file (v0.5)', async t => {
+  familySiteOff(t);
   const google = mockGoogle(t);
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
@@ -1794,6 +1825,7 @@ test('agent access is off on the live Google visit unless config.agentAccess is 
 });
 
 test('agent access off on the live visit: a grant given while it was on is listed, and can be marked revoked (review HC68-1)', async t => {
+  familySiteOff(t);
   const google = mockGoogle(t);
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
@@ -1818,4 +1850,25 @@ test('agent access off on the live visit: a grant given while it was on is liste
   assert.match(ui.screen.textContent, /marked revoked/);
   assert.ok(!ui.find('Mark revoked'));
   assert.match(ui.screen.textContent, /Agent access is off on this site\./);
+});
+
+// Dinis Cruz, 14 Dec 2026: "yes add a label for the device": the person renames this device in My data, Your keys.
+test('My data: rename this device; the new name shows in Your devices, and a bad name is refused', async t => {
+  const ui = await visit(t);
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('My data');
+  assert.match(ui.screen.textContent, /Rehearsal browser \(this device\)/);
+  await ui.click('Rename this device');
+  assert.match(ui.screen.textContent, /Letters, digits and spaces, up to 40 characters/);
+  const field = () => ui.screen.controls().find(e => e.tagName === 'INPUT' && e.attributes.get('id') === 'device-label');
+  assert.equal(field().value, 'Rehearsal browser');
+  field().value = 'Dad\'s <phone>';
+  await ui.click('Save the name');
+  assert.match(ui.status.textContent, /letters, digits and spaces only/i);
+  field().value = '  Kitchen   tablet ';
+  await ui.click('Save the name');
+  assert.match(ui.status.textContent, /This device is now called Kitchen tablet\./);
+  assert.match(ui.screen.textContent, /Kitchen tablet \(this device\)/);
+  assert.doesNotMatch(ui.screen.textContent, /Rehearsal browser/);
 });

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Give an AI agent access to your data: Health check template</title>
+<meta name="description" content="How to give an AI agent you use the key to your encrypted health data, what that means, and how to mark it revoked.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Health check template">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://health-check.template.sovereignweb.site/agent-access/">
+<meta property="og:title" content="Give an AI agent access to your data: Health check template">
+<meta property="og:description" content="How to give an AI agent you use the key to your encrypted health data, what that means, and how to mark it revoked.">
+<meta property="og:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Health check template">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Give an AI agent access to your data: Health check template">
+<meta name="twitter:description" content="How to give an AI agent you use the key to your encrypted health data, what that means, and how to mark it revoked.">
+<meta name="twitter:image" content="https://health-check.template.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://health-check.template.sovereignweb.site/agent-access/">
+<link rel="stylesheet" href="../assets/visit.css">
+<link rel="stylesheet" href="../assets/home.css">
+<link rel="stylesheet" href="../assets/landing.css">
+<link rel="stylesheet" href="../assets/doc.css">
+<link rel="stylesheet" href="../assets/meter.css">
+<script type="module" src="../js/meter.mjs"></script>
+<script type="module" src="../js/toc.mjs"></script>
+<link rel="stylesheet" href="../assets/family-bar.css">
+<script type="module" src="../js/family-bar.mjs"></script>
+</head>
+<body class="landing doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<nav class="family-bar" aria-label="SovereignWeb">
+  <div>
+    <a class="family-mark" href="https://sovereignweb.site/">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Sovereign<span>Web</span></span>
+    </a>
+    <a class="backer" href="https://riskmandate.ai/">Powered by Risk Mandate</a>
+    <a class="family-version" href="../changes/" title="What changed in each version">Version</a>
+    <a class="family-template" href="../customise/">Use this template</a>
+    <a class="family-source" href="https://github.com/SovereignWebsite/Site__Template__Health-Check" title="This site's source on GitHub">★ GitHub</a>
+    <a class="google-login" href="../google/">Sign in with Google</a>
+  </div>
+</nav>
+<header class="mast">
+  <a class="brand" href="../">
+    <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    Health check
+  </a>
+  <nav aria-label="Health check"><a href="../visit/?example=1">Try an example</a><a href="../designs/">Designs</a><a href="../admin/digital-me/">Admin</a><a href="../privacy/">Privacy</a></nav>
+  <div id="hc-credit" data-page="agent-access"></div>
+</header>
+<main id="main" class="doc">
+  <header class="doc-head">
+    <p class="eyebrow">Your data</p>
+    <h1>Give an AI agent access to your data</h1>
+    <p class="lede">An AI agent you use, such as a Claude or ChatGPT session that can read your Google Drive, can read your encrypted answers only if you hand it your data key. This page explains how, and what it means before you do.</p>
+    <p class="doc-note">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+  </header>
+  <div class="doc-body">
+    <nav class="toc" aria-labelledby="toc-title">
+      <details class="toc-fold">
+      <summary class="toc-title" id="toc-title">On this page</summary>
+      <ol>
+        <li><a href="#for">What it is for</a></li>
+        <li><a href="#need">What you need</a></li>
+        <li><a href="#steps">Step by step</a></li>
+        <li><a href="#means">What it means</a></li>
+        <li><a href="#revoke">Marking a grant revoked</a></li>
+        <li><a href="#builders">For people who build agents</a></li>
+      </ol>
+      </details>
+    </nav>
+    <article class="prose">
+<h2 id="for">What it is for</h2>
+<p>Your answers are kept in a spreadsheet in your own Google Drive, each one encrypted in your browser with a data key that only this site’s sign-in can read. An agent that can open your Drive sees the sheet, but not what is in the encrypted cells. If you want an agent to read your answers for you, for example to sum up your last few checks, look for a trend or help you prepare for an appointment, you can give it your data key.</p>
+<p>Agent access is on for this site. It is off for you until you give access to one agent, and nothing is shared until you do. It lives in My data, under “Give an agent access”, on the <a href="../google/">Google visit</a>. In the <a href="../visit/">rehearsal</a> you can try the whole flow with a fictional “Example agent” made in the tab; nothing leaves the tab.</p>
+<h2 id="need">What you need</h2>
+<ul>
+<li><strong>At least one saved check</strong> on the Google visit. Your data key is made with your first save, and so are your own keys, which sign each grant.</li>
+<li><strong>An agent with its own key.</strong> The agent, such as a Claude or ChatGPT session that can read your Google Drive, makes a key pair for the session and shows you its public key, as text (starting <code>hcak1.</code>) or as a QR code, with a name it gives itself and a fingerprint: 64 characters in groups of four. Its private half stays with the agent. Agents that do not know how can be pointed to the <a href="#builders">guide for agents</a>.</li>
+<li><strong>A way to hand the grant over:</strong> copy and paste, or a QR code the agent can scan.</li>
+</ul>
+<h2 id="steps">Step by step</h2>
+<ol>
+<li><strong>Ask the agent for its key.</strong> It shows the key text or a QR code, and its fingerprint in groups of four.</li>
+<li><strong>Open My data and choose “Give an agent access”.</strong> Paste the whole key text, or, where your browser can scan, choose “Scan the agent’s QR code”. Then choose “Check this key”.</li>
+<li><strong>Check the fingerprint.</strong> The page shows the name the agent gave and its key’s fingerprint in sixteen groups of four. Compare every group with what the agent shows. If any group differs, stop: it is not that agent’s key.</li>
+<li><strong>Read the warning.</strong> It says, in these words: “This gives that agent the key to all your health data in this site. Anything it decrypts is sent to that agent’s provider (for example Anthropic or OpenAI). You cannot take a key back once given; marking it revoked stops this site listing it, and only a key rotation (coming later) shuts it out.” Below it: “Google’s rules for this site’s access to your Drive still apply to this site; once the agent holds your key, what it does with your data is between you and that agent’s provider.”</li>
+<li><strong>Tick to confirm</strong> that you have checked the fingerprint and want to give this agent the key to all your health data here, then choose “Give access”.</li>
+<li><strong>Hand the grant to the agent.</strong> The page shows the grant as one line of text, with “Copy the grant”, and as a QR code when it is short enough. Only the agent whose key has that fingerprint can open it. The agent is added to your grants list at the same time.</li>
+<li><strong>The agent opens it</strong> with its own private key, and from then on can decrypt the answers in your sheets.</li>
+</ol>
+<h2 id="means">What it means</h2>
+<ul>
+<li><strong>It is the key to all your data here.</strong> For now there is one key for everything: a grant gives the whole data key, not one category or one sheet.</li>
+<li><strong>What the agent decrypts goes to its provider.</strong> Anything the agent reads is decrypted and sent to that agent’s provider (for example Anthropic or OpenAI), under that provider’s terms, not this site’s. This site never sees what the agent does.</li>
+<li><strong>A grant does not expire.</strong> The date on it is when you gave it, not a limit.</li>
+<li><strong>Marking it revoked does not take the key back.</strong> The agent keeps the key it was given (see below).</li>
+<li><strong>Key rotation is not built yet.</strong> Rotating your data key is the only thing that will shut out an agent that already holds it, and that comes later.</li>
+<li><strong>An agent should only read for now.</strong> Rows an agent writes are to be signed with its key; the sheets do not have that yet.</li>
+</ul>
+<p>The grant itself is safe to pass along: your data key inside it is encrypted to the agent’s key (ECDH P-256, HKDF and AES-GCM), and the grant is signed with your own signing key. See <a href="../privacy/#agents">Privacy, Agent access</a>.</p>
+<h2 id="revoke">Marking a grant revoked</h2>
+<p>My data lists every agent you gave access, with its name, fingerprint and the date. The list is kept in your Drive’s app data for this site (<code>health-check.grants.json</code>: names, public keys and dates only, never a key you gave) and signed with your key. To mark one revoked, choose “Mark revoked” beside it, tick that you understand the agent keeps the key it was given, and confirm.</p>
+<p>That marks the grant revoked for good. This site stops listing it as current and will never give that agent key access again, on any browser that has seen the mark; the agent would have to make a new key and you would have to choose to give access again. It does not take back the key the agent already has: anything it saved or can still read stays open to it until your data key is rotated, which comes later. If you want an agent to forget your key, ask it to delete the key, and ask its provider what it keeps.</p>
+<h2 id="builders">For people who build agents</h2>
+<p>The agent’s side (making a key, showing it, opening a grant and reading the encrypted cells) is written up in <a href="https://github.com/SovereignWebsite/Site__Template__Health-Check/blob/dev/docs/agent-access.md">docs/agent-access.md</a> on GitHub. The reference code is the site’s own API module <code>agent-grants.mjs</code> (served under <a href="../api/">/api/</a>), WebCrypto only, so it runs in a browser or in Node.</p>
+    </article>
+  </div>
+</main>
+<footer class="site-foot">
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="../">
+        <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="currentColor"/><path d="M5 19h7l3-9 6 16 3-7h7" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        Health check
+      </a>
+      <p>A personal wellbeing check you keep in your own Google Drive.</p>
+      <p class="notice-line">A template, not medical advice. Please enter test data only. Share only with a test account you control.</p>
+    </div>
+    <nav aria-labelledby="foot-product">
+      <h2 id="foot-product">Product</h2>
+      <ul><li><a href="../how-it-works/">How it works</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../terms/">Terms</a></li><li><a href="mailto:agent@riskmandate.ai">Contact us</a></li><li><a href="../designs/">Designs</a></li><li><a href="../presentations/">Presentations</a></li><li><a href="../articles/">Articles</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-try">
+      <h2 id="foot-try">Try it</h2>
+      <ul><li><a href="../visit/?example=1">Example visits</a></li><li><a href="../visit/">Rehearsal</a></li><li><a href="../demo/">Encryption demo</a></li><li><a href="../check/">Original check</a></li></ul>
+    </nav>
+    <nav aria-labelledby="foot-about">
+      <h2 id="foot-about">About</h2>
+      <ul><li><a href="../start/">Sovereign Website</a></li><li><a href="../admin/">About this site</a></li><li><a href="../admin/digital-me/">Digital Me mapping (admin)</a></li><li><a href="../agents/">For agents</a></li><li><a href="../admin/agents/">Development activity</a></li><li><a href="../policy/">Governance</a></li><li><a href="https://github.com/SovereignWebsite/Site__Template__Health-Check">Source code</a></li></ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

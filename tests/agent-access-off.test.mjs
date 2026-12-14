@@ -215,7 +215,12 @@ test('the rehearsal follows the site: agent access shows only with agentAccess o
   assert.equal(config.agentAccessDemo, false, 'the shared default hides the demo (review HC69-1)');
   assert.equal(configure().agentAccessDemo, false, 'configure() with no overrides gives false');
   const { siteSettings } = await import('../site/js/site-settings.mjs');
-  assert.deepEqual({ ...siteSettings }, { agentAccessDemo: true }, 'the template turns it on in its own settings module');
+  // Dinis Cruz, 14 Dec 2026: "yes agent access should go live". On for this template's own site only, in its own
+  // settings module; the shared default above stays false, so a family site opts in itself.
+  assert.deepEqual({ ...siteSettings }, { agentAccess: true, agentAccessDemo: true }, 'the template turns both on in its own settings module');
+  const applied = configure({ ...configure(), ...siteSettings });
+  assert.equal(applied.agentAccess, true, 'the glue (api.mjs) gives the template\'s live visit agent access');
+  configure();
   assert.equal(configure({ agentAccessDemo: false }).agentAccessDemo, false);
   assert.throws(() => configure({ agentAccessDemo: 1 }), /agentAccessDemo/);
   assert.equal(getConfig().agentAccess, false);
@@ -240,4 +245,26 @@ test('review HC69-2: the glue applies site settings on top, never over a locked 
   if (!u.configLocked()) u.configure({ ...u.getConfig(), agentAccessDemo: true });
   assert.equal(u.getConfig().productName, 'Other site');
   assert.equal(u.getConfig().agentAccessDemo, true);
+});
+
+test('agent access is documented for people at /agent-access/, linked from My data, Privacy, How it works and Customise (Dinis Cruz, 14 Dec 2026)', () => {
+  const read = (p) => readFileSync(new URL('../site/' + p, import.meta.url), 'utf8');
+  const page = read('agent-access/index.html');
+  assert.match(page, /<h1>Give an AI agent access to your data<\/h1>/);
+  for (const id of ['for', 'need', 'steps', 'means', 'revoke', 'builders']) assert.match(page, new RegExp(`<h2 id="${id}">`), id);
+  // The wording Dinis asked to keep, as the page says the person will read it.
+  const plainQuotes = (s) => s.replace(/’/g, "'");
+  const visit = read('js/visit.mjs');
+  const warning = visit.match(/const AGENT_WARNING = '((?:[^'\\]|\\.)*)';/)[1].replace(/\\'/g, "'");
+  assert.ok(plainQuotes(page).includes(warning), 'the warning, word for word');
+  const google = "Google's rules for this site's access to your Drive still apply to this site; once the agent holds your key, what it does with your data is between you and that agent's provider.";
+  assert.ok(plainQuotes(page).includes(google), 'the Google line, word for word');
+  assert.ok(visit.includes(google.replace(/'/g, "\\'")), 'and the visit still shows it');
+  for (const words of ['does not expire', 'Key rotation is not built yet', 'Mark revoked', 'Copy the grant', 'fingerprint']) assert.ok(page.includes(words), words);
+  assert.ok(page.includes('href="https://github.com/SovereignWebsite/Site__Template__Health-Check/blob/dev/docs/agent-access.md"'), 'the guide for agent builders');
+  assert.ok(page.includes('<div id="hc-credit" data-page="agent-access"></div>'));
+  // Linked from where a person meets agent access.
+  assert.ok(visit.includes("h('a', { href: '../agent-access/' }, 'How agent access works, step by step')"), 'My data');
+  for (const p of ['privacy/index.html', 'how-it-works/index.html', 'customise/index.html']) assert.ok(read(p).includes('href="../agent-access/"'), p);
+  assert.match(read('privacy/index.html'), /Agent access is on for this site/);
 });

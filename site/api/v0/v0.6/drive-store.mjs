@@ -14,7 +14,7 @@ import { savePains, listPains } from './pain-store.mjs';
 import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
 // agent-grants.mjs is loaded only when needed (config.agentAccess, v0.5): with agent access on, or, off, when the
 // person's grants file already exists (to show it and mark grants revoked). See agentGrants() below.
-import { deviceKey, forgetDeviceKey, defaultDeviceStore, checkDevices, mergeDevices, deviceEntry, deviceLabel, signDevices, trustedDevices, devicesRevision, withRemovals, cleanSeen, mergeSeen } from './device-key.mjs';
+import { deviceKey, forgetDeviceKey, defaultDeviceStore, checkDevices, mergeDevices, deviceEntry, detectDeviceLabel, checkDeviceLabel, signDevices, trustedDevices, devicesRevision, withRemovals, cleanSeen, mergeSeen } from './device-key.mjs';
 
 export { DriveStoreError };
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(value);
@@ -60,9 +60,11 @@ function checkResponse(item, questions, labelRule) {
 //                  reload or a browser restart (resume()), if config.staySignedIn is also true. Default false: the rehearsal and the example never keep it.
 //   deviceKeys     where this device's key pair is kept (device-key.mjs): default the browser's key database
 //                  "health-check-device-keys" (defaultDeviceStore()), else this page's memory; the rehearsal passes memoryDeviceStore().
-//   deviceName     the device's name in the person's device list (default: device-key.mjs deviceLabel(), e.g. "Firefox on Linux").
+//   deviceName     the device's name in the person's device list when it is first added (default: device-key.mjs
+//                  detectDeviceLabel(), worked out on first use, e.g. "Chrome on Android Pixel 8" or "Firefox on Linux").
+//                  The person can rename it later (renameThisDevice).
 export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = getConfig(), painStore = { savePains, listPains }, staySignedIn = false,
-  deviceKeys = defaultDeviceStore(), deviceName = deviceLabel() }) {
+  deviceKeys = defaultDeviceStore(), deviceName = null }) {
   const count = questionCount ?? questions.length;
   if (!Number.isInteger(count) || count < 1 || questions.length !== count || new Set(questions.map(q => q.id)).size !== count) invalidRecord();
   if (labelRule !== null && (!(labelRule instanceof RegExp) || labelRule.global || labelRule.sticky)) fail('configuration', 'The label rule must be null or a regular expression without the g or y flag.');
@@ -71,6 +73,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
   const clientOk = new RegExp(`^${project}-[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com$`);
   if (typeof painStore?.savePains !== 'function' || typeof painStore?.listPains !== 'function') fail('configuration', 'The pain store needs savePains and listPains.');
   const store = new GoogleStore({ ...config, clientId }, { questions, env, persist: staySignedIn === true });
+  // This device's label for a new entry: the name given, else the one the browser tells (detectDeviceLabel), once.
+  let labelMade = typeof deviceName === 'string' ? Promise.resolve(deviceName) : null;
+  const nameHere = () => (labelMade ??= detectDeviceLabel());
   // Agent access (v0.5), fixed when the store is made: only an explicit true turns it on.
   const agentsOn = config.agentAccess === true;
   const agentsOff = () => Promise.reject(new DriveStoreError('agent_access_off', AGENT_ACCESS_OFF));
@@ -225,7 +230,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // kept (review HC66-1: a list put back, or not signed, never makes a write start from nothing and drop entries or
     // marks); a list that is not trusted is never merged in. Refused when what this browser has seen is unknown
     // (review HC66-2). -> the list as kept (trusted).
-    async function change(fn, person) {
+    // edit (optional): a last change to the merged list before it is signed, for a change a merge would not keep (a new
+    // label: a merge keeps the label already listed).
+    async function change(fn, person, edit = null) {
       for (let tries = 0; tries < 3; tries++) {
         const { list, trusted, seen, unknown, behind, kept: lastKept, version } = await readNow(person, { withVersion: true });
         if (behind) fail('seen_unknown', `Your ${spec.name} in Drive is older than one this browser has seen, and this browser kept no copy of that newer list, so it will not change it now. Open this site on a device that has the newer list.`);
@@ -235,7 +242,10 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         const revision = Math.max(seen.revision, spec.revision(base)) + 1;
         const add = fn(base);
         let next;
-        try { next = await spec.sign(spec.marked(spec.merge(spec.marked(base, seen.removed), add), seen.removed), person.ecdsa.privateKey, revision); }
+        try {
+          const merged = spec.marked(spec.merge(spec.marked(base, seen.removed), add), seen.removed);
+          next = await spec.sign(edit ? edit(merged) : merged, person.ecdsa.privateKey, revision);
+        }
         catch { invalidRecord(); }
         if (trusted && JSON.stringify(next[spec.field]) === JSON.stringify(list[spec.field])) return list;
         try { await spec.write(next, { expect: version }); }
@@ -369,7 +379,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       device = await deviceKey({ store: deviceKeys, create: create && !forgotten });
     }
     if (device && write && opened && !(trusted && list.devices.some(d => d.fingerprint === device.fingerprint))) {
-      list = await changeDevices(() => ({ devices: [deviceEntry(device, deviceName)] }), opened);
+      const label = await nameHere();
+      list = await changeDevices(() => ({ devices: [deviceEntry(device, label)] }), opened);
       trusted = true;
     }
     return {
@@ -716,6 +727,30 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       }, person);
       return { ...(agentsOn ? {} : { off: true }), waiting: false, person: person.ecdsa.fingerprint, ...await grantsNow(person, mod) };
     }),
+    // Rename this device in the person's device list (Dinis Cruz, 14 Dec 2026: a label for the device): label is what
+    // the person typed, tidied and checked by device-key.mjs checkDeviceLabel (letters, digits and spaces, 1 to 40;
+    // code 'device_label' otherwise). The same signed write as every change to the list (read with its version, signed
+    // with the person's ECDSA key, written, read back), and the read-back must show the new label. Only this browser's
+    // own device, and only while it is listed and not forgotten (code 'no_device'). -> { label, devices } as keys() gives them.
+    renameThisDevice: (label) => exclusive(async () => {
+      requireAccess();
+      const clean = checkDeviceLabel(label);
+      if (!clean) fail('device_label', 'Use letters, digits and spaces only, 1 to 40 characters.');
+      const device = await deviceKey({ store: deviceKeys, create: false });
+      if (!device) fail('no_device', 'This browser has no device key now. Sign in again to make one, then rename it.');
+      await store.refreshSpreadsheet();
+      const person = await openedPerson(store.hasSheet ? await store.loadDataKey() : null);
+      if (!person) fail('waiting', 'Your keys are made after your first save.');
+      const listed = (list) => list?.devices.find(d => d.fingerprint === device.fingerprint);
+      const kept = await changeDevices((base) => {
+        const entry = listed(base);
+        if (!entry || entry.removed) fail('no_device', 'This device is not in your device list. Refresh stored data and try again.');
+        return { devices: [] };
+      }, person, (list) => ({ ...list, devices: list.devices.map(d => (d.fingerprint === device.fingerprint ? { ...d, label: clean } : d)) }));
+      if (listed(kept)?.label !== clean) fail('changed', 'Your device list changed on another device. Try again.');
+      const now = await keysNow(false);
+      return { label: clean, devices: now.devices };
+    }),
     // Forget this device: mark its key removed in the signed device list, then, once a read-back shows the mark, delete
     // it from this browser; the removal stays pending until a later read shows it (review HC64-3). No new device key
     // is made until the next sign-in. -> { forgotten: true, fingerprint } or { forgotten: false } when there was none.
@@ -726,7 +761,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       await store.refreshSpreadsheet();
       const person = await openedPerson(store.hasSheet ? await store.loadDataKey() : null);
       if (person) {
-        const entry = { ...deviceEntry(device, deviceName, device.created), removed: new Date().toISOString() };
+        const entry = { ...deviceEntry(device, await nameHere(), device.created), removed: new Date().toISOString() };
         // Kept pending (review HC64-3) before the write, so a later page re-applies it if this one stops part way, and
         // after it, until a later read of the signed list shows it.
         const all = await pendingRemovals();

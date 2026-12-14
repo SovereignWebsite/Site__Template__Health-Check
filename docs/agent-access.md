@@ -1,6 +1,6 @@
 # Agent access: for an agent that has been given a grant
 
-Plan item B6, phase 1 (decided by the owner on 13 Dec 2026). A person who uses this site can give an AI agent (Claude, ChatGPT, or any agent with access to their Google Drive) the key to their encrypted health data. This page is for the agent, or for whoever writes the agent's script. The reference code is in the site's API, `site/api/v0/v0.4/agent-grants.mjs` (served at `/api/v0/v0.4/agent-grants.mjs`, and `/api/latest/`), WebCrypto only, so it runs in a browser or in Node 22.
+Plan item B6, phase 1 (decided by the owner on 13 Dec 2026; live on the template's own site since 14 Dec 2026, where the page for people is `/agent-access/`, "Give an AI agent access to your data". A site built from the template has it off unless it sets `agentAccess: true`). A person who uses this site can give an AI agent (Claude, ChatGPT, or any agent with access to their Google Drive) the key to their encrypted health data. This page is for the agent, or for whoever writes the agent's script. The reference code is in the site's API, `site/api/v0/v0.4/agent-grants.mjs` (served at `/api/v0/v0.4/agent-grants.mjs`, and `/api/latest/`), WebCrypto only, so it runs in a browser or in Node 22.
 
 What a grant is: one key for all the person's data in this site. Phase 1 has no per-category keys and no rotation. A grant has no expiry: `granted` is when it was made, not a limit, and it stays good until the data key is rotated. Whatever the agent decrypts goes to the agent's provider. Be plain with the person about that.
 

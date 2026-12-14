@@ -147,14 +147,95 @@ export async function forgetDeviceKey({ store = indexedDbDeviceStore() } = {}) {
 }
 export { verify as verifyDeviceSignature };
 
-// A short, coarse name for this device, for the person's device list: the browser family and the system, never a
-// version number or anything that tells one person's device from another's.
-export function deviceLabel(ua = globalThis.navigator?.userAgent || '') {
-  const s = String(ua);
-  const browser = /Edg\//.test(s) ? 'Edge' : /Firefox\//.test(s) ? 'Firefox' : /Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : 'A browser';
-  const system = /iPhone/.test(s) ? 'iPhone' : /iPad/.test(s) ? 'iPad' : /Android/.test(s) ? 'Android' : /Mac OS X|Macintosh/.test(s) ? 'Mac' :
-    /Windows/.test(s) ? 'Windows' : /CrOS/.test(s) ? 'ChromeOS' : /Linux/.test(s) ? 'Linux' : '';
-  return system ? `${browser} on ${system}` : browser;
+// A short, coarse name for this device, for the person's device list (Dinis Cruz, 14 Dec 2026: "yes add a label for
+// the device (can you try to identify it)"): the browser family, the system and, where the browser says it, the
+// phone's model, such as "Chrome on Android Pixel 8", "Safari on iPhone", "Firefox on Windows", "Edge on Windows 11",
+// "Edge on Mac". Never a browser version number, never the user agent string itself, nothing that tells one person's
+// device from another's of the same model; the label is all that is kept. It meets the device list's label rule
+// (letters, digits and spaces, 1 to 40 characters: the rule of the released versions too, so a list written here
+// still opens there), so a model's other characters become spaces and a long model is cut.
+//
+// source: a user agent string (as before), or a navigator-like object { userAgent, userAgentData, maxTouchPoints }.
+// hints: what userAgentData.getHighEntropyValues(['model', 'platformVersion']) gave, if anything (detectDeviceLabel
+// asks for it). userAgentData (Chromium browsers) is used first where it names a browser and a system; the user agent
+// string fills in the rest.
+const BRANDS = [['Microsoft Edge', 'Edge'], ['Opera', 'Opera'], ['Samsung Internet', 'Samsung Internet'], ['Brave', 'Brave'],
+  ['Google Chrome', 'Chrome'], ['Chromium', 'Chromium']];
+const PLATFORMS = { Android: 'Android', Windows: 'Windows', macOS: 'Mac', Linux: 'Linux', 'Chrome OS': 'ChromeOS', ChromeOS: 'ChromeOS',
+  'Chromium OS': 'ChromeOS', iOS: 'iPhone' };
+const labelWords = (s) => String(s ?? '').replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/ +/g, ' ').trim();
+function uaBrowser(s) {
+  if (/SamsungBrowser\//.test(s)) return 'Samsung Internet';
+  if (/\bOPR\/|\bOPT\/|\bOpera\b/.test(s)) return 'Opera';
+  if (/\bEdg(?:e|A|iOS)?\//.test(s)) return 'Edge';
+  if (/\bFirefox\/|\bFxiOS\//.test(s)) return 'Firefox';
+  if (/\bCriOS\/|\bChrome\//.test(s)) return 'Chrome';
+  if (/\bSafari\//.test(s) && /\bVersion\//.test(s)) return 'Safari';
+  return '';
+}
+function uaSystem(s, touch) {
+  if (/iPhone|iPod/.test(s)) return 'iPhone';
+  if (/iPad/.test(s)) return 'iPad';
+  if (/Android/.test(s)) return 'Android';
+  if (/CrOS/.test(s)) return 'ChromeOS';
+  // An iPad asks for the desktop site as a Mac; only its touch screen tells them apart.
+  if (/Mac OS X|Macintosh/.test(s)) return touch > 1 ? 'iPad' : 'Mac';
+  if (/Windows/.test(s)) return 'Windows';
+  if (/Linux|X11/.test(s)) return 'Linux';
+  return '';
+}
+// The model an Android user agent names ("Android 14; Pixel 8)" or "Android 13; SM-S918B Build/..."). Chrome's
+// reduced user agent says "K" in its place, and a web view adds "wv": neither is a model.
+function uaModel(s) {
+  const m = /Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/[^;)]*)?\s*[;)]/.exec(s);
+  const model = m ? m[1].trim() : '';
+  return !model || /^(?:K|wv|Mobile|Tablet|[a-z]{2}(?:[-_][A-Za-z]{2})?)$/.test(model) ? '' : model;
+}
+export function deviceLabel(source = globalThis.navigator ?? '', hints = {}) {
+  const nav = typeof source === 'string' ? { userAgent: source } : (source ?? {});
+  const s = typeof nav.userAgent === 'string' ? nav.userAgent : '';
+  const data = nav.userAgentData && typeof nav.userAgentData === 'object' ? nav.userAgentData : null;
+  const brands = Array.isArray(data?.brands) ? data.brands.map(b => b?.brand) : [];
+  const ua = uaBrowser(s);
+  // A brand named in userAgentData wins, except where the user agent names one Chromium does not list (Samsung
+  // Internet and Opera list only Chromium in some versions).
+  const branded = BRANDS.find(([brand]) => brands.includes(brand))?.[1] || '';
+  const browser = (branded && !(branded === 'Chromium' || branded === 'Chrome') ? branded : (ua && ua !== 'Chrome' ? ua : branded || ua)) || 'A browser';
+  let system = (typeof data?.platform === 'string' && PLATFORMS[data.platform]) || uaSystem(s, Number(nav.maxTouchPoints) || 0);
+  if (system === 'Windows' && typeof hints?.platformVersion === 'string') {
+    // Windows reports its platform version as 13 or more on Windows 11, 1 to 10 on Windows 10 (Microsoft's guidance).
+    const major = Number.parseInt(hints.platformVersion, 10);
+    if (major >= 13) system = 'Windows 11';
+    else if (major >= 1) system = 'Windows 10';
+  }
+  let model = system === 'Android' ? labelWords(typeof hints?.model === 'string' && hints.model ? hints.model : uaModel(s)) : '';
+  if (/^(?:K|wv)$/.test(model)) model = '';
+  const base = system ? `${browser} on ${system}` : browser;
+  if (!model) return base;
+  const room = 40 - base.length - 1;
+  model = room > 0 ? model.slice(0, room).trim() : '';
+  return model ? `${base} ${model}` : base;
+}
+// This device's label, asking the browser for its model and platform version first where it can (Chromium's
+// userAgentData; nothing is asked of a browser without it). Never throws; gives up on the hints after a second.
+export async function detectDeviceLabel(nav = globalThis.navigator) {
+  let hints = {};
+  try {
+    const ask = nav?.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']);
+    if (ask && typeof ask.then === 'function') {
+      let timer;
+      hints = await Promise.race([ask, new Promise(resolve => { timer = setTimeout(() => resolve({}), 1000); })]) || {};
+      clearTimeout(timer);
+    }
+  } catch { hints = {}; }
+  try { return deviceLabel(nav ?? '', hints); } catch { return 'A browser'; }
+}
+// A label the person typed for a device, tidied (spaces trimmed and collapsed) and checked against the list's rule:
+// letters, digits and spaces, 1 to 40 characters. -> the label, or null when it does not meet the rule.
+export function checkDeviceLabel(label) {
+  if (typeof label !== 'string') return null;
+  const tidy = label.replace(/\s+/g, ' ').trim();
+  return LABEL.test(tidy) ? tidy : null;
 }
 
 // The person's device list, kept in their Drive app data (store.mjs storeFiles(prefix).devices): plain JSON, public

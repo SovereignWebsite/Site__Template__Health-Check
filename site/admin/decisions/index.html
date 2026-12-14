@@ -91,6 +91,16 @@
 <h3>Where the sealed Google sign-in is kept</h3>
 <p class="decided"><strong>Decided (14 Dec): keep the sealed Google sign-in token in local storage. Pending a G17 option to persist there (see B1 below).</strong></p>
 </article>
+<article class="decision" id="d14-agents">
+<h3>Agent access goes live on this site</h3>
+<p class="decided"><strong>Decided (14 Dec): "yes agent access should go live and we need to document it and yes keep that wording". Built (14 Dec): on for this template's own site; the warning and the line "Google's rules for this site's access to your Drive still apply to this site; once the agent holds your key, what it does with your data is between you and that agent's provider." are unchanged. A site built from the template keeps it off unless it turns it on.</strong></p>
+<p class="see">See it: <a href="../../agent-access/">Give an AI agent access to your data</a>, and My data on the <a href="../../google/">Google visit</a>.</p>
+</article>
+<article class="decision" id="d14-device-label">
+<h3>A label for each device</h3>
+<p class="decided"><strong>Decided (14 Dec): "yes add a label for the device (can you try to identify it)". Built (14 Dec): each device in Your keys is named by its browser, its system and, where the browser tells it, the phone's model, such as "Chrome on Android Pixel 8" or "Edge on Windows 11", never a version number; Rename this device lets you call it what you like, kept in your signed device list.</strong></p>
+<p class="see">See it: My data, Your keys, on the <a href="../../google/">Google visit</a>; the <a href="../../privacy/#keys">privacy page</a> says what is kept.</p>
+</article>
 <article class="decision" id="d14-key">
 <h3>The old code reviewer key</h3>
 <p class="decided"><strong>Decided (14 Dec): retire it. Done (commit 75a54c6): cl-1.google.dev's generation 4 key retired, generation 5 in place.</strong></p>
@@ -171,6 +181,7 @@
 <p>Your idea (13 Dec): the agent (Claude, ChatGPT, any agent with access to the Drive file) shows its session public key as a QR code; the browser returns the data key wrapped to that key, as a QR code or text; the agent can then decrypt and encrypt the data. The answers stay encrypted in Drive, and the person chooses who reads them.</p>
 <p><strong>Options.</strong> Grant the one data key (simple, but full and lasting access to everything); or split the data into per-category keys (weight, sleep, pain, knee and so on) so a grant can be "weight and sleep only", with a list of grants in app data and key rotation to take access back.</p>
 <p><strong>Recommended.</strong> <strong>Decided (13 Dec): one key for all data, for now.</strong> A grant gives the whole data key; a list of grants in app data and key rotation take access back; rows an agent writes are signed with its key; the grant screen says decrypted data goes to that agent's provider. Per-category keys can come later.</p>
+<p class="decided"><strong>Decided (14 Dec): "yes agent access should go live and we need to document it and yes keep that wording". On for this template's site, documented at <a href="../../agent-access/">Give an AI agent access to your data</a>.</strong></p>
 </article>
 </section>
 <section aria-labelledby="h-older"><h2 id="h-older">Older items to check first</h2>

@@ -1168,8 +1168,28 @@ export function mountVisit(doc, questions, live = false) {
       devices.length > 0 && h('ul', { class: 'device-list' }, devices.map(d => h('li', {},
         h('strong', {}, d.label + (d.current ? ' (this device)' : '')), ' ', fp(d.fingerprint), ' ',
         h('span', {}, d.removed ? 'forgotten ' + checkDate(d.removed) : 'added ' + checkDate(d.added))))),
-      k?.device && actions(alt('Forget this device', confirmForgetDevice)),
-      p('End session keeps this device\'s key: it names the device, it is not a sign-in. Forget this device deletes it from this browser and marks it forgotten in your list.', 'hint'));
+      k?.device && actions(k?.devicesTrusted === true && devices.some(d => d.current && !d.removed) && alt('Rename this device', renameDevice),
+        alt('Forget this device', confirmForgetDevice)),
+      p('Each device is named by its browser and system, and the phone\'s model where the browser tells it, never a version number. Rename this device to call it what you like. End session keeps this device\'s key: it names the device, it is not a sign-in. Forget this device deletes it from this browser and marks it forgotten in your list.', 'hint'));
+  }
+  // Rename this device (Dinis Cruz, 14 Dec 2026: a label for the device): the new name goes into the signed device list.
+  async function renameDevice() {
+    const now = keysState?.devices?.find(d => d.current);
+    if (!now) return inspect();
+    const name = input('text', { id: 'device-label', maxlength: 40, spellcheck: 'false', 'aria-describedby': 'device-label-rule' });
+    name.value = now.label;
+    show(4, 'My data  /  Your keys', 'Rename this device',
+      p('The name shows in your device list, signed with your key, so you can tell your devices apart. It stays in your Google Drive\'s app data for this site.', 'lede'),
+      h('label', { class: 'field', for: 'device-label' }, 'This device\'s name'),
+      name,
+      h('p', { class: 'hint', id: 'device-label-rule' }, 'Letters, digits and spaces, up to 40 characters, such as Kitchen tablet.'),
+      actions(btn('Save the name', async () => {
+        const done = await drive.renameThisDevice(name.value);
+        try { keysState = await drive.keys(); keysFailed = false; } catch { keysFailed = true; }
+        record('Renamed this device in your device list: ' + done.label + '.');
+        await inspect();
+        alertUser('This device is now called ' + done.label + '.');
+      }), alt('Cancel', inspect)));
   }
   async function confirmForgetDevice() {
     const confirm = input('checkbox');
@@ -1192,7 +1212,9 @@ export function mountVisit(doc, questions, live = false) {
   const AGENT_WARNING = 'This gives that agent the key to all your health data in this site. Anything it decrypts is sent to that agent\'s provider (for example Anthropic or OpenAI). You cannot take a key back once given; marking it revoked stops this site listing it, and only a key rotation (coming later) shuts it out.';
   // The live Google visit follows the site's configuration, config.agentAccess (v0.5; off by default: cl-1.health.conductor,
   // 14 Dec 09:19Z, the cell's phase-one rule: health data stays in the person's browser and Drive; handing the data key
-  // to an AI provider waits for Dinis's decision after a security review). The rehearsal keeps the whole flow, with a
+  // to an AI provider waits for Dinis's decision after a security review). Dinis Cruz decided on 14 Dec 2026: "yes agent
+  // access should go live and we need to document it and yes keep that wording": on for this template's own site
+  // (site/js/site-settings.mjs), documented at /agent-access/; the shared default stays off. The rehearsal keeps the whole flow, with a
   // fictional agent: its drive store is given agentAccess true in this tab's memory and talks only to the rehearsal's
   // in-memory Google (connectDrive), never to Drive. agent-grants.mjs and qr.mjs load only when agentsOn().
   // Rehearsal and examples follow the site too (cl-1.health.conductor, 14 Dec): shown only with agentAccess, or with
@@ -1223,6 +1245,7 @@ export function mountVisit(doc, questions, live = false) {
     return h('section', { class: 'data-agents', 'aria-labelledby': 'data-agents' },
       h('h3', { id: 'data-agents' }, 'Give an agent access'),
       p('An AI agent you use (such as Claude or ChatGPT, with access to your Google Drive) can read your encrypted data only if you give it your data key. It is off until you do. The agent shows you its key; you check it here and hand it a grant that only that agent can open.'),
+      p(h('a', { href: '../agent-access/' }, 'How agent access works, step by step'), 'hint'),
       !live && p('In the rehearsal everything stays in this tab: use Example agent to try it with a fictional agent.', 'hint'),
       grantsFailed && p('Your grants list could not be read just now. Refresh stored data to try again.', 'warning'),
       g?.waiting && p('Agent access is possible after your first save, once your data key exists.'),
