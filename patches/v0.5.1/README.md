@@ -27,6 +27,10 @@ The template itself (API v0.6) makes the same fix with the API's `resumeWithin()
 
 `tests/patch-v0.5.1.test.mjs` checks both values, that the diff touches only the resume region, and runs the patched page against the v0.5-era page files with API v0.5.
 
+## Known limit
+
+Known limit (review HC72-1, low): if the timed-out check later fails, G17 v0.10.0 clears the sign-in this browser kept (resume() calls dropTab(), and drive-store's resume() calls clear()), even if the person signed in again in the meantime. They stay signed in in this tab; the next reload asks them to sign in again; nothing is revoked. The page cannot prevent it; the fix (a conditional dropTab, or resume({ signal })) is in G17's next-release notes.
+
 ## How a site takes it
 
 While the site is on API v0.5 (its `js/api.mjs` imports `../api/v0/v0.5/`) and its `js/visit.mjs` is the v0.5-release file:
