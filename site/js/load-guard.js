@@ -1,22 +1,42 @@
-// Load guard for the two visit pages (R3-01). A classic script, so it runs even when a module cannot.
-// The visit's own catch in visit-page.mjs reports what fails after its modules have loaded. This covers what that
-// catch cannot see: visit-page.mjs or one of its static imports not arriving (the module script fires "error"),
-// or one of them throwing while it is evaluated, before the visit has drawn anything. Either way the screen used to
-// keep "Opening the questionnaire…" for ever. On a slow connection the visit takes 10 to 15 seconds to open
-// (51 small files, each checked), so after 10 seconds the waiting line says so instead of looking stuck.
-// No storage, no network, no other host: it only writes one line into #screen while the visit has not replaced it.
+// Classic script so a missing visit module or static dependency can still offer a way out.
+// Only user-initiated navigation. Leave pinned files and their verification untouched.
 (() => {
   const waiting = () => document.querySelector('#screen [data-loading]');
-  const say = text => { const p = waiting(); if (p) p.textContent = text; };
+  const recovery = () => {
+    const screen = document.getElementById('screen');
+    const google = document.body.dataset.mode === 'google';
+    const example = !google && new URLSearchParams(location.search).get('example') === '1';
+    // Never carry a fragment, account, answer or arbitrary query into a retry.
+    const path = google ? '../google/?' : example ? '../visit/?example=1&' : '../visit/?';
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    for (const [text, href] of [
+      ['Try again', path + 'retry=' + Date.now()],
+      ['Explore a fictional example', '../designs/lab/?design=2'],
+      ['Back to home', '../'],
+    ]) {
+      const link = document.createElement('a');
+      link.href = href;
+      link.textContent = text;
+      actions.append(link);
+    }
+    screen.append(actions);
+  };
+  document.addEventListener('visit-load-error', recovery);
   let broken = false;
   const failed = () => {
     broken = true;
     const p = waiting();
-    if (p) p.parentNode.textContent = 'The visit could not load: a file did not arrive or did not run. Check your connection, then refresh to try again.';
+    if (!p) return;
+    p.parentNode.textContent = 'The visit could not load: a file did not arrive or did not run. Check your connection and try again.';
+    recovery();
   };
   document.addEventListener('error', e => { if (e.target instanceof HTMLScriptElement && /\/js\/visit-page\.mjs/.test(e.target.src)) failed(); }, true);
   addEventListener('error', e => { if (/\/js\/[^/]+\.mjs/.test(e.filename || '')) failed(); });
+  let started = false;
   const start = () => {
+    if (started) return;
+    started = true;
     const screen = document.getElementById('screen');
     if (screen && !screen.querySelector(':scope > :not(noscript)')) {
       const p = document.createElement('p');
@@ -25,7 +45,15 @@
       screen.prepend(p);
       if (broken) failed();
     }
-    setTimeout(() => say('Still opening. On a slow connection this can take a minute.'), 10000);
+    setTimeout(() => {
+      const p = waiting();
+      if (p) p.textContent = 'Still opening. On a slow connection this can take a minute.';
+      if (p || document.querySelector('#screen [data-stage]')) recovery();
+    }, 10000);
   };
-  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+  // Do not wait for the module graph to finish downloading before starting the slow-load timer.
+  if (document.readyState === 'loading') {
+    document.addEventListener('readystatechange', start, { once: true });
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else start();
 })();
