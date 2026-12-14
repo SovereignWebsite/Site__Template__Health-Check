@@ -356,7 +356,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     //   save(item) -> { created }, append([item]) -> { created }, list() -> [item], remove(ids) -> { removed, rows }
     //   reopen() -> { changed }: after sheet_changed, follow the pointer to the spreadsheet it names now (review HC56-2)
     //   former() -> { items: [item], unreadable }: the rows of the spreadsheets this handle used before a reopen(), each
-    //               checked as list() checks one; unreadable: how many of those spreadsheets could not be read
+    //               checked as list() checks one; unreadable: how many of those spreadsheets could not be read, or held
+    //               rows not sealed as enc3 (left out, review HC57-3)
     // A question with optional: true may be left null (every key is still given); the rest are checked as a check's.
     sheet: (name, sheetQuestions, options = {}) => {
       if (!user) fail('sign_in', 'Sign in to Google first.');
@@ -458,11 +459,15 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           for (const { rows, error } of await extra.former()) {
             if (error || rows.some(r => r.locked?.length)) { unreadable++; continue; }
             const good = [];
+            let bad = false;
             for (const { id, savedAt, label, answers } of rows) {
               const item = { id, savedAt, label, answers };
-              if (!sheetRowOk(qs, item, labelRule)) { good.length = 0; unreadable++; break; }
+              if (!sheetRowOk(qs, item, labelRule)) { good.length = 0; bad = true; break; }
               good.push(item);
             }
+            // Rows the store left out as not sealed (enc3, review HC58-1) cannot be carried over: the spreadsheet
+            // counts as unreadable, so the person is told, while its sealed rows still go across (review HC57-3).
+            if (bad || rows.skipped?.length) unreadable++;
             items.push(...good);
           }
           return { items, unreadable };

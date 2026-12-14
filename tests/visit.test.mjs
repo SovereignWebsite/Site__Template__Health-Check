@@ -1539,3 +1539,70 @@ test('Closing the tab saves the change log at once, and asks first only in the G
   ui.win.handlers.beforeunload(after);
   assert.ok(!after.asked, 'nothing waiting: no question');
 });
+
+// Review HC57-2: the visit hands the entry log a sheet that can follow a spreadsheet set up again elsewhere (reopen and
+// former, through the same gate as append), and the number of rows the log left out reaches History.
+test('HC57-2: the entry sheet the visit attaches can reopen and read former spreadsheets, through the drive store', async t => {
+  installDeviceStorage(t);
+  mockGoogle(t);
+  const ui = await visit(t, true);
+  const log = visitLogs.get(ui.doc);
+  const attach = log.attach;
+  const sinks = [];
+  log.attach = sink => { sinks.push(sink); return attach.call(log, sink); };
+  await ui.click('Sign in with Google');
+  await ui.click('Start a new check');
+  const first = sections(questions)[0].questions[0];
+  ui.enter(String(first.min), 'number');
+  await log.flush(); await log.settle();
+  assert.equal(log.status.state, 'saved');
+  assert.equal(sinks.length, 1);
+  const [sink] = sinks;
+  assert.equal(typeof sink.reopen, 'function', 'reopen is passed to the log');
+  assert.equal(typeof sink.former, 'function', 'former is passed to the log');
+  assert.deepEqual(await sink.reopen(), { changed: false }, 'the drive store\'s reopen: the pointer has not moved');
+  assert.deepEqual(await sink.former(), { items: [], unreadable: 0 }, 'the drive store\'s former: no earlier spreadsheet');
+});
+
+test('HC57-2: History says how many rows of the change log were left out, from the entry log', async t => {
+  installDeviceStorage(t);
+  mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  const log = visitLogs.get(ui.doc);
+  await ui.click('History');
+  assert.doesNotMatch(ui.screen.textContent, /could not be checked/);
+  Object.defineProperty(log, 'skipped', { configurable: true, get: () => [{ id: 'edited-row', message: 'not a valid entry' }, { id: 'old-row', message: 'not sealed' }] });
+  await ui.click('Refresh history');
+  assert.match(ui.screen.textContent, /2 older or edited rows in your change log could not be checked and are not shown\./);
+});
+
+// Review HC57 nit: Save encrypted check shown while every answer was recent, then pressed once one is more than four
+// weeks old (the page left open): it saves nothing and asks again.
+test('HC57: Save encrypted check pressed after an answer became old asks again and saves nothing', async t => {
+  installDeviceStorage(t);
+  const { sim } = mockGoogle(t);
+  const day = 864e5, real = Date.now;
+  const seed = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+  await seed.signIn(); await seed.grantDrive();
+  const [{ response }] = syntheticUsers(questions, 1, 2026);
+  await seed.save({ ...response, savedAt: new Date(real() - 27 * day).toISOString() });
+  await seed.signOut();
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  await ui.click('Review');
+  // A changed answer, today, so the latest values differ from the check and a new check is offered.
+  const q = questions.find(x => x.type === 'number');
+  await ui.click('Change: ' + q.text);
+  ui.enter(String(response.answers[q.id] === q.max ? q.min : q.max), 'number');
+  const log = visitLogs.get(ui.doc);
+  await log.flush(); await log.settle();
+  assert.ok(ui.find('Save encrypted check'), ui.screen.textContent.slice(0, 300));
+  Date.now = () => real() + 2 * day; // two days later: the other 17 answers are now 29 days old
+  try { await ui.click('Save encrypted check'); } finally { Date.now = real; }
+  assert.match(ui.screen.textContent, /first confirm or change the 17 answers asked again above/);
+  assert.ok(!ui.find('Save encrypted check'));
+  const after = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+  await after.signIn(); await after.grantDrive();
+  assert.equal((await after.history()).length, 1, 'no new check');
+});
