@@ -270,7 +270,8 @@ test('the drive store append: a lost reply is not saved twice, and an entry id i
   const { check_id, ...short } = toItem(entry).answers;
   await assert.rejects(sheet.append([{ ...toItem(entry), id: 'entry-e', answers: short }]), e => e.code === 'invalid_response');
   assert.equal(check_id, null);
-  assert.deepEqual(fromItem(toItem(entry)), entry);
+  // v0.4: a row read back has observedAt, its saved_at for every entry but a measurement.
+  assert.deepEqual(fromItem(toItem(entry)), { ...entry, observedAt: entry.savedAt });
 });
 
 test('the DemoStore twin appends several encrypted rows at once', async () => {

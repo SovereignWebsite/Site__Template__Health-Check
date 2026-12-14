@@ -16,6 +16,8 @@ export * from '../api/latest/doctor-link.mjs';
 export * from '../api/latest/drive-error.mjs';
 export * from '../api/latest/entry-log.mjs';
 export * from '../api/latest/gis.mjs';
+export * from '../api/latest/import-csv.mjs';
+export * from '../api/latest/measures.mjs';
 export * from '../api/latest/questionnaire.mjs';
 export * from '../api/latest/rehearsal.mjs';
 export * from '../api/latest/results.mjs';
@@ -26,6 +28,7 @@ export * from '../api/latest/verify-release.mjs';
 // The API's data files, as URLs (the build versions them like the modules).
 export const QUESTIONS_URL = new URL('../api/latest/data/questions.json', import.meta.url).href;
 export const BODY_MAP_URL = new URL('../api/latest/data/body-map.json', import.meta.url).href;
+export const MEASURES_URL = new URL('../api/latest/data/measures.json', import.meta.url).href;
 
 // The Google tier: store.mjs, drive-store.mjs and the G17 library they import. Loaded on demand, never by a static
 // import here: the visit checks G17's manifest and every file's hash (verifyRelease) before anything imports G17,

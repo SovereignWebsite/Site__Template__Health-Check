@@ -1606,3 +1606,46 @@ test('HC57: Save encrypted check pressed after an answer became old asks again a
   await after.signIn(); await after.grantDrive();
   assert.equal((await after.history()).length, 1, 'no new check');
 });
+
+// Plan item B7: Import measurements in My data, in the rehearsal: the chosen file is read in this tab (FileReader),
+// the dates are ambiguous until the person picks the format, Import records the values in the change log (in memory),
+// and History shows them as a chart and in Every change. No network call (visit() checks).
+test('My data: import measurements from a chosen CSV in the rehearsal; History charts them and Every change lists them', async t => {
+  const prior = globalThis.FileReader;
+  globalThis.FileReader = class { readAsText(f) { this.result = f.text; queueMicrotask(() => this.onload()); } };
+  t.after(() => { if (prior === undefined) delete globalThis.FileReader; else globalThis.FileReader = prior; });
+  const ui = await visit(t);
+  await ui.click('My data');
+  assert.match(ui.screen.textContent, /Import measurements/);
+  assert.match(ui.screen.textContent, /The file is read in your browser only: it is not uploaded or kept\./);
+  assert.match(ui.screen.textContent, /imported values stay in this tab's memory only/);
+  const file = ui.screen.controls().find(e => e.id === 'import-file');
+  file.files = [{ name: 'weights.csv', size: 80, text: 'Date,Weight (kg),Note\n03/01/2026,82.4,=SUM(A1)\n04/01/2026,82.1,\n05/01/2026,n/a,\n' }];
+  await file.emit('change');
+  assert.match(ui.screen.textContent, /Choose the date format/);
+  assert.ok(!ui.find(/^Import \d+ values?$/), 'nothing to import while the dates are ambiguous');
+  const format = ui.screen.controls().find(e => e.id === 'import-date-format');
+  format.value = 'dmy';
+  await format.emit('change');
+  assert.match(ui.screen.textContent, /2 values to import from 3 rows\./);
+  assert.match(ui.screen.textContent, /1 row or value skipped/);
+  assert.match(ui.screen.textContent, /Line 4, Weight \(kg\): "n\/a" is not a number\./);
+  const log = visitLogs.get(ui.doc);
+  const before = log.list().length;
+  await ui.click('Import 2 values');
+  const imported = log.list().filter(e => e.source === 'import');
+  assert.equal(log.list().length, before + 2);
+  assert.deepEqual(imported.map(e => [e.kind, e.target, e.value]), [['measure', 'weight_kg', 82.4], ['measure', 'weight_kg', 82.1]]);
+  assert.match(ui.screen.textContent, /Imported 2 values\. In this rehearsal they are kept in this tab only\./);
+  assert.equal(log.status.memory, true);
+  // The same file again: both values are already there.
+  await file.emit('change');
+  const again = ui.screen.controls().find(e => e.id === 'import-date-format');
+  again.value = 'dmy';
+  await again.emit('change');
+  assert.match(ui.screen.textContent, /0 values to import from 3 rows\. 2 values are already in your data/);
+  await ui.click('History');
+  assert.match(ui.screen.textContent, /Your measurements/);
+  assert.match(ui.screen.textContent, /Weight Latest 82\.1 kg, 4 Jan 2026 · 2 readings/);
+  assert.match(ui.screen.textContent, /Weight82\.4 kg \(imported, 3 Jan 2026\)Import/);
+});

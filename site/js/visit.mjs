@@ -23,6 +23,7 @@ import { mountBody } from './visit-body.mjs';
 import { kindsFor } from './api.mjs';
 import { createEntryLog, memorySheet, latest, fromCheck, timeline, ENTRY_SHEET, ENTRY_QUESTIONS } from './api.mjs';
 import { saveStatus, changeLog } from './entry-view.mjs';
+import { importPanel, measureCharts } from './import-view.mjs';
 import { loadingCard } from './visit-loading.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
 // check (api.mjs never imports G17 statically).
@@ -545,6 +546,21 @@ export function mountVisit(doc, questions, live = false) {
       start();
     }), { areas: body.map?.areas, questions });
   }
+  // Imported measurements (B7): a chart per measure, one point per observed day, from the timeline.
+  const measures = () => measureCharts(doc, h, points());
+  // Import measurements in My data (B7): the file is read in this tab; the values go into the change log.
+  const SAMPLE_CSV = new URL('../data/sample-measurements.csv', import.meta.url).href;
+  function importer() {
+    return importPanel(doc, h, {
+      log: entryLog, live, signedIn: () => Boolean(owner && granted),
+      // The change log attached and read first, so values already there are not imported twice.
+      prepare: async () => { if (live && !historyReady) await refresh(); else if (live) attachEntries(); },
+      sample: { url: SAMPLE_CSV, text: async () => (await fetch(SAMPLE_CSV)).text() },
+      onImported: made => {
+        record('Imported ' + made.length + ' measurements from a file read in this tab.');
+      },
+    });
+  }
   function mountDesk() {
     if (!deskSlot || !body.map || !useDesk) return;
     const saved = points().filter(p => p.kind === 'check').map(p => ({ at:p.at, source:'Visit', pains:p.pains }));
@@ -579,6 +595,7 @@ export function mountVisit(doc, questions, live = false) {
           alt('Question map', () => newCheck('#overview')))),
       overview(),
       trends(),
+      measures(),
       h('p',{class:'hint'}, h('a',{href:'../how-it-works/#map',target:'_blank',rel:'noopener noreferrer'},'How to read Digital Me ↗'),
         ' · ', h('a',{href:'../visit/#graph',target:'_blank',rel:'noopener noreferrer'},'Explore the fictional question graph ↗')),
       box('dash-tools', alt('Fill with sample answers', sample), sampleTools()),
@@ -1023,6 +1040,7 @@ export function mountVisit(doc, questions, live = false) {
         removeOlderButton()),
       renderInspector(doc, snapshot, { questions, responses: rows, live, events }),
       ...sheetActions(snapshot),
+      importer(),
       // Delete one check, or several (Dinis, 14 Dec 2026), never everything at once; and why the change log has no delete.
       h('section', { class: 'data-delete', 'aria-labelledby': 'data-delete' },
         h('h3', { id: 'data-delete' }, 'Delete a check'),
@@ -1299,6 +1317,7 @@ export function mountVisit(doc, questions, live = false) {
       p(rows.length ? (shareOn ? 'Open a check to view it or share selected answers.' : 'Open a check to view it.') : olderRows.length ? 'No new checks saved yet.' : 'No checks saved yet.', 'lede'),
       rows.length > 0 && dashboard(doc,h,points()),
       trends(),
+      measures(),
       actions(alt('Refresh history', async () => { await refresh(); displayHistory(); }), alt('View spreadsheet', inspect)),
       rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),

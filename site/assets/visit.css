@@ -956,3 +956,27 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .data-delete { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line) }
 
 .me-desk .me-portrait .me-signals { grid-column:1/-1; color:#e1f8ff; line-height:1.55; margin:.4rem auto; text-align:center; font-size:.89rem; max-width:36ch }
+/* Import measurements (B7) in My data, and a chart per measure in History and on the dashboard. */
+.import, .measure-charts { margin:1.5rem 0; border-top:1px solid var(--line); padding-top:1rem; min-width:0 }
+.import input[type=file] { display:block; max-width:100%; margin-top:.35rem; min-height:2.75rem }
+.import-sample { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center }
+.import-map { display:grid; grid-template-columns:repeat(auto-fit, minmax(14rem, 1fr)); gap:.5rem 1rem; margin:.75rem 0 }
+.import-map > p { grid-column:1 / -1; margin:0 }
+.import-map select { max-width:100%; width:100% }
+.import-preview-wrap { overflow-x:auto; margin:.75rem 0; max-width:100% }
+.import-preview { border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:.92rem }
+.import-preview caption { text-align:left; color:var(--muted); font-size:.88rem; padding-bottom:.3rem }
+.import-preview th, .import-preview td { text-align:left; padding:.35rem .75rem .35rem 0; border-bottom:1px solid var(--line); white-space:nowrap }
+.import-skipped ul { margin:.4rem 0; padding-left:1.2rem; font-size:.9rem }
+.import-message:empty { display:none }
+.measure-charts { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap:1rem }
+.measure-charts > h3, .measure-charts > p { grid-column:1 / -1; margin:0 }
+.measure-chart { margin:0; min-width:0; border:1px solid var(--line); border-radius:8px; padding:.75rem }
+.measure-chart figcaption { margin-bottom:.35rem }
+.measure-svg { display:block; width:100%; height:auto }
+.measure-grid { stroke:var(--line); stroke-width:1 }
+.measure-axis { fill:var(--muted); font-size:13px; font-variant-numeric:tabular-nums }
+.measure-line { fill:none; stroke:var(--sea); stroke-width:2; stroke-linejoin:round; stroke-linecap:round }
+.measure-dot { fill:var(--sea); stroke:#fff; stroke-width:2 }
+.measure-table table { border-collapse:collapse; font-size:.9rem; font-variant-numeric:tabular-nums }
+.measure-table th, .measure-table td { text-align:left; padding:.25rem 1rem .25rem 0; border-bottom:1px solid var(--line) }
