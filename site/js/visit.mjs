@@ -272,7 +272,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   // R10-06: once a question is on screen the check has started, so the map no longer asks the patient to start one.
   let asking = false;
-  const idleText = () => asking ? 'Answer a question to see it change.' : 'Start a check and watch it change as you answer.';
+  const idleText = () => asking ? 'Answer a question to see it change.' : 'Add information and watch it change as you answer.';
   // Review draws where the person is now (Dinis, 14 Dec 2026: "my digital me should represent where I am now"): the
   // latest value of every answer and rating, with the draft over them. Tapping an area there shows its answers and rating.
   let latestView = false;
@@ -353,9 +353,12 @@ export function mountVisit(doc, questions, live = false) {
   const OPEN_STEPS = ['Connecting to Google Drive', 'Opening saved checks', 'Loading body map entries', 'Loading your change log'];
   function stage(label, hint, at) {
     const step = Number.isInteger(at);
-    progress = step && layout?.classList.contains('welcome') ? loadingCard(doc, { steps: OPEN_STEPS, at, label, hint }) :
-      h('span', { class: 'visit-progress' }, h('strong', {}, (step ? 'Step ' + (at + 1) + ' of ' + OPEN_STEPS.length + ' · ' : '') + label),
-        hint && h('span', {}, hint));
+    const line = () => h('span', { class: 'visit-progress' }, h('strong', {}, (step ? 'Step ' + (at + 1) + ' of ' + OPEN_STEPS.length + ' · ' : '') + label),
+      hint && h('span', {}, hint));
+    // A page chosen while its data opens (B19, frame() below) shows the card on that page, under its heading; the
+    // live region keeps the one line.
+    if (step && opening) opening.replaceChildren(loadingCard(doc, { steps: OPEN_STEPS, at, label, hint }));
+    progress = step && !opening && layout?.classList.contains('welcome') ? loadingCard(doc, { steps: OPEN_STEPS, at, label, hint }) : line();
     status.replaceChildren(progress);
   }
   let waitingForSave = false;
@@ -368,7 +371,8 @@ export function mountVisit(doc, questions, live = false) {
     }
     const initial = page;
     busy = true;
-    screen.inert = steps.inert = session.inert = true;
+    // The visit steps stay usable (B19): a page chosen while this runs becomes the current page at once (choose()).
+    screen.inert = session.inert = true;
     status.textContent = '';
     const wait = setTimeout(() => {
       if (!status.textContent) stage(live ? 'Waiting for a response…' : 'Preparing the example in this tab…');
@@ -397,7 +401,13 @@ export function mountVisit(doc, questions, live = false) {
       // A completion message or error may already have replaced this progress marker.
       if (progress && status.children[0] === progress) status.textContent = '';
       progress = null;
-      screen.inert = steps.inert = session.inert = busy = false;
+      screen.inert = session.inert = busy = false;
+      // A page chosen and still only framed (its step failed, or was cancelled) says so, with a way to try again.
+      if (opening && (screen.contains ? screen.contains(opening) : screen.children?.includes?.(opening))) {
+        const { tab, fn } = framed;
+        opening.replaceChildren(p(PAGE_NAMES[tab] + ' could not open just now.'), actions(btn('Try again', fn)));
+        opening = null;
+      }
       // Move focus to a new screen the person asked for, never to the first screen at page load: on a phone that
       // scrolled the example about 550 px down, past the banner and the visit steps (round 1, R1-09).
       // A new screen starts at its heading (R6-01): the browser does not scroll a focused element that is partly in
@@ -408,6 +418,10 @@ export function mountVisit(doc, questions, live = false) {
         if (top < 0 || top > (doc.defaultView?.innerHeight ?? Infinity)) screen.scrollIntoView?.({ block: 'start' });
       }
     }
+    // A page chosen while this step ran, and not the one it ended on, opens now.
+    const next = queued;
+    queued = null;
+    if (next && next.tab !== shownTab) await run(next.fn);
   }
   const btn = (label, fn, cls = 'primary') => h('button', {
     type: 'button', class: cls, onclick: () => run(fn), 'aria-label': cls === 'primary google-login' ? label : null,
@@ -418,8 +432,45 @@ export function mountVisit(doc, questions, live = false) {
     if (tab === 3 && !shareOn) return start();
     return ([start, review, history, sharing, inspect][tab] || start)();
   }
+  // The visit steps (the side nav). A click makes that page the current one at once, its step highlighted and its heading
+  // shown, before any Google window or loading (B19, Dinis, 14 Dec 2026: "I clicked on history, but now I'm still on
+  // review"); the loading shows on that page, and it fills in when the data is there. Chosen while another step runs,
+  // the page is framed the same way and opens as soon as that step ends.
+  const PAGE_NAMES = ['Digital Me','Review','History','Sharing','My data'];
+  let shownTab = null, queued = null, opening = null, framed = null;
+  function navItems() {
+    const home = useDesk && doc.querySelector?.('.paper') ? ['Digital Me', start] : ['Questionnaire', questionnaire];
+    // Without sharing (config.sharing false) the Sharing tab is left out; tabs keep their index for aria-current.
+    return [home, ['Review', review], ['History', history],
+      ['Sharing', sharing], ['My data', inspect]].map(([label, fn], i) => [label, fn, i]).filter(([label]) => shareOn || label !== 'Sharing');
+  }
+  function drawSteps(tab) {
+    steps.replaceChildren(...navItems().map(([label, fn, tabIndex], i) => h('button', {
+      type: 'button', 'aria-current': tab === tabIndex ? 'step' : null, onclick: () => choose(tabIndex, fn, label),
+    }, h('span', { 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')), label)));
+  }
+  function frame(tab, label = PAGE_NAMES[tab]) {
+    pages.show(tab, PAGE_NAMES[tab]);
+    layout?.classList.remove('welcome');
+    drawSteps(tab);
+    shownTab = tab;
+    opening = h('div', { class: 'page-opening' }, p('Opening ' + label + '…', 'lede'));
+    framed = { tab, fn: navItems().find(([, , i]) => i === tab)?.[1] || (() => openPage(tab)) };
+    screen.replaceChildren(p(live ? 'Signed in' : example ? 'Example visit' : 'Rehearsal', 'eyebrow'), h('h2', {}, label), opening);
+  }
+  function choose(tab, fn, label) {
+    if (busy || waitingForSave) {
+      queued = { tab, fn };
+      frame(tab, label);
+      return;
+    }
+    if (tab !== shownTab) frame(tab, label);
+    return run(fn);
+  }
   function show(tab, kicker, heading, ...content) {
-    pages.show(tab, ['Digital Me','Review','History','Sharing','My data'][tab]);
+    pages.show(tab, PAGE_NAMES[tab]);
+    opening = null;
+    shownTab = tab;
     // The inspector and the reader's copy need the entire page, with no live draft beside them.
     const paper = doc.querySelector?.('.paper');
     paper?.classList?.toggle?.('record-only', tab === 3 || tab === 4 || tab < 0);
@@ -432,15 +483,9 @@ export function mountVisit(doc, questions, live = false) {
       tab === 2 && heading === 'Your saved check' ? 'result' : kind;
     if (tab >= 0) meter((live ? 'g-' : example ? 'sample-' : 'r-') + route, example ? 'example' : kind);
     status.textContent = '';
-    const home = useDesk && doc.querySelector?.('.paper') ? ['Digital Me', start] : ['Questionnaire', questionnaire];
-    // Without sharing (config.sharing false) the Sharing tab is left out; tabs keep their index for aria-current.
-    const nav = [home, ['Review', review], ['History', history],
-      ['Sharing', sharing], ['My data', inspect]].map(([label, fn], i) => [label, fn, i]).filter(([label]) => shareOn || label !== 'Sharing');
     closePortrait?.();
     closePortrait = null;
-    steps.replaceChildren(...nav.map(([label, fn, tabIndex], i) => h('button', {
-      type: 'button', 'aria-current': tab === tabIndex ? 'step' : null, onclick: () => run(fn),
-    }, h('span', { 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')), label)));
+    drawSteps(tab);
     session.replaceChildren(p(live ? 'Signed in' : example ? 'Example visit' : 'Offline rehearsal'),
       ...(owner ? [profile(example && profileId !== '1' ? { ...owner, name: sampleNames[profileId] } : owner)] : []),
       quiet('End session', confirmEnd));
@@ -486,6 +531,8 @@ export function mountVisit(doc, questions, live = false) {
     rows = olderRows = [];
     keysState = null;
     keysFailed = false;
+    storedView = null;
+    keysRead = false;
     grantsState = null;
     grantsFailed = false;
     exampleAgents.clear();
@@ -583,7 +630,7 @@ export function mountVisit(doc, questions, live = false) {
             h('dt', {}, 'Checks'), h('dd', {}, String(rows.length)),
             h('dt', {}, 'First check'), h('dd', {}, longDate(first.savedAt)),
             h('dt', {}, 'Kept in'), h('dd', {}, live ? 'Your Google Drive' : 'This tab (simulated)')),
-          box('dash-actions', btn('What we know about you', known), alt('Start a new check', newCheck), alt('Open history', history),
+          box('dash-actions', btn('What we know about you', known), alt('Add information', newCheck), alt('Open history', history),
             shareOn && alt('Share latest check', () => { current = rows.at(-1); selected.clear(); include = { ...SHARE_DEFAULT }; selectReport(); }))));
     }
     const ghost = ['Sleep', 'Activity', 'Energy'].map(label => h('li', {}, label, h('span', {}, 'No data yet')));
@@ -596,8 +643,8 @@ export function mountVisit(doc, questions, live = false) {
           live ? 'Save your first check to start your stats.' :
             'Save a check, or add a series of sample checks under Test data, to see your stats here.'),
         h('ul', { class: 'dash-ghost', 'aria-hidden': 'true' }, ghost),
-        actions(locked ? btn('Open history', history) : btn('Start a new check', newCheck),
-          locked ? alt('Start a new check', newCheck) : null,
+        actions(locked ? btn('Open history', history) : btn('Add information', newCheck),
+          locked ? alt('Add information', newCheck) : null,
           locked && quiet('Inspect stored data', inspect))));
   }
   function trends() {
@@ -646,8 +693,30 @@ export function mountVisit(doc, questions, live = false) {
       .map(p => ({ at: p.at, source: 'Entry', pains: p.pains }));
     deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions: asked, answers, previous, onQuestion, initialArea, initialKind,
       entries, latest: () => folded().pains, saving: saving(), undo: ratingUndo,
-      next:resumeDraft ? alt('Resume check', questionnaire) : alt('Start check', newCheck) }));
+      next:resumeDraft ? alt('Continue adding information', questionnaire) : alt('Add information', newCheck) }));
     initialArea = initialKind = undefined;
+  }
+  // Your history on Digital Me (B16, Dinis, 14 Dec 2026: "open your history ... You should see the history here"):
+  // the last few checks, newest first, each with its date, its sleep, activity and energy, and its ratings for where it
+  // hurts. Only what this tab has already read: nothing is read from Drive to draw it.
+  const RECENT = 3;
+  const SYMPTOM = { pain: 'pain', stiff: 'stiffness', weak: 'weakness' };
+  function recentHistory() {
+    const area = id => body.map?.areas?.find(a => a.id === id)?.label ?? String(id).replace(/_/g, ' ');
+    const ratings = r => (savedPains[r.id] || []).filter(e => e && e.level != null && SYMPTOM[e.kind])
+      .map(e => area(e.area) + ' ' + SYMPTOM[e.kind] + ' ' + e.level + '/10');
+    const recent = rows.slice(-RECENT).reverse();
+    const all = h('button', { type: 'button', class: 'secondary', onclick: () => choose(2, history, 'History') },
+      rows.length ? 'See all your history' : 'Open History');
+    return h('section', { class: 'recent-history', 'aria-labelledby': 'recent-history' },
+      h('h3', { id: 'recent-history' }, 'Your history'),
+      recent.length ? h('ol', { class: 'recent-checks' }, recent.map(r => h('li', {},
+        h('strong', {}, checkDate(r.savedAt)), ' ',
+        h('span', {}, checkSummary(r.answers, r.locked)),
+        ratings(r).length > 0 && h('span', { class: 'recent-ratings' }, ratings(r).join(' · '))))) :
+        p(live && !historyReady ? 'Your saved checks show here once History has read them from your Drive.' : 'No checks saved yet.', 'hint'),
+      rows.length > RECENT && p('Showing the last ' + RECENT + ' of ' + rows.length + ' checks.', 'hint'),
+      actions(all));
   }
   function start() {
     const slot = box('me-slot');
@@ -657,6 +726,7 @@ export function mountVisit(doc, questions, live = false) {
           p(checkSummary(previous(),rows.at(-1).locked))),
         actions(btn('Update from last check', usePrevious), alt('Add a new reading', () => review()))),
       slot,
+      recentHistory(),
       !rows.length && p('18 questions in 5 sections about sleep, activity and how you feel.' + (live && realData ? '' : ' Use fictional details only.'), 'lede'),
       rehearsal && adaptiveFactory && box('ag-next',
         p('Digital Me · fictional rehearsal', 'eyebrow'),
@@ -1011,6 +1081,7 @@ export function mountVisit(doc, questions, live = false) {
     layout?.classList.add('welcome');
     steps.replaceChildren();
     session.replaceChildren();
+    shownTab = opening = null;
     const returning = live && doc.location.origin === liveOrigin && signInRemembered();
     // The product tour lives on the home page. Only ask for the tap that opens
     // Google's window. After a blocked attempt, the one retry is in #status.
@@ -1048,6 +1119,7 @@ export function mountVisit(doc, questions, live = false) {
     layout?.classList.add('welcome');
     steps.replaceChildren();
     session.replaceChildren();
+    shownTab = opening = null;
     const card = box('account-entry',
       p('Personal health check', 'eyebrow'),
       h('h2', {}, 'Open Digital Me'),
@@ -1119,6 +1191,9 @@ export function mountVisit(doc, questions, live = false) {
   // A failed first read is not a failed login. Keep this account and retry only
   // the read. Expired and mismatched accounts still go through run() above.
   async function openAccount() {
+    // The page this address names (Digital Me from the sign-in page), framed while the data opens, so the visit steps
+    // can be used at once (B19).
+    if (!queued) frame(Math.max(0, pages.initial()));
     try {
       await connectDrive(refresh);
     } catch (error) {
@@ -1128,14 +1203,18 @@ export function mountVisit(doc, questions, live = false) {
         h('h2', {}, 'Your checks could not open'),
         actions(error?.code !== 'popup_blocked' && btn('Retry opening checks', openAccount),
           alt('End session', confirmEnd))));
+      opening = null;
       throw error;
     }
-    return openPage(pages.initial());
+    const chosen = queued;
+    queued = null;
+    return chosen ? chosen.fn() : openPage(pages.initial());
   }
   function driveDeclined() {
     layout?.classList.add('welcome');
     steps.replaceChildren();
     session.replaceChildren();
+    shownTab = opening = null;
     screen.replaceChildren(box('account-entry',
       h('h2', {}, 'Drive access is needed'),
       p('You signed in without allowing Drive. Your checks are saved, encrypted, in a spreadsheet this site creates in your Drive, with its key in the app data folder. Allow both Drive permissions to continue.', 'lede'),
@@ -1148,11 +1227,18 @@ export function mountVisit(doc, questions, live = false) {
       alertUser('Formatting applied. Your saved values are unchanged.');
     }), p('Formatting updates the header notes, colours, widths and alignment in Google Sheets.', 'hint')];
   }
-  async function inspect() {
-    if (!granted) return connectDrive(inspect);
-    const snapshot = await drive.inspectStorage();
-    record('Read the sheet reference and key file status. Found ' + snapshot.rows.length + ' saved checks. No changes made.');
-    await loadKeys(true);
+  // My data reads the sheet as stored once, and again only after a save or a delete (setRows clears it), or when the
+  // person asks (Refresh stored data, or after changing a key or grant): B19, "we should be loading these once".
+  let storedView = null, keysRead = false;
+  async function inspect(fresh = false) {
+    if (!granted) return connectDrive(() => inspect(fresh));
+    fresh = fresh === true;
+    if (fresh || !storedView) {
+      storedView = await drive.inspectStorage();
+      record('Read the sheet reference and key file status. Found ' + storedView.rows.length + ' saved checks. No changes made.');
+    }
+    const snapshot = storedView;
+    if (fresh || !keysRead) { await loadKeys(true); keysRead = true; }
     show(4, 'My data', 'How your data is stored',
       p(live ? 'Inspect your Google sheet and the fields this template can read. Viewing the table leaves your files unchanged.' :
         'Explore a simulated spreadsheet. Reloading clears your changes.', 'lede'),
@@ -1161,7 +1247,7 @@ export function mountVisit(doc, questions, live = false) {
         p('Google confirms your identity. With Drive permission, this template reads its own sheet and a key in app data. A report is a separate readable copy. Check which earlier answers and symptoms are included before sharing.'),
         h('a',{href:'../how-it-works/'},'How Google sign-in and storage work'), ' · ',
         h('a',{href:'../privacy/'},'Privacy and access')),
-      actions(alt('Refresh stored data', inspect), btn('Open history', history),
+      actions(alt('Refresh stored data', () => inspect(true)), btn('Open history', history),
         removeOlderButton()),
       renderInspector(doc, snapshot, { questions, responses: rows, live, events }),
       h('section', { class: 'data-questions', 'aria-labelledby': 'data-questions' },
@@ -1225,7 +1311,7 @@ export function mountVisit(doc, questions, live = false) {
         const done = await drive.renameThisDevice(name.value);
         try { keysState = await drive.keys(); keysFailed = false; } catch { keysFailed = true; }
         record('Renamed this device in your device list: ' + done.label + '.');
-        await inspect();
+        await inspect(true);
         alertUser('This device is now called ' + done.label + '.');
       }), alt('Cancel', inspect)));
   }
@@ -1240,7 +1326,7 @@ export function mountVisit(doc, questions, live = false) {
         confirm.checked = false;
         await drive.forgetThisDevice();
         record('Forgot this device: its key was deleted from this browser and marked forgotten in your device list.');
-        await inspect();
+        await inspect(true);
         alertUser('This device was forgotten. Its key is deleted from this browser.');
       }, 'danger'), alt('Cancel', inspect)));
   }
@@ -1394,7 +1480,7 @@ export function mountVisit(doc, questions, live = false) {
         grantsState = await drive.revokeGrant(grant.fingerprint);
         grantsFailed = false;
         record('Marked a grant revoked in your grants list. The agent keeps the key it was given.');
-        await inspect();
+        await inspect(true);
         alertUser('Marked revoked. The agent still holds the key it was given.');
       }, 'danger'), alt('Cancel', inspect)));
   }
@@ -1513,7 +1599,7 @@ export function mountVisit(doc, questions, live = false) {
   // the log, saved at once, not a new check: the value holds until the person changes it.
   async function known() {
     if (!granted) return connectDrive(known);
-    if (!rows.length) await refresh();
+    if (!historyReady) await refresh(); // read once; an account with no checks is not read again on each visit (B19)
     const now = folded().answers;
     if (!Object.keys(now).length) return start();
     // Every value each answer has had, oldest first, from checks and entries.
@@ -1533,7 +1619,7 @@ export function mountVisit(doc, questions, live = false) {
     show(1, live ? 'Signed in  /  Your data' : 'Your data', 'What we know about you',
       p('The latest value of each answer, from ' + rows.length + ' saved ' + (rows.length === 1 ? 'check' : 'checks') +
         ' and every change since, the last on ' + longDate(newest) + '. Change any one value: it is saved at once, and the others stay as they are.', 'lede'),
-      actions(btn('Start a new check', newCheck), alt('Open history', history)),
+      actions(btn('Add information', newCheck), alt('Open history', history)),
       groups.map(g => h('section', { class: 'known', 'aria-label': g.name },
         title(g.name),
         h('dl', { class: 'known-list' }, g.questions.map(q => [
@@ -1624,6 +1710,7 @@ export function mountVisit(doc, questions, live = false) {
     }
   }
   function setRows(all) {
+    storedView = null; // My data reads the sheet again: the checks were read again
     rows = byVisitDate(all.filter(r => !r.older));
     olderRows = byVisitDate(all.filter(r => r.older));
   }

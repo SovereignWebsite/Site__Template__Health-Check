@@ -6,7 +6,7 @@
 //      goes into the bar's version link and its GitHub address into the bar's GitHub link, then the strip is removed;
 //   2. shows the signed-in state. When this browser holds the Google visit's sealed sign-in, "Sign in with Google" becomes
 //      "Your Digital Me" and the Health check logo goes to Digital Me rather than the home page.
-//      On the home page the hero's Google action (a.home-account) follows suit.
+//      On the home page the hero's main button (a.home-account, Sign in with Google) and its next-step line follow suit.
 // Presence only: the sealed entry is never read, decrypted or sent; only the storage's key names are looked at. No
 // storage is written and nothing goes over the network.
 
@@ -75,13 +75,17 @@ export function mountFamilyBar(doc, stores = browserStores(doc.defaultView || gl
     // The home page's hero action (a.home-account and #home-stage, PR #22) follows the same state, so ?home and a page
     // restored from the back/forward cache never offer "Use Google" beside "Your Digital Me". The sign-in is G17's
     // persist 'device' entry, kept by this browser (not only this tab).
-    const action = doc.querySelector('a.home-account'), stage = doc.getElementById('home-stage');
+    // B15 (Dinis, 14 Dec 2026: the main button "should be the login"): signed out, the hero's main button is Sign in
+    // with Google, to the same google/ page as the bar's Sign in, and #home-next says what happens next.
+    const action = doc.querySelector('a.home-account'), stage = doc.getElementById('home-stage'), next = doc.getElementById('home-next');
     if (action) {
       action.href = signedIn ? digitalMe : google;
-      action.textContent = signedIn ? 'Open your Digital Me' : 'Use Google';
+      action.textContent = signedIn ? 'Open your Digital Me' : 'Sign in with Google';
     }
-    if (stage) stage.textContent = signedIn ? 'This browser is signed in. Open Digital Me to carry on. Examples stay separate.' :
-      'Examples stay in this tab. Choose Google to sign in and keep your checks in your Drive.';
+    if (stage) stage.textContent = signedIn ? 'This browser is signed in. Examples stay separate.' :
+      'Examples stay in this tab, with sample data.';
+    if (next) next.textContent = signedIn ? 'Your Digital Me opens with your checks, kept in your own Drive.' :
+      'Google asks you to choose your account, then your Digital Me opens with your checks, kept in your own Drive.';
     for (const a of logos) a.href = signedIn ? digitalMe : home;
     return signedIn;
   }

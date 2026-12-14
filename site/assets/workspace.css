@@ -33,6 +33,14 @@ body[data-mode] .mast { padding:.6rem 0; margin-bottom:.9rem; gap:.4rem 1rem; al
 .last-check .last-when .eyebrow { margin-bottom:.2rem; font-size:.72rem; color:#24605c }
 .last-check .actions { margin:0 }
 .me-slot + .home-dash { margin-top:1.5rem }
+/* Your history under Digital Me (B16): the last few checks, each on its own line. */
+.recent-history { margin:1.25rem 0; padding:.9rem 1rem; border:1px solid var(--line); border-radius:.9rem; background:#fbfdfc }
+.recent-history h3 { margin:0 0 .5rem }
+.recent-checks { margin:0 0 .5rem; padding:0; list-style:none; display:grid; gap:.45rem }
+.recent-checks li { line-height:1.45 }
+.recent-checks strong { color:var(--deep); font-variant-numeric:tabular-nums }
+.recent-ratings { display:block; color:var(--muted); font-size:.9rem }
+.recent-history .actions { margin:.4rem 0 0 }
 #screen .prior-answer { padding:.45rem .8rem; border-left:3px solid #318878; font-size:.87rem; margin:1.3rem 0 .25rem; color:#2b5854; background:#f2f7f5 }
 #screen .prior-answer + .q { margin-top:.5rem }
 .review-entry { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) auto auto; border-bottom:1px solid var(--line); gap:.75rem; padding:.65rem 0 }

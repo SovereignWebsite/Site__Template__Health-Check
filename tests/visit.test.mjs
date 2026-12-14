@@ -116,7 +116,7 @@ async function visit(t, live = false, origin = liveOrigin, search = '', { hold =
 
 test('Visit: a blank assessment cannot be saved or shared', async t => {
   const ui = await visit(t);
-  await ui.click('Start a new check');
+  await ui.click('Add information');
   await ui.click('Continue');
   assert.match(ui.status.textContent, /Please answer this question/);
   assert.ok(ui.status.textContent.includes(questions[0].text));
@@ -132,7 +132,7 @@ test('Visit: a blank assessment cannot be saved or shared', async t => {
 
 test('Visit: manually complete all sections, including zero and No', async t => {
   const ui = await visit(t);
-  await ui.click('Start a new check');
+  await ui.click('Add information');
   const groups = sections(questions);
   for (const [i, group] of groups.entries()) {
     const fields = ui.screen.controls().filter(e => e.tagName === 'INPUT');
@@ -336,6 +336,8 @@ function mockGoogle(t, { picture = null, id = null, sub = null } = {}) {
     // persist 'device') checks it with each token.
     // G17 checks the account at Google's OpenID userinfo address; the rehearsal answers at the OAuth one, the same answer.
     if (state.userinfo && /userinfo/.test(url)) await state.userinfo;
+    // `drive`: a promise every Drive app data request waits for first (a slow Drive while the person's data opens).
+    if (state.drive && /\/drive\/v3\/files/.test(url)) await state.drive;
     if (url === 'https://openidconnect.googleapis.com/v1/userinfo') url = 'https://www.googleapis.com/oauth2/v3/userinfo';
     if (url.endsWith('/oauth2/v3/userinfo')) {
       return sim.driveEnv.fetch(url, init).then(async res => res.ok ? Response.json({ ...(await res.json()), email_verified: true,
@@ -791,7 +793,7 @@ test('Dashboard: sign-in opens the person\'s data at once, with no second consen
   assert.match(ui.screen.textContent, /Your check-ups at a glance/);
   assert.match(ui.screen.textContent, /1 check/);
   assert.match(ui.screen.textContent, /Your Google Drive/);
-  for (const label of ['What we know about you', 'Start a new check', 'Open history', 'Share latest check']) assert.ok(ui.find(label), label);
+  for (const label of ['What we know about you', 'Add information', 'Open history', 'Share latest check']) assert.ok(ui.find(label), label);
   await ui.click('Share latest check');
   assert.match(ui.screen.textContent, /What can the reader see\?/);
 });
@@ -857,7 +859,7 @@ test('B14: each answer changed in a check is saved as an entry, and a saved chec
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
   const log = visitLogs.get(ui.doc);
-  await ui.click('Start a new check');
+  await ui.click('Add information');
   const first = sections(questions)[0].questions[0];
   ui.enter(String(first.min), 'number');
   assert.match(ui.screen.textContent, /Saving to your Google Drive…/);
@@ -895,7 +897,7 @@ test('Dashboard: the rehearsal draws its stats from the checks in this tab', asy
   assert.match(ui.screen.textContent, /2 checks/);
   assert.match(ui.screen.textContent, /This tab \(simulated\)/);
   assert.match(ui.screen.textContent, /since/);
-  await ui.click('Start a new check');
+  await ui.click('Add information');
   assert.match(ui.screen.textContent, /Section 1 of 5/);
 });
 
@@ -923,7 +925,7 @@ test('Rehearsal shortcuts take precedence over a loaded quick check, ordinary st
     assert.match((await open('#decisions', '', loaded)).textContent, /Decision history/);
   }
   assert.doesNotMatch((await open('#graph', '?digitalMe=0')).textContent, /Graph studio|Explore Digital Me/);
-  for (const [label, expected] of [['Start a new check', /All 18 questions/], ['Graph studio', /Connected rules/]]) {
+  for (const [label, expected] of [['Add information', /All 18 questions/], ['Graph studio', /Connected rules/]]) {
     const screen = await open('#unknown');
     const button = screen.controls().find(el => el.tagName === 'BUTTON' && el.textContent === label);
     await button.emit('click');
@@ -991,7 +993,7 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   await tap('Clear rating');
   assert.match(screen.textContent,/Right knee · Pain · Unrated/);
   rate(7);
-  await tap('Start a new check');
+  await tap('Add information');
   assert.match(panel.textContent,/Right knee: Pain 7 of 10/);
   assert.match(screen.textContent,/Quick check \(9 questions\)/);
   await tap('Back');
@@ -1004,7 +1006,7 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   assert.ok(controls().some(el=>/^Entry .*2 of 10$/.test(el.attributes.get('aria-label'))));
   rate(3);
   assert.match(screen.textContent,/4 points lower than 7\/10/);
-  await tap('Start check');
+  await tap('Add information');
   assert.match(panel.textContent,/Right knee: Pain 3 of 10/);
   assert.equal(noCalls.mock.callCount(),0);
 });
@@ -1042,7 +1044,7 @@ async function deskVisit(t) {
 test('Where it hurts: a rating before the first question carries into that check without a question', async t => {
   const ui=await deskVisit(t);
   await ui.rate(6);
-  await ui.tap('Start a new check');
+  await ui.tap('Add information');
   assert.ok(!ui.asked());
   assert.match(ui.screen.textContent,/Quick check/);
   assert.match(ui.panel.textContent,/Right knee: Pain 6 of 10/);
@@ -1051,7 +1053,7 @@ test('Where it hurts: a rating before the first question carries into that check
 test('Quick check retains the knee rating and explains why the mapped energy question was added', async t => {
   const ui = await deskVisit(t);
   await ui.rate(3);
-  await ui.tap('Start check');
+  await ui.tap('Add information');
   assert.match(ui.panel.textContent, /Reported · Right knee pain 3\/10/);
   assert.match(ui.panel.textContent, /Map · Right knee · Watch/);
   for (let i = 0; i < 6 && !ui.screen.textContent.includes('Where it hurts'); i++) {
@@ -1068,11 +1070,11 @@ test('Quick check retains the knee rating and explains why the mapped energy que
 
 test('R10-06 and R10-08: once the check starts the map asks for an answer, and the adaptive check-in sits below the questions', async t => {
   const ui=await deskVisit(t);
-  assert.match(ui.panel.textContent,/Start a check and watch it change as you answer\./);
-  await ui.tap('Start a new check');
+  assert.match(ui.panel.textContent,/Add information and watch it change as you answer\./);
+  await ui.tap('Add information');
   assert.match(ui.screen.textContent,/Quick check/);
   assert.match(ui.panel.textContent,/Answer a question to see it change\./);
-  assert.doesNotMatch(ui.panel.textContent,/Start a check/);
+  assert.doesNotMatch(ui.panel.textContent,/Add information and watch/);
   // R12-01: the summary states the fact; only the line below it asks for an answer.
   assert.match(ui.panel.textContent,/No answers yet/);
   assert.doesNotMatch(ui.panel.textContent,/colour it/);
@@ -1092,9 +1094,9 @@ test('R10-06 and R10-08: once the check starts the map asks for an answer, and t
 
 test('Where it hurts: an abandoned draft asks at New check; Keep keeps and Start fresh clears', async t => {
   const ui=await deskVisit(t);
-  await ui.tap('Start a new check');
+  await ui.tap('Add information');
   await ui.rate(7);
-  await ui.tap('Start a new check');
+  await ui.tap('Add information');
   assert.ok(ui.asked());
   assert.equal(ui.screen.controls().filter(el=>el.tagName==='BUTTON').map(el=>el.textContent).join('|'),'Keep|Start fresh');
   await ui.tap('Keep');
@@ -1108,19 +1110,19 @@ test('Where it hurts: an abandoned draft asks at New check; Keep keeps and Start
   await ui.tap('Start fresh');
   assert.equal(ui.status.textContent,'Started fresh: where it hurts is clear.');
   assert.doesNotMatch(ui.panel.textContent,/Right knee: Pain/);
-  await ui.tap('Start a new check');
+  await ui.tap('Add information');
   assert.ok(!ui.asked());
 });
 
 test('Where it hurts: nothing is asked after a verified save', async t => {
   const ui=await deskVisit(t);
-  await ui.tap('Start a new check');
+  await ui.tap('Add information');
   await ui.rate(5);
   await ui.tap('Fill with sample answers');
   await ui.tap('Save encrypted check');
   assert.match(ui.screen.textContent,/Your saved check/);
   await ui.rate(4);
-  await ui.tap('Start check');
+  await ui.tap('Add information');
   assert.ok(!ui.asked());
   assert.match(ui.panel.textContent,/Right knee: Pain 4 of 10/);
 });
@@ -1676,7 +1678,7 @@ test('HC57-2: the entry sheet the visit attaches can reopen and read former spre
   const sinks = [];
   log.attach = sink => { sinks.push(sink); return attach.call(log, sink); };
   await ui.click('Sign in with Google');
-  await ui.click('Start a new check');
+  await ui.click('Add information');
   const first = sections(questions)[0].questions[0];
   ui.enter(String(first.min), 'number');
   await log.flush(); await log.settle();
@@ -2098,4 +2100,58 @@ test('Checking your sign-in: a kept sign-in with no answer in 8 seconds gives th
   assert.ok(ui.find('Continue as before'));
   await ui.click('Continue as before');
   assert.match(ui.session.textContent, /Signed in/, 'the card still works');
+});
+
+// B19 (Dinis, 14 Dec 2026: "I just click on history and I got the pop-up ... I didn't go into history ... still on
+// review"): a page chosen while the data opens becomes the current page at once, with the loading on it, and opens there.
+test('B19: History chosen while the data is still opening is the current page at once, and opens when the data is there', async t => {
+  const google = mockGoogle(t);
+  const ui = await visit(t, true);
+  let release;
+  google.state.drive = new Promise(resolve => { release = resolve; });
+  const opening = ui.button('Sign in with Google').emit('click');
+  const current = () => ui.steps.children.find(b => b.attributes.get('aria-current') === 'step')?.children.at(-1);
+  for (let i = 0; i < 50 && !ui.steps.children.length; i++) await new Promise(resolve => setImmediate(resolve));
+  // (This test DOM has no .paper, so the first step is the Questionnaire rather than Digital Me.)
+  assert.match(current(), /^(Digital Me|Questionnaire)$/, 'the visit steps are there while the data opens, on the page being opened');
+  assert.match(ui.status.textContent, /Connecting to Google Drive|Waiting for/);
+  const history = ui.steps.children.find(b => b.children.at(-1) === 'History');
+  assert.ok(!ui.steps.inert, 'the steps can be used while the data opens');
+  history.emit('click');
+  assert.equal(current(), 'History', 'the chosen page is highlighted at once');
+  assert.match(ui.screen.textContent, /History/);
+  assert.doesNotMatch(ui.screen.textContent, /Your checks/);
+  release();
+  google.state.drive = null;
+  await opening;
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(current(), 'History');
+  assert.match(ui.screen.textContent, /Your checks/, 'History shows its content once the data is there');
+});
+
+test('B19: the data is read from Drive once after sign-in; moving between pages reads nothing again', async t => {
+  const google = mockGoogle(t);
+  const first = await visit(t, true);
+  await first.click('Sign in with Google');
+  await first.click('Fill with sample answers');
+  await first.click('Save encrypted check');
+  await first.click('End session');
+  await first.click('End and clear');
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  // My data reads the sheet as stored once, the first time it opens.
+  await ui.click('My data');
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  const reads = google.urls.length;
+  for (const page of ['Digital Me', 'Review', 'History', 'Sharing', 'My data', 'History', 'Digital Me', 'My data']) {
+    const button = ui.steps.children.find(b => b.children.at(-1) === page) || ui.steps.children.find(b => b.children.at(-1) === 'Questionnaire' && page === 'Digital Me');
+    if (!button) continue;
+    await button.emit('click');
+  }
+  await ui.click('History');
+  assert.match(ui.screen.textContent, /Your checks/);
+  assert.equal(google.urls.length, reads, 'no Drive or Sheets request on a page switch: ' + google.urls.slice(reads).join(', '));
+  // An explicit refresh reads again.
+  await ui.click('Refresh history');
+  assert.ok(google.urls.length > reads);
 });

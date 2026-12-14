@@ -49,7 +49,7 @@ function desk(saved = []) {
     body.undoing = true; pains = last.was; body.undoing = false; put(last.e.area, last.e.kind, null); last = null;
   } };
   const state = { area: 'right_knee', kind: 'pain', view: 'Front', samples: true };
-  const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Start check'), entries, undo });
+  const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Add information'), entries, undo });
   const button = name => root.all().find(e => e.tagName === 'button' &&
     (e.getAttribute('aria-label') === name || e.textContent === name));
   const story = () => root.all().find(e => e.getAttribute('class') === 'me-story');
@@ -238,15 +238,20 @@ test('Left and right (B5): a saved check from before the split, rated on "knees"
   assert.ok(root.all().some(e => e.getAttribute('class') === 'me-change' && /Last reported 5\/10 on/.test(e.textContent)));
 });
 
-test('T-16: the portrait shows all three symptoms independently, including zero, without combining sides',()=>{
+test('B17: one mark per area, no extra symptom marks above the rings (Dinis, 14 Dec 2026: "those dots above are weird")',()=>{
   const {root,button}=desk();
   for(const [kind,n] of [['Pain',7],['Stiffness',3],['Weakness',0]]){
     button(kind).click();button(n+' out of 10').click();
   }
-  const signals=id=>marks(root).find(m=>m.id===id).g.all().filter(e=>e.getAttribute('data-symptom'))
-    .map(e=>[e.getAttribute('data-symptom'),e.getAttribute('data-value')]);
-  assert.deepEqual(signals('right_knee'),[['pain','7'],['stiff','3'],['weak','0']]);
-  assert.deepEqual(signals('left_knee'),[]);
-  button('Back').click();
-  assert.equal(signals('right_knee').length,3);
+  const all=root.all();
+  assert.ok(!all.some(e=>e.getAttribute?.('data-symptom')),'no symptom marks above the rings');
+  assert.ok(!all.some(e=>/me-signals/.test(e.getAttribute?.('class')||'')),'no key line for the removed marks');
+  // The ring carries the chosen symptom's value: back to Pain, the right knee's ring is the 7's colour, and the left
+  // knee (never rated) has no ring.
+  button('Pain').click();
+  const right=marks(root).filter(m=>m.id==='right_knee');
+  assert.equal(right.length,1);
+  assert.ok(right[0].g.all().some(e=>e.tagName==='circle'&&e.getAttribute('opacity')==='0.34'));
+  const left=marks(root).find(m=>m.id==='left_knee');
+  assert.ok(!left.g.all().some(e=>e.getAttribute('opacity')==='0.34'));
 });

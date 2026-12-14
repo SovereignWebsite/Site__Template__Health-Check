@@ -126,5 +126,27 @@ test('the retained home hero reflects the browser sign-in on pageshow, without t
   assert.equal(hero.href,'https://site.test/google/');
   stores.local=storage(['g17.device.v1.example']);events.pageshow();
   assert.equal(hero.href,'https://site.test/digital-me/');assert.match(stage.textContent,/This browser is signed in/);
-  stores.local=storage([]);events.pageshow();assert.equal(hero.textContent,'Use Google');
+  stores.local=storage([]);events.pageshow();assert.equal(hero.textContent,'Sign in with Google');
+});
+
+test('B15: the home page main button is Sign in with Google, to the same google/ page as the bar, with the next step said',()=>{
+  const html=readFileSync(new URL('../site/index.html',import.meta.url),'utf8');
+  const actions=/<div class="actions">([\s\S]*?)<\/div>/.exec(html)[1];
+  const links=[...actions.matchAll(/<a([^>]*)>([^<]*)<\/a>/g)].map(m=>({attrs:m[1],text:m[2].trim()}));
+  assert.equal(links[0].text,'Sign in with Google','the first, main action signs in');
+  assert.match(links[0].attrs,/class="try-body home-account"/);
+  assert.match(links[0].attrs,/href="google\/"/);
+  assert.match(html,/<a class="google-login" href="google\/">Sign in with Google<\/a>/,'the family bar goes to the same page');
+  assert.deepEqual(links.slice(1).map(l=>l.text),['Try Digital Me','Choose an example'],'sample data is a secondary link');
+  assert.match(html,/id="home-next">Google asks you to choose your account, then your Digital Me opens/);
+  // Signed in, the same button and line follow the bar.
+  const hero={},stage={},next={};
+  const doc={baseURI:'https://site.test/?home',location:{href:'https://site.test/?home',search:'?home'},
+    querySelector:s=>s==='nav.family-bar'?{querySelector:()=>null}:s==='a.home-account'?hero:null,
+    defaultView:{addEventListener(){}},querySelectorAll:()=>[],getElementById:id=>({'home-stage':stage,'home-next':next})[id]};
+  mountFamilyBar(doc,{local:storage(['g17.device.v1.example'])});
+  assert.equal(hero.textContent,'Open your Digital Me');assert.equal(hero.href,'https://site.test/digital-me/');
+  assert.match(next.textContent,/^Your Digital Me opens/);
+  mountFamilyBar(doc,{local:storage([])});
+  assert.equal(hero.textContent,'Sign in with Google');assert.equal(hero.href,'https://site.test/google/');
 });

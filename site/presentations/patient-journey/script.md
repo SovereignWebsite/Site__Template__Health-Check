@@ -16,7 +16,7 @@ Imagine you have a few minutes before an appointment. What would you want to tel
 
 ### 2 · The patient answers a question · 12 sec
 
-The rehearsal opens on Digital Me. For this example, leave the figure blank and choose Start check. You’ll get eight quick questions, with the option to open all eighteen.
+The rehearsal opens on Digital Me. For this example, leave the figure blank and choose Add information. You’ll get eight quick questions, with the option to open all eighteen.
 
 ### 3 · Digital Me changes immediately · 13 sec
 

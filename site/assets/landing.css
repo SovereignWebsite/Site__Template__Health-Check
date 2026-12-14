@@ -84,6 +84,8 @@ a.google-login:hover { background:var(--deep) }
 .try-body { padding:.65rem 1.22rem; color:white; background:var(--sea); border-radius:.6rem; text-decoration:none; gap:1.25rem; border:1px solid transparent }
 .try-body span { font-size:1.35rem; line-height:1 }
 .try-body:hover { background:var(--deep) }
+.home-try { display:inline-flex; flex-wrap:wrap; gap:.3rem 1.25rem }
+.invitation .home-next { max-width:47ch; margin:0 0 .5rem; color:#37575a }
 .invitation .fine { max-width:47ch; font-size:.875rem }
 
 .walkthrough { width:100%; max-width:39rem; justify-self:end; padding:.36rem .9rem .75rem; border-radius:1.25rem; color:white; background:#102f38; box-shadow:0 .7rem 2.2rem -.9rem #09363152 }
