@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T00:15Z
+- ChatGPT T-8/T-10 review (PR #14 comment 7683169194): fixed now: the share picker and the doctor deck and article no longer promise "your history stays private" (earlier answers and where it hurts are included by default unless unticked); article footers' "the The" duplicate. Still to do (round 13 copy pass on decks and articles): "each answer updates the map, the colour may stay the same"; portrait gradient vs questionnaire bands; kinds depend on the area; visit opens on the portrait; base eight grows to nine with Knees, thirteen with Head; "finish all 18 and save before sharing" (until data points); the restricted report file vs the Digital Me link inside it (readable by anyone with a copy); earlier checks carry no pain trend yet (R9-02 decided: to build); banner "Use fictional answers. Rehearsal clears on reload. Google mode saves to your Drive."; label the dashboard as a view after saving.
+
 ## 2026-12-14T00:13Z (hourly wake)
 - B1 landed 75fd07e (G17 v0.9.0 persist tab, resume at load; worker, reviewed by me; cl-1.google.dev PASS). Charter line updated in AgileCell__Product__Health-Check d6ed6d3.
 - ChatGPT PRs landed: #14 narration scripts (1438683), #15 reported rating visible and last saved reading (7c61c78); both closed with links. Review and scan asked.

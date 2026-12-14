@@ -904,7 +904,7 @@ export function mountVisit(doc, questions, live = false) {
       if (field) { to.setAttribute('aria-invalid', 'true'); to.focus?.(); }
     };
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
-      p('Tick only the answers to include in a separate readable file. Your history stays private.', 'lede'),
+      p('Choose which questions to share, in a separate readable file. The preview also includes earlier answers to those questions and any entries for where it hurts from this check, by default. Untick either option there to leave it out.', 'lede'),
       p('Saved · ' + checkDate(current.savedAt)),
       field('Test doctor’s Google account email address', to),
       groups.map(g => box('section', title(g.name),
