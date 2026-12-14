@@ -5,7 +5,8 @@ import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
 import { driveClientId, liveOrigin } from '../site/js/visit-config.mjs';
 import { questions, installDeviceStorage, readJSON } from './helpers.mjs';
 import { SIGNED_IN_FLAG } from '../site/api/latest/device.mjs';
-import { mountVisit, visitLogs, visitQuestions } from '../site/js/visit.mjs';
+import { mountVisit, visitLogs, visitQuestions, TIMELINE_PAGES } from '../site/js/visit.mjs';
+import { safeText } from '../site/js/timeline-recorder.mjs';
 import { sections } from '../site/api/latest/questionnaire.mjs';
 import { GoogleStore } from '../site/api/latest/store.mjs';
 import { createDriveStore } from '../site/api/latest/drive-store.mjs';
@@ -55,7 +56,7 @@ class Element {
 }
 
 // hold: return at once, before the page has finished opening (mounted: its promise), to look at it while it waits.
-async function visit(t, live = false, origin = liveOrigin, search = '', { hold = false } = {}) {
+async function visit(t, live = false, origin = liveOrigin, search = '', { hold = false, mark } = {}) {
   if (!live) {
     const network = t.mock.method(globalThis, 'fetch', () => { throw Error('Unexpected network call'); });
     t.after(() => assert.equal(network.mock.callCount(), 0));
@@ -67,7 +68,7 @@ async function visit(t, live = false, origin = liveOrigin, search = '', { hold =
     createElementNS: (ns, tag) => new Element(tag), defaultView: win };
   // Entries still waiting for the pause are saved before the test ends, not into the next test's stand-in (B14).
   t.after(async () => { const log = visitLogs.get(document); if (log) { await log.flush(); await log.settle(); } });
-  const mounted = mountVisit(document, questions, live);
+  const mounted = mountVisit(document, questions, live, ...(mark ? [{ mark }] : []));
   if (!hold) await mounted;
   const controls = () => Object.values(boxes).flatMap(box => box.controls());
   const buttons = () => controls().filter(e => e.tagName === 'BUTTON');
@@ -2154,4 +2155,68 @@ test('B19: the data is read from Drive once after sign-in; moving between pages 
   // An explicit refresh reads again.
   await ui.click('Refresh history');
   assert.ok(google.urls.length > reads);
+});
+
+// The visit's own moments on the timeline (B20, admin/timeline/): recorded through the mark visit-page.mjs passes in.
+// Only fixed names; as detail only a count or one of the fixed page names, never an answer, rating, email or name.
+const MARK_NAMES = new Set(['sign-in done', 'sign-in resumed', 'silent sign-in done', 'drive connected', 'history read',
+  'ratings read', 'entries read', 'keys read', 'page drawn']);
+function recorder() {
+  const marks = [];
+  return { marks, mark: (name, detail) => { marks.push([name, detail]); }, names: () => marks.map(([name]) => name) };
+}
+function assertSafeMarks(marks) {
+  assert.ok(marks.length > 0);
+  for (const [name, detail] of marks) {
+    assert.ok(MARK_NAMES.has(name), 'a fixed mark name: ' + name);
+    assert.equal(safeText(name), name, 'the timeline keeps the name as given');
+    if (name === 'page drawn') assert.ok(TIMELINE_PAGES.includes(detail), 'a fixed page name: ' + detail);
+    else assert.ok(detail === undefined || (typeof detail === 'number' && Number.isFinite(detail)), name + ': a count or nothing');
+  }
+}
+
+test('timeline marks (B20): the live sign-in, save, History and My data record the visit\'s moments in order, and nothing personal', async t => {
+  const rec = recorder();
+  mockGoogle(t);
+  const ui = await visit(t, true, liveOrigin, '', { mark: rec.mark });
+  assert.deepEqual(rec.marks, [], 'nothing before sign-in');
+  await ui.click('Sign in with Google');
+  assert.deepEqual(rec.names(), ['sign-in done', 'drive connected', 'history read', 'entries read', 'keys read', 'page drawn']);
+  assert.deepEqual(rec.marks.find(([n]) => n === 'history read'), ['history read', 0]);
+  assert.deepEqual(rec.marks.at(-1), ['page drawn', 'digital-me']);
+  rec.marks.length = 0;
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  assert.deepEqual(rec.names(), ['page drawn', 'history read', 'ratings read', 'entries read', 'keys read', 'page drawn']);
+  assert.deepEqual(rec.marks.find(([n]) => n === 'history read'), ['history read', 1], 'the count of saved checks');
+  assert.deepEqual(rec.marks.map(([, d]) => d).filter(d => typeof d === 'string'), ['review', 'history']);
+  await ui.click('My data');
+  assert.deepEqual(rec.marks.at(-1), ['page drawn', 'my-data']);
+  assertSafeMarks(rec.marks);
+  const text = JSON.stringify(rec.marks);
+  assert.doesNotMatch(text, /@/, 'no email');
+  for (const q of questions) assert.ok(!text.includes(q.id), 'no question id: ' + q.id);
+});
+
+test('timeline marks (B20): a sign-in kept in this browser is marked as resumed, with no pop-up sign-in mark', async t => {
+  await keptSignIn(t);
+  const rec = recorder();
+  await visit(t, true, liveOrigin, '', { mark: rec.mark });
+  assert.equal(rec.names()[0], 'sign-in resumed');
+  assert.ok(!rec.names().includes('sign-in done'));
+  assert.ok(rec.names().includes('drive connected') && rec.names().includes('history read'));
+  assertSafeMarks(rec.marks);
+});
+
+test('timeline marks (B20): the rehearsal marks its pages, and a visit with no recorder or a failing one still opens', async t => {
+  const rec = recorder();
+  const ui = await visit(t, false, liveOrigin, '', { mark: rec.mark });
+  await ui.click('Add information');
+  await ui.click('Review');
+  assertSafeMarks(rec.marks);
+  assert.ok(rec.names().includes('page drawn'));
+  const broken = await visit(t, false, liveOrigin, '', { mark: () => { throw Error('timeline down'); } });
+  await broken.click('Add information');
+  await broken.click('Review');
+  assert.match(broken.screen.textContent, /To answer/);
 });

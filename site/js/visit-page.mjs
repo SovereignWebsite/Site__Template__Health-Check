@@ -48,7 +48,7 @@ try {
   stage('Reading the questions…', 'The questionnaire could not load.');
   const questions = await questionsLoad;
   stage('Opening the visit…', 'The visit could not start.');
-  await mountVisit(document, questions, live);
+  await mountVisit(document, questions, live, { mark }); // B20 timeline hook: the visit's own moments
   mark('visit opened'); // B20 timeline hook
 } catch {
   mark('visit failed to open'); // B20 timeline hook

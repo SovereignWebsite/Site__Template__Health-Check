@@ -51,7 +51,12 @@ export const visitLogs = new WeakMap();
 export const visitQuestions = new WeakMap();
 // The change log each window saves when it closes (one set of listeners per window, even when the visit mounts again).
 const unloadLogs = new WeakMap();
-export function mountVisit(doc, questions, live = false) {
+// The visit's moments for the timeline (B20, admin/timeline/): visit-page.mjs passes timeline-recorder.mjs's mark;
+// absent (the tests, another page), nothing is recorded. Only these names, and as detail only a count or one of
+// TIMELINE_PAGES: never an answer, a rating, an email or a name.
+export const TIMELINE_PAGES = ['digital-me', 'review', 'history', 'sharing', 'my-data', 'other'];
+export function mountVisit(doc, questions, live = false, { mark = () => {} } = {}) {
+  const moment = (name, detail) => { try { mark(name, detail); } catch { /* the timeline never stops the visit */ } };
   const screen = doc.getElementById('screen');
   const steps = doc.getElementById('steps');
   const session = doc.getElementById('session');
@@ -469,6 +474,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   function show(tab, kicker, heading, ...content) {
     pages.show(tab, PAGE_NAMES[tab]);
+    moment('page drawn', TIMELINE_PAGES[tab] ?? 'other');
     opening = null;
     shownTab = tab;
     // The inspector and the reader's copy need the entire page, with no live draft beside them.
@@ -1142,6 +1148,7 @@ export function mountVisit(doc, questions, live = false) {
         const back = await resumeWithin(() => kept.resume(), { seconds: RESUME_SECONDS });
         if (back && drive === kept) {
           owner = back;
+          moment('sign-in resumed');
           rememberSignIn();
           record('Signed in again from this browser, without a pop-up.');
           if (!drive.driveGranted) return start();
@@ -1153,6 +1160,7 @@ export function mountVisit(doc, questions, live = false) {
           drive = liveDrive();
           stage('Checking your Google account…', 'Choose an account if Google asks. If you skip the prompt, you can sign in here.');
           owner = await drive.autoSignIn();
+          moment('silent sign-in done');
         } catch {
           clearVisit();
           return;
@@ -1176,6 +1184,7 @@ export function mountVisit(doc, questions, live = false) {
     stage('Waiting for Google…', 'Continue in the Google window or close it to cancel.');
     try {
       owner = await drive.signIn();
+      moment('sign-in done');
     } catch (error) {
       clearVisit();
       if (error?.code === 'drive_declined') driveDeclined(); else login(error?.code === 'popup_blocked');
@@ -1504,6 +1513,7 @@ export function mountVisit(doc, questions, live = false) {
         config: { ...getConfig(), agentAccess: true } });
       owner = await drive.signIn();
       ({ exists } = await drive.grantDrive());
+      moment('drive connected');
       granted = true;
       record('Started an in-memory rehearsal. No connection to Google.');
       return next();
@@ -1517,6 +1527,7 @@ export function mountVisit(doc, questions, live = false) {
       if (error?.code === 'popup_blocked') error.retry = () => connectDrive(next);
       throw error;
     }
+    moment('drive connected');
     granted = true;
     record(exists ? 'Connected Drive. Found your saved checks.' : 'Connected Drive. No saved checks yet.');
     return next();
@@ -1665,9 +1676,11 @@ export function mountVisit(doc, questions, live = false) {
     lockRows();
     if (live) stage('Opening saved checks…', 'Reading and decrypting your answers in this tab.', 1);
     setRows(await drive.history());
+    moment('history read', rows.length + olderRows.length);
     record('Read ' + rows.length + ' saved checks for this account.' + (olderRows.length ? ' ' + olderRows.length + ' older checks are locked (older format).' : ''));
     if (live && rows.length && drive.pains) stage('Loading body map entries…', 'Matching past ratings to saved checks.', 2);
     savedPains = rows.length && drive.pains ? await drive.pains() : {};
+    if (rows.length && drive.pains) moment('ratings read');
     historyReady = true;
     await loadQuestions();
     await loadEntries();
@@ -1677,7 +1690,7 @@ export function mountVisit(doc, questions, live = false) {
   // only read. A failure does not stop the checks from opening: My data says so. force: read again (My data).
   async function loadKeys(force = false) {
     if (!drive?.keys || (!force && keysState?.person && keysState.device)) return;
-    try { keysState = await drive.keys(); keysFailed = false; }
+    try { keysState = await drive.keys(); keysFailed = false; moment('keys read'); }
     catch { keysFailed = true; }
     // With agent access off too (review HC68-1): the drive store then only looks for an existing grants file.
     if (!force || !drive.grants) return;
@@ -1702,6 +1715,7 @@ export function mountVisit(doc, questions, live = false) {
     if (live) stage('Loading your change log…', 'Reading and decrypting every saved change in this tab.', 3);
     try {
       await entryLog.load();
+      moment('entries read', entryLog.list().length);
       entriesFailed = false;
       entriesLoaded = true;
     } catch {
