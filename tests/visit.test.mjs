@@ -57,7 +57,8 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
   const boxes = Object.fromEntries(['screen', 'steps', 'session', 'status'].map(id => [id, new Element('div')]));
   // The window: only the listeners the visit adds (pagehide, beforeunload), so a test can close the tab.
   const win = { handlers: {}, addEventListener(type, fn) { this.handlers[type] = fn; } };
-  const document = { location: { origin, search }, getElementById: id => boxes[id], createElement: tag => new Element(tag), defaultView: win };
+  const document = { location: { origin, search }, getElementById: id => boxes[id], createElement: tag => new Element(tag),
+    createElementNS: (ns, tag) => new Element(tag), defaultView: win };
   // Entries still waiting for the pause are saved before the test ends, not into the next test's stand-in (B14).
   t.after(async () => { const log = visitLogs.get(document); if (log) { await log.flush(); await log.settle(); } });
   await mountVisit(document, questions, live);
@@ -1715,4 +1716,55 @@ test('B10 Your questions in the rehearsal: hide, change and add, kept in this ta
   await ui.click('History');
   assert.match(ui.screen.textContent, /How many flights of stairs did you climb today\?/);
   assert.match(ui.screen.textContent, /set to 7 flights/);
+});
+
+// Plan item B6, phase 1: give an agent access, in the rehearsal, with a fictional Example agent made in the page.
+test('My data: give an Example agent access, check its fingerprint, see the grant as text and QR, mark it revoked', async t => {
+  const ui = await visit(t);
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await ui.click('My data');
+  assert.match(ui.screen.textContent, /Give an agent access/);
+  assert.match(ui.screen.textContent, /It is off until you do/);
+  assert.match(ui.screen.textContent, /No agent has been given access/);
+  await ui.click('Give an agent access');
+  assert.match(ui.screen.textContent, /cannot scan a QR code here, so paste/, 'no BarcodeDetector: paste only');
+  const area = () => ui.screen.controls().find(e => e.tagName === 'TEXTAREA');
+  await ui.click('Check this key');
+  assert.match(ui.status.textContent, /not an agent key/);
+  await ui.click('Example agent');
+  assert.match(area().value, /^hcak1\./);
+  assert.match(ui.status.textContent, /fictional example agent/);
+  const { parseAgentKey, openGrant, verifyGrant } = await import('../site/api/latest/agent-grants.mjs');
+  const agent = await parseAgentKey(area().value);
+  await ui.click('Check this key');
+  assert.match(ui.screen.textContent, /Check the agent/);
+  assert.match(ui.screen.textContent, /Example agent: a fictional key/);
+  assert.ok(ui.screen.textContent.includes(agent.fingerprint.match(/.{4}/g).join(' ')), 'the full fingerprint in groups of four');
+  assert.ok(ui.screen.textContent.includes('This gives that agent the key to all your health data in this site. Anything it decrypts is sent to that agent\'s provider (for example Anthropic or OpenAI).'));
+  assert.match(ui.screen.textContent, /only a key rotation \(coming later\) shuts it out/);
+  await ui.click('Give access');
+  assert.match(ui.status.textContent, /Tick the box to confirm/);
+  ui.tick(ui.checks()[0]);
+  await ui.click('Give access');
+  assert.match(ui.screen.textContent, /Hand this grant to Example agent/);
+  const grant = JSON.parse(area().value);
+  assert.equal(grant.kind, 'health-check-grant');
+  assert.equal(grant.to, agent.fingerprint);
+  assert.match(ui.screen.textContent, /the example agent opened the grant with its own private key/);
+  const svg = ui.screen.controls().find(e => e.tagName === 'SVG');
+  assert.ok(svg, 'a QR code');
+  assert.match(svg.attributes.get('aria-label'), /QR code of the grant for Example agent/);
+  assert.ok(ui.find('Copy the grant'));
+  await ui.click('Back to My data');
+  assert.match(ui.screen.textContent, /Example agent/);
+  assert.match(ui.screen.textContent, /given /);
+  await ui.click('Mark revoked');
+  assert.match(ui.screen.textContent, /does NOT take back the key/);
+  ui.tick(ui.checks()[0]);
+  await ui.click('Mark revoked');
+  assert.match(ui.screen.textContent, /marked revoked/);
+  assert.match(ui.status.textContent, /still holds the key/);
+  assert.ok(!ui.find('Mark revoked'));
+  assert.ok(openGrant && verifyGrant);
 });

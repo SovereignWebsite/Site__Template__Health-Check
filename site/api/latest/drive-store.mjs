@@ -12,6 +12,7 @@ import { validateAnswers } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
 import { savePains, listPains } from './pain-store.mjs';
 import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
+import { parseAgentKey, grantTo, grantEntry, checkGrants, trustedGrants, grantsRevision, withRevocations, mergeGrants, signGrants } from './agent-grants.mjs';
 import { deviceKey, forgetDeviceKey, defaultDeviceStore, checkDevices, mergeDevices, deviceEntry, deviceLabel, signDevices, trustedDevices, devicesRevision, withRemovals, cleanSeen, mergeSeen } from './device-key.mjs';
 
 export { DriveStoreError };
@@ -203,8 +204,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         const base = trusted ? list : await lastTrusted(person, seen);
         // Marks this browser has seen stay (review HC65-1), and the revision is one more than any it has seen.
         const revision = Math.max(seen.revision, spec.revision(base)) + 1;
+        const add = fn(base);
         let next;
-        try { next = await spec.sign(spec.marked(spec.merge(spec.marked(base, seen.removed), fn(base)), seen.removed), person.ecdsa.privateKey, revision); }
+        try { next = await spec.sign(spec.marked(spec.merge(spec.marked(base, seen.removed), add), seen.removed), person.ecdsa.privateKey, revision); }
         catch { invalidRecord(); }
         if (trusted && JSON.stringify(next[spec.field]) === JSON.stringify(list[spec.field])) return list;
         try { await spec.write(next, { expect: version }); }
@@ -223,6 +225,20 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     read: options => store.readDevices(options), write: (doc, options) => store.writeDevices(doc, options),
     check: checkDevices, verify: trustedDevices, revision: devicesRevision, marked: withRemovals, merge: mergeDevices, sign: signDevices,
   });
+  // The grants list (B6, agent-grants.mjs): the same code, its own note in the 'seen' record ("grants:" and the person's
+  // ECDSA fingerprint), revocations permanent as device removals are.
+  const grantList = signedList({
+    name: 'grants list', seenKey: person => `grants:${person.ecdsa.fingerprint}`, field: 'grants', mark: 'revoked',
+    read: options => store.readGrants(options), write: (doc, options) => store.writeGrants(doc, options),
+    check: checkGrants, verify: trustedGrants, revision: grantsRevision, marked: withRevocations, merge: mergeGrants, sign: signGrants,
+  });
+  // The grants list as shown: a trusted list with every revocation this browser has seen; an untrusted one as it is.
+  async function grantsNow(person) {
+    if (!person) return { grants: [], trusted: false, stale: false, unknown: false };
+    const { list, trusted, stale, unknown, seen } = await grantList.readNow(person);
+    const shown = trusted ? withRevocations(list, seen.removed) : list;
+    return { grants: shown?.grants || [], trusted: Boolean(list && trusted), stale: Boolean(list && stale), unknown };
+  }
   const seenFor = deviceList.seenFor;
   const readDevicesNow = deviceList.readNow;
   const changeDevices = deviceList.change;
@@ -581,6 +597,62 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     keys: (options = {}) => exclusive(async () => {
       requireAccess();
       return keysNow(options?.create !== false);
+    }),
+    // Agent access (B6, agent-grants.mjs). grants() -> { waiting, person (the ECDSA fingerprint that signs grants),
+    // grants: [{ fingerprint, publicJwk, name, granted, revoked? }], trusted, stale, unknown }: the list as kept in app
+    // data, signed with the person's key and checked as the device list is (an untrusted list is for showing only).
+    grants: () => exclusive(async () => {
+      requireAccess();
+      await store.refreshSpreadsheet();
+      const key = store.hasSheet ? await store.loadDataKey() : null;
+      const person = await openedPerson(key);
+      if (!person) return { waiting: true, person: null, grants: [], trusted: false, stale: false, unknown: false };
+      return { waiting: false, person: person.ecdsa.fingerprint, ...await grantsNow(person) };
+    }),
+    // Give an agent the data key: agentKey is the text the agent showed (JSON or compact, agent-grants.mjs parseAgentKey).
+    // The data key's 32 bytes are wrapped to the agent's key and the grant signed with the person's ECDSA key; the
+    // agent is added to the signed grants list, read back, and only then is the grant returned, so a grant the person is
+    // shown is always listed. A key once revoked is refused (code 'revoked': the agent must make a new key); with no
+    // data key yet, code 'waiting'. -> { grant, text, agent: { name, fingerprint } }. The data key's bytes never leave
+    // here except inside the wrap.
+    grantAgent: (agentKey) => exclusive(async () => {
+      requireAccess();
+      let agent;
+      try { agent = await parseAgentKey(agentKey); }
+      catch { fail('agent_key', 'This is not an agent key this site can read. Copy the whole key text the agent shows, or scan its QR code again.'); }
+      await store.refreshSpreadsheet();
+      const key = store.hasSheet ? await store.loadDataKey() : null;
+      if (!key) fail('waiting', 'Save a check first: your data key is made with your first save.');
+      await keysNow(true);
+      const person = await openedPerson(key);
+      if (!person) invalidRecord();
+      const { list, trusted, unknown, seen } = await grantList.readNow(person);
+      if (unknown) fail('seen_unknown', 'This browser could not read what it has seen of your grants list, so it will not change it now. Reload the page and try again.');
+      if (seen.removed[agent.fingerprint] || (trusted && list.grants.some(g => g.fingerprint === agent.fingerprint && g.revoked))) {
+        fail('revoked', 'You revoked this agent key before. Ask the agent to make a new key.');
+      }
+      const bytes = await store.loadDataKeyBytes();
+      if (!bytes) invalidRecord();
+      let made;
+      try { made = await grantTo(agent, bytes, { personKeys: person }); }
+      finally { bytes.fill(0); }
+      await grantList.change(() => ({ grants: [grantEntry(agent, made.grant.granted)] }), person);
+      return { ...made, agent: { name: agent.name, fingerprint: agent.fingerprint } };
+    }),
+    // Mark a grant revoked in the signed list (permanent). It does NOT take back the key already given: only a data key
+    // rotation (later) does. -> the list as shown after it.
+    revokeGrant: (fingerprint) => exclusive(async () => {
+      requireAccess();
+      await store.refreshSpreadsheet();
+      const person = await openedPerson(store.hasSheet ? await store.loadDataKey() : null);
+      if (!person) fail('waiting', 'No grants yet.');
+      const at = new Date().toISOString();
+      await grantList.change((base) => {
+        const entry = base?.grants.find(g => g.fingerprint === fingerprint);
+        if (!entry) fail('unknown_grant', 'Choose a grant from your list.');
+        return { grants: [{ ...entry, revoked: entry.revoked ?? at }] };
+      }, person);
+      return { waiting: false, person: person.ecdsa.fingerprint, ...await grantsNow(person) };
     }),
     // Forget this device: mark its key removed in the signed device list, then, once a read-back shows the mark, delete
     // it from this browser; the removal stays pending until a later read shows it (review HC64-3). No new device key

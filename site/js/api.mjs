@@ -9,6 +9,7 @@
 // (site-config.mjs lists every key and refuses a bad value or an unknown key).
 export * from '../api/latest/site-config.mjs';
 export * from '../api/latest/site-origin.mjs';
+export * from '../api/latest/agent-grants.mjs';
 export * from '../api/latest/body-score.mjs';
 export * from '../api/latest/crypto.mjs';
 export * from '../api/latest/device.mjs';
@@ -21,6 +22,7 @@ export * from '../api/latest/import-csv.mjs';
 export * from '../api/latest/measures.mjs';
 export * from '../api/latest/person-keys.mjs';
 export * from '../api/latest/question-overrides.mjs';
+export * from '../api/latest/qr.mjs';
 export * from '../api/latest/questionnaire.mjs';
 export * from '../api/latest/rehearsal.mjs';
 export * from '../api/latest/results.mjs';

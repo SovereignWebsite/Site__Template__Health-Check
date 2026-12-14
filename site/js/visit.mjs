@@ -28,6 +28,8 @@ import { loadingCard } from './visit-loading.mjs';
 import { createQuestionOverrides, memoryOverrides, overridesWords } from './api.mjs';
 import { questionsPanel } from './question-editor.mjs';
 import { memoryDeviceStore, showFingerprint } from './api.mjs';
+import { parseAgentKey, createAgentKey, openGrant } from './api.mjs';
+import { qrFigure, fullFingerprint, canScan, scanQr } from './agent-access.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
 // check (api.mjs never imports G17 statically).
 const { createDriveStore } = await loadDriveStore();
@@ -119,6 +121,10 @@ export function mountVisit(doc, questions, live = false) {
   own.onChange(applyQuestions);
   let questionsFailed = false;
   let keysState = null, keysFailed = false;
+  // Agent access (B6): the grants list as last read, and the example agents made in this tab (rehearsal only), by
+  // fingerprint, with their private keys, so the page can show the example agent opening its grant.
+  let grantsState = null, grantsFailed = false;
+  const exampleAgents = new Map();
   visitLogs.set(doc, entryLog);
   // Closing the tab (review HC54-2): a change still waiting for the pause, or in an append in flight, would be lost. The
   // log is saved at once when the page is hidden or closed, and while anything is waiting the browser asks before leaving.
@@ -469,6 +475,9 @@ export function mountVisit(doc, questions, live = false) {
     rows = olderRows = [];
     keysState = null;
     keysFailed = false;
+    grantsState = null;
+    grantsFailed = false;
+    exampleAgents.clear();
     selected.clear();
     shares = [];
     events.length = 0;
@@ -1122,6 +1131,7 @@ export function mountVisit(doc, questions, live = false) {
         questionsFailed && p('Your saved questions could not be read just now, so the template\'s questions are in use. Refresh stored data to try again.', 'warning'),
         actions(alt('Change your questions', yourQuestions))),
       keysSection(),
+      agentsSection(),
       ...sheetActions(snapshot),
       importer(),
       // Delete one check, or several (Dinis, 14 Dec 2026), never everything at once; and why the change log has no delete.
@@ -1139,7 +1149,7 @@ export function mountVisit(doc, questions, live = false) {
     const devices = k?.devices || [];
     return h('section', { class: 'data-keys', 'aria-labelledby': 'data-keys' },
       h('h3', { id: 'data-keys' }, 'Your keys'),
-      p('Two key pairs are yours and one belongs to this browser. They are for what comes next: letting you hand your data to an agent or another app you choose, and proving which device wrote what. Nothing is shared with them yet.'),
+      p('Two key pairs are yours and one belongs to this browser. They let you hand your data to an agent you choose (below), and later will prove which device wrote what. Nothing is shared unless you give an agent access.'),
       p(live ? 'Your own keys are kept in your Google Drive\'s app data for this site, their secret halves encrypted with your data key. This device\'s key is kept in this browser, and its secret half can never be read out, not even by this site. Compare the short codes below to tell keys apart.' :
         'In the rehearsal these keys stay in this tab\'s memory and are gone when you reload.', 'hint'),
       keysFailed && p('Your keys could not be read just now. Refresh stored data to try again.', 'warning'),
@@ -1172,6 +1182,126 @@ export function mountVisit(doc, questions, live = false) {
         record('Forgot this device: its key was deleted from this browser and marked forgotten in your device list.');
         await inspect();
         alertUser('This device was forgotten. Its key is deleted from this browser.');
+      }, 'danger'), alt('Cancel', inspect)));
+  }
+  // Give an agent access (B6, decided by the owner on 13 Dec 2026): the person pastes or scans the agent's key, checks
+  // its fingerprint against what the agent shows, reads what it means, ticks to confirm, and gets the grant as text and
+  // a QR code for the agent. One key for all data for now. Marking a grant revoked does not take back the key.
+  const AGENT_WARNING = 'This gives that agent the key to all your health data in this site. Anything it decrypts is sent to that agent\'s provider (for example Anthropic or OpenAI). You cannot take a key back once given; marking it revoked stops this site listing it, and only a key rotation (coming later) shuts it out.';
+  function agentsSection() {
+    const g = grantsState;
+    const list = g?.grants || [];
+    return h('section', { class: 'data-agents', 'aria-labelledby': 'data-agents' },
+      h('h3', { id: 'data-agents' }, 'Give an agent access'),
+      p('An AI agent you use (such as Claude or ChatGPT, with access to your Google Drive) can read your encrypted data only if you give it your data key. It is off until you do. The agent shows you its key; you check it here and hand it a grant that only that agent can open.'),
+      !live && p('In the rehearsal everything stays in this tab: use Example agent to try it with a fictional agent.', 'hint'),
+      grantsFailed && p('Your grants list could not be read just now. Refresh stored data to try again.', 'warning'),
+      g?.waiting && p('Agent access is possible after your first save, once your data key exists.'),
+      g?.unknown && list.length > 0 && p('This browser could not read what it has seen of your grants list before, so it cannot tell whether this list is current. It is shown only for you to look at.', 'warning'),
+      g?.stale && p('This grants list is signed with your key but is older than one this browser has already seen, so someone may have put an old copy back. It is shown only for you to look at; it is not used for anything.', 'warning'),
+      g && !g.trusted && !g.stale && !g.unknown && list.length > 0 && p('This grants list is not signed with your key, so it may have been changed by someone else. It is shown only for you to look at.', 'warning'),
+      list.length > 0 && h('ul', { class: 'device-list grant-list' }, list.map(x => h('li', {},
+        h('strong', {}, x.name), ' ', h('code', { class: 'fingerprint' }, showFingerprint(x.fingerprint)), ' ',
+        h('span', {}, 'given ' + checkDate(x.granted) + (x.revoked ? '; marked revoked ' + checkDate(x.revoked) : '')),
+        !x.revoked && g.trusted && ' ', !x.revoked && g.trusted && quiet('Mark revoked', () => confirmRevoke(x))))),
+      g && !g.waiting && list.length === 0 && p('No agent has been given access.'),
+      actions(g && !g.waiting && alt('Give an agent access', () => agentStart())),
+      p('Marking a grant revoked stops this site listing it as current. It does not take back a key already given: only rotating your data key does, and that comes later.', 'hint'));
+  }
+  async function agentStart(text = '') {
+    const area = h('textarea', { id: 'agent-key', rows: 4, spellcheck: 'false', autocomplete: 'off', class: 'agent-key-text' });
+    area.value = text;
+    const video = h('video', { class: 'agent-scan', muted: true, playsinline: true, hidden: true, 'aria-label': 'Camera view for scanning the agent\'s QR code' });
+    let scanning = null;
+    const stopScan = () => { scanning?.stop(); scanning = null; video.hidden = true; };
+    const scanButton = canScan(doc.defaultView) && h('button', { type: 'button', class: 'secondary', onclick: async () => {
+      if (scanning) return stopScan();
+      video.hidden = false;
+      scanning = scanQr(doc.defaultView, video);
+      const found = await scanning.done;
+      video.hidden = true;
+      scanning = null;
+      if (found) { area.value = found; alertUser('Read the agent\'s key from its QR code. Check it below.'); }
+      else alertUser('No QR code was read. Paste the key text instead.');
+    } }, 'Scan the agent\'s QR code');
+    show(4, 'My data  /  Give an agent access', 'Paste the agent\'s key',
+      p('Ask the agent to make a key for this session and show it as text or a QR code (docs/agent-access.md in this site\'s source tells an agent how). Paste the whole text here' + (scanButton ? ', or scan its QR code.' : '.'), 'lede'),
+      h('label', { class: 'field', for: 'agent-key' }, 'The agent\'s key'),
+      area,
+      scanButton || p('This browser cannot scan a QR code here, so paste the key text.', 'hint'),
+      video,
+      !live && actions(alt('Example agent', async () => {
+        const made = await createAgentKey('Example agent');
+        exampleAgents.set(made.fingerprint, made);
+        area.value = made.text;
+        record('Made a fictional example agent key in this tab.');
+        alertUser('A fictional example agent key was made in this tab. It is not a real agent.');
+      })),
+      actions(btn('Check this key', () => { stopScan(); return agentCheck(area.value); }), alt('Cancel', () => { stopScan(); return inspect(); })));
+  }
+  async function agentCheck(text) {
+    let agent;
+    try { agent = await parseAgentKey(text); }
+    catch { return alertUser('This is not an agent key this site can read. Copy the whole key text the agent shows, or scan its QR code again.'); }
+    const confirm = input('checkbox');
+    const example = exampleAgents.has(agent.fingerprint);
+    show(4, 'My data  /  Give an agent access', 'Check the agent',
+      example && p('Example agent: a fictional key made in this tab, for the rehearsal only.', 'note'),
+      h('dl', { class: 'key-list' },
+        h('dt', {}, 'Name the agent gave'), h('dd', {}, agent.name),
+        h('dt', {}, 'Its key\'s fingerprint'), h('dd', {}, h('code', { class: 'fingerprint agent-fingerprint' }, fullFingerprint(agent.fingerprint)))),
+      p('Compare these groups with the fingerprint the agent shows. If any group differs, stop: this is not that agent\'s key.', 'lede'),
+      h('div', { class: 'agent-warning', role: 'note' }, h('strong', {}, 'Before you continue'), p(AGENT_WARNING)),
+      p('Google\'s rules for this site\'s access to your Drive still apply to this site; once the agent holds your key, what it does with your data is between you and that agent\'s provider.', 'hint'),
+      tick(confirm, 'I have checked the fingerprint and I want to give this agent the key to all my health data here.'),
+      actions(btn('Give access', async () => {
+        if (!confirm.checked) return alertUser('Tick the box to confirm first.');
+        confirm.checked = false;
+        const made = await drive.grantAgent(text);
+        record('Gave an agent access: the data key wrapped to its key, signed with your key, and listed.');
+        try { grantsState = await drive.grants(); grantsFailed = false; } catch { grantsFailed = true; }
+        return agentGranted(made);
+      }, 'danger'), alt('Cancel', inspect)));
+  }
+  async function agentGranted({ text, agent }) {
+    const area = h('textarea', { id: 'agent-grant', rows: 6, readonly: true, spellcheck: 'false', class: 'agent-key-text' });
+    area.value = text;
+    let figure = null;
+    try { figure = qrFigure(doc, text, 'QR code of the grant for ' + agent.name); } catch { figure = null; }
+    const example = exampleAgents.get(agent.fingerprint);
+    let opened = null;
+    if (example) {
+      try { opened = (await openGrant(text, example.privateJwk)).length; } catch { opened = 0; }
+    }
+    show(4, 'My data  /  Give an agent access', 'Hand this grant to ' + agent.name,
+      p('Give the agent this text, or let it scan the QR code. Only the agent with fingerprint ' + showFingerprint(agent.fingerprint) + ' can open it. It is listed in your grants.', 'lede'),
+      h('label', { class: 'field', for: 'agent-grant' }, 'The grant'),
+      area,
+      actions(h('button', { type: 'button', class: 'secondary', onclick: async () => {
+        try { await doc.defaultView.navigator.clipboard.writeText(text); alertUser('Copied the grant.'); }
+        catch { area.select(); alertUser('Select the text and copy it.'); }
+      } }, 'Copy the grant')),
+      figure ? h('figure', { class: 'agent-qr-box' }, figure.svg, h('figcaption', {}, 'The same grant as a QR code (version ' + figure.version + ').')) :
+        p('This grant is too long for a QR code: use the text.', 'hint'),
+      example && p(opened === 32 ? 'In this tab, the example agent opened the grant with its own private key: it now holds this rehearsal\'s 32-byte data key and could read every encrypted cell.' :
+        'The example agent could not open the grant.', 'note'),
+      p(AGENT_WARNING, 'hint'),
+      actions(btn('Back to My data', inspect)));
+  }
+  async function confirmRevoke(grant) {
+    const confirm = input('checkbox');
+    show(4, 'My data  /  Give an agent access', 'Mark ' + grant.name + ' revoked?',
+      p('This marks the grant revoked in your signed grants list, for good: this site will never give that agent key access again. It does NOT take back the key the agent already has. Anything it saved or can still read stays open to it until your data key is rotated, which comes later.', 'lede'),
+      p(h('span', {}, 'Agent key: '), h('code', { class: 'fingerprint' }, showFingerprint(grant.fingerprint))),
+      tick(confirm, 'I understand the agent keeps the key it was given.'),
+      actions(btn('Mark revoked', async () => {
+        if (!confirm.checked) return alertUser('Tick the box to confirm first.');
+        confirm.checked = false;
+        grantsState = await drive.revokeGrant(grant.fingerprint);
+        grantsFailed = false;
+        record('Marked a grant revoked in your grants list. The agent keeps the key it was given.');
+        await inspect();
+        alertUser('Marked revoked. The agent still holds the key it was given.');
       }, 'danger'), alt('Cancel', inspect)));
   }
   // Your questions (B10): hide, change or add questions. Each change applies at once and is saved after a short pause.
@@ -1366,6 +1496,9 @@ export function mountVisit(doc, questions, live = false) {
     if (!drive?.keys || (!force && keysState?.person && keysState.device)) return;
     try { keysState = await drive.keys(); keysFailed = false; }
     catch { keysFailed = true; }
+    if (!force || !drive.grants) return;
+    try { grantsState = await drive.grants(); grantsFailed = false; }
+    catch { grantsFailed = true; }
   }
   // The person's own questions (B10), read before the change log so the entries that answer them are read as valid.
   // A file that cannot be read does not stop the checks from opening: the template's questions are used, and My data

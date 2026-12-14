@@ -1009,3 +1009,12 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .device-list { list-style: none; margin: 0; padding: 0 }
 .device-list li { padding: .45rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
 @media (max-width: 36rem) { .key-list { grid-template-columns: minmax(0, 1fr) } }
+/* Give an agent access (B6), in My data. */
+.agent-key-text { width: 100%; box-sizing: border-box; font: .85rem/1.4 ui-monospace, monospace; overflow-wrap: anywhere }
+.agent-fingerprint { font-size: 1.05rem; letter-spacing: .02em; word-spacing: .3em }
+.agent-warning { border: 2px solid var(--line); border-left: .5rem solid var(--danger); padding: .7rem 1rem; margin: 1rem 0; border-radius: .4rem }
+.agent-warning p { margin: .35rem 0 0 }
+.agent-qr-box { margin: 1rem 0; max-width: 22rem }
+.agent-qr { display: block; width: 100%; height: auto; background: #fff }
+.agent-scan { display: block; width: 100%; max-width: 22rem; margin: .6rem 0 }
+.agent-scan[hidden] { display: none }

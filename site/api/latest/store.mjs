@@ -15,6 +15,7 @@
 //   loadKey()           -> blob or null
 //   GoogleStore only, for the Google visit (no passphrase): loadDataKey() -> non-extractable key or null,
 //   saveDataKey(record) writes the data key record once, retireWrappedKey() removes the older wrapped key after migration
+//   loadDataKeyBytes() -> the data key's 32 bytes, only for a grant to an agent (B6); readGrants / writeGrants (B6)
 //   openSheet(name, questions, { title })  a further encrypted spreadsheet beside the answers, under the same sign-in
 //                       and the same key (B13): -> { name, file, title, questions, find(), save(resp), append([resp]),
 //                       list(), remove(ids), reopen(), former() } (append: several rows in one request, B14;
@@ -31,7 +32,7 @@
 
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
-import { encryptField, sealField, decryptField, isEncrypted, importDataKey, SEALED_CELL_PREFIX } from './crypto.mjs';
+import { encryptField, sealField, decryptField, isEncrypted, importDataKey, fromBase64, SEALED_CELL_PREFIX } from './crypto.mjs';
 import { checkPersonKeysRecord } from './person-keys.mjs';
 import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.10.0/index.mjs';
 
@@ -127,7 +128,9 @@ export function storeFiles(prefix = STORE_PREFIX) {
   // personKeys and devices (v0.4, B2): the person's key pairs (person-keys.mjs), written once, and their device list
   // (device-key.mjs), replaced as the questions file is. Dotted like it, so no other prefix's name can equal them.
   return Object.freeze({ key: `${prefix}-key.json`, dataKey: `${prefix}-data-key.json`, config: `${prefix}-config.json`, painConfig: `${prefix}-pains-config.json`,
-    questions: `${prefix}.questions.json`, personKeys: `${prefix}.person-keys.json`, devices: `${prefix}.devices.json` });
+    questions: `${prefix}.questions.json`, personKeys: `${prefix}.person-keys.json`, devices: `${prefix}.devices.json`,
+    // grants (v0.4, B6): the person's list of agents given the data key (agent-grants.mjs), replaced as the device list is.
+    grants: `${prefix}.grants.json` });
 }
 const DEFAULT_FILES = storeFiles();
 export const KEY_FILE = DEFAULT_FILES.key;
@@ -309,6 +312,16 @@ function devicesText(doc) {
   if (new TextEncoder().encode(text).length > KEYS_MAX_BYTES) throw new StoreError('the device list is too large', { code: 'invalid_record' });
   return text;
 }
+// The grants list (B6): the same limits; agent-grants.mjs checkGrants does the full check.
+function grantsText(doc) {
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.version !== 1 || !Array.isArray(doc.grants)) throw new StoreError('the grants list must be a JSON object with version 1', { code: 'invalid_record' });
+  const text = JSON.stringify(doc);
+  if (new TextEncoder().encode(text).length > KEYS_MAX_BYTES) throw new StoreError('the grants list is too large', { code: 'invalid_record' });
+  return text;
+}
+const grantsChanged = () => {
+  throw new StoreError('Your grants list was changed in another tab or on another device since it was read.', { code: 'changed' });
+};
 const devicesChanged = () => {
   throw new StoreError('Your device list was changed in another tab or on another device since it was read.', { code: 'changed' });
 };
@@ -486,6 +499,23 @@ export class DemoStore {
     if (expect !== undefined && expect !== (this.appData.has(file) ? this.#devicesVersion : null)) devicesChanged();
     this.appData.set(file, text);
     this.#devicesVersion = `demo-${++this.#devicesWrites}`;
+    return { saved: true };
+  }
+  #grantsVersion = null;
+  #grantsWrites = 0;
+  async readGrants({ withVersion = false } = {}) {
+    this.#needDrive();
+    const s = this.appData.get(storeFiles(this.storePrefix).grants);
+    const doc = s ? JSON.parse(s) : null;
+    return withVersion ? { doc, version: s ? this.#grantsVersion : null } : doc;
+  }
+  async writeGrants(doc, { expect } = {}) {
+    this.#needDrive();
+    const text = grantsText(doc);
+    const file = storeFiles(this.storePrefix).grants;
+    if (expect !== undefined && expect !== (this.appData.has(file) ? this.#grantsVersion : null)) grantsChanged();
+    this.appData.set(file, text);
+    this.#grantsVersion = `demo-${++this.#grantsWrites}`;
     return { saved: true };
   }
   // For the demo page: a copy of the twin sheet and app data, exactly as stored.
@@ -1172,6 +1202,44 @@ export class GoogleStore {
     }
     await this.#g17(() => data.write(this.files.devices, value));
     return { saved: true };
+  }
+  // The person's grants list (B6, agent-grants.mjs): one plain JSON file, this.files.grants (<prefix>.grants.json),
+  // public keys and names only, replaced on each change with the device list's version check (code 'changed').
+  #grantsData() {
+    const name = this.files.grants;
+    return guardedData(this.#guarded, { update: true, pointer: (n) => n === name });
+  }
+  async readGrants({ withVersion = false } = {}) {
+    this.#needDrive();
+    const data = this.#grantsData();
+    const file = withVersion ? await this.#g17(() => data.find(this.files.grants)) : undefined;
+    const doc = await this.#g17(() => data.read(this.files.grants));
+    if (doc !== null && (typeof doc !== 'object' || Array.isArray(doc))) invalidRecord();
+    if (!withVersion) return doc;
+    return { doc, version: doc === null || !file ? null : (typeof file.modifiedTime === 'string' ? file.modifiedTime : undefined) };
+  }
+  async writeGrants(doc, { expect } = {}) {
+    this.#needDrive();
+    const value = JSON.parse(grantsText(doc));
+    const data = this.#grantsData();
+    if (expect !== undefined) {
+      const file = await this.#g17(() => data.find(this.files.grants));
+      const now = file ? (typeof file.modifiedTime === 'string' ? file.modifiedTime : undefined) : null;
+      if (now !== undefined && now !== expect) grantsChanged();
+    }
+    await this.#g17(() => data.write(this.files.grants, value));
+    return { saved: true };
+  }
+  // The data key's 32 bytes, for a grant to an agent (B6) and nothing else: read from its record in app data (where it
+  // is kept in clear), checked as loadDataKey checks it. Never kept by the store.
+  async loadDataKeyBytes() {
+    this.#needDrive();
+    const record = await this.#g17(() => this.#appData.read(this.files.dataKey));
+    if (!record) return null;
+    try { await importDataKey(record); } catch { invalidRecord(); }
+    const bytes = fromBase64(record.raw);
+    if (bytes.length !== 32) invalidRecord();
+    return bytes;
   }
   // After a verified migration only: delete the older passphrase-wrapped key, so no copy of it remains to unlock.
   async retireWrappedKey() {
