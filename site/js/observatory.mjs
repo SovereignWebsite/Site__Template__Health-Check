@@ -2,6 +2,7 @@ import { QUESTIONS_URL, BODY_MAP_URL, kindsFor, scores, formatValue } from './ap
 import { profileAnswers } from './sample-profiles.mjs';
 import { valid } from './graph-model.mjs';
 import { buildGraph, current, key, kinds, prompts, sampleAt, sym, contributions, title } from './twin-graph.mjs';
+import { shapes, sizes } from './twin-mesh.mjs';
 import { twinView } from './twin-view.mjs';
 
 const h=(tag,attrs={},...kids)=>{
@@ -57,7 +58,7 @@ function datum(label,sub,fn,id,active,index=0){
 
 export function mountObservatory(root,questions,map,editor){
   const base=initialState();
-  function initialState(){return {area:'right_knee',qid:'steps_estimate',kind:'pain',day:5,angle:0,inside:false,mode:'body',agent:0,
+  function initialState(){return {area:'right_knee',qid:'steps_estimate',kind:'pain',day:5,shape:'neutral',size:'regular',angle:0,inside:false,mode:'body',agent:0,
     entries:[],replies:{},answers:{},rule:'R9'};}
   let state={...base},observer,timer,records,failed=false,loading=false;
   const team=()=>records?.prs||[];
@@ -84,7 +85,18 @@ export function mountObservatory(root,questions,map,editor){
     if(!area||state.inside!==(area.group==='organ')||(!i&&area.id.endsWith('_back'))||(i===1&&area.id==='chest'))
       choose(['chest','lower_back','brain'][i]);
   },v)));
-  const sidebar=div('ob-avatar',where,controls,div('ob-stage',canvas),div('ob-rotate',caption,angle),
+  // Display settings stay local to this view, separate from answers and graph export.
+  const appearance=div('ob-appearance');
+  function figureControls(){
+    const setting=(label,field,options)=>h('label',{},label,
+      choices('Figure '+field,Object.entries(options),state[field],value=>{
+        state[field]=value;
+        rotate(state.angle,state.inside);
+        announce.textContent=shapes[state.shape]+' · '+sizes[state.size]+' · '+(area?.label||'No selection');
+      }));
+    appearance.replaceChildren(setting('Shape','shape',shapes),setting('Size','size',sizes));
+  }
+  const sidebar=div('ob-avatar',where,appearance,controls,div('ob-stage',canvas),div('ob-rotate',caption,angle),
     div('ob-legend',Object.keys(kinds).map(k=>h('span',{class:'ob-'+k},sym[k]+' '+kinds[k]))));
   const stage=div('ob-graph'),inspector=div('ob-inspector'),stats=div('ob-stats'),footer=div('ob-footer');
   const tabs=Object.entries(modes).map(([id,label])=>btn(label,()=>{stop();state.mode=id;render();},'mode-'+id));
@@ -101,7 +113,8 @@ export function mountObservatory(root,questions,map,editor){
     const orientation=inside?'Inside':n>90&&n<270?'Back':'Front';
     caption.textContent=Math.round(n)+'°';
     for(const b of controls.children)b.setAttribute('aria-pressed',String(b.textContent===orientation));
-    twin.draw({angle:n,inside,selected:state.area,values,linked:graph.linksFor(state.qid).map(l=>l.area)});
+    canvas.setAttribute('aria-label','Digital Me. '+shapes[state.shape]+', '+sizes[state.size]+'. Drag or use left and right keys to rotate. Use Body area to select a point.');
+    twin.draw({angle:n,inside,shape:state.shape,size:state.size,selected:state.area,values,linked:graph.linksFor(state.qid).map(l=>l.area)});
   }
   function choose(id,manual=false){
     stop();state.area=id;
@@ -321,6 +334,7 @@ export function mountObservatory(root,questions,map,editor){
     const agent=mode==='agents';
     layout.setAttribute('data-mode',mode);sidebar.hidden=agent;
     tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(Object.keys(modes)[i]===mode)));
+    figureControls();
     where.replaceChildren(choices('Body area',[['','Choose an area'],...map.areas.map(a=>[a.id,a.label])],state.area||'',v=>choose(v||null)));
     rotate(state.angle,state.inside);
     const byId=questions.map(q=>[q.id,title(q.id)]);
