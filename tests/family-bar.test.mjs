@@ -47,7 +47,7 @@ test('the module looks at key names only: it never reads, writes or removes a st
   assert.deepEqual(SIGN_IN_KEYS.map(k => [...k]), [['session', 'g17.tab.v1.'], ['local', 'g17.device.v1.']]);
   // The prefixes are the ones G17 v0.10.0 seals the sign-in under: in this browser (persist 'device', the one the site
   // uses) or in a tab (persist 'tab').
-  assert.match(readFileSync(join(site, 'api/latest/g17/v0.10.0/token.mjs'), 'utf8'), /const TAB_KEY = persist === 'device' \? `g17\.device\.v1\.\$\{clientId\}` : `g17\.tab\.v1\.\$\{clientId\}`;/);
+  assert.match(readFileSync(join(site, 'api/latest/g17/v0.11.0/token.mjs'), 'utf8'), /const TAB_KEY = persist === 'device' \? `g17\.device\.v1\.\$\{clientId\}` : `g17\.tab\.v1\.\$\{clientId\}`;/);
 });
 
 // A Storage-like object that fails the test if anything but its key names is touched.

@@ -92,7 +92,11 @@ export function readTimeline(storage = storageOf(globalThis)) {
   } catch { return []; }
 }
 
+// Remove every visit kept in this browser. On a page that is recording (the visit page: End session, review HC88-1),
+// what this page load recorded so far is forgotten too, so the next save does not write it back; recording goes on
+// from now. The off switch (OFF_KEY) is a preference, not data: it stays.
 export function clearTimeline(storage = storageOf(globalThis)) {
+  try { current?.forget(); } catch { /* nothing recorded in memory */ }
   try { storage?.removeItem(TIMELINE_KEY); return true; } catch { return false; }
 }
 
@@ -140,9 +144,9 @@ function navigation(perf) {
 
 // The page's resource timing entries: scripts, modules, styles, images. Requests the wrappers already see (fetch,
 // xmlhttprequest) are left out so nothing is counted twice.
-function resources(perf, base) {
+function resources(perf, base, since = 0) {
   try {
-    return (perf?.getEntriesByType?.('resource') ?? []).filter(e => e.initiatorType !== 'fetch' && e.initiatorType !== 'xmlhttprequest')
+    return (perf?.getEntriesByType?.('resource') ?? []).filter(e => e.initiatorType !== 'fetch' && e.initiatorType !== 'xmlhttprequest' && !(e.startTime < since))
       .slice(0, MAX_RESOURCES).map(e => ({
         kind: 'load', type: safeText(e.initiatorType, 20) ?? 'other', ...cleanUrl(e.name, base),
         start: round(e.startTime), duration: round(e.duration), bytes: int(e.transferSize) || int(e.encodedBodySize),
@@ -164,6 +168,9 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
   const where = cleanUrl(base() ?? '', undefined);
   const visit = { id, host: where.host, page: where.path, mode, nav: null, events: [], resources: [], dropped: 0 };
   let timer = null, started = false;
+  // After forget() (clearTimeline at End session): the time it was called. Resource timing entries that began before it
+  // are left out, and the page's navigation timing too.
+  let since = 0;
   const restore = [];
   // The full address of each request whose size is still unknown, in memory only and never stored: the key its
   // resource timing entry is found by. Dropped once the size is found.
@@ -186,8 +193,8 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
     if (!started) return false;
     if (timer != null) { try { g.clearTimeout(timer); } catch { /* none */ } timer = null; }
     sizesFromTiming();
-    visit.nav = navigation(perf);
-    visit.resources = resources(perf, base());
+    visit.nav = since ? null : navigation(perf);
+    visit.resources = resources(perf, base(), since);
     return saveVisit(storage, visit);
   }
   function later() {
@@ -309,6 +316,16 @@ export function createRecorder({ g = globalThis, storage = storageOf(g), id = Da
       return add({ kind: 'mark', name: n, ...(d != null ? { detail: d } : {}), start: round(now()) });
     },
     flush,
+    // Forget what this page load recorded so far, in memory (clearTimeline removes what is stored). Recording goes on.
+    forget() {
+      if (timer != null) { try { g.clearTimeout(timer); } catch { /* none */ } timer = null; }
+      visit.events = [];
+      visit.resources = [];
+      visit.nav = null;
+      visit.dropped = 0;
+      pending.clear();
+      since = Math.max(now(), Number.MIN_VALUE);
+    },
     stop() { flush(); for (const undo of restore.splice(0)) undo(); pending.clear(); },
   };
 }

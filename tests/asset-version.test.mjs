@@ -109,7 +109,7 @@ test('every page with a module script preloads its static module graph, at the e
   assert.ok(pages > 20, `${pages} pages`);
   // The visit preloads the visit itself (import(/* preload */ './visit.mjs')) and the store, but never runs them early.
   const visit = readFileSync(join(site, 'visit/index.html'), 'utf8');
-  for (const m of ['../js/visit.mjs?v=', '../api/latest/store.mjs?v=', '../api/latest/verify-release.mjs?v=', '../api/latest/g17/v0.10.0/index.mjs"']) assert.ok(visit.includes(`href="${m}`), m);
+  for (const m of ['../js/visit.mjs?v=', '../api/latest/store.mjs?v=', '../api/latest/verify-release.mjs?v=', '../api/latest/g17/v0.11.0/index.mjs"']) assert.ok(visit.includes(`href="${m}`), m);
   assert.equal(visit.match(/<script\b/g).length, 4, 'still four scripts (the family bar the fourth)');
   // The Google tier comes through api.mjs's loaders (import(/* preload if imported */ ...)): preloaded on a page whose code
   // imports the loader (the visit: loadDriveStore), never on a page that only uses the light part (the doctor page).
@@ -121,21 +121,23 @@ test('every page with a module script preloads its static module graph, at the e
 });
 
 test('the vendored G17 release is copied byte for byte, and its module URL is the one preloaded with integrity', () => {
-  // API v0.1 and v0.2 carry G17 v0.9.0; v0.3, and so latest, v0.10.0. Each copy equals the vendored release.
-  const copies = [['v0.10.0', 'vendor/g17/v0.10.0'], ['v0.9.0', 'vendor/g17/v0.9.0'], ['v0.10.0', 'api/latest/g17/v0.10.0'],
-    ...versions(join(site, 'api')).map((v) => [v.version >= 'v0.3' ? 'v0.10.0' : 'v0.9.0', rel(site, v.dir) + '/g17/' + (v.version >= 'v0.3' ? 'v0.10.0' : 'v0.9.0')])];
+  // API v0.1 and v0.2 carry G17 v0.9.0; v0.3 to v0.6 v0.10.0; v0.7, and so latest, v0.11.0. Each copy equals the
+  // vendored release.
+  const g17Of = (v) => (v.n[1] >= 7 ? 'v0.11.0' : v.n[1] >= 3 ? 'v0.10.0' : 'v0.9.0');
+  const copies = [['v0.11.0', 'vendor/g17/v0.11.0'], ['v0.10.0', 'vendor/g17/v0.10.0'], ['v0.9.0', 'vendor/g17/v0.9.0'], ['v0.11.0', 'api/latest/g17/v0.11.0'],
+    ...versions(join(site, 'api')).map((v) => [g17Of(v), rel(site, v.dir) + '/g17/' + g17Of(v)])];
   for (const [release, copy] of copies) {
     const src = join(repo, 'site/vendor/g17', release);
     for (const f of walk(src)) assert.ok(readFileSync(f).equals(readFileSync(join(site, copy, rel(src, f)))), copy + '/' + rel(src, f));
   }
   const verify = readFileSync(join(site, 'api/latest/verify-release.mjs'), 'utf8');
   assert.equal(verify, readFileSync(join(repo, 'site/api/latest/verify-release.mjs'), 'utf8').replace(/(\.\/[a-z-]+\.mjs)'/g, `$1?v=${id}'`), 'verify-release.mjs changed beyond its imports');
-  assert.match(verify, /const pin = '3552b35884a83ef60e21099efdb73aadfa38e193fee5fc8197b5d5d584e17d22';/);
+  assert.match(verify, /const pin = 'c029d0f1f454f5e01cc9587c67624791a80a8caa2195e43f5d05532b7693d777';/);
   // The module map key the browser uses for store.mjs's import equals the URL preloadRelease binds to the digest.
   const base = 'https://health-check.example/api/latest/';
   const store = readFileSync(join(site, 'api/latest/store.mjs'), 'utf8').match(/from '([^']*g17[^']*)'/)[1];
   const imported = new URL(store, `${base}store.mjs?v=${id}`).href;
-  const preloaded = new URL('index.mjs', new URL('./g17/v0.10.0/', `${base}verify-release.mjs?v=${id}`)).href;
+  const preloaded = new URL('index.mjs', new URL('./g17/v0.11.0/', `${base}verify-release.mjs?v=${id}`)).href;
   assert.equal(imported, preloaded);
 });
 

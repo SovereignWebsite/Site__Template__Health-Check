@@ -35,3 +35,9 @@
 - What it adds over 'tab': the sign-in survives closing the tab and the browser, for the rest of the token's hour. Anyone who uses the same browser profile in that hour is signed in as the person, with that person's Drive permissions. Pages that turn it on must say so on their privacy page, and tell people on a shared computer to sign out (signOut() removes the entry and revokes the token at Google).
 - Same-origin script can use the kept sign-in, as it can use a token in memory: keep a strict CSP (script-src 'self', no inline script).
 - It never extends the token: Google's one-hour expiry is the limit, and resume() refuses an entry claiming more.
+
+## v0.11.0: drops remove only the session's own entry (HC72-1)
+
+- A drop (failed resume, signOut, 401, refused grant) removes the kept entry only while it is still the exact text this session last read or wrote, so a resume that was given up on cannot remove a newer sign-in that replaced it. The cost: signOut() in one tab no longer removes an entry another tab wrote later. That entry still has to pass resume()'s checks, and the revoke on sign-out ends the grant at Google for the account, so a later resume of it fails the account check and removes it.
+- The sealing key pair is never removed by a drop: removing it would break a newer entry sealed with the same pair. It is not a secret about the person (non-extractable, no token or email in it).
+- resume({ signal }): once aborted, nothing is taken back and nothing is removed.

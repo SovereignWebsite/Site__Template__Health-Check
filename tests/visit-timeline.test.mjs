@@ -428,3 +428,47 @@ test('the admin page switch shows the state, toggles it, offers to clear when tu
   assert.equal(toggle.textContent, 'Stop recording');
   assert.equal(status.textContent, 'This browser would not keep the change, so recording is still on.');
 });
+
+// Review HC88-1: End session on the visit calls clearTimeline(). On the page that is recording, what it recorded so far
+// is forgotten too, so the next save does not write it back; recording goes on, and the off switch stays.
+test('HC88-1: forget() drops what this page recorded so far; later events are still recorded; earlier loads are left out', async () => {
+  const storage = memoryStorage();
+  const w = fakeWindow();
+  w.g.performance.getEntriesByType = (type) => (type === 'resource' ? [
+    { name: 'https://h.example/js/visit.mjs', initiatorType: 'script', startTime: 50, duration: 5, transferSize: 10 },
+    { name: 'https://h.example/js/late.mjs', initiatorType: 'script', startTime: 500, duration: 5, transferSize: 10 }] : [{ type: 'navigate', requestStart: 1 }]);
+  const rec = createRecorder({ g: w.g, storage, id: 88 }).start();
+  rec.mark('sign-in done');
+  await w.g.fetch('https://www.googleapis.com/drive/v3/files');
+  assert.equal(rec.flush(), true);
+  assert.equal(readTimeline(storage)[0].events.length, 2);
+  w.tick(300); // now 400: after the first load, before the second
+  rec.forget();
+  assert.equal(clearTimeline(storage), true);
+  assert.deepEqual(readTimeline(storage), []);
+  w.runTimers(); // this stand-in's clearTimeout clears nothing: a save from a timer set before still writes nothing earlier
+  assert.ok(readTimeline(storage).every(v => v.events.length === 0 && v.nav === null), 'nothing earlier written back');
+  rec.mark('page drawn', 'other');
+  assert.equal(rec.flush(), true);
+  const [kept] = readTimeline(storage);
+  assert.deepEqual(kept.events.map(e => e.name), ['page drawn'], 'only what came after');
+  assert.deepEqual(kept.resources.map(r => r.path), ['/js/late.mjs'], 'loads that began before are left out');
+  assert.equal(kept.nav, null);
+  rec.stop();
+});
+
+test('HC88-1: clearTimeline() forgets the recording page\'s own visit and keeps the off switch (start() is the visit page\'s recorder)', async () => {
+  const { start, mark } = await import('../site/js/timeline-recorder.mjs');
+  const storage = memoryStorage();
+  const w = fakeWindow();
+  const rec = start({ g: w.g, storage, id: 89 });
+  mark('sign-in done');
+  rec.flush();
+  assert.equal(readTimeline(storage).length, 1);
+  storage.items.set(OFF_KEY, '1');
+  clearTimeline(storage);
+  rec.flush();
+  assert.deepEqual(readTimeline(storage)[0].events, [], 'the earlier mark is not written back');
+  assert.equal(storage.items.get(OFF_KEY), '1');
+  rec.stop();
+});

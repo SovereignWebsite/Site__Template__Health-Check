@@ -59,7 +59,7 @@ export const MEASURES_URL = new URL('../api/latest/data/measures.json', import.m
 // (tools/stamp-assets.mjs) preloads each one, without running it, on the pages whose code imports its loader.
 export const loadStore = () => import(/* preload if imported */ '../api/latest/store.mjs');
 export const loadDriveStore = () => import(/* preload if imported */ '../api/latest/drive-store.mjs');
-export const loadG17 = () => import(/* preload if imported */ '../api/latest/g17/v0.10.0/index.mjs');
+export const loadG17 = () => import(/* preload if imported */ '../api/latest/g17/v0.11.0/index.mjs');
 
 // Agent access (agent-grants.mjs and its QR encoder, qr.mjs): never imported statically, and never preloaded (no
 // preload marker), so a page loads them only when it calls these: the visit does so only when config.agentAccess is

@@ -30,7 +30,9 @@ export const GIS_URL = 'https://accounts.google.com/gsi/client';
 /**
  * loadGis({ document, timeoutMs }) -> Promise of google.accounts (v0.8.0, AD8-2). Call it at page load, never in a
  * click: Safari opens Google's window only when signIn()/grant() run in the tap itself, with nothing awaited first.
- * One script tag per document; a failed load can be tried again.
+ * One script tag per document; a failed load can be tried again. v0.11.0: a GIS script tag already on the page (the
+ * page's own, or one whose google.accounts.id is there before oauth2) is waited on, never doubled; its handlers are
+ * left alone and it is never removed.
  */
 let gisLoading = null;
 export function loadGis({ document = globalThis.document, timeoutMs = 15000 } = {}) {
@@ -38,12 +40,16 @@ export function loadGis({ document = globalThis.document, timeoutMs = 15000 } = 
   if (gisLoading) return gisLoading;
   if (!document) return Promise.reject(new GoogleApiError(0, 'Google Identity Services is not loaded', undefined, 'gis_missing'));
   gisLoading = new Promise((resolve, reject) => {
-    const fail = () => { gisLoading = null; s.remove(); reject(new GoogleApiError(0, 'Google Identity Services could not be loaded', undefined, 'gis_missing')); };
-    const s = document.createElement('script');
+    const found = document.querySelector?.(`script[src="${GIS_URL}"]`) ?? null;
+    const s = found ?? document.createElement('script');
+    const settle = () => { clearTimeout(timer); gisLoading = null; if (found) { found.removeEventListener('load', loaded); found.removeEventListener('error', fail); } };
+    function fail() { settle(); if (!found) s.remove(); reject(new GoogleApiError(0, 'Google Identity Services could not be loaded', undefined, 'gis_missing')); }
+    function loaded() { if (globalThis.google?.accounts?.oauth2) { settle(); resolve(globalThis.google.accounts); } else fail(); }
     const timer = setTimeout(fail, timeoutMs);
+    if (found) { found.addEventListener('load', loaded); found.addEventListener('error', fail); return; }
     s.src = GIS_URL; s.async = true;
-    s.onload = () => { clearTimeout(timer); if (globalThis.google?.accounts?.oauth2) { gisLoading = null; resolve(globalThis.google.accounts); } else fail(); };
-    s.onerror = () => { clearTimeout(timer); fail(); };
+    s.onload = loaded;
+    s.onerror = fail;
     document.head.append(s);
   });
   return gisLoading;
@@ -134,18 +140,33 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
     : persist ? env.tabStorage ?? globalThis.sessionStorage : null);
   let tabSeal = null;
   const sealer = () => (tabSeal ??= createTabSeal({ name: TAB_KEY, ...(env.tabKeys ? { keys: env.tabKeys } : {}) }));
-  function dropTab() { try { tabStore()?.removeItem(TAB_KEY); } catch { /* storage unavailable: nothing kept */ } }
+  // HC72-1 (v0.11.0): the exact text this session last read (resume) or wrote (a sign-in or grant). Another session, a
+  // page that gave up on a resume and signed in again, or another tab (device storage is shared) can write a newer entry
+  // under the same name; a drop removes the stored entry only while it is still this text, so a late failure of an old
+  // resume, or a signOut() of an abandoned session, never removes the newer one.
+  // The key pair that seals the entry (tabseal.mjs, IndexedDB) is never removed by a drop, here or before: there is one
+  // per name, the newer entry is sealed with the same pair, and removing it would make that entry unreadable. It holds
+  // nothing about the person (no token, no email); clearing the site's data removes it.
+  let tabRaw = null;
+  function dropAny() { tabRaw = null; try { tabStore()?.removeItem(TAB_KEY); } catch { /* storage unavailable: nothing kept */ } }
+  function dropTab(expected = tabRaw) {
+    if (expected == null) return;
+    if (tabRaw === expected) tabRaw = null;
+    try { const st = tabStore(); if (st && st.getItem(TAB_KEY) === expected) st.removeItem(TAB_KEY); } catch { /* storage unavailable: nothing kept */ }
+  }
   async function saveTab(t) {
     if (!persist) return;
     try {
       const sealed = await sealer().seal({ token: t.value, scopes: [...t.scopes], expires: t.expires, email: t.email });
-      if (token === t) tabStore()?.setItem(TAB_KEY, sealed); // still the held token (no sign-out meanwhile)
+      if (token === t) { tabStore()?.setItem(TAB_KEY, sealed); tabRaw = sealed; } // still the held token (no sign-out meanwhile)
     } catch { /* not kept: a reload will ask for a tap */ }
   }
-  async function readTab() {
+  // -> { kept, raw } or null. A bad entry is removed, unless stale() (the resume was aborted or the session ended).
+  async function readTab(stale) {
     let raw;
     try { raw = tabStore()?.getItem(TAB_KEY); } catch { return null; }
     if (raw == null) return null;
+    tabRaw = raw;
     try {
       const v = await sealer().open(raw);
       const keys = v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().join() : '';
@@ -153,11 +174,31 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
         && typeof v.email === 'string' && v.email.length <= 320 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)
         && Array.isArray(v.scopes) && v.scopes.length <= 20 && v.scopes.every((x) => typeof x === 'string' && ALLOWED.has(x))
         && Number.isFinite(v.expires) && v.expires > now() + 60000 && v.expires <= now() + 3600 * 1000) {
-        return { value: v.token, expires: v.expires, scopes: new Set(v.scopes), email: v.email };
+        return { kept: { value: v.token, expires: v.expires, scopes: new Set(v.scopes), email: v.email }, raw };
       }
     } catch { /* not JSON: removed below */ }
-    dropTab();
+    if (!stale()) dropTab(raw);
     return null;
+  }
+  // Counts signOut() calls, so a resume that was under way when the session ended neither signs it back in nor drops.
+  let ends = 0;
+  let touched = false; // this session began a resume: its signOut() without a token keeps to its own entry
+  async function resumeOnce(signal) {
+    if (!persist || token) return token ? { scopes: [...token.scopes], email: token.email } : null;
+    if (signal?.aborted) return null;
+    const at = ends;
+    touched = true;
+    const stale = () => Boolean(signal?.aborted) || ends !== at;
+    const read = await readTab(stale);
+    if (!read || stale()) return null;
+    const { kept, raw } = read;
+    let email;
+    try { email = await checkAccount(kept); } catch { if (!stale()) dropTab(raw); return null; }
+    if (stale()) return null;
+    if (token) return { scopes: [...token.scopes], email: token.email }; // a sign-in finished meanwhile: it wins
+    if (email !== kept.email) { dropTab(raw); return null; }
+    token = kept; wanted = new Set(kept.scopes);
+    return { scopes: [...kept.scopes], email };
   }
 
   const revoke = (value) => { const g = gisOf(); return value && g?.revoke ? new Promise((ok) => g.revoke(value, () => ok())) : Promise.resolve(); };
@@ -276,19 +317,20 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
      * reload or a restart, if it is unexpired (over a minute
      * left), names only permissions on this session's list, and its account checks again (userinfo) as the same
      * email. Resolves { scopes, email } or null (then show Sign in). Makes no pop-up, so it can run at page load.
+     * v0.11.0: resume({ signal }) with an AbortSignal: once aborted it resolves null at once, takes nothing back and
+     * removes nothing (a page that stops waiting after a time limit). A failure removes the entry only if it is still
+     * the one this resume read (HC72-1).
      */
-    async resume() {
-      if (!persist || token) return token ? { scopes: [...token.scopes], email: token.email } : null;
-      const kept = await readTab();
-      if (!kept) return null;
-      let email;
-      try { email = await checkAccount(kept); } catch { dropTab(); return null; }
-      if (token) return { scopes: [...token.scopes], email: token.email }; // a sign-in finished meanwhile: it wins
-      if (email !== kept.email) { dropTab(); return null; }
-      token = kept; wanted = new Set(kept.scopes);
-      return { scopes: [...kept.scopes], email };
+    resume({ signal } = {}) {
+      const run = resumeOnce(signal);
+      if (!signal || signal.aborted) return run;
+      return Promise.race([run, new Promise((ok) => signal.addEventListener('abort', () => ok(null), { once: true }))]);
     },
-    /** Revoke the token at Google and forget it. */
-    async signOut() { const t = token?.value; token = null; wanted = new Set(); forget(); dropTab(); await revoke(t); },
+    /** Revoke the token at Google and forget it. Removes the kept entry only if it is this session's own (v0.11.0). */
+    // v0.11.0: a session that holds a token is a person signing out here, so whatever this browser keeps under this
+    // name goes, even an entry another tab wrote later (End session on a shared computer must leave nothing kept). A
+    // session without a token that began a resume (it failed or was abandoned) removes only the entry it read itself
+    // (review HC72-1). One that never resumed or signed in (End session run before resume() at load) removes it all.
+    async signOut() { const t = token?.value; const held = Boolean(token); token = null; wanted = new Set(); ends++; forget(); if (held || !touched) dropAny(); else dropTab(); await revoke(t); },
   };
 }

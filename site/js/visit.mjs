@@ -14,6 +14,7 @@ import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
 import { fitPayload, doctorLink, decodePayload, describePayload, earlierChecks, fromHash, AREA_MAP, doctorUrl, KINDS, MAX_CHECKS, MAX_CHARS } from './api.mjs';
 import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions, realData } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
+import { clearTimeline } from './timeline-recorder.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
 import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
 import { samplePanel } from './sample-panel.mjs';
@@ -564,6 +565,9 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       let failed = false;
       try { await drive?.signOut(); } catch { failed = true; }
       clearVisit();
+      // Review HC88-1: End session also clears the visit timeline kept in this browser (health.timeline.v1) and what
+      // this page recorded so far. The off switch (health.timeline.off) stays: it is a preference, not data.
+      clearTimeline();
       if (live) login();
       else if (example) doc.defaultView.location.replace('../visit/');
       else mountVisit(doc, questions, live);
@@ -1117,9 +1121,22 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   // sign-in card: drawn first, the card looked signed out until Google answered (found live on a family site). The
   // card is drawn only once nothing was found: no kept sign-in within RESUME_SECONDS (resumeWithin, v0.6) and no flag,
   // or the silent sign-in refused; or if anything throws on the way. With no flag the card is drawn at once, as before.
-  // A kept sign-in that answers after the time is ignored: that drive store is dropped (see resume-within.mjs).
+  // A kept sign-in that answers after the time is ignored (see resume-within.mjs). Since API v0.7 the time-out aborts
+  // the drive store's resume() (G17 v0.11.0 resume({ signal })): it resolves null at once, takes nothing back and
+  // removes nothing, and the store is free again. So the same store is reused for the silent sign-in, once that
+  // aborted resume() has settled: it holds no token (G17 never takes one back after the abort) and its next step,
+  // autoSignIn(), starts by ending whatever it held, as a new store's would. Only if it has not settled within
+  // REUSE_WAIT_MS (a resume() that did not honour the abort, still busy with one Google operation) is it dropped and a
+  // new store made, as in v0.6: reusing a busy store would refuse the next step ('busy'), and a late success in it would
+  // hold a token the page never shows.
   let resumed = false;
   const RESUME_SECONDS = 8;
+  const REUSE_WAIT_MS = 1000;
+  // Whether an aborted resume() settles soon: true once it has, false after REUSE_WAIT_MS.
+  const settlesSoon = asking => new Promise(resolve => {
+    const timer = setTimeout(() => resolve(false), REUSE_WAIT_MS);
+    Promise.resolve(asking).then(() => true, () => true).then(done => { clearTimeout(timer); resolve(done); });
+  });
   const liveDrive = () => createDriveStore({ questions, clientId, ...liveStoreOptions, staySignedIn: true });
   function checking() {
     layout?.classList.add('welcome');
@@ -1145,7 +1162,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       try {
         const kept = drive = liveDrive();
         stage('Checking for a session in this browser…');
-        const back = await resumeWithin(() => kept.resume(), { seconds: RESUME_SECONDS });
+        let asking = null;
+        const back = await resumeWithin(opts => (asking = kept.resume(opts)), { seconds: RESUME_SECONDS });
         if (back && drive === kept) {
           owner = back;
           moment('sign-in resumed');
@@ -1154,10 +1172,12 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
           if (!drive.driveGranted) return start();
           return openAccount();
         }
-        // Nothing kept, or no answer in time: the store still busy with resume() is never used again.
+        // Nothing kept, or no answer in time (resume() aborted): reuse the store once its resume() has settled; a store
+        // still busy with it is never used again.
         if (!signInRemembered()) { drive = null; return; }
+        const reuse = drive === kept && await settlesSoon(asking);
         try {
-          drive = liveDrive();
+          drive = reuse ? kept : liveDrive();
           stage('Checking your Google account…', 'Choose an account if Google asks. If you skip the prompt, you can sign in here.');
           owner = await drive.autoSignIn();
           moment('silent sign-in done');

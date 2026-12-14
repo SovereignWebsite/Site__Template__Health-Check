@@ -187,7 +187,7 @@
       "holds": "The sign-in kept by G17 (persist 'device'): the access token, its scopes, expiry and checked email, sealed with the key in g17-tabseal. Good for at most the token's hour. The sealed entry is never sent anywhere; the token inside it, once resume() unseals it in the page, is sent to Google's API hosts as the bearer token of each request, as with any sign-in. Never sent to this site.",
       "created": "first connection",
       "turnedOnBy": "config.staySignedIn true (the template's default), on the live Google visit only. Removed at End session.",
-      "by": "api/latest/g17/v0.10.0/token.mjs"
+      "by": "api/latest/g17/v0.11.0/token.mjs"
     },
     {
       "name": "IndexedDB \"g17-tabseal\" (object store \"keys\", record \"g17.device.v1.<clientId>\")",
@@ -198,7 +198,7 @@
       "holds": "The sign-in kept by G17 (persist 'device'): the access token, its scopes, expiry and checked email, sealed with the key in g17-tabseal. Good for at most the token's hour. The sealed entry is never sent anywhere; the token inside it, once resume() unseals it in the page, is sent to Google's API hosts as the bearer token of each request, as with any sign-in. Never sent to this site.",
       "created": "first connection",
       "turnedOnBy": "config.staySignedIn true, with the entry above. Deleted at End session.",
-      "by": "api/latest/g17/v0.10.0/tabseal.mjs"
+      "by": "api/latest/g17/v0.11.0/tabseal.mjs"
     },
     {
       "name": "localStorage \"health.signed-in.v1\"",

@@ -1,6 +1,7 @@
 // The vendored G17 libraries must equal cl-1.google.dev's releases byte for byte
 // (SovereignWebsite/Site__Tool__Google__Appdata, branch dev):
-//   site/vendor/g17/v0.10.0/: commit b9ef2d7, site/api/v0/v0.10/v0.10.0/ (API v0.3 and so latest; attested by Semgrep,
+//   site/vendor/g17/v0.11.0/: commit 9a022cd, site/api/v0/v0.11/v0.11.0/ (API v0.7 and so latest)
+//   site/vendor/g17/v0.10.0/: commit b9ef2d7, site/api/v0/v0.10/v0.10.0/ (API v0.3 to v0.6; attested by Semgrep,
 //                             Site__Platform__Semgrep dee1cb6)
 //   site/vendor/g17/v0.9.0/:  commit 2113e24, site/api/v0/v0.9/v0.9.0/ (the reference for API v0.1 and v0.2's copies)
 // No network: each upstream manifest is pinned here by its own hashes, and every file is checked against it.
@@ -14,6 +15,10 @@ import { fileURLToPath } from 'node:url';
 const walk = (d, out = []) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); e.isDirectory() ? walk(p, out) : out.push(p); } return out; };
 // Each upstream manifest.json as copied, pinned by its hashes (sha256sum and openssl dgst -sha384 of the upstream file).
 const RELEASES = {
+  'v0.11.0': {
+    sha256: 'c029d0f1f454f5e01cc9587c67624791a80a8caa2195e43f5d05532b7693d777',
+    sri: 'sha384-kCrmH8z/VjNzMyW4ce/0QNZvMKz3B1egsXnfAgz5GAXBFaGaQJqocPOBJ3ooYBy2',
+  },
   'v0.10.0': {
     sha256: '3552b35884a83ef60e21099efdb73aadfa38e193fee5fc8197b5d5d584e17d22',
     sri: 'sha384-ps+NwEgB711XYT1Nmz/l0hlayGv5DgYqJWqu9x6VGxCujx6rBuOGEBxmpL+zJ261',
@@ -63,7 +68,7 @@ for (const [release, pin] of Object.entries(RELEASES)) {
 }
 
 test('one changed byte in a vendored file is caught', () => {
-  const dir = dirOf('v0.10.0');
+  const dir = dirOf('v0.11.0');
   const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
   const entry = m.files.find((f) => f.path === 'token.mjs');
   const buf = Buffer.from(readFileSync(join(dir, entry.path)));
@@ -75,7 +80,7 @@ test('one changed byte in a vendored file is caught', () => {
 test('the site imports G17 only from the pinned version', async () => {
   const store = readFileSync(fileURLToPath(new URL('../site/api/latest/store.mjs', import.meta.url)), 'utf8');
   // The API version's own byte copy of the vendored release (tests/g17-pin.test.mjs checks each copy).
-  assert.match(store, /from '\.\/g17\/v0\.10\.0\/index\.mjs'/);
-  const g17 = await import('../site/api/latest/g17/v0.10.0/index.mjs');
-  assert.equal(g17.VERSION, 'v0.10.0');
+  assert.match(store, /from '\.\/g17\/v0\.11\.0\/index\.mjs'/);
+  const g17 = await import('../site/api/latest/g17/v0.11.0/index.mjs');
+  assert.equal(g17.VERSION, 'v0.11.0');
 });

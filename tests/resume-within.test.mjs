@@ -113,3 +113,52 @@ test('resumeWithin: the global timers by default, looked up at the call', async 
   t.mock.timers.tick(1000);
   assert.equal(await pending, null);
 });
+
+// v0.7: each call passes its own AbortSignal to resumeFn and aborts it when the time runs out, never otherwise.
+test('resumeWithin v0.7: the time running out aborts the signal resumeFn was given, and it resolves null', async () => {
+  const timers = fakeTimers();
+  let given;
+  const pending = resumeWithin(opts => { given = opts; return new Promise(() => {}); }, { timers });
+  assert.ok(given.signal instanceof AbortSignal, 'resumeFn gets { signal }');
+  assert.equal(given.signal.aborted, false, 'not aborted while the time runs');
+  let heard = 0;
+  given.signal.addEventListener('abort', () => { heard++; });
+  timers.fire();
+  assert.equal(given.signal.aborted, true, 'aborted when the time ran out');
+  assert.equal(heard, 1, 'once');
+  assert.equal(await pending, null);
+  // A resumeFn that honours the signal (as the drive store does) settles null at once: nothing late, onLate never called.
+  const tm = fakeTimers();
+  const late = [];
+  const honours = resumeWithin(({ signal }) => new Promise(resolve => signal.addEventListener('abort', () => resolve(null))), { timers: tm, onLate: v => late.push(v) });
+  tm.fire();
+  assert.equal(await honours, null);
+  await flush();
+  assert.deepEqual(late, []);
+  // Each call has its own controller.
+  const a = fakeTimers(), b = fakeTimers();
+  const signals = [];
+  resumeWithin(({ signal }) => { signals.push(signal); return new Promise(() => {}); }, { timers: a });
+  resumeWithin(({ signal }) => { signals.push(signal); return new Promise(() => {}); }, { timers: b });
+  assert.notEqual(signals[0], signals[1]);
+  a.fire();
+  assert.deepEqual(signals.map(s => s.aborted), [true, false]);
+});
+
+test('resumeWithin v0.7: an answer in time, a refusal or a throw never aborts the signal; a resumeFn that ignores it behaves as in v0.6', async t => {
+  for (const answer of [async () => ({ email: 'patient@example.org' }), async () => null, () => Promise.reject(new Error('offline')), () => { throw new Error('busy'); }]) {
+    const timers = fakeTimers();
+    let signal;
+    await resumeWithin(opts => { signal = opts.signal; return answer(); }, { timers });
+    assert.equal(signal.aborted, false);
+    assert.equal(timers.live.size, 0);
+  }
+  // Ignoring the signal: a late success still goes to onLate, once.
+  const timers = fakeTimers(), d = deferred(), late = t.mock.fn();
+  const pending = resumeWithin(() => d.promise, { timers, onLate: late });
+  timers.fire();
+  assert.equal(await pending, null);
+  d.resolve({ email: 'patient@example.org' });
+  await flush();
+  assert.equal(late.mock.callCount(), 1);
+});

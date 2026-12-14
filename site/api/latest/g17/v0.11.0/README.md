@@ -92,6 +92,12 @@ const back = await s.resume();                   // { scopes, email } or null: a
 if (!back) showSignInButton();                   // signIn()/grant() from a tap, as before
 ```
 
+A page that stops waiting (v0.11.0) passes a signal: once aborted, `resume()` resolves `null` at once, takes nothing back and removes nothing. Any failure, `signOut()` included, removes the kept entry only while it is still the one this session read or wrote, so a newer sign-in made in the meantime stays (HC72-1).
+
+```js
+const back = await s.resume({ signal: AbortSignal.timeout(5000) });
+```
+
 What this costs: a script running in the page can still ask the browser to open the sealed entry (the key cannot be read out, but it can be used by the page's origin), so it could get the token after a reload as well as while the page is open. The seal protects against the storage being read on its own (a copied profile, a tool that dumps sessionStorage). A duplicated tab, a window the page opens, or a tab the browser restores after closing can carry the entry with it, within the same hour and the same account check. `resume()` makes one userinfo request at page load. Keep a strict Content-Security-Policy (script-src 'self', no inline script) and say so in the site's privacy text.
 
 ## Stay signed in on this browser (v0.10.0)
@@ -109,7 +115,7 @@ What this costs, beyond 'tab': anyone using the same browser profile within that
 
 Safari opens Google's window only when the token request runs in the tap itself. `signIn()` and `grant()` ask Google before they return, with nothing awaited, so:
 
-- Load Google Identity Services at page load: the script tag above, or `loadGis()` (one tag, one promise, retried after a failure). Never load it inside a click.
+- Load Google Identity Services at page load: the script tag above, or `loadGis()` (one tag, one promise, retried after a failure; v0.11.0: it waits on a GIS tag already on the page instead of adding a second). Never load it inside a click.
 - In the click handler, call `signIn()` or `grant()` first. Await nothing before it (no IndexedDB, no fetch, no `loadGis()`); start other work after the call, in the same tap.
 - Branch on `err.reason`, not the message: `popup_blocked` (show "Continue with Google"; its tap asks again), `popup_closed` and `cancelled` (the person stopped), `gis_missing` (not loaded: check the connection), `not_this_domain`, `refused`, `unknown`.
 
@@ -144,7 +150,7 @@ The first time, Google or the browser shows "Continue as ..." (on the page, not 
 
 | File | Does | Scope |
 |---|---|---|
-| token.mjs | `loadGis()` (v0.8.0); `createSession`: `resume()` (v0.9.0, persist: 'tab'; v0.10.0 also 'device'), `signIn()`, `grant(['appdata','file'])`, `has()`, `fetch()` (adds the token, Google API hosts only), `signOut()` (revokes) | openid, email, profile, drive.appdata, drive.file |
+| token.mjs | `loadGis()` (v0.8.0); `createSession`: `resume({ signal })` (v0.9.0, persist: 'tab'; v0.10.0 also 'device'; v0.11.0 signal, drops only its own entry), `signIn()`, `grant(['appdata','file'])`, `has()`, `fetch()` (adds the token, Google API hosts only), `signOut()` (revokes) | openid, email, profile, drive.appdata, drive.file |
 | keystore.mjs | `newUserKey`, `openUserKey`, `columnKey`, `encryptCell`, `decryptCell`, `generateRecoveryPhrase` | none |
 | appdata.mjs | `createAppData(session)`: `read`, `write`, `remove`, `saveKeyBlob`, `loadKeyBlob` | drive.appdata |
 | sheets.mjs | `createSheets(session, { columnKey })`: `create`, `append`, `read`, `columns`; column A is `_row`, a random id per row | drive.file |

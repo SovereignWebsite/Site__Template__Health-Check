@@ -3,7 +3,13 @@
 // shows nothing useful. resumeWithin(resumeFn) waits at most `seconds` (default 8), then carries on as if nothing
 // were kept. It stores nothing and asks Google nothing itself.
 //
-//   const back = await resumeWithin(() => drive.resume(), { seconds: 8, onLate });
+//   const back = await resumeWithin(opts => drive.resume(opts), { seconds: 8, onLate });
+//
+// v0.7: each call makes its own AbortController and passes { signal } to resumeFn. When the time runs out the signal
+// is aborted (after resumeWithin has resolved null), so a resumeFn that honours it (the drive store's resume(), on G17
+// v0.11.0) stops at once, takes nothing back and removes nothing. A resumeFn that ignores the signal behaves exactly as
+// in v0.6: its late answer is ignored and a late success goes to onLate. The signal is never aborted when resumeFn
+// answers in time, refuses or throws.
 //
 // - Resolves to what resumeFn resolves to, when that comes within the time.
 // - Resolves to null ("no session") when the time runs out, when resumeFn rejects or throws, or when it resolves
@@ -14,7 +20,7 @@
 //   If resumeFn resolves to a value other than null or undefined after the time ran out, onLate(value) is called
 //   once, so the page can let go of it; an error in onLate is swallowed. A late rejection calls nothing.
 //
-// What the caller should do after a time-out (the template's site/js/visit.mjs does this): treat the drive store
+// What the caller should do after a time-out with a resumeFn that ignores the signal (v0.6): treat the drive store
 // whose resume() was running as gone. Never use it again: it is still busy with that resume() (one Google operation
 // at a time), and if it later answers it holds a token in memory that the page never shows. Make a new drive store
 // for whatever comes next (the silent autoSignIn(), or the Sign in button). Its first step clears this browser's kept
@@ -22,6 +28,8 @@
 // with the page. Do not call signOut() on the old store from onLate: it also removes the sign-in flag and turns
 // Google's automatic sign-in off, which would undo a sign-in the person may have made in the meantime. The safest
 // onLate is to drop the reference (and, at most, note it for the person or the tests).
+// With the v0.7 drive store, which honours the signal, the template's site/js/visit.mjs waits briefly for the aborted
+// resume() to settle and then reuses the same store; if it has not settled by then, it falls back to the rule above.
 //
 // Options:
 //   seconds  how long to wait: a finite number above 0; more than MAX_RESUME_SECONDS (60) is cut to 60. Anything else
@@ -50,9 +58,13 @@ export function resumeWithin(resumeFn, { seconds = RESUME_SECONDS, timers = glob
       resolve(value ?? null);
       return true;
     };
-    timer = timers.setTimeout(() => finish(null), ms);
+    const controller = new AbortController();
+    timer = timers.setTimeout(() => {
+      if (!finish(null)) return;
+      try { controller.abort(); } catch { /* a listener of the resumeFn threw: the answer is already null */ }
+    }, ms);
     let asked;
-    try { asked = Promise.resolve(resumeFn()); } catch { asked = Promise.resolve(null); }
+    try { asked = Promise.resolve(resumeFn({ signal: controller.signal })); } catch { asked = Promise.resolve(null); }
     asked.then(
       (value) => {
         if (finish(value)) return;

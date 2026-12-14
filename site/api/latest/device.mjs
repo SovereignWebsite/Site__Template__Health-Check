@@ -30,7 +30,7 @@ export function signInRemembered(now = Date.now()) {
 }
 
 // End of session: remove the sign-in flag, whatever an earlier version stored here, the sign-in this browser kept
-// (config.staySignedIn, G17 v0.10.0 persist 'device': local storage `g17.device.v1.<clientId>`, sealed) and G17's key
+// (config.staySignedIn, G17 persist 'device', since v0.10.0: local storage `g17.device.v1.<clientId>`, sealed) and G17's key
 // pair for it (IndexedDB "g17-tabseal": a key that seals, never a token, email or answer). G17's own sign-out removes
 // the entry too (store.mjs endSession()); removing it here as well covers an End session with no store open. Without
 // the pair no entry opens, so a reload anywhere in this browser asks for a tap. Never throws, so a storage failure

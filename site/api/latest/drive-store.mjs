@@ -474,16 +474,19 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         fail('auto_sign_in', 'Google did not sign you in automatically. Continue to sign in.');
       }
     }),
-    // After a reload or a browser restart (G17 v0.10.0 persist 'device', store.resume()): the sign-in this browser kept,
+    // After a reload or a browser restart (G17 persist 'device', since v0.10.0, store.resume()): the sign-in this browser kept,
     // within the token's hour, taken back with no pop-up, so it runs at page load before autoSignIn. On success the person is signed in as after signIn(),
     // with the token (and Drive, if it came with it: driveGranted); otherwise nobody is signed in, the kept entry is
     // removed and it resolves null, with no error for the person: the page carries on as before.
-    resume: () => exclusive(async () => {
+    // resume({ signal }) (API v0.7): the signal goes to store.resume() and so to G17 v0.11.0's resume. Once aborted
+    // (resumeWithin's time ran out) it resolves null soon after, removing nothing (not clear(): the kept entry stays
+    // for G17's own rules), and this store is free again: the page may use it for the next step.
+    resume: ({ signal } = {}) => exclusive(async () => {
       forgetLocal(); // not clear(): store.endSession() would remove the entry store.resume() reads
       if (!clientOk.test(clientId)) { clear(); return null; }
       try {
-        const me = await store.resume();
-        if (!me?.email) { clear(); return null; }
+        const me = await store.resume(signal ? { signal } : undefined);
+        if (!me?.email) { if (!signal?.aborted) clear(); return null; }
         await forgetEarlierVersions();
         user = { ...me, sub: store.keyOwner };
         return { ...user };

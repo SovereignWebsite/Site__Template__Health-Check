@@ -67,7 +67,7 @@ function keyNames(text) {
 }
 const API = 'api/latest/';
 const BROWSER_SOURCES = [
-  API + 'device-key.mjs', API + 'device.mjs', API + 'g17/v0.10.0/tabseal.mjs',
+  API + 'device-key.mjs', API + 'device.mjs', API + 'g17/v0.11.0/tabseal.mjs',
   ...readdirSync(new URL('../site/js/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => 'js/' + f),
 ];
 
@@ -75,10 +75,10 @@ test('storage.json: every browser key and database the code uses is listed, and 
   const found = new Map(); // name -> source file
   for (const file of BROWSER_SOURCES) for (const n of keyNames(noComments(src(file)))) found.set(n, file);
   // G17's kept sign-in: token.mjs names it in one expression (persist 'device', the only persist the store asks for).
-  const token = noComments(src(API + 'g17/v0.10.0/token.mjs'));
+  const token = noComments(src(API + 'g17/v0.11.0/token.mjs'));
   const device = token.match(/persist === 'device' \? `([^`$]+)\$\{clientId\}`/);
   assert.ok(device, "G17's persist 'device' key");
-  found.set(device[1], API + 'g17/v0.10.0/token.mjs');
+  found.set(device[1], API + 'g17/v0.11.0/token.mjs');
   const store = noComments(src(API + 'store.mjs'));
   assert.match(store, /persist: 'device'/);
   assert.doesNotMatch(store, /persist: 'tab'|remember:/, "the store never asks G17 for 'tab' or remember, so their keys are never written");

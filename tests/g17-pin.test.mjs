@@ -7,6 +7,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 // so this test runs offline without fetching or trusting a replacement manifest at runtime.
 // v0.9.0: https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/blob/2113e245bc0e09f351b48a34ee277ced3ce01265/site/api/v0/v0.9/v0.9.0/manifest.json
 // v0.10.0: https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/blob/b9ef2d78cb45bb3e2779c1a3590da8fb902e5175/site/api/v0/v0.10/v0.10.0/manifest.json
+// v0.11.0: https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/blob/9a022cd954232db4ccc85256afc8a2caa86d15c7/site/api/v0/v0.11/v0.11.0/manifest.json
+//          (the hashes below are the ones that manifest lists; only index.mjs and token.mjs differ from v0.10.0)
 const same = {
   'appdata.mjs': '39efcb4cd0aa03add38d8286060cba4578fd5cc29e3ebb45ae3af68c7316090a',
   'errors.mjs': 'd3bb0299a8c09cc27235ba64e4642d949cb6795c3c714b580d6bc92844db117a',
@@ -29,11 +31,17 @@ const releases = {
       'index.mjs': 'ff1f5f6e16a509cc7cb4b2416a808ecabba0c6147a5e9b0a5a8c4016db2658de',
       'token.mjs': 'c4b5d383cde7ed6a952790ca9d185c86a420b924c143383677da75228037e4b0' },
   },
+  'v0.11.0': {
+    manifest: 'c029d0f1f454f5e01cc9587c67624791a80a8caa2195e43f5d05532b7693d777',
+    hashes: { ...same,
+      'index.mjs': 'abb550a93e0bc6b4e6890562616ab756a1635a4eb012b076b15833729adce505',
+      'token.mjs': '0bf6b6bb8458fed8b3be71a999583a10f7b6b65d57398c553aa6d907d5f1680f' },
+  },
 };
 
 // The vendored copies, and each API version's own copy (site/api/v0/v0.1/g17/v0.9.0/, ..., v0.3/g17/v0.10.0/, and
 // latest), which its modules import relatively so a pinned API folder needs nothing outside it. API v0.1 and v0.2
-// keep v0.9.0; v0.3 (and so latest) carries v0.10.0 only.
+// keep v0.9.0; v0.3 to v0.6 keep v0.10.0; v0.7 (and so latest) carries v0.11.0 only.
 const apiDirs = ['api/latest', ...readdirSync(new URL('../site/api/v0/', import.meta.url)).map(v => `api/v0/${v}`)];
 const copies = [
   ...Object.keys(releases).map(r => [r, `vendor/g17/${r}/`]),
@@ -53,8 +61,9 @@ test('H14: all nine G17 modules match their pinned release byte for byte, in the
     assert.equal(createHash('sha256').update(raw).digest('hex'), manifest, copy + 'manifest.json');
     assert.ok(raw.equals(readFileSync(new URL(`../site/vendor/g17/${release}/manifest.json`, import.meta.url))), copy + 'manifest.json');
   }
-  // The version the site uses carries v0.10.0 only; the released versions keep their v0.9.0.
-  for (const d of ['api/latest', 'api/v0/v0.3']) assert.deepEqual(readdirSync(new URL(`../site/${d}/g17/`, import.meta.url)), ['v0.10.0'], d);
+  // The version the site uses carries v0.11.0 only; the released versions keep their v0.9.0 or v0.10.0.
+  for (const d of ['api/latest', 'api/v0/v0.7']) assert.deepEqual(readdirSync(new URL(`../site/${d}/g17/`, import.meta.url)), ['v0.11.0'], d);
+  for (const d of ['api/v0/v0.3', 'api/v0/v0.4', 'api/v0/v0.5', 'api/v0/v0.6']) assert.deepEqual(readdirSync(new URL(`../site/${d}/g17/`, import.meta.url)), ['v0.10.0'], d);
   for (const d of ['api/v0/v0.1', 'api/v0/v0.2']) assert.deepEqual(readdirSync(new URL(`../site/${d}/g17/`, import.meta.url)), ['v0.9.0'], d);
 });
 
@@ -98,16 +107,16 @@ test('H14: module preloads include SRI in dependency order and abort on error', 
 // Round 1, R1-12: a sceptic saw the rehearsal fetch gmail.mjs. It must: index.mjs imports it, so it is verified too.
 test('R1-12: every module G17 index.mjs imports is in the release check and the preloads, and the site never uses Gmail', () => {
   const read = rel => readFileSync(new URL('../site/' + rel, import.meta.url), 'utf8');
-  const imported = [...read('vendor/g17/v0.10.0/index.mjs').matchAll(/from '\.\/([\w-]+)\.mjs'/g)].map(m => m[1]);
+  const imported = [...read('vendor/g17/v0.11.0/index.mjs').matchAll(/from '\.\/([\w-]+)\.mjs'/g)].map(m => m[1]);
   assert.ok(imported.includes('gmail') && imported.includes('identity'));
-  const { files } = JSON.parse(read('vendor/g17/v0.10.0/manifest.json'));
+  const { files } = JSON.parse(read('vendor/g17/v0.11.0/manifest.json'));
   const loader = read('api/latest/verify-release.mjs');
   const preloads = loader.match(/for \(const name of \[([^\]]+)\]\)/)[1].match(/'([\w-]+)'/g).map(s => s.slice(1, -1));
   for (const name of [...imported, 'index']) {
     assert.ok(files.some(f => f.path === name + '.mjs'), name + ' is in the manifest the loader checks');
     assert.ok(preloads.includes(name), name + ' is preloaded with its integrity');
   }
-  assert.match(read('api/latest/store.mjs'), /from '\.\/g17\/v0\.10\.0\/index\.mjs'/);
+  assert.match(read('api/latest/store.mjs'), /from '\.\/g17\/v0\.11\.0\/index\.mjs'/);
   assert.match(loader, /R1-12/);
   for (const rel of ['api/latest/store.mjs', 'api/latest/drive-store.mjs', 'js/visit.mjs', 'js/check-page.mjs', 'api/latest/gis.mjs']) {
     assert.doesNotMatch(read(rel), /createGmail|GMAIL_SCOPES|gmail\.(?:readonly|send|modify)/, rel);

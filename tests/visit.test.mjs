@@ -6,7 +6,7 @@ import { driveClientId, liveOrigin } from '../site/js/visit-config.mjs';
 import { questions, installDeviceStorage, readJSON } from './helpers.mjs';
 import { SIGNED_IN_FLAG } from '../site/api/latest/device.mjs';
 import { mountVisit, visitLogs, visitQuestions, TIMELINE_PAGES } from '../site/js/visit.mjs';
-import { safeText } from '../site/js/timeline-recorder.mjs';
+import { safeText, TIMELINE_KEY, OFF_KEY } from '../site/js/timeline-recorder.mjs';
 import { sections } from '../site/api/latest/questionnaire.mjs';
 import { GoogleStore } from '../site/api/latest/store.mjs';
 import { createDriveStore } from '../site/api/latest/drive-store.mjs';
@@ -733,6 +733,29 @@ test('Return visit: End session turns automatic sign-in off and clears the flag'
   const next = await visit(t, true);
   assert.equal(ids.prompt, 1, 'no automatic sign-in on the next visit');
   assert.ok(next.find('Sign in with Google'));
+});
+
+// Review HC88-1 (Semgrep, info): End session also clears the visit timeline kept in this browser (health.timeline.v1),
+// and keeps the off switch (health.timeline.off): a preference, not data. Live and in the rehearsal.
+test('HC88-1: End session clears the visit timeline in this browser and keeps the off switch', async t => {
+  // One subtest each, so each restores its own stand-in storage.
+  for (const live of [true, false]) await t.test(live ? 'live' : 'rehearsal', async t => {
+    const device = installDeviceStorage(t);
+    if (live) mockGoogle(t);
+    const ui = await visit(t, live);
+    if (live) await ui.click('Sign in with Google');
+    device.items.set(TIMELINE_KEY, JSON.stringify({ v: 1, visits: [{ id: 1, events: [{ kind: 'mark', name: 'sign-in done', start: 1 }] }] }));
+    device.items.set(OFF_KEY, '1');
+    await ui.click('End session');
+    assert.ok(device.items.has(TIMELINE_KEY), 'nothing cleared before End and clear');
+    await ui.click('End and clear');
+    assert.ok(!device.items.has(TIMELINE_KEY), (live ? 'live' : 'rehearsal') + ': the timeline is cleared');
+    assert.equal(device.items.get(OFF_KEY), '1', 'the off switch stays');
+  });
+  const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
+  assert.match(src, /^import \{ clearTimeline \} from '\.\/timeline-recorder\.mjs';$/m);
+  const privacy = readFileSync(new URL('../site/privacy/index.html', import.meta.url), 'utf8');
+  assert.ok(privacy.includes('End session on the visit clears it as well'));
 });
 
 test('Signed in: the session panel shows the name, photo with alt text and email, from memory only', async t => {

@@ -35,7 +35,7 @@ import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, sealField, decryptField, isEncrypted, importDataKey, fromBase64, SEALED_CELL_PREFIX } from './crypto.mjs';
 import { checkPersonKeysRecord } from './person-keys.mjs';
-import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.10.0/index.mjs';
+import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.11.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
@@ -531,10 +531,10 @@ export class DemoStore {
   }
 }
 
-// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.10.0,
-// vendored byte for byte in ./g17/v0.10.0/ (tests/g17-pin.test.mjs checks its nine modules against the pinned release
-// hashes and its manifest.json against site/vendor/g17/v0.10.0/'s; once this version is released, node
-// tools/api-release.mjs check holds every file to this version's own manifest.json).
+// GoogleStore: the person's own Google account as the only store, built on the cell's shared library G17 v0.11.0
+// (API v0.7; v0.3 to v0.6 keep v0.10.0), vendored byte for byte in ./g17/v0.11.0/ (tests/g17-pin.test.mjs checks its
+// nine modules against the pinned release hashes and its manifest.json against site/vendor/g17/v0.11.0/'s; once this
+// version is released, node tools/api-release.mjs check holds every file to this version's own manifest.json).
 //
 // What G17 does here:
 // - token.mjs createSession: the GIS token model, the token inside G17's closure (never on this object), sign-in
@@ -576,6 +576,11 @@ export class DemoStore {
 //   resume() takes it back at page load with no pop-up, then runs the same steps as signIn(). endSession() and
 //   signOut() remove it (endSession() through G17's signOut() with its revoke skipped, even when no G17 session is
 //   open yet). The check page, the rehearsal and the example never pass persist: nothing changes there.
+// - G17 v0.11.0 (API v0.7): resume({ signal }) stops at once when the page's time limit aborts it, taking nothing back
+//   and removing nothing; and every drop on a failure path (a failed resume, a 401, a refused grant, a signOut() of a
+//   session that holds no token after it began a resume) removes the kept entry only while it is still the one that
+//   session read or wrote (HC72-1), so the late failure of an abandoned resume no longer removes a newer sign-in. A
+//   signOut() by a session that holds a token, or that never resumed (End session), still removes whatever is kept.
 
 export { G17_VERSION };
 export const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
@@ -903,22 +908,34 @@ export class GoogleStore {
     return { email: this.user.email, name: this.user.name, picture: this.user.picture };
   }
 
-  // After a reload or a browser restart, with persist on (G17 v0.10.0 session.resume()): take back the sign-in this
+  // After a reload or a browser restart, with persist on (G17 session.resume(), since v0.10.0): take back the sign-in this
   // browser kept, with no pop-up and no click, so it can run at page load. G17 opens the sealed entry and checks it (unexpired with
   // over a minute left, only permissions on the list, the account's verified email again with userinfo); then the same
   // steps as signIn(): userinfo for who is signed in, which must be the account G17 checked. Resolves the person as
   // signIn() does, or null: nothing kept, persist off, or any check failed. Any failure leaves nobody signed in and
   // the entry removed; a different account behind the token is revoked as well.
-  async resume() {
+  // signal (API v0.7, G17 v0.11.0): an AbortSignal, from the page's time limit (resume-within.mjs). Once it is aborted
+  // resume() resolves null at once, whether G17 or the userinfo request is still running: it removes nothing, revokes
+  // nothing and ends nothing, and only lets go of the session it opened (if that is still this store's), so the store
+  // is free for the next step. A token G17 may have taken back just before goes with that session, in memory only.
+  async resume({ signal } = {}) {
     this.#ready();
-    if (!this.persist) return null;
+    if (!this.persist || signal?.aborted) return null;
     this.#reset(); // not endSession(): that would remove the entry resume() is about to read
     this.#start();
+    const session = this.#session;
+    const gone = () => Boolean(signal?.aborted) || this.#session !== session;
+    const letGo = () => { if (this.#session === session) this.#reset(); return null; };
+    const stopped = signal && new Promise(resolve => signal.addEventListener('abort', () => resolve(null), { once: true }));
     let back = null;
-    try { back = await this.#session.resume(); } catch { back = null; }
+    try { back = await session.resume(signal ? { signal } : undefined); } catch { back = null; }
+    if (gone()) return letGo();
     if (!back?.email) { this.endSession(); return null; }
     let me;
-    try { me = await this.#whoAmI(); } catch { this.endSession(); return null; }
+    const asked = this.#whoAmI();
+    asked.catch(() => {}); // after an abort its answer is not awaited
+    try { me = await (stopped ? Promise.race([asked, stopped]) : asked); } catch { if (gone()) return letGo(); this.endSession(); return null; }
+    if (gone()) return letGo();
     if (String(me.email || '').toLowerCase() !== back.email) {
       await this.signOut().catch(() => {});
       return null;

@@ -1,4 +1,4 @@
-// GoogleStore (on the vendored G17 v0.10.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
+// GoogleStore (on the vendored G17 v0.11.0) against an in-memory stand-in for Google: google.accounts.oauth2 and the
 // Drive and Sheets APIs. No network: the real fetch is replaced by one that throws.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -86,7 +86,7 @@ test('the token goes only to the two API hosts, over https, and is held in memor
   assert.ok(!/token-\d/.test(seen), seen);
   for (const v of Object.values(g)) assert.ok(!/token-\d/.test(String(v)));
   // And the site's modules use no browser storage for it (static.test.mjs checks site/js; G17 keeps it in a closure).
-  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.10.0/', import.meta.url));
+  const dir = fileURLToPath(new URL('../site/vendor/g17/v0.11.0/', import.meta.url));
   // Since v0.7.0 token.mjs can keep { email, scopes, expires } in local storage, but only with the opt-in remember
   // option, which the health check does not pass (not asked for). Since v0.9.0 it can keep the sealed sign-in in this
   // tab's session storage (persist 'tab'), and since v0.10.0 in this browser's local storage (persist 'device'), with
@@ -118,7 +118,7 @@ test('the token goes only to the two API hosts, over https, and is held in memor
 test('the site refuses a port or user info on an API host, and so does G17 itself since v0.2.0', async () => {
   const fake = fakeGoogle();
   // G17 v0.2.0 refuses a port or user info itself, before any request is made.
-  const { createSession } = await import('../site/vendor/g17/v0.10.0/index.mjs');
+  const { createSession } = await import('../site/vendor/g17/v0.11.0/index.mjs');
   const s = createSession({ clientId: config.clientId, env: fake.env });
   await s.signIn();
   for (const bad of ['https://www.googleapis.com:8443/oauth2/v3/userinfo', 'https://user@sheets.googleapis.com/x', 'https://user:pw@www.googleapis.com/x']) {
@@ -523,7 +523,9 @@ test('the visit: the template labels saves "Synthetic test visit" and keeps the 
   // Every live store (Sign in, the sign-in kept in this tab, automatic sign-in) is made by liveDrive(), with the site options.
   assert.equal(src.match(/createDriveStore\(\{ questions, clientId, \.\.\.liveStoreOptions, staySignedIn: true \}\)/g)?.length, 1);
   assert.equal(src.match(/createDriveStore\(/g)?.length, 2, 'liveDrive() and the rehearsal');
-  assert.equal(src.match(/drive = liveDrive\(\);/g)?.length, 3, 'Sign in, the load path and its silent sign-in (a new store after resume) all use it');
+  assert.equal(src.match(/drive = liveDrive\(\);/g)?.length, 2, 'Sign in and the load path use it');
+  // API v0.7: the silent sign-in reuses the load path's store once its aborted resume() has settled, else a new one.
+  assert.equal(src.match(/drive = reuse \? kept : liveDrive\(\);/g)?.length, 1, 'the silent sign-in after resume');
   assert.equal(src.match(/label: live \? visitLabel : SYNTHETIC_LABEL/g)?.length, 3, 'the rehearsal always saves the synthetic label');
   assert.doesNotMatch(src, /label: 'Synthetic test visit'/);
   for (const bad of [undefined, null, '', '   ', 'x'.repeat(121), 42]) assert.equal(vc.pickVisitLabel(bad), 'Synthetic test visit', String(bad));
@@ -693,4 +695,73 @@ test('Stay signed in: an expired entry, or another account behind the kept token
   assert.equal(other.user, null);
   assert.equal(tab.items.size, 0);
   assert.deepEqual(fake.log.revoked, [LONG + '2'], 'that token is revoked');
+});
+
+// API v0.7, G17 v0.11.0: resume({ signal }). The page's time limit (resume-within.mjs) aborts a resume that has not
+// answered. heldCheck(tab) holds G17's account check (openidconnect userinfo) until release(response).
+function heldCheck(tab) {
+  let release, asked = 0;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  const fetch = async (url, init) => {
+    if (new URL(url).hostname === 'openidconnect.googleapis.com') { asked++; const answer = await waiting; if (answer) return answer; }
+    return tab.env.fetch(url, init);
+  };
+  return { env: { ...tab.env, fetch }, release: (response) => release(response), asked: () => asked };
+}
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
+// Until G17 is waiting on its account check (opening the sealed entry runs in WebCrypto, off the event loop).
+const checking = async (held) => { for (let i = 0; i < 2000 && !held.asked(); i++) await new Promise((resolve) => setTimeout(resolve, 1)); assert.equal(held.asked(), 1, 'G17 is checking the account'); };
+
+test('v0.7 resume({ signal }): the drive store passes the signal to the store, and an aborted resume resolves null at once and frees the store', async (t) => {
+  const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+  const seen = [];
+  const original = GoogleStore.prototype.resume;
+  t.mock.method(GoogleStore.prototype, 'resume', function (opts) { seen.push(opts); return original.call(this, opts); });
+  const live = (env = tab.env) => createDriveStore({ clientId: config.clientId, questions, env, staySignedIn: true });
+  const me = await live().signIn();
+  const kept = tab.items.get(DEVICE_KEY);
+  const held = heldCheck(tab);
+  const drive = live(held.env);
+  const controller = new AbortController();
+  const resuming = drive.resume({ signal: controller.signal });
+  await checking(held);
+  assert.equal(seen.at(-1).signal, controller.signal, 'the drive store passes the same signal on');
+  controller.abort();
+  assert.equal(await resuming, null, 'aborted: null, while Google has still not answered');
+  assert.equal(tab.items.get(DEVICE_KEY), kept, 'an abort removes nothing');
+  assert.deepEqual(fake.log.revoked, []);
+  // The store is free again (not busy): the same store can resume once more.
+  held.release(null);
+  assert.deepEqual(await drive.resume(), me, 'the same drive store, reused');
+  assert.equal(seen.at(-1), undefined, 'no signal: called as before');
+});
+
+test('v0.7 resume({ signal }): a late failure of an aborted resume no longer clears a newer kept sign-in (HC72-1)', async () => {
+  const fake = fakeGoogle({ prefix: LONG }), tab = tabEnv(fake);
+  const live = (env = tab.env) => createDriveStore({ clientId: config.clientId, questions, env, staySignedIn: true });
+  await live().signIn();
+  const held = heldCheck(tab);
+  const old = live(held.env);
+  const controller = new AbortController();
+  const resuming = old.resume({ signal: controller.signal });
+  await checking(held);
+  controller.abort();
+  assert.equal(await resuming, null);
+  // The person signs in again meanwhile (the page's Sign in button): a newer entry under the same name.
+  const me = await live().signIn();
+  const newer = tab.items.get(DEVICE_KEY);
+  assert.ok(newer);
+  // Google at last refuses the old resume's account check: the old resume must remove nothing.
+  held.release(new Response('{}', { status: 401, headers: { 'content-type': 'application/json' } }));
+  await settle();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(tab.items.get(DEVICE_KEY), newer, 'the newer sign-in is still kept');
+  assert.deepEqual(await live().resume(), me, 'and a reload takes it back');
+  // And a store-level resume that was aborted before it began asks Google nothing.
+  const before = fake.log.fetches.length;
+  const aborted = new AbortController();
+  aborted.abort();
+  assert.equal(await staying(fake, tab).resume({ signal: aborted.signal }), null);
+  assert.equal(fake.log.fetches.length, before);
+  assert.equal(tab.items.get(DEVICE_KEY), newer);
 });
