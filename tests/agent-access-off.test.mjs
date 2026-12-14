@@ -212,7 +212,9 @@ test('the rehearsal follows the site: agent access shows only with agentAccess o
   const { configure, getConfig } = await import('../site/api/latest/site-config.mjs?demo-test');
   const { config } = await import('../site/api/latest/config.js');
   assert.equal(config.agentAccess, false, 'off on the live site');
-  assert.equal(config.agentAccessDemo, true, 'this template shows the demo');
+  assert.equal(config.agentAccessDemo, false, 'the shared default hides the demo (review HC69-1)');
+  assert.equal(configure().agentAccessDemo, false, 'configure() with no overrides gives false');
+  assert.match(readFileSync(new URL('../site/js/api.mjs', import.meta.url), 'utf8'), /configureSite\(\{ agentAccessDemo: true \}\)/, 'the template turns it on in its own glue');
   assert.equal(configure({ agentAccessDemo: false }).agentAccessDemo, false);
   assert.throws(() => configure({ agentAccessDemo: 1 }), /agentAccessDemo/);
   assert.equal(getConfig().agentAccess, false);
