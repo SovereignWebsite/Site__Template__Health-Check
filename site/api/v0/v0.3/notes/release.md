@@ -1,14 +1,44 @@
-# v0.3: in progress
+# v0.3, after v0.2
 
-Started 2026-12-14 as a byte copy of v0.2. Not released: no manifest.json yet, and its files may still change. The site runs it through /api/latest/. Pin v0.2 for code that must not change.
+Released 2026-12-14. Every file's bytes, sha256 and SRI hash are in ../manifest.json. This folder never changes: a fix is a new version.
 
 ## What changed
 
-- **One sign-in, several sheets (B13, asked for by the My Knee Score site).** `createDriveStore(...).sheet(name, questions)` opens a further encrypted spreadsheet beside the answers, under the same session and the same data key, so a site keeps, say, a profile (which knee, age, sex) with no second consent and no new scope (drive.file and drive.appdata, as before). It returns `{ name, title, save(item), list(), remove(ids) }`. The spreadsheet is made on the first save; its id is kept in app data as `<storePrefix>.sheet.<name>.json` (for the template, `health-check.sheet.profile.json`). Columns are `response_id`, `saved_at`, `label`, then the sheet's question ids; every answer is an enc3 cell (see below) bound to that spreadsheet, the row, the question and saved_at; the header is checked on every read. A name is a short lower-case slug (`profile`, `knee-history`), not one of the built-in names.
-- Underneath: `GoogleStore.openSheet(name, questions, { title })` and its twin `DemoStore.openSheet(...)` (the same contract in memory), and the exports `sheetFile`, `checkSheetName`, `sheetQuestions`, `SHEET_NAME` and `RESERVED_SHEET_NAMES` from store.mjs. The pains spreadsheet now uses the same code to find or make its file. The rehearsal's simulated Google makes further sheets too.
-- **Every change as an entry (B14, Dinis, 14 Dec 2026).** New module `entry-log.mjs`: `createEntryLog({ questions, map, label, debounceMs, now })` with `record(entry)`, `attach(sheet)`, `detach()`, `load()`, `list()`, `retry()`, `flush()`, `settle()`, `onStatus(fn)` and `reset()`; plus `latest(entries)`, `fromCheck(check, pains)`, `validateEntry`, `memorySheet()` (the rehearsal's in-memory sheet) and the constants `ENTRY_SHEET` ('entries'), `ENTRY_QUESTIONS`, `ENTRY_COLUMNS`, `ENTRY_KINDS`, `ENTRY_SOURCES`. An append-only log of answers and ratings (what, value, value before, source, check), saved as an encrypted further sheet, one append per burst of changes, never two in flight, retried only on the person's action or the next change.
-- **Further sheet pointers hold under two tabs or devices (review HC53).** Two first saves at once both use the oldest pointer (Drive `createdTime`, then file id), never Google's first-listed file; the spreadsheet made in vain is given as `unused` and listed in `GoogleStore.unusedSheets`, not trashed. The pointer is read again before every append and delete, and a change since the handle first read it is refused with `sheet_changed` (reload the page); the pains pointer is held to the same rules (`appendPainRows`). A pointer to a spreadsheet not titled as expected (the default title, or the one the site gave) is refused with `wrong_sheet`; the pains sheet, older than this check, is still accepted under another title when its header row is exactly the pains columns (review HC56-1). `DemoStore({ questions, storePrefix })` names pointers with the site's prefix. One row check, `sheetRowOk`, is shared by store.mjs and drive-store.mjs. The rehearsal's simulated Google now gives each spreadsheet's title.
-- **Entry cells sealed and padded; a lost reply survives a new sign-in (review HC54).** crypto.mjs adds `sealField`, `sealedCellData`, `SEALED_CELL_PREFIX` ('enc3:'), `SEALED_CELL_CONTEXT` and `CELL_BUCKET` (32): a further sheet's cells (the entry log's included) are all encrypted, empty ones as null, padded to 32-byte buckets and bound to the row's `saved_at`. `decryptField` reads enc2 and enc3. In further sheets only enc3 is accepted: a row with a blank, clear or enc2 cell is left out and named in `skipped` (review HC58-1); the main answers sheet keeps enc2. The drive store keeps "the last append may have reached Google" per account and sheet, so a handle opened after a sign-out and a new sign-in reads first; the entry log does the same across `detach()` and `attach()`. An exact duplicate row reads as one. `load()` re-checks each entry (`checkStoredEntry`), leaves out rows that are not valid entries and lists them in `log.skipped` and `status.skipped`.
-- `drive.sheet(name, questions)` handles gain `append(items)` (several rows in one request, safe to repeat after a lost reply), and a sheet question may be `optional: true`. `GoogleStore.openSheet` and `DemoStore.openSheet` gain `append(resps)`.
-- **A sheet set up again elsewhere no longer loses the entry queue (review HC56-2).** `GoogleStore.openSheet` handles gain `reopen()` (read the pointer again and follow it, `{ id, changed }`; the spreadsheet used before is remembered) and `former()` (the rows of those earlier spreadsheets, or `{ id, error }` for one that cannot be read); `drive.sheet(...)` handles gain `reopen()` and `former()` (`{ items, unreadable }`); `DemoStore` has both as no-ops. On `sheet_changed` the entry log follows the pointer once by itself, reads the new spreadsheet and sends, in one append, every entry it lacks by id: the queue, what the log read or saved in this page, and the rows of the earlier spreadsheet. `load()` does the same, queuing what is missing. If that fails, the error is shown and `retry()` follows again. `status.moved` counts entries carried over; `status.unreadable` counts earlier spreadsheets that could not be read, or that held rows not sealed as enc3, which are not carried over (their sealed rows still are; review HC57-3). The earlier spreadsheet is left as it was. A sheet attached without `reopen` (memorySheet, a site's own) keeps the old behaviour.
-- **Stay signed in on this browser, for the token's hour (Dinis, 14 Dec 2026: "Keep it in local storage, I think").** G17 v0.10.0 (Site__Tool__Google__Appdata b9ef2d7, manifest sha256 3552b35884a83ef60e21099efdb73aadfa38e193fee5fc8197b5d5d584e17d22, attested by Semgrep, Site__Platform__Semgrep dee1cb6) replaces v0.9.0 in `g17/v0.10.0/`, byte for byte; `verify-release.mjs` pins its manifest. With persist on (`config.staySignedIn`, the live Google visit), `GoogleStore` uses `persist: 'device'` (was `'tab'`) with `account: 'verified'`: the sealed sign-in is kept in local storage under `g17.device.v1.<clientId>` and survives closing the browser, for at most the token's hour, so anyone using the same browser profile in that hour is signed in. `resume()` is unchanged. `endSession()` removes the entry through G17's `signOut()` with its revoke skipped, now also when no G17 session is open in the page; `forgetDevice()` also removes any `g17.device.v1.` entry. Test option: `env.deviceStorage` (was `env.tabStorage`).
+Third release of the health check API. One sign-in, several sheets: createDriveStore().sheet(name, questions) opens further encrypted spreadsheets under the same session and data key (B13). Every change saved as an entry: entry-log.mjs keeps an append-only encrypted log of answers and ratings with autosave, undo as a new entry and latest() for the current values (B14). Further sheets write enc3 cells: every column encrypted, padded to 32-byte buckets, bound to spreadsheet, row, column and saved_at; rows not sealed this way are left out and reported. Pointer races resolve to the oldest spreadsheet, a changed pointer is followed once and missing entries carried over, titles are checked. G17 v0.10.0 with persist 'device': the sign-in is kept sealed in this browser for up to the token's hour; End session clears it. Reviewed by cl-1.google.dev (HC53 to HC57, HC59 closed); scanned by cl-1.security.semgrep (attested cea8870..272de13, Site__Platform__Semgrep 196b9a7).
+
+## Files
+
+- changed: `config.js`
+- changed: `crypto.mjs`
+- changed: `device.mjs`
+- changed: `drive-store.mjs`
+- changed: `rehearsal.mjs`
+- changed: `store.mjs`
+- changed: `verify-release.mjs`
+- added: `entry-log.mjs`
+- added: `g17/v0.10.0/README.md`
+- added: `g17/v0.10.0/appdata.mjs`
+- added: `g17/v0.10.0/errors.mjs`
+- added: `g17/v0.10.0/gmail.mjs`
+- added: `g17/v0.10.0/identity.mjs`
+- added: `g17/v0.10.0/index.mjs`
+- added: `g17/v0.10.0/keystore.mjs`
+- added: `g17/v0.10.0/manifest.json`
+- added: `g17/v0.10.0/notes/release.md`
+- added: `g17/v0.10.0/notes/security.md`
+- added: `g17/v0.10.0/sheets.mjs`
+- added: `g17/v0.10.0/tabseal.mjs`
+- added: `g17/v0.10.0/token.mjs`
+- removed: `g17/v0.9.0/README.md`
+- removed: `g17/v0.9.0/appdata.mjs`
+- removed: `g17/v0.9.0/errors.mjs`
+- removed: `g17/v0.9.0/gmail.mjs`
+- removed: `g17/v0.9.0/identity.mjs`
+- removed: `g17/v0.9.0/index.mjs`
+- removed: `g17/v0.9.0/keystore.mjs`
+- removed: `g17/v0.9.0/manifest.json`
+- removed: `g17/v0.9.0/notes/release.md`
+- removed: `g17/v0.9.0/notes/security.md`
+- removed: `g17/v0.9.0/sheets.mjs`
+- removed: `g17/v0.9.0/tabseal.mjs`
+- removed: `g17/v0.9.0/token.mjs`

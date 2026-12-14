@@ -23,7 +23,8 @@ site/api/
       data/             questions.json, questions.schema.json, body-map.json
       g17/v0.9.0/       the version's own copy of the G17 Google library, byte for byte
     v0.2/               released the same way: adds site-config.mjs (configure, getConfig)
-    v0.3/               in progress: started as a byte copy of v0.2; no manifest.json yet; carries G17 v0.10.0
+    v0.3/               released the same way: several sheets, the entry log, enc3 cells; carries G17 v0.10.0
+    v0.4/               in progress: started as a byte copy of v0.3; no manifest.json yet
                         (g17/v0.10.0/) in place of v0.9.0
 ```
 

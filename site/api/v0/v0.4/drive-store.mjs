@@ -1,0 +1,505 @@
+// Visit actions on the deployed GoogleStore. Both pages share one account, the same sheet and the same enc2 cell
+// format. The visit's key is a data key in the account's Drive app data, with no passphrase (Dinis, 13 Dec 2026):
+// Google, and any sign-in of this site with app data access, can read the answers. Encryption still keeps them from
+// anyone who only sees or is sent the sheet, and from other apps. An account that still has an older
+// passphrase-wrapped key is never asked for it to save (Dinis, 13 Dec 2026): it starts fresh with a new data key, its
+// older rows show as locked (older format) until the person removes them (removeOlder).
+import { forgetDevice, forgetEarlierVersions } from './device.mjs';
+import { GoogleStore, sheetRowOk } from './store.mjs';
+import { createDataKey } from './crypto.mjs';
+import { DriveStoreError } from './drive-error.mjs';
+import { validateAnswers } from './questionnaire.mjs';
+import { getConfig } from './site-config.mjs';
+import { savePains, listPains } from './pain-store.mjs';
+
+export { DriveStoreError };
+const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(value);
+const TEST_LABEL = /\b(test|synthetic|fictional)\b/i;
+const fail = (code, message) => { throw new DriveStoreError(code, message); };
+// Safari (iPhone, iPad, Mac) opens Google's window only from the tap itself, so the token request runs synchronously
+// in the click. If the window is blocked all the same, the page offers a fresh tap rather than saying "cancelled".
+export const BLOCKED = 'Google\'s window was blocked. Tap Continue with Google to open it.';
+export const CANCELLED = 'Sign-in was cancelled.';
+// A sheet set up again from another tab or device since this page opened it (store.mjs, review HC53-1). A handle's
+// reopen() follows the new one (review HC56-2); the entry log does so by itself, so its Retry is enough there.
+const SHEET_CHANGED = 'This sheet was set up again in another tab or on another device. Reload the page, then try again.';
+const UNAVAILABLE = 'Google sign-in did not load. Check the connection, then reload the page.';
+const invalidRecord = () => fail('invalid_record', 'The saved Health Check data is incomplete or has changed. Inspect Drive before retrying.');
+
+function checkResponse(item, questions, labelRule) {
+  if (!validId(item?.id) || typeof item.savedAt !== 'string' || !Number.isFinite(Date.parse(item.savedAt)) ||
+      typeof item.label !== 'string' || item.label.length > 120 || (labelRule !== null && !labelRule.test(item.label)) ||
+      !item.answers || Object.keys(item.answers).length !== questions.length ||
+      !validateAnswers(questions, item.answers).ok) {
+    fail('invalid_response', 'Choose one complete fictional response for this test.');
+  }
+}
+
+// Options for another site that reuses this module unchanged (cl-1.health.conductor's request, 13 Dec 2026); every
+// default is the health check's:
+//   questionCount  how many questions a check has (default 18); null accepts any number of distinct questions.
+//   labelRule      what a check's label must match (default: test, synthetic or fictional). null: any label, for a
+//                  live site where people keep their own real data (Dinis, 13 Dec 2026 ~18:46Z, recorded in
+//                  cl-1.health.conductor's decisions.md); set config.responseLabel to null with it.
+//   config         the site's config (default getConfig() from ./site-config.mjs, when called): storePrefix, spreadsheetTitle, painTitle, responseLabel,
+//                  clientProject (the Google Cloud project number its client ID must start with), sharing (false: no
+//                  report sharing; phase one of the live health sites has none, Dinis 13 Dec 2026 ~18:46Z).
+//   painStore      { savePains, listPains } (default ./pain-store.mjs).
+//   staySignedIn   true for the live Google visit only: keep the sign-in in this browser for the token's hour, across a
+//                  reload or a browser restart (resume()), if config.staySignedIn is also true. Default false: the rehearsal and the example never keep it.
+export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = getConfig(), painStore = { savePains, listPains }, staySignedIn = false }) {
+  const count = questionCount ?? questions.length;
+  if (!Number.isInteger(count) || count < 1 || questions.length !== count || new Set(questions.map(q => q.id)).size !== count) invalidRecord();
+  if (labelRule !== null && (!(labelRule instanceof RegExp) || labelRule.global || labelRule.sticky)) fail('configuration', 'The label rule must be null or a regular expression without the g or y flag.');
+  const project = config.clientProject ?? '374618197906';
+  if (!/^[0-9]{6,20}$/.test(project)) fail('configuration', 'The client project must be a Google Cloud project number.');
+  const clientOk = new RegExp(`^${project}-[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com$`);
+  if (typeof painStore?.savePains !== 'function' || typeof painStore?.listPains !== 'function') fail('configuration', 'The pain store needs savePains and listPains.');
+  const store = new GoogleStore({ ...config, clientId }, { questions, env, persist: staySignedIn === true });
+  let user, busy = false, opened = false;
+  // older: this account still has a passphrase-wrapped key.
+  let older = false;
+  const shares = new Map();
+  // Further sheets whose last append failed after it may have reached Google, by account and sheet name (review
+  // HC54-1): kept here, not on a handle, so a handle opened after a sign-out and a new sign-in still reads first.
+  const uncertain = new Set();
+
+  function clear() {
+    store.endSession();
+    forgetLocal();
+  }
+  function forgetLocal() {
+    user = null;
+    opened = false;
+    older = false;
+    shares.clear();
+  }
+  // One Google operation at a time, with a synchronous flag: fn runs at once, so a token request in it is still in
+  // the click (Safari).
+  async function exclusive(fn) {
+    if (busy) fail('busy', 'Wait for the current Google operation to finish.');
+    busy = true;
+    try { return await fn(); }
+    catch (err) {
+      if (err instanceof DriveStoreError) throw err;
+      if (err.code === 'account_mismatch') {
+        store.forgetIdentity();
+        clear();
+        await forgetDevice();
+        fail('account_changed', 'Account changed. Sign in with the same account at both prompts.');
+      }
+      if (err.code === 'popup_blocked') fail('popup_blocked', BLOCKED);
+      if (err.code === 'gis_missing') fail('unavailable', UNAVAILABLE);
+      if (err.code === 'sign_in_cancelled') fail('consent', 'Google access was cancelled.');
+      if (['scope_missing', 'scope_refused', 'sign_in_refused'].includes(err.code)) {
+        fail('consent', 'Google access was cancelled or the granted permissions did not match.');
+      }
+      if (err.status === 401 || err.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
+      if (err.code === 'sheet_changed') fail('sheet_changed', SHEET_CHANGED);
+      if (['invalid_record', 'cell_open_failed', 'cell_format', 'wrong_sheet'].includes(err.code)) invalidRecord();
+      // Keep raw API errors, account identifiers and file references out of the UI.
+      throw new DriveStoreError('request', 'Google could not confirm this operation. Check Drive and reopen history before retrying.', err.status);
+    } finally { busy = false; }
+  }
+  function requireAccess() {
+    if (!user) fail('sign_in', 'Sign in to Google first.');
+    if (!store.driveGranted) fail('consent', 'Connect Drive first.');
+  }
+  // The data key from app data. With none, a new key is made only for a save. An older account (a wrapped key) starts
+  // fresh the same way, in its existing sheet: the new data key is written beside the wrapped key, which is kept, and
+  // nothing is deleted. Without a wrapped key, a new key is never made beside saved rows it could not read.
+  async function dataKey(create) {
+    const key = await store.loadDataKey();
+    older = Boolean(await store.loadKey());
+    if (key) return key;
+    if (!older && store.hasSheet && (await store.listResponses()).length) invalidRecord();
+    if (!create) return null;
+    const made = await createDataKey();
+    if (!older) {
+      await store.ensureSpreadsheet();
+      if (await store.loadKey()) invalidRecord();
+    }
+    await store.saveDataKey(made.record);
+    return store.loadDataKey();
+  }
+  // In an older account, a row the data key cannot open is listed as locked (older format) only if it was saved before
+  // the data key was created (its record's `created`; a record without it stays strict). A later row that will not
+  // open fails closed.
+  async function rows() {
+    const olderBefore = older ? store.dataKeyCreated : null;
+    const previous = await store.listResponses({ olderBefore });
+    if (new Set(previous.map(item => item.id)).size !== previous.length) invalidRecord();
+    return previous.map(({ id, savedAt, label, answers, locked }) => {
+      if (locked?.length) {
+        if (!older || !validId(id) || typeof savedAt !== 'string' || !Number.isFinite(Date.parse(savedAt))) invalidRecord();
+        return { id, savedAt, label, answers, locked, older: true };
+      }
+      const item = { id, savedAt, label, answers };
+      checkResponse(item, questions, labelRule);
+      return item;
+    });
+  }
+  async function open(create) {
+    requireAccess();
+    store.useKey(null);
+    await store.refreshSpreadsheet();
+    const key = await dataKey(create);
+    if (key) {
+      if (key.extractable !== false || key.algorithm?.name !== 'AES-GCM') invalidRecord();
+      store.useKey(key);
+    }
+    return rows();
+  }
+  return {
+    // One consent: who you are and Drive (store.signIn), so grantDrive() after it asks Google nothing.
+    // Every sign-in also removes anything an earlier version left on this device, and leaves the sign-in flag
+    // (device.mjs). Any failure after Google answers revokes the token (S2), then forgets the session.
+    // Call it from the click itself and await nothing before it: store.signIn() asks GIS for the token (Google's
+    // window) synchronously, before this function's first await, as Safari requires. The earlier-version clean-up
+    // starts in the same tap, after the request, and is finished before sign-in returns or fails.
+    signIn: () => exclusive(async () => {
+      clear();
+      if (!clientOk.test(clientId)) {
+        fail('configuration', 'Configure the Health Check client in sovereign-web-platform.');
+      }
+      const asked = store.signIn();
+      const cleaned = forgetEarlierVersions();
+      try {
+        const me = await asked;
+        if (!me.email) throw Error();
+        user = { ...me, sub: store.keyOwner };
+        return { ...user };
+      } catch (err) {
+        await store.signOut().catch(() => {});
+        clear();
+        // Drive unticked on Google's one consent: say so, and the page offers Grant Drive access.
+        if (err?.code === 'scope_missing') {
+          fail('drive_declined', 'Google signed you in without Drive access. This site needs it to save and open your checks: choose Grant Drive access and allow both Drive permissions.');
+        }
+        if (err?.code === 'popup_blocked') fail('popup_blocked', BLOCKED);
+        if (err?.code === 'sign_in_cancelled') fail('cancelled', CANCELLED);
+        if (err?.code === 'gis_missing') fail('unavailable', UNAVAILABLE);
+        fail('sign_in', 'Sign-in could not be verified. Check the connection and allowed origin.');
+      } finally {
+        await cleaned;
+      }
+    }),
+    // A return visit while the sign-in flag is present: who is signed in, from Google's ID token, with no pop-up and
+    // no access token (store.autoSignIn): browsers block a token window opened without a click, so the first Drive
+    // action asks for the token, and for an account that granted it before Google's window closes by itself. Any refusal or timeout leaves nobody signed in; the page offers its button.
+    autoSignIn: () => exclusive(async () => {
+      clear();
+      if (!clientOk.test(clientId)) {
+        fail('configuration', 'Configure the Health Check client in sovereign-web-platform.');
+      }
+      await forgetEarlierVersions();
+      try {
+        const me = await store.autoSignIn();
+        if (!me.email) throw Error();
+        user = { ...me, sub: store.keyOwner };
+        return { ...user };
+      } catch {
+        clear();
+        fail('auto_sign_in', 'Google did not sign you in automatically. Continue to sign in.');
+      }
+    }),
+    // After a reload or a browser restart (G17 v0.10.0 persist 'device', store.resume()): the sign-in this browser kept,
+    // within the token's hour, taken back with no pop-up, so it runs at page load before autoSignIn. On success the person is signed in as after signIn(),
+    // with the token (and Drive, if it came with it: driveGranted); otherwise nobody is signed in, the kept entry is
+    // removed and it resolves null, with no error for the person: the page carries on as before.
+    resume: () => exclusive(async () => {
+      forgetLocal(); // not clear(): store.endSession() would remove the entry store.resume() reads
+      if (!clientOk.test(clientId)) { clear(); return null; }
+      try {
+        const me = await store.resume();
+        if (!me?.email) { clear(); return null; }
+        await forgetEarlierVersions();
+        user = { ...me, sub: store.keyOwner };
+        return { ...user };
+      } catch {
+        clear();
+        return null;
+      }
+    }),
+    // Whether Drive came with the token held (after signIn() or resume()): grantDrive() then asks Google nothing.
+    get driveGranted() { return store.driveGranted; },
+    // From a click, like signIn: store.grantDrive() asks for the token, when it is not held, before its first await.
+    grantDrive: () => exclusive(async () => {
+      if (!user) fail('sign_in', 'Sign in to Google first.');
+      opened = false;
+      await store.grantDrive({ create: false });
+      // legacy: an older passphrase-wrapped key is still there. Nothing waits on it; its rows can be removed.
+      const legacy = Boolean(await store.loadKey());
+      return { exists: legacy || (store.hasSheet && (await store.listResponses()).length > 0), legacy };
+    }),
+    formatSheet: () => exclusive(async () => {
+      requireAccess();
+      await store.formatSheet();
+    }),
+    inspectStorage: () => exclusive(async () => {
+      requireAccess();
+      return store.inspectStorage();
+    }),
+    history: () => exclusive(async () => {
+      opened = false;
+      const previous = await open(false);
+      opened = previous.length > 0;
+      return previous;
+    }),
+    // Remove older checks (Dinis, 13 Dec 2026): delete the older rows that only the passphrase-wrapped key opens, then
+    // that key. Newer rows must read back exactly as before. An older account with no data key yet gets one first, so
+    // every older row was saved before it. Returns the history after removal, with no locked rows.
+    removeOlder: () => exclusive(async () => {
+      opened = false;
+      requireAccess();
+      store.useKey(null);
+      await store.refreshSpreadsheet();
+      const before = await open(Boolean(await store.loadKey()));
+      if (!older) {
+        if (before.some(item => item.older)) invalidRecord();
+        opened = before.length > 0;
+        return { removed: 0, rows: before };
+      }
+      const newer = before.filter(item => !item.older);
+      const removed = await store.removeOlderRows();
+      if (removed !== before.filter(item => item.older).length) invalidRecord();
+      await store.removeWrappedKey();
+      const after = await open(false);
+      // Every newer check reads back as before. A check saved meanwhile from another tab or device may join them.
+      const byId = new Map(after.map(item => [item.id, JSON.stringify(item)]));
+      if (older || after.some(item => item.older) || newer.some(item => byId.get(item.id) !== JSON.stringify(item))) {
+        invalidRecord();
+      }
+      opened = after.length > 0;
+      return { removed, rows: after };
+    }),
+    // Delete whole checks the person chose, with their entries for where it hurts (store.removeChecks). Returns the
+    // history afterwards; every check not chosen must read back exactly as before.
+    removeChecks: ids => exclusive(async () => {
+      opened = false;
+      requireAccess();
+      const before = await open(false);
+      if (!Array.isArray(ids) || !ids.length || ids.some(id => !before.some(item => item.id === id && !item.older))) {
+        fail('unknown_check', 'Choose saved checks from your history to delete.');
+      }
+      const kept = before.filter(item => !ids.includes(item.id));
+      // A delete that stops part way (the sheet changed meanwhile, or Google did not confirm) leaves nothing hidden:
+      // where it hurts goes first, so the checks are still there to delete again (review note on c3c88d9).
+      let removed;
+      try { removed = await store.removeChecks(ids); }
+      catch (err) {
+        if (err instanceof DriveStoreError) throw err;
+        if (err?.status === 401 || err?.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
+        fail('delete_stopped', 'The delete stopped part way. Open History and try Delete again.');
+      }
+      const after = await open(false);
+      const byId = new Map(after.map(item => [item.id, JSON.stringify(item)]));
+      if (removed !== ids.length || after.some(item => ids.includes(item.id)) ||
+          kept.some(item => byId.get(item.id) !== JSON.stringify(item))) invalidRecord();
+      opened = after.length > 0;
+      return { removed, rows: after };
+    }),
+    save: item => exclusive(async () => {
+      opened = false;
+      requireAccess();
+      checkResponse(item, questions, labelRule);
+      const previous = await open(true);
+      const old = previous.find(row => row.id === item.id);
+      if (old && (old.savedAt !== item.savedAt || old.label !== item.label ||
+          questions.some(q => old.answers[q.id] !== item.answers[q.id]))) {
+        fail('conflict', 'This response ID already belongs to different answers. Reopen history.');
+      }
+      if (!old) await store.saveResponse(item, { encryptAll: true });
+      opened = true;
+      return { created: !old };
+    }),
+    shareSnapshot: preview => exclusive(async () => {
+      if (config.sharing === false) fail('disabled', 'Sharing is not offered on this site.');
+      requireAccess();
+      if (!opened) fail('locked', 'Open or save a response before sharing.');
+      const receipt = await store.shareSnapshot(preview);
+      shares.set(receipt.fileId, receipt.permissionId);
+      return receipt;
+    }),
+    revokeShare: receipt => exclusive(async () => {
+      if (config.sharing === false) fail('disabled', 'Sharing is not offered on this site.');
+      requireAccess();
+      if (!validId(receipt.permissionId) || shares.get(receipt.fileId) !== receipt.permissionId) {
+        fail('unknown_share', 'Manage earlier reports in Google Drive.');
+      }
+      await store.revokeShare(receipt);
+      shares.delete(receipt.fileId);
+    }),
+    // Where it hurts, for a check already saved and read back (pain-store.mjs): written once to the pains
+    // spreadsheet with the same data key, then read back and compared. Additive: the answers sheet is not touched.
+    savePains: ({ checkId, savedAt, pains, areaIds, kinds }) => exclusive(async () => {
+      requireAccess();
+      if (!opened) fail('locked', 'Open or save a response before saving where it hurts.');
+      try { return await painStore.savePains(store, { checkId, savedAt, pains, areaIds, kinds }); }
+      catch (err) {
+        if (err.code === 'conflict') fail('conflict', 'This check already has different entries for where it hurts. Reopen history.');
+        if (err.code === 'invalid_pain') fail('invalid_pain', 'An entry for where it hurts is not valid. Check the area, level and kind.');
+        throw err;
+      }
+    }),
+    // { checkId: [{ area, level, kind }] } for the open account, read after history() or save() unlocked it.
+    pains: () => exclusive(async () => {
+      requireAccess();
+      if (!opened) return {};
+      return painStore.listPains(store);
+    }),
+    // A further encrypted spreadsheet beside the answers (B13: one sign-in, several sheets), e.g. a profile:
+    // sheet('profile', profileQuestions) after sign-in. The same session, scopes and data key: no second consent. Its
+    // rows are checked as a check is (an id, a time, a label that meets the label rule, every question answered and
+    // valid) and saved once: the same id with different answers is a conflict. The handle belongs to the account that
+    // made it; after a sign-out or another account, make a new one.
+    //   save(item) -> { created }, append([item]) -> { created }, list() -> [item], remove(ids) -> { removed, rows }
+    //   reopen() -> { changed }: after sheet_changed, follow the pointer to the spreadsheet it names now (review HC56-2)
+    //   former() -> { items: [item], unreadable }: the rows of the spreadsheets this handle used before a reopen(), each
+    //               checked as list() checks one; unreadable: how many of those spreadsheets could not be read, or held
+    //               rows not sealed as enc3 (left out, review HC57-3)
+    // A question with optional: true may be left null (every key is still given); the rest are checked as a check's.
+    sheet: (name, sheetQuestions, options = {}) => {
+      if (!user) fail('sign_in', 'Sign in to Google first.');
+      let extra;
+      try { extra = store.openSheet(name, sheetQuestions, options); }
+      catch (err) { fail('configuration', err?.message || 'This sheet cannot be opened.'); }
+      const owner = user.sub, qs = extra.questions;
+      // unsure: an append failed after it may have reached Google, so the next append to this sheet, from this handle or
+      // a later one, first reads which rows are there.
+      const unsureKey = owner + '\n' + extra.name;
+      // The same row twice (an id, a time, a label and every answer alike) is one row.
+      const sameRow = (a, b) => a.savedAt === b.savedAt && a.label === b.label && qs.every(q => JSON.stringify(a.answers[q.id] ?? null) === JSON.stringify(b.answers[q.id] ?? null));
+      const mine = () => {
+        if (!user || user.sub !== owner) fail('sign_in', 'Sign in to Google again, then open this sheet again.');
+        requireAccess();
+      };
+      // The row check store.mjs uses too (sheetRowOk, review HC53-4), with this site's label rule. A question marked
+      // optional (B14's entry log: a symptom, a value before) may be null; every key is still there.
+      const checkItem = item => {
+        if (!sheetRowOk(qs, item, labelRule)) fail('invalid_response', `Choose one complete row for the ${extra.name} sheet.`);
+      };
+      const rowsOf = async () => {
+        if (!store.key) {
+          if (await extra.find()) invalidRecord(); // a sheet of encrypted rows, and no key to open them
+          return [];
+        }
+        // A row saved twice (a lost reply, then the same append again) is kept once; the same id with other content
+        // is a changed record.
+        const byId = new Map();
+        const listed = await extra.list();
+        for (const { id, savedAt, label, answers, locked } of listed) {
+          if (locked?.length) invalidRecord();
+          const item = { id, savedAt, label, answers };
+          checkItem(item);
+          const seen = byId.get(id);
+          if (seen && !sameRow(seen, item)) invalidRecord();
+          if (!seen) byId.set(id, item);
+        }
+        // Rows not sealed as enc3 (review HC58-1) are left out by the store and named here, never trusted.
+        return Object.defineProperty([...byId.values()], 'skipped', { value: [...(listed.skipped || [])] });
+      };
+      return Object.freeze({
+        name: extra.name,
+        title: extra.title,
+        save: item => exclusive(async () => {
+          mine();
+          checkItem(item);
+          await open(true);
+          const old = (await rowsOf()).find(row => row.id === item.id);
+          if (old && (old.savedAt !== item.savedAt || old.label !== item.label || qs.some(q => old.answers[q.id] !== item.answers[q.id]))) {
+            fail('conflict', `This row ID already belongs to different answers in the ${extra.name} sheet.`);
+          }
+          if (!old) await extra.save(item);
+          return { created: !old };
+        }),
+        // Several new rows in one append (B14: a burst of entries is one request), for an append-only sheet. It reads
+        // nothing first, unless the last append to this sheet (from any handle of this drive store, for this account)
+        // failed after it may have reached Google: then rows already there with the same content are not added again,
+        // and the same id with other content is a conflict.
+        append: items => exclusive(async () => {
+          mine();
+          if (!Array.isArray(items) || !items.length || items.length > 500 || new Set(items.map(item => item?.id)).size !== items.length) {
+            fail('invalid_response', `Choose 1 to 500 new rows for the ${extra.name} sheet.`);
+          }
+          items.forEach(checkItem);
+          if (!store.key) await open(true);
+          let fresh = items;
+          if (uncertain.has(unsureKey)) {
+            const have = new Map((await rowsOf()).map(row => [row.id, row]));
+            for (const item of items) {
+              const old = have.get(item.id);
+              if (old && !sameRow(old, item)) {
+                fail('conflict', `This row ID already belongs to different answers in the ${extra.name} sheet.`);
+              }
+            }
+            fresh = items.filter(item => !have.has(item.id));
+          }
+          uncertain.add(unsureKey);
+          if (fresh.length) await extra.append(fresh);
+          uncertain.delete(unsureKey);
+          return { created: fresh.length };
+        }),
+        list: () => exclusive(async () => {
+          mine();
+          await open(false);
+          return rowsOf();
+        }),
+        reopen: () => exclusive(async () => {
+          mine();
+          await open(false);
+          const { changed } = await extra.reopen();
+          return { changed };
+        }),
+        former: () => exclusive(async () => {
+          mine();
+          await open(false);
+          const items = [];
+          let unreadable = 0;
+          for (const { rows, error } of await extra.former()) {
+            if (error || rows.some(r => r.locked?.length)) { unreadable++; continue; }
+            const good = [];
+            let bad = false;
+            for (const { id, savedAt, label, answers } of rows) {
+              const item = { id, savedAt, label, answers };
+              if (!sheetRowOk(qs, item, labelRule)) { good.length = 0; bad = true; break; }
+              good.push(item);
+            }
+            // Rows the store left out as not sealed (enc3, review HC58-1) cannot be carried over: the spreadsheet
+            // counts as unreadable, so the person is told, while its sealed rows still go across (review HC57-3).
+            if (bad || rows.skipped?.length) unreadable++;
+            items.push(...good);
+          }
+          return { items, unreadable };
+        }),
+        remove: ids => exclusive(async () => {
+          mine();
+          await open(false);
+          const before = await rowsOf();
+          if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !before.some(item => item.id === id))) {
+            fail('unknown_row', `Choose saved rows of the ${extra.name} sheet to delete.`);
+          }
+          const kept = before.filter(item => !ids.includes(item.id));
+          let removed;
+          try { removed = await extra.remove(ids); }
+          catch (err) {
+            if (err instanceof DriveStoreError) throw err;
+            if (err?.status === 401 || err?.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
+            if (err?.code === 'sheet_changed') fail('sheet_changed', SHEET_CHANGED);
+            fail('delete_stopped', 'The delete stopped part way. Open the sheet again and try Delete again.');
+          }
+          const after = await rowsOf();
+          const byId = new Map(after.map(item => [item.id, JSON.stringify(item)]));
+          if (removed !== ids.length || after.some(item => ids.includes(item.id)) ||
+              kept.some(item => byId.get(item.id) !== JSON.stringify(item))) invalidRecord();
+          return { removed, rows: after };
+        }),
+      });
+    },
+    // Ending a session forgets the device unconditionally, including any key an earlier version stored there, and
+    // turns Google's automatic sign-in off for this site.
+    signOut: () => exclusive(async () => {
+      try { await forgetDevice(); } finally { store.forgetIdentity(); clear(); }
+    }),
+  };
+}
