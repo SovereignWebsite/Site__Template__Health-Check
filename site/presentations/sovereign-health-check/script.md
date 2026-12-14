@@ -8,7 +8,7 @@ Tap a knee, record seven, then choose three. Watch both markers change and look 
 
 [Slides](index.html) · [Article](../../articles/sovereign-health-check/index.html) · [Rehearsal](../../visit/)
 
-Allow about 2 min 44 sec at 140 words per minute, before pauses. Read only the paragraphs under the slide headings.
+Allow about 2 min 45 sec at 140 words per minute, before pauses. Read only the paragraphs under the slide headings.
 
 ### 1 · A health check you keep in your own Google Drive · 12 sec
 
@@ -26,9 +26,9 @@ In Google mode, your browser encrypts the answers and saves them in a spreadshee
 
 Answer a question and the map updates the areas linked to it. A colour can stay the same even when a score changes. These colours illustrate the template’s rules. They can’t diagnose a condition.
 
-### 5 · Mark pain on the body · 14 sec
+### 5 · Mark pain on the body · 15 sec
 
-On the opening figure, tap either knee. Choose seven, record it in this tab, then choose three. Both knees share one rating. The markers turn green and the chart says four points lower.
+Here the patient picked Head and rated the pain eight out of ten. The head turns red on the questionnaire map. On the opening figure, you can also tap a knee and compare two ratings.
 
 ### 6 · The questionnaire follows the body · 14 sec
 
