@@ -11,14 +11,18 @@
 // How it is stored (store.mjs toRow): no new column. The typed score, its source, date and note are sealed together as
 // { typed: { score, source, date, note } } in the enc3 cell of the sheet's first question (the carrier), and every other
 // answer cell holds a sealed empty answer, as an empty optional answer does. The carrier must be a question whose
-// answer can never be a JSON object (number, scale, boolean, choice or text), so the two cannot be confused. In a sheet
+// answer can never be a JSON object (number, scale, boolean or choice), so the two cannot be confused, and it may not
+// be optional (review HC75-1): v0.7 (frozen) checks such an answer's type and refuses a row whose carrier holds an
+// object, so it can never take a typed row for an answered one. A text question cannot carry it: v0.7 checks no text,
+// and would read the record as the first question's answer. In a sheet
 // that declares a typed score, the carrier cell of every row, answered or typed, is padded to crypto.mjs TYPED_CELL
 // bytes, so its size does not say which it is.
-import { normaliseText, textAnswerError, TEXT_MAX } from './questionnaire.mjs';
+import { normaliseText, textAnswerError, validateAnswers, TEXT_MAX } from './questionnaire.mjs';
 
 export const TYPED_SOURCE = 'typed from paper';
-// The types whose answer is never an object (questionnaire.mjs validateAnswers), so a typed record cannot pass for one.
-export const CARRIER_TYPES = Object.freeze(['number', 'scale', 'boolean', 'choice', 'text']);
+// The types whose answer is never an object (questionnaire.mjs validateAnswers, in v0.7 as in v0.8), so a typed record
+// cannot pass for one. Not text (review HC75-1): v0.7's validateAnswers has no text branch and accepts any value there.
+export const CARRIER_TYPES = Object.freeze(['number', 'scale', 'boolean', 'choice']);
 // Scores and the scale's ends stay within plus or minus a million, and a step from 0.000001 (six decimal places), so
 // a typed record always fits in TYPED_CELL bytes.
 export const TYPED_LIMIT = 1e6;
@@ -78,7 +82,8 @@ export function checkTypedScore(decl, questions) {
   if (step === 1 && (!Number.isInteger(min) || !Number.isInteger(max))) bad('min and max must be whole numbers when step is 1');
   if (!isRealDate(earliest)) bad('earliest must be a real date, YYYY-MM-DD');
   const carrier = Array.isArray(questions) ? questions[0] : null;
-  if (!carrier || !CARRIER_TYPES.includes(carrier.type)) bad(`needs the sheet's first question to be of type ${CARRIER_TYPES.join(', ')}`);
+  if (!carrier || !CARRIER_TYPES.includes(carrier.type)) bad(`needs the sheet's first question to be of type ${CARRIER_TYPES.join(', ')} (it carries the typed score; a text question cannot)`);
+  if (carrier.optional) bad(`needs the sheet's first question (${carrier.id}) not to be optional: it carries the typed score, and an older page must never read a typed row as an answered one`);
   return Object.freeze({ label, min, max, step, earliest });
 }
 
@@ -136,6 +141,18 @@ export function typedAnswersOk(questions, decl, answers, savedAt) {
 }
 // A carrier answer that is an object is never an answer (CARRIER_TYPES): it is a typed record, good or bad.
 export const holdsTyped = (questions, answers) => plain(answers?.[questions?.[0]?.id]);
+// A stored row's carrier cell that this version cannot read, in a sheet that declares a typed score (reviews HC75-2 and
+// HC75-4): a record that does not check against the declaration as it is now (a score outside a narrowed scale, a date
+// before a later earliest, a record of another shape), or a value that is not a valid answer to the carrier question.
+// Such a row is left out on its own (skipped, unreadable), never the whole sheet. A cell that will not open (crypto) is
+// still a changed record.
+export function carrierUnreadable(questions, decl, answers) {
+  if (!decl || !Array.isArray(questions) || !questions.length || !plain(answers)) return false;
+  const q = questions[0];
+  const v = answers[q.id];
+  if (plain(v)) return !typedRecordOk(decl, v);
+  return !validateAnswers([q], { [q.id]: v }).ok;
+}
 
 // The stored row of a typed save: every answer empty, the carrier holding the record.
 export function typedRow(questions, { id, label, savedAt, score, date, note }) {

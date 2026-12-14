@@ -10,7 +10,7 @@ import { createDataKey } from './crypto.mjs';
 import { DriveStoreError } from './drive-error.mjs';
 import { validateAnswers, tidyAnswers, textAnswerError } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
-import { typedScoreError, canonicalScore, typedDateError, typedNote, noonOf, typedRow, typedItem, holdsTyped, markedTyped } from './typed-score.mjs';
+import { typedScoreError, canonicalScore, typedDateError, typedNote, noonOf, typedRow, typedItem, holdsTyped, markedTyped, carrierUnreadable } from './typed-score.mjs';
 import { savePains, listPains } from './pain-store.mjs';
 import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
 // agent-grants.mjs is loaded only when needed (config.agentAccess, v0.5): with agent access on, or, off, when the
@@ -407,7 +407,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         if (!older || !validId(id) || typeof savedAt !== 'string' || !Number.isFinite(Date.parse(savedAt))) invalidRecord();
         return { id, savedAt, label, answers, locked, older: true };
       }
-      const item = { id, savedAt, label, answers };
+      // A text answer reads as v0.8 would write it (review HC75-5: an older page did not compose to NFC or trim).
+      const item = { id, savedAt, label, answers: tidyAnswers(questions, answers) };
       checkResponse(item, questions, labelRule);
       return item;
     });
@@ -578,6 +579,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     save: given => exclusive(async () => {
       opened = false;
       requireAccess();
+      // The main sheet takes answers only (review HC75-5): a typed score goes in a further sheet, through saveTyped.
+      if (markedTyped(given)) fail('invalid_response', 'The main sheet takes answers only: a typed score (typed, score) goes in a further sheet that declares typedScore, through saveTyped.');
       // A text answer (v0.8) is optional: one not given is null, and a given one is tidied (tidyAnswers).
       const item = given && typeof given === 'object' && given.answers && typeof given.answers === 'object' ? { ...given,
         answers: tidyAnswers(questions, { ...Object.fromEntries(questions.filter(q => q.type === 'text').map(q => [q.id, null])), ...given.answers }) } : given;
@@ -841,6 +844,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       const texts = qs.filter(q => q.type === 'text');
       const badText = item => !holdsTyped(qs, item.answers) && texts.some(q => item.answers && typeof item.answers === 'object' &&
         textAnswerError(q, item.answers[q.id]) !== null);
+      const carrierLost = item => typed !== null && carrierUnreadable(qs, typed, item.answers);
       const rowsOf = async () => {
         if (!store.key) {
           if (await extra.find()) invalidRecord(); // a sheet of encrypted rows, and no key to open them
@@ -852,12 +856,16 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         const listed = await extra.list();
         for (const { id, savedAt, label, answers, locked } of listed) {
           if (locked?.length) invalidRecord();
-          const item = { id, savedAt, label, answers };
-          // A typed score with answers beside it, or a record that does not check, was not written by this API.
-          if (holdsTyped(qs, answers) && !sheetRowOk(qs, item, labelRule, typed)) invalidRecord();
+          // A carrier cell this version cannot read (reviews HC75-2 and HC75-4: a typed score outside a declaration
+          // narrowed since, or a value that is no answer to the first question) makes only its own row unreadable.
+          if (carrierLost({ answers })) { unreadable.push(String(id)); continue; }
           // A text answer this version does not accept (an older page wrote it: v0.7 checks no text, review HC74-2)
           // makes only its own row unreadable: it is left out and its id listed in skipped, as a row not sealed is.
-          if (badText(item)) { unreadable.push(String(id)); continue; }
+          if (badText({ answers })) { unreadable.push(String(id)); continue; }
+          // Text answers read as v0.8 would write them (review HC75-5: an older page did not compose to NFC or trim).
+          const item = { id, savedAt, label, answers: tidyAnswers(qs, answers) };
+          // A typed score with answers beside it, or at another time than its date, was not written by this API.
+          if (holdsTyped(qs, answers) && !sheetRowOk(qs, item, labelRule, typed)) invalidRecord();
           checkItem(item);
           const seen = byId.get(id);
           if (seen && !sameRow(seen, item)) invalidRecord();
@@ -959,9 +967,10 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
             const good = [];
             let bad = false;
             for (const { id, savedAt, label, answers } of rows) {
-              const item = { id, savedAt, label, answers };
-              // A row with a text answer this version refuses (review HC74-2) stays behind; the rest go across.
-              if (badText(item)) { bad = true; continue; }
+              // A row with a text answer this version refuses (review HC74-2), or a carrier cell it cannot read (reviews
+              // HC75-2 and HC75-4), stays behind; the rest go across, their text answers tidied (review HC75-5).
+              if (badText({ answers }) || carrierLost({ answers })) { bad = true; continue; }
+              const item = { id, savedAt, label, answers: tidyAnswers(qs, answers) };
               if (!sheetRowOk(qs, item, labelRule, typed)) { good.length = 0; bad = true; break; }
               good.push(shown(item));
             }

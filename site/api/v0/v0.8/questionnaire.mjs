@@ -46,14 +46,23 @@ export const textLength = (s) => [...s].length;
 // Control characters (Unicode Cc: C0, DEL and C1) other than newline and tab.
 const TEXT_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
 const LONE_SURROGATE = /\p{Cs}/u;
-// Invisible characters that can hide or reorder what a note says (review HC74-5): the bidirectional controls (U+202A to
-// U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), the line and paragraph separators (U+2028, U+2029), zero width
-// space and non-joiner (U+200B, U+200C), word joiner (U+2060) and the byte order mark (U+FEFF).
-const TEXT_INVISIBLE = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\u2028\u2029\u200b\u200c\u2060\ufeff]/u;
-// The zero width joiner (U+200D) only joins two emoji (Extended_Pictographic), with an emoji variation selector
+// Invisible characters that can hide or reorder what a note says (reviews HC74-5 and HC75-3): every format character
+// (Unicode Cf: the bidirectional controls, zero width space, non-joiner and joiner, word joiner, the invisible maths
+// operators U+2061 to U+2064, the deprecated format characters U+206A to U+206F, the soft hyphen U+00AD, the Mongolian
+// vowel separator U+180E, the interlinear annotation characters U+FFF9 to U+FFFB, the musical symbol formatting
+// U+1D173 to U+1D17A, the byte order mark, the tag characters U+E0000 to U+E007F and the rest), the line and paragraph
+// separators (U+2028, U+2029), the combining grapheme joiner (U+034F) and the Hangul fillers (U+115F, U+1160, U+3164,
+// U+FFA0). Two exceptions, both parts of an emoji the person sees:
+const TEXT_INVISIBLE = /[\p{Cf}\u2028\u2029\u034f\u115f\u1160\u3164\uffa0\u{1d173}-\u{1d17a}]/u;
+// a subdivision flag (such as England's): the waving black flag (U+1F3F4), one or more tag characters (U+E0020 to
+// U+E007E) and the cancel tag (U+E007F), and nowhere else;
+const TAG_FLAG = /\u{1f3f4}[\u{e0020}-\u{e007e}]+\u{e007f}/gu;
+// and the zero width joiner (U+200D) only joining two emoji (Extended_Pictographic), with an emoji variation selector
 // (U+FE0F) or a skin tone modifier (U+1F3FB to U+1F3FF) allowed before it, as in a family or a profession emoji.
 const JOINED = /(?<=\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]?)\u200d(?=\p{Extended_Pictographic})/gu;
-const LOOSE_JOINER = /\u200d/u;
+// What is left to check once the two exceptions are taken out (the flag keeps its U+1F3F4, so a joiner after it still
+// joins an emoji).
+const visibleOnly = (t) => !TEXT_INVISIBLE.test(t.replace(TAG_FLAG, '\u{1f3f4}').replace(JOINED, ''));
 // CRLF to LF, then Unicode NFC (so a letter and its accent count as the one character they show), then trimmed. Anything
 // but a string comes back as it is (and is refused by validateAnswers). Counting and checking are done on this form,
 // and it is what is saved.
@@ -66,7 +75,7 @@ export function textAnswerError(q, v) {
   if (TEXT_CONTROL.test(t)) return 'Please use only letters, numbers, punctuation, new lines and tabs.';
   // Half of a character pair (a lone surrogate) cannot be saved as UTF-8 and read back the same.
   if (LONE_SURROGATE.test(t)) return 'Please check your answer: part of a character is missing.';
-  if (TEXT_INVISIBLE.test(t) || LOOSE_JOINER.test(t.replace(JOINED, ''))) return 'Please remove invisible formatting characters (such as text direction marks or zero width spaces).';
+  if (!visibleOnly(t)) return 'Please remove invisible formatting characters (such as text direction marks or zero width spaces).';
   const max = textMax(q);
   if (textLength(t) > max) return `Please keep it to ${max} characters or fewer.`;
   return null;

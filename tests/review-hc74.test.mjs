@@ -127,17 +127,22 @@ test('HC74-1: the entry log (enc3), an answer to a text question pads value and 
   assert.ok(!('longCells' in toItem({ id: 'e', kind: 'answer', target: 'sleep_hours', value: 7, source: 'edit' })));
 });
 
-test('HC74-1 and typed results: a text first question in a typed sheet pads to TYPED_CELL in every row; another text question to LONG_CELL', async () => {
+test('HC74-1 and typed results: the carrier pads to TYPED_CELL in every row; each text question to LONG_CELL; a text carrier is refused (HC75-1)', async () => {
   const fake = fakeGoogle();
   const drive = await signedIn(fake.env);
-  const qs = [{ id: 'first_note', type: 'text' }, { id: 'stairs', type: 'scale', min: 0, max: 4, step: 1 }, { id: 'more', type: 'text' }];
-  const sheet = drive.sheet('scores', qs, { typedScore: { label: 'Short Knee Score', min: 0, max: 100, step: 1, earliest: '1990-01-01' } });
-  for (const [i, note] of NOTES.entries()) await sheet.save({ id: `s-${i}`, savedAt: `2026-12-14T10:0${i}:00.000Z`, label: LABEL, answers: { first_note: note, stairs: 2, more: note } });
+  const decl = { label: 'Short Knee Score', min: 0, max: 100, step: 1, earliest: '1990-01-01' };
+  assert.throws(() => drive.sheet('scores', [{ id: 'first_note', type: 'text' }, { id: 'stairs', type: 'scale', min: 0, max: 4, step: 1 }], { typedScore: decl }),
+    e => e.code === 'configuration', 'a text first question cannot carry a typed score (review HC75-1)');
+  const qs = [{ id: 'stairs', type: 'scale', min: 0, max: 4, step: 1 }, { id: 'first_note', type: 'text' }, { id: 'more', type: 'text' }];
+  const sheet = drive.sheet('scores', qs, { typedScore: decl });
+  for (const [i, note] of NOTES.entries()) await sheet.save({ id: `s-${i}`, savedAt: `2026-12-14T10:0${i}:00.000Z`, label: LABEL, answers: { stairs: 2, first_note: note, more: note } });
   await sheet.saveTyped({ id: 'paper-1', label: LABEL, date: '2019-05-03', score: 72, note: '😀'.repeat(500) });
   await sheet.saveTyped({ id: 'paper-2', label: LABEL, date: '2019-05-04', score: 70 });
+  const carrier = column(fake, 'Health check scores', 'stairs');
   const first = column(fake, 'Health check scores', 'first_note'), more = column(fake, 'Health check scores', 'more');
   assert.equal(TYPED_CELL_CHARS, 3458);
-  assert.deepEqual(first.map(c => c.length), first.map(() => TYPED_CELL_CHARS), 'answered or typed, any note: one size');
+  assert.deepEqual(carrier.map(c => c.length), carrier.map(() => TYPED_CELL_CHARS), 'answered or typed, any note: one size');
+  assert.deepEqual(first.map(c => c.length), first.map(() => TEXT_CELL_CHARS));
   assert.deepEqual(more.map(c => c.length), more.map(() => TEXT_CELL_CHARS));
   const rows = await sheet.list();
   assert.deepEqual(rows.filter(r => !r.typed).map(r => r.answers.first_note), [null, null, 'Pain', NOTE_35, '😀'.repeat(500)]);
