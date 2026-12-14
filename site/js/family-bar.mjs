@@ -6,6 +6,7 @@
 //      goes into the bar's version link and its GitHub address into the bar's GitHub link, then the strip is removed;
 //   2. shows the signed-in state. When this browser holds the Google visit's sealed sign-in, "Sign in with Google" becomes
 //      "Your Digital Me" and the Health check logo goes to Digital Me rather than the home page.
+//      On the home page the hero's Google action (a.home-account) follows suit.
 // Presence only: the sealed entry is never read, decrypted or sent; only the storage's key names are looked at. No
 // storage is written and nothing goes over the network.
 
@@ -71,6 +72,16 @@ export function mountFamilyBar(doc, stores = browserStores(doc.defaultView || gl
       login.classList.toggle('signed-in', signedIn);
       if (signedIn && here() === digitalMe) login.setAttribute('aria-current', 'page'); else login.removeAttribute('aria-current');
     }
+    // The home page's hero action (a.home-account and #home-stage, PR #22) follows the same state, so ?home and a page
+    // restored from the back/forward cache never offer "Use Google" beside "Your Digital Me". The sign-in is G17's
+    // persist 'device' entry, kept by this browser (not only this tab).
+    const action = doc.querySelector('a.home-account'), stage = doc.getElementById('home-stage');
+    if (action) {
+      action.href = signedIn ? digitalMe : google;
+      action.textContent = signedIn ? 'Open your Digital Me' : 'Use Google';
+    }
+    if (stage) stage.textContent = signedIn ? 'This browser is signed in. Open Digital Me to carry on. Examples stay separate.' :
+      'Examples stay in this tab. Choose Google to sign in and keep your checks in your Drive.';
     for (const a of logos) a.href = signedIn ? digitalMe : home;
     return signedIn;
   }
