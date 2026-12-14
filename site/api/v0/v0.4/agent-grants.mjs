@@ -48,6 +48,32 @@ const exact = (obj, fields) => plain(obj) && Object.keys(obj).length === fields.
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 
+// JSON.parse, refusing an object with the same key twice (review HC67-4: JSON.parse keeps the last, so two readers
+// could see two different keys or grants in one text). Throws SyntaxError.
+function parseJsonOnce(text) {
+  const doc = JSON.parse(text);
+  const stack = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top && top.keys && top.expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1));
+        if (top.keys.has(key)) throw new SyntaxError('a key appears twice');
+        top.keys.add(key);
+        top.expectKey = false;
+      }
+      i = j;
+    } else if (c === '{') stack.push({ keys: new Set(), expectKey: true });
+    else if (c === '[') stack.push({});
+    else if (c === '}' || c === ']') stack.pop();
+    else if (c === ',' && stack[stack.length - 1]?.keys) stack[stack.length - 1].expectKey = true;
+  }
+  return doc;
+}
+
 export const checkAgentName = (name) => typeof name === 'string' && NAME.test(name);
 
 // The agent key's public JWK, canonical (checkJwk) and on the curve (importPublic). Throws 'agent_key_format'.
@@ -64,12 +90,14 @@ async function agentJwk(jwk) {
 export async function parseAgentKey(text) {
   const format = (why) => bad(`not an agent key: ${why}`, 'agent_key_format');
   if (typeof text !== 'string') format('not text');
+  // The cap applies to the text as given, before trim (review HC67-4), so no amount of padding is read.
+  if (text.length > MAX_AGENT_KEY_TEXT) format('too long');
   const t = text.trim();
-  if (!t || t.length > MAX_AGENT_KEY_TEXT) format('empty or too long');
+  if (!t) format('empty');
   let name, x, y;
   if (t.startsWith('{')) {
     let doc;
-    try { doc = JSON.parse(t); } catch { format('not JSON'); }
+    try { doc = parseJsonOnce(t); } catch { format('not JSON, or a key appears twice'); }
     if (!exact(doc, ['v', 'kind', 'name', 'publicJwk'])) format('its fields');
     if (doc.v !== 1 || doc.kind !== AGENT_KEY_KIND) format('its version or kind');
     if (!checkAgentName(doc.name)) format('its name');
@@ -139,7 +167,7 @@ export function readGrant(text) {
   let doc = text;
   if (typeof text === 'string') {
     if (text.length > MAX_GRANT_TEXT) bad('not a grant: too long', 'grant_format');
-    try { doc = JSON.parse(text.trim()); } catch { bad('not a grant: not JSON', 'grant_format'); }
+    try { doc = parseJsonOnce(text.trim()); } catch { bad('not a grant: not JSON, or a key appears twice', 'grant_format'); }
   }
   return checkGrant(doc);
 }

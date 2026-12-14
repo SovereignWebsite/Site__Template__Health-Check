@@ -2,7 +2,7 @@
 
 Plan item B6, phase 1 (decided by the owner on 13 Dec 2026). A person who uses this site can give an AI agent (Claude, ChatGPT, or any agent with access to their Google Drive) the key to their encrypted health data. This page is for the agent, or for whoever writes the agent's script. The reference code is in the site's API, `site/api/v0/v0.4/agent-grants.mjs` (served at `/api/v0/v0.4/agent-grants.mjs`, and `/api/latest/`), WebCrypto only, so it runs in a browser or in Node 22.
 
-What a grant is: one key for all the person's data in this site. Phase 1 has no per-category keys and no rotation. Whatever the agent decrypts goes to the agent's provider. Be plain with the person about that.
+What a grant is: one key for all the person's data in this site. Phase 1 has no per-category keys and no rotation. A grant has no expiry: `granted` is when it was made, not a limit, and it stays good until the data key is rotated. Whatever the agent decrypts goes to the agent's provider. Be plain with the person about that.
 
 ## 1. Make a key pair for this session
 
@@ -25,7 +25,7 @@ Either form is accepted on My data, Give an agent access:
 - compact text: `hcak1.` then `x`, `y` (43 characters of base64url each) and the name as base64url of its UTF-8 bytes (no padding), joined by dots;
 - JSON: `{"v":1,"kind":"health-check-agent-key","name":"Claude (session 2)","publicJwk":{"kty":"EC","crv":"P-256","x":"...","y":"..."}}`.
 
-The name: letters, digits, spaces and `. _ - ( )`, 1 to 40 characters, no space at either end. `x` and `y` must be canonical base64url (the spelling with the two unused bits of the last character zero; WebCrypto always gives this). The page refuses anything else.
+The name: letters, digits, spaces and `. _ - ( )`, 1 to 40 characters, no space at either end. `x` and `y` must be canonical base64url (the spelling with the two unused bits of the last character zero; WebCrypto always gives this). The page refuses anything else, including JSON with the same key twice and text over 1024 characters (spaces around it count).
 
 Show the text, or a QR code of it, together with your fingerprint in groups of four: the SHA-256 of `{"crv":"P-256","kty":"EC","x":"<x>","y":"<y>"}` (RFC 7638's input, those fields in that order, no spaces), in lower-case hex. The person compares the page's groups with yours before granting.
 
@@ -72,4 +72,4 @@ The owner decided that rows an agent writes are signed with its key, so the pers
 
 ## Taking access back
 
-The person can mark a grant revoked on My data. That only stops the site listing it as current and refuses that agent key from then on: **it does not take back the key you were given**. Only rotating the data key (a later plan item) shuts an agent out. If the person asks you to forget the key, delete it and say so.
+The person can mark a grant revoked on My data. That only stops the site listing it as current and refuses that agent key from then on, on browsers that have seen the revocation: **it does not take back the key you were given**. Only rotating the data key (a later plan item) shuts an agent out. If the person asks you to forget the key, delete it and say so.

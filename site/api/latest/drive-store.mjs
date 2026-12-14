@@ -174,21 +174,28 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         return list;
       } catch { return null; }
     }
-    // The list, read and checked: { list, trusted, stale, unknown, seen, version }. trusted only when it is signed with
-    // the person's ECDSA key (Semgrep HC73-1), its revision is not below the highest this browser has seen for the
-    // person (review HC65-1; stale when it is: an older list put back), and what this browser has seen is known (review
-    // HC66-2). An untrusted list is for showing, with a warning, never for a decision. A trusted list is noted.
+    // The list, read and checked: { list, trusted, stale, unknown, behind, seen, kept, version }. trusted only when it
+    // is signed with the person's ECDSA key (Semgrep HC73-1), its revision is not below the highest this browser has
+    // seen for the person (review HC65-1; stale when it is: an older list put back), and what this browser has seen is
+    // known (review HC66-2). An untrusted list is for showing, with a warning, never for a decision. A trusted list is
+    // noted. kept: the last trusted list this browser kept (lastTrusted), when Drive's is not trusted. behind (review
+    // HC67-2): the list is stale and this browser has no trusted list of its own at the revision it has seen (a note
+    // written before review HC66 has a revision but no list): it is treated as unknown (unknown is true too), so
+    // nothing is written from it until a trusted list at or above that revision is read and kept.
     async function readNow(person, { withVersion = false } = {}) {
       const read = withVersion ? await spec.read({ withVersion: true }) : { doc: await spec.read() };
       let list;
       try { list = read.doc ? await spec.check(read.doc) : null; } catch { invalidRecord(); }
       const signed = Boolean(list && person && await spec.verify(list, person.ecdsa.publicJwk));
       let seen = person ? await seenFor(person) : { revision: 0, removed: {} };
-      const unknown = Boolean(seen.unknown);
+      let unknown = Boolean(seen.unknown);
       const stale = signed && !unknown && spec.revision(list) < seen.revision;
       const trusted = signed && !stale && !unknown;
       if (trusted) seen = await noteSeen(person, { revision: spec.revision(list), removed: marks(list), list });
-      return { list, trusted, stale, unknown, seen, ...(withVersion ? { version: read.version } : {}) };
+      const kept = trusted || unknown || !person ? null : await lastTrusted(person, seen);
+      const behind = stale && !kept;
+      if (behind) unknown = true;
+      return { list, trusted, stale, unknown, behind, seen, kept, ...(withVersion ? { version: read.version } : {}) };
     }
     // The list, changed by fn (a trusted list or null -> a list) and merged with what is there: read with its version,
     // signed with the person's ECDSA key, written with { expect }, read back; a write refused because another tab or
@@ -199,9 +206,10 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // (review HC66-2). -> the list as kept (trusted).
     async function change(fn, person) {
       for (let tries = 0; tries < 3; tries++) {
-        const { list, trusted, seen, unknown, version } = await readNow(person, { withVersion: true });
+        const { list, trusted, seen, unknown, behind, kept: lastKept, version } = await readNow(person, { withVersion: true });
+        if (behind) fail('seen_unknown', `Your ${spec.name} in Drive is older than one this browser has seen, and this browser kept no copy of that newer list, so it will not change it now. Open this site on a device that has the newer list.`);
         if (unknown) fail('seen_unknown', `This browser could not read what it has seen of your ${spec.name}, so it will not change it now. Reload the page and try again.`);
-        const base = trusted ? list : await lastTrusted(person, seen);
+        const base = trusted ? list : lastKept;
         // Marks this browser has seen stay (review HC65-1), and the revision is one more than any it has seen.
         const revision = Math.max(seen.revision, spec.revision(base)) + 1;
         const add = fn(base);
@@ -589,7 +597,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // list is signed by the person's ECDSA key (Semgrep HC73-1) and is not older than one this browser has seen
     // (review HC65-1); when false it is only for showing, with a warning. devicesStale: signed, but an older revision
     // than this browser has seen (an older list put back). devicesUnknown: this browser could not read what it has seen
-    // of the list (review HC66-2), so the list decides nothing and nothing is written to it. person: { created, ecdh, ecdsa, made }, each half
+    // of the list (review HC66-2), or, with devicesStale too, the list is stale and this browser kept no trusted list
+    // at the revision it has seen (review HC67-2), so the list decides nothing and nothing is written to it. person: { created, ecdh, ecdsa, made }, each half
     // { publicJwk, fingerprint } (no private half leaves the drive store); device: this browser's { fingerprint,
     // publicJwk, created }; devices: the device list, each { fingerprint, publicJwk, label, added, removed?, current };
     // waiting: true while the account has no data key yet (nothing is made before the first save). With create (the
@@ -636,7 +645,14 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       let made;
       try { made = await grantTo(agent, bytes, { personKeys: person }); }
       finally { bytes.fill(0); }
-      await grantList.change(() => ({ grants: [grantEntry(agent, made.grant.granted)] }), person);
+      const listed = await grantList.change(() => ({ grants: [grantEntry(agent, made.grant.granted)] }), person);
+      // Revoked on another device between the check above and the write (review HC67-3): the merge kept the revocation,
+      // so the grant is not given. The grant made here is dropped, never shown.
+      const after = await grantList.seenFor(person);
+      if (after.removed[agent.fingerprint] || listed.grants.some(g => g.fingerprint === agent.fingerprint && g.revoked)) {
+        made = null;
+        fail('revoked', 'You revoked this agent key on another device while access was being given, so it was not given. Ask the agent to make a new key.');
+      }
       return { ...made, agent: { name: agent.name, fingerprint: agent.fingerprint } };
     }),
     // Mark a grant revoked in the signed list (permanent). It does NOT take back the key already given: only a data key

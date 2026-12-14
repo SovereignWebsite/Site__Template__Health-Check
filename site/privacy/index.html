@@ -107,7 +107,7 @@
 <ul>
 <li><strong>It is the key to all your data here.</strong> For now there is one key for everything: a grant gives the whole data key, not one category.</li>
 <li><strong>What the agent decrypts goes to its provider.</strong> Once the agent holds the key, anything it reads is decrypted and sent to that agent’s provider (for example Anthropic or OpenAI), under that provider’s terms, not this site’s. This site never sees what the agent does.</li>
-<li><strong>You cannot take a key back.</strong> Your list of grants, <code>health-check.grants.json</code> in your app data (names, fingerprints and dates only, signed with your key), lets you mark a grant revoked. That stops this site listing it and refuses that agent key from then on, but the agent keeps the key it was given. Only rotating your data key shuts it out, and that comes later.</li>
+<li><strong>You cannot take a key back.</strong> Your list of grants, <code>health-check.grants.json</code> in your app data (names, fingerprints and dates only, signed with your key), lets you mark a grant revoked. That stops this site listing it and refuses that agent key from then on, on browsers that have seen the revocation; but the agent keeps the key it was given. Only rotating your data key shuts it out, and that comes later.</li>
 <li><strong>Rows an agent writes</strong> are to be signed with its key; the sheets do not have that yet, so for now an agent should only read.</li>
 </ul>
 <p>In the rehearsal you can try it with a fictional “Example agent” made in the tab; nothing leaves the tab.</p>
