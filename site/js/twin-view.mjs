@@ -5,22 +5,22 @@ const ink={pain:'#ff8894',stiff:'#ffce70',weak:'#b7a3ff'};
 export function twinView(canvas,choose,rotate){
   const ctx=canvas.getContext?.('2d');
   if(!ctx)return {draw(){}};
-  let drag,cache,oldAngle,points=[],angle=0,inside=false,raf;
+  let drag,cache,oldAngle,oldShape,oldSize,points=[],angle=0,inside=false,raf;
   function ring(x,y,r,fill,stroke,w=1){
     ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
     if(fill){ctx.fillStyle=fill;ctx.fill();}
     if(stroke){ctx.lineWidth=w;ctx.strokeStyle=stroke;ctx.stroke();}
   }
   function draw(state){
-    const {selected,values,linked}=state;
+    const {selected,values,linked,shape,size}=state;
     angle=state.angle;inside=state.inside;
     const scale=2;
     if(!cache){
       cache=document.createElement('canvas');cache.width=300*scale;cache.height=470*scale;
     }
-    if(oldAngle!==angle){
-      cache.getContext('2d').putImageData(new ImageData(frame(angle,scale),cache.width,cache.height),0,0);
-      oldAngle=angle;
+    if(oldAngle!==angle||oldShape!==shape||oldSize!==size){
+      cache.getContext('2d').putImageData(new ImageData(frame(angle,scale,shape,size),cache.width,cache.height),0,0);
+      oldAngle=angle;oldShape=shape;oldSize=size;
     }
     ctx.setTransform(2,0,0,2,0,0);
     ctx.clearRect(0,0,300,470);
@@ -30,7 +30,7 @@ export function twinView(canvas,choose,rotate){
     }
     ctx.globalAlpha=inside?.52:.97;
     ctx.drawImage(cache,0,0,300,470);ctx.globalAlpha=1;
-    points=project(angle,inside);
+    points=project(angle,inside,shape,size,selected);
     for(const {id,p:[x,y]} of points){
       const active=selected===id,related=linked.includes(id);
       const col=active?'#60ffe2':related?'#a5e9ff':'#b4cedc';

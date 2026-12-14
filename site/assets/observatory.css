@@ -133,3 +133,8 @@
 .ob .ob-trace{display:block;padding:0 .4rem;background:transparent;border:0;color:var(--mint);text-decoration:underline}
 .ob .ob-flow .ob-node strong,.ob .ob-flow .ob-node small{overflow-wrap:anywhere}
 .ob .ob-footer:empty{display:none}
+
+.ob .ob-appearance{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem}
+.ob .ob-appearance label{display:grid;gap:.2rem;min-width:0;color:var(--sub);font-size:.875rem}
+.ob .ob-appearance select{width:100%;min-width:0;min-height:44px;padding-left:.4rem;padding-right:1.45rem;background-position:calc(100% - 13px) 52%,calc(100% - 8px) 52%;font-size:1rem}
+@container(max-width:17rem){.ob .ob-appearance{grid-template-columns:1fr}}

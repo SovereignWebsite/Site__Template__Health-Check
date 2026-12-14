@@ -74,6 +74,10 @@ test('explorer covers touch paths, reversing an injury branch, edits, rule navig
   const set=(id,value)=>get(id).on.change({target:{value}});
   click('edit');assert.deepEqual(edited,[['steps_estimate','right_knee']]);
   click('level-6');set('injury','Yes');assert.ok(get('event'));
+  set('Figure shape','female');set('Figure size','larger');
+  assert.ok(get('event'));assert.equal(get('kind-pain').textContent,'● Pain6');
+  assert.equal(get('Body area').value,'right_knee');
+  assert.match(root.all().find(e=>e.tag==='canvas').attrs['aria-label'],/Female, Larger/);
   click('trace');assert.ok(get('prompt-event'));click('prompt-event');
   set('Body area','left_knee');assert.ok(!get('event'));
   set('Body area','right_knee');assert.ok(get('event'));
@@ -93,6 +97,7 @@ test('explorer covers touch paths, reversing an injury branch, edits, rule navig
   click('mode-history');set('day','2');assert.match(root.textContent,/Sample day 15/);
   click('mode-body');click('Front');click('Back');click('Inside');assert.match(root.textContent,/Brain/);
   click('reset');
+  assert.equal(get('Figure shape').value,'neutral');assert.equal(get('Figure size').value,'regular');
   const override=structuredClone(map);override.questions.steps_estimate=[];
   app.update(override);assert.equal(get('q-steps_estimate'),undefined);
   click('mode-agents');await new Promise(resolve=>setImmediate(resolve));
