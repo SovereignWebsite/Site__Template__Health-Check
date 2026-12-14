@@ -14,6 +14,7 @@ export * from '../api/latest/crypto.mjs';
 export * from '../api/latest/device.mjs';
 export * from '../api/latest/doctor-link.mjs';
 export * from '../api/latest/drive-error.mjs';
+export * from '../api/latest/entry-log.mjs';
 export * from '../api/latest/gis.mjs';
 export * from '../api/latest/questionnaire.mjs';
 export * from '../api/latest/rehearsal.mjs';

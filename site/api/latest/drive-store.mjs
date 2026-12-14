@@ -346,21 +346,27 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     // rows are checked as a check is (an id, a time, a label that meets the label rule, every question answered and
     // valid) and saved once: the same id with different answers is a conflict. The handle belongs to the account that
     // made it; after a sign-out or another account, make a new one.
-    //   save(item) -> { created }, list() -> [item], remove(ids) -> { removed, rows }
+    //   save(item) -> { created }, append([item]) -> { created }, list() -> [item], remove(ids) -> { removed, rows }
+    // A question with optional: true may be left null (every key is still given); the rest are checked as a check's.
     sheet: (name, sheetQuestions, options = {}) => {
       if (!user) fail('sign_in', 'Sign in to Google first.');
       let extra;
       try { extra = store.openSheet(name, sheetQuestions, options); }
       catch (err) { fail('configuration', err?.message || 'This sheet cannot be opened.'); }
       const owner = user.sub, qs = extra.questions;
+      // uncertain: an append failed after it may have reached Google, so the next append first reads which rows are there.
+      let uncertain = false;
       const mine = () => {
         if (!user || user.sub !== owner) fail('sign_in', 'Sign in to Google again, then open this sheet again.');
         requireAccess();
       };
+      // A question marked optional (B14's entry log: a symptom, a value before) may be null; every key is still there.
+      const empty = v => v === undefined || v === null || v === '';
       const checkItem = item => {
         if (!validId(item?.id) || typeof item.savedAt !== 'string' || !Number.isFinite(Date.parse(item.savedAt)) ||
             typeof item.label !== 'string' || item.label.length > 120 || (labelRule !== null && !labelRule.test(item.label)) ||
-            !item.answers || Object.keys(item.answers).length !== qs.length || !validateAnswers(qs, item.answers).ok) {
+            !item.answers || Object.keys(item.answers).length !== qs.length || qs.some(q => !(q.id in item.answers)) ||
+            !validateAnswers(qs.filter(q => !q.optional || !empty(item.answers[q.id])), item.answers).ok) {
           fail('invalid_response', `Choose one complete row for the ${extra.name} sheet.`);
         }
       };
@@ -391,6 +397,32 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           }
           if (!old) await extra.save(item);
           return { created: !old };
+        }),
+        // Several new rows in one append (B14: a burst of entries is one request), for an append-only sheet. It reads
+        // nothing first, unless the last append failed after it may have reached Google: then rows already there with
+        // the same content are not added again, and the same id with other content is a conflict.
+        append: items => exclusive(async () => {
+          mine();
+          if (!Array.isArray(items) || !items.length || items.length > 500 || new Set(items.map(item => item?.id)).size !== items.length) {
+            fail('invalid_response', `Choose 1 to 500 new rows for the ${extra.name} sheet.`);
+          }
+          items.forEach(checkItem);
+          if (!store.key) await open(true);
+          let fresh = items;
+          if (uncertain) {
+            const have = new Map((await rowsOf()).map(row => [row.id, row]));
+            for (const item of items) {
+              const old = have.get(item.id);
+              if (old && (old.savedAt !== item.savedAt || old.label !== item.label || qs.some(q => (old.answers[q.id] ?? null) !== (item.answers[q.id] ?? null)))) {
+                fail('conflict', `This row ID already belongs to different answers in the ${extra.name} sheet.`);
+              }
+            }
+            fresh = items.filter(item => !have.has(item.id));
+          }
+          uncertain = true;
+          if (fresh.length) await extra.append(fresh);
+          uncertain = false;
+          return { created: fresh.length };
         }),
         list: () => exclusive(async () => {
           mine();

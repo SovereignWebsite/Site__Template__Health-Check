@@ -1,0 +1,225 @@
+// The entry log (plan item B14, Dinis, 14 Dec 2026: "As soon as the user make a change, we should save it ... a log
+// of every single entry that was done ... full auditability also in provenance"). Every answer or rating the person
+// changes is one entry: what (an answer to a question, or a rating of a body area and symptom), the value, the value
+// before, where it came from and when. The log only ever appends: an entry is never edited or deleted here, and a
+// correction is a new entry (an undo is an entry with source 'undo' that puts the value before back).
+//
+// It is kept as a further encrypted spreadsheet beside the answers (B13's sheet mechanism): the sheet "entries", whose
+// columns are response_id (the entry id), saved_at, label, then kind, target, symptom, value, previous, source and
+// check_id, each an enc2 cell bound to that spreadsheet, the entry and the column. No new scope, no second consent.
+//
+//   const log = createEntryLog({ questions, map, label });
+//   log.attach(driveStore.sheet(ENTRY_SHEET, ENTRY_QUESTIONS));  // or memorySheet() in the rehearsal; none: in memory
+//   log.record({ kind: 'pain', target: 'right_knee', symptom: 'pain', value: 4, previous: 6, source: 'digital-me' });
+//   log.onStatus(s => ...);   // s.state: 'idle' | 'local' | 'saving' | 'saved' | 'error'
+//   await log.load();         // the entries already saved, then log.list() oldest first; latest(log.list())
+//
+// Saving: record() queues the entry and saves after a pause (debounceMs, 800 ms by default), so a burst of taps is
+// one append of several rows. Never more than one append in flight. A failed append keeps its entries queued and is
+// tried again only on retry() (the person's action) or the next record(), never on its own.
+import { validateAnswers } from './questionnaire.mjs';
+import { kindsFor } from './body-score.mjs';
+
+export const ENTRY_SHEET = 'entries';
+export const ENTRY_KINDS = Object.freeze(['answer', 'pain']);
+// undo: an entry that puts back the value before another entry (the log never deletes; Dinis, 14 Dec 2026).
+export const ENTRY_SOURCES = Object.freeze(['digital-me', 'check', 'import', 'edit', 'undo']);
+export const SYMPTOMS = Object.freeze(['pain', 'stiff', 'weak']);
+// The sheet's own columns, after response_id, saved_at and label. Each cell holds a JSON value; optional ones may be empty.
+export const ENTRY_QUESTIONS = Object.freeze([
+  { id: 'kind', type: 'entry' },
+  { id: 'target', type: 'entry' },
+  { id: 'symptom', type: 'entry', optional: true },
+  { id: 'value', type: 'entry', optional: true },
+  { id: 'previous', type: 'entry', optional: true },
+  { id: 'source', type: 'entry' },
+  { id: 'check_id', type: 'entry', optional: true },
+].map(q => Object.freeze(q)));
+export const ENTRY_COLUMNS = Object.freeze(['response_id', 'saved_at', 'label', ...ENTRY_QUESTIONS.map(q => q.id)]);
+export const ENTRY_LABEL = 'Synthetic test entry';
+
+export class EntryLogError extends Error {
+  constructor(code, message) { super(message); this.name = 'EntryLogError'; this.code = code; }
+}
+const fail = (message) => { throw new EntryLogError('invalid_entry', message); };
+const validId = v => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(v);
+const present = v => v !== undefined && v !== null && v !== '';
+const level = v => Number.isInteger(v) && v >= 0 && v <= 10;
+
+// One entry, checked against the questions and the body map: a known question with a value it accepts, or a body
+// area with a symptom it allows (body-score.mjs kindsFor) and a whole number from 0 to 10. null is "no value" (a
+// cleared rating, or no value before). Returns a plain copy with only the entry's own fields.
+export function validateEntry(entry, { questions = [], map = null } = {}) {
+  if (!entry || typeof entry !== 'object') fail('An entry must be an object.');
+  const { kind, target, source } = entry;
+  const value = entry.value ?? null, previous = entry.previous ?? null, checkId = entry.checkId ?? null;
+  if (!ENTRY_KINDS.includes(kind)) fail(`An entry's kind must be one of ${ENTRY_KINDS.join(', ')}.`);
+  if (!ENTRY_SOURCES.includes(source)) fail(`An entry's source must be one of ${ENTRY_SOURCES.join(', ')}.`);
+  if (checkId !== null && !validId(checkId)) fail('A check id is letters, digits, _ or -.');
+  if (source === 'check' && checkId === null) fail('An entry from a check names the check.');
+  if (kind === 'answer') {
+    const q = questions.find(x => x.id === target);
+    if (!q) fail(`No question has the id ${target}.`);
+    if (present(entry.symptom)) fail('An answer has no symptom.');
+    for (const v of [value, previous]) if (v !== null && !validateAnswers([q], { [q.id]: v }).ok) fail(`${q.id}: the value is not one this question accepts.`);
+    return { kind, target, symptom: null, value, previous, source, checkId };
+  }
+  if (!map?.areas?.some(a => a.id === target)) fail(`No body area has the id ${target}.`);
+  if (!kindsFor(map, target).includes(entry.symptom)) fail(`${target}: the symptom must be one of ${kindsFor(map, target).join(', ')}.`);
+  for (const v of [value, previous]) if (v !== null && !level(v)) fail('A rating is a whole number from 0 to 10.');
+  return { kind, target, symptom: entry.symptom, value, previous, source, checkId };
+}
+
+// A key per thing that has a value: an answer, or an area and symptom.
+export const entryKey = e => e.kind === 'answer' ? 'answer:' + e.target : 'pain:' + e.target + ':' + e.symptom;
+const byTime = (a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt);
+
+// Fold entries into the latest value of each thing (newest wins; the order given breaks a tie). A null value (a
+// cleared rating) removes it. -> { answers: { <question id>: { value, at, source } },
+//                                  pains: [{ area, kind, level, at, source }] }
+export function latest(entries = []) {
+  const now = new Map();
+  for (const e of entries.map((e, i) => [e, i]).sort(([a, i], [b, j]) => byTime(a, b) || i - j).map(([e]) => e)) {
+    if (e.value === null || e.value === undefined) now.delete(entryKey(e));
+    else now.set(entryKey(e), e);
+  }
+  const answers = {}, pains = [];
+  for (const e of now.values()) {
+    if (e.kind === 'answer') answers[e.target] = { value: e.value, at: e.savedAt, source: e.source };
+    else pains.push({ area: e.target, kind: e.symptom, level: e.value, at: e.savedAt, source: e.source });
+  }
+  return { answers, pains };
+}
+
+// A saved check as entries, for folding checks saved before the log, or never logged, with the log (not stored).
+// pains: the check's entries for where it hurts, [{ area, kind, level }].
+export function fromCheck(check, pains = []) {
+  const base = { savedAt: check.savedAt, source: 'check', checkId: check.id, previous: null, derived: true };
+  return [
+    ...Object.entries(check.answers || {}).filter(([, v]) => present(v))
+      .map(([target, value]) => ({ ...base, id: check.id + '-' + target, kind: 'answer', target, symptom: null, value })),
+    ...pains.filter(p => p && level(p.level))
+      .map(p => ({ ...base, id: check.id + '-' + p.area + '-' + p.kind, kind: 'pain', target: p.area, symptom: p.kind, value: p.level })),
+  ];
+}
+
+// An entry as a row of the sheet (drive-store sheet().append), and back.
+export function toItem(entry) {
+  return { id: entry.id, savedAt: entry.savedAt, label: entry.label, answers: {
+    kind: entry.kind, target: entry.target, symptom: entry.symptom ?? null, value: entry.value ?? null,
+    previous: entry.previous ?? null, source: entry.source, check_id: entry.checkId ?? null } };
+}
+export function fromItem(item) {
+  const a = item.answers || {};
+  return Object.freeze({ id: item.id, savedAt: item.savedAt, label: item.label ?? '', kind: a.kind, target: a.target,
+    symptom: a.symptom ?? null, value: a.value ?? null, previous: a.previous ?? null, source: a.source, checkId: a.check_id ?? null });
+}
+
+// The rehearsal's sheet: the same append and list, in this page's memory only (gone on reload), after a short pause
+// so the page shows its saving state as it would with Drive.
+export function memorySheet({ delayMs = 150, timers = globalThis } = {}) {
+  const rows = [];
+  const wait = () => new Promise(resolve => timers.setTimeout(resolve, delayMs));
+  return Object.freeze({
+    name: ENTRY_SHEET, memory: true,
+    append: async items => { await wait(); rows.push(...items.map(i => JSON.parse(JSON.stringify(i)))); return { created: items.length }; },
+    list: async () => rows.map(i => JSON.parse(JSON.stringify(i))),
+  });
+}
+
+// questions: the questionnaire; map: the body map, or a function that returns it (it may load later).
+// label: the clear label on each row (short, no health content; it must meet the drive store's label rule).
+// now(): the clock; timers: { setTimeout, clearTimeout }; id(): a new entry id.
+export function createEntryLog({ sheet = null, questions = [], map = null, now = () => new Date(), debounceMs = 800,
+  label = ENTRY_LABEL, timers = globalThis, id = () => globalThis.crypto.randomUUID() } = {}) {
+  if (typeof label !== 'string' || !label.trim() || label.length > 120) throw new EntryLogError('configuration', 'An entry label is 1 to 120 characters.');
+  let sink = null, stored = [], queue = [], inflight = null, timer = null, again = false, busyTries = 0;
+  let status = { state: 'idle', at: null, pending: 0, error: null, memory: false };
+  const listeners = new Set();
+  const mapNow = () => (typeof map === 'function' ? map() : map);
+  function emit(next) {
+    status = Object.freeze({ ...status, ...next, pending: queue.length, memory: Boolean(sink?.memory) });
+    for (const fn of listeners) { try { fn(status); } catch { /* a listener's fault is its own */ } }
+  }
+  function cancel() { if (timer !== null) { timers.clearTimeout(timer); timer = null; } }
+  function schedule(delay = debounceMs) {
+    cancel();
+    if (!sink) return emit({ state: queue.length ? 'local' : 'idle', error: null });
+    timer = timers.setTimeout(() => { timer = null; flush(); }, delay);
+  }
+  function flush() {
+    if (inflight) { again = true; return inflight; }
+    if (!sink || !queue.length) return Promise.resolve(status);
+    const batch = queue.slice(), target = sink;
+    emit({ state: 'saving', error: null });
+    inflight = (async () => {
+      let retryBusy = false;
+      try {
+        await target.append(batch.map(toItem));
+        busyTries = 0;
+        if (target === sink) {
+          stored.push(...batch);
+          queue = queue.filter(e => !batch.includes(e));
+          emit({ state: queue.length ? 'saving' : 'saved', at: now().toISOString(), error: null });
+        }
+      } catch (err) {
+        // Another Google operation was running (the drive store does one at a time): try again after the pause, a few times.
+        if (err?.code === 'busy' && busyTries < 10) { busyTries++; retryBusy = true; }
+        else if (target === sink) emit({ state: 'error', error: { code: err?.code || 'request', message: err?.message || 'The change could not be saved.' } });
+      } finally {
+        inflight = null;
+        if (retryBusy || (again && queue.length && status.state !== 'error')) schedule();
+        again = false;
+      }
+      return status;
+    })();
+    return inflight;
+  }
+  return {
+    // Validate, stamp (id, saved_at, label) and queue one entry; it is saved after the pause. -> the entry as stored.
+    record(entry) {
+      const checked = validateEntry(entry, { questions, map: mapNow() });
+      const e = Object.freeze({ id: id(), savedAt: now().toISOString(), label, ...checked });
+      queue.push(e);
+      if (sink) { emit({ state: 'saving', error: null }); schedule(); }
+      else emit({ state: 'local', error: null });
+      return e;
+    },
+    // Save now: the person's retry, or a page that must not wait for the pause.
+    retry() { cancel(); return flush(); },
+    flush() { cancel(); return flush(); },
+    // Resolves when no append is in flight.
+    async settle() { while (inflight) await inflight; return status; },
+    get flushing() { return Boolean(inflight); },
+    // Where entries go: a sheet handle with append(items) and list(). Entries already queued go on the next pause.
+    attach(next) {
+      if (!next || typeof next.append !== 'function' || typeof next.list !== 'function') throw new EntryLogError('configuration', 'The entry sheet needs append and list.');
+      sink = next;
+      if (queue.length) { emit({ state: 'saving', error: null }); schedule(0); }
+      else emit({ state: status.state === 'saved' ? 'saved' : 'idle', error: null });
+    },
+    // No sheet any more (signed out, Drive closed): what is queued stays in memory.
+    detach() { cancel(); sink = null; stored = []; emit({ state: queue.length ? 'local' : 'idle', error: null }); },
+    get attached() { return Boolean(sink); },
+    // Read the entries already saved. An entry still queued that is already there (a reply that was lost) is dropped
+    // from the queue.
+    async load() {
+      if (!sink) return this.list();
+      const target = sink;
+      const rows = (await target.list()).map(fromItem);
+      if (target !== sink) return this.list();
+      stored = rows;
+      const have = new Set(rows.map(e => e.id));
+      if (!inflight) queue = queue.filter(e => !have.has(e.id));
+      emit({});
+      return this.list();
+    },
+    // Every entry, saved and still queued, oldest first.
+    list() { return [...stored, ...queue].map((e, i) => [e, i]).sort(([a, i], [b, j]) => byTime(a, b) || i - j).map(([e]) => e); },
+    get pending() { return queue.length; },
+    get status() { return status; },
+    onStatus(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    // Forget everything in memory (End session). Saved entries are untouched.
+    reset() { cancel(); sink = null; stored = []; queue = []; again = false; busyTries = 0; emit({ state: 'idle', at: null, error: null }); },
+  };
+}

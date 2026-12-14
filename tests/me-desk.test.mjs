@@ -32,29 +32,64 @@ const h = (tag, attrs = {}, ...children) => {
   return el;
 };
 
+// As the visit does (B14): each rating is saved as an entry at once, and the last one can be undone (a new entry).
 function desk(saved = []) {
-  let pains = [];
-  const body = { map, get pains() { return pains; }, setPains(p) { pains = p; } };
-  const state = { area: 'right_knee', kind: 'pain', view: 'Front', log: [], samples: true };
-  const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Start check') });
+  let pains = [], last = null;
+  const log = [];
+  const put = (area, kind, level, before) => log.push({ at: new Date(Date.now() + log.length).toISOString(), area, kind, level, before });
+  const body = { map, get pains() { return pains; }, setPains(p) {
+    const was = pains;
+    pains = p;
+    if (body.undoing) return;
+    for (const e of p) { const b = was.find(x => x.area === e.area && x.kind === e.kind); if (b?.level !== e.level) { put(e.area, e.kind, e.level); last = { e, was }; } }
+    for (const b of was) if (!p.some(x => x.area === b.area && x.kind === b.kind)) { put(b.area, b.kind, null); last = null; }
+  } };
+  const entries = () => log.filter(e => e.level != null).map(e => ({ at: e.at, source: 'Entry', pains: [{ area: e.area, kind: e.kind, level: e.level }] }));
+  const undo = { label: () => last && 'back to before', run() {
+    body.undoing = true; pains = last.was; body.undoing = false; put(last.e.area, last.e.kind, null); last = null;
+  } };
+  const state = { area: 'right_knee', kind: 'pain', view: 'Front', samples: true };
+  const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Start check'), entries, undo });
   const button = name => root.all().find(e => e.tagName === 'button' &&
     (e.getAttribute('aria-label') === name || e.textContent === name));
   const story = () => root.all().find(e => e.getAttribute('class') === 'me-story');
-  return { root, button, story, state, body };
+  return { root, button, story, state, body, log };
 }
 const pressed = el => el?.getAttribute('aria-pressed') === 'true';
 
-test('R10-01: Record in this tab moves focus to the logged reading instead of dropping it', () => {
-  const { button, story } = desk();
+test('B14: a rating is saved as an entry at once, with no Record button; Undo puts the value before back as a new entry', () => {
+  const { root, button, story, log } = desk();
+  assert.equal(button('Record in this tab'), undefined, 'Record in this tab is gone');
+  const undo = button('Undo');
+  assert.equal(undo.hidden, true, 'nothing to undo yet');
   button('7 out of 10').click();
-  const record = button('Record in this tab');
-  record.focus();
-  record.click();
-  assert.equal(record.disabled, true);
-  assert.notEqual(doc.active, record);
-  assert.ok(story().children.includes(doc.active));
-  assert.ok(pressed(doc.active));
-  assert.match(doc.active.getAttribute('aria-label'), /^Tab .* 7 of 10$/);
+  assert.equal(log.length, 1);
+  assert.match(root.textContent, /Saved entry/);
+  const last = story().children.at(-1);
+  assert.match(last.getAttribute('aria-label'), /^Entry .* 7 of 10$/);
+  assert.ok(pressed(last));
+  assert.equal(undo.hidden, false);
+  assert.equal(undo.getAttribute('aria-label'), 'Undo: back to before');
+  undo.focus();
+  undo.click();
+  assert.equal(log.length, 2, 'undo is a new entry, nothing deleted');
+  assert.equal(log[1].level, null);
+  assert.match(root.textContent, /Right knee · Pain · Unrated/);
+  assert.equal(undo.hidden, true);
+  assert.notEqual(doc.active, undo, 'focus moves to the reading now selected');
+});
+
+test('A tap on the figure away from every area clears the choice; an area tap chooses again', () => {
+  const { root, button, state } = desk();
+  const figure = root.all().find(e => e.getAttribute('class') === 'me-art');
+  figure.handlers.get('click')({ target: { closest: () => null } });
+  assert.equal(state.area, null);
+  assert.match(root.textContent, /No area chosen/);
+  assert.match(root.textContent, /Tap a body area to rate it\./);
+  assert.equal(button('7 out of 10').disabled, true);
+  marks(root).find(m => m.id === 'left_knee').g.click();
+  assert.equal(state.area, 'left_knee');
+  assert.equal(button('7 out of 10').disabled, false);
 });
 
 test('R10-01: Clear rating and Return to now leave focus on the reading now selected', () => {
@@ -87,11 +122,11 @@ test('R10-02: the 0 to 10 buttons sit in a group named for the area and symptom 
   assert.equal(group.getAttribute('aria-label'), 'Right knee, stiffness, 0 to 10');
 });
 
-// Seven readings: four samples, two tab readings and Now, so the strip under Over time has two pages.
+// Seven readings: four samples and three saved entries, so the strip under Over time has two pages.
 function seven() {
   const d = desk();
-  d.button('7 out of 10').click(); d.button('Record in this tab').click();
-  d.button('3 out of 10').click(); d.button('Record in this tab').click();
+  d.button('7 out of 10').click();
+  d.button('3 out of 10').click();
   d.button('2 out of 10').click();
   return d;
 }
@@ -118,18 +153,20 @@ test('R11-01: paging to the first or last readings moves focus to the other arro
   assert.equal(range.textContent, '3–7 of 7');
 });
 
-test('R10-06: the change from a tab reading gives hours and minutes, like its caption', () => {
-  const at = new Date(2026, 11, 13, 15, 12, 46).toISOString();
-  assert.equal(changeText([{ at, source: 'Tab', level: 7 }], 3), '4 points lower than 7/10 at 15:12.');
-  assert.equal(changeText([{ at, source: 'Tab', level: 7 }], 7), 'Unchanged since 15:12 (7/10).');
-  assert.equal(changeText([{ at, source: 'Tab', level: 7 }], null), 'Last reported 7/10 at 15:12.');
+test('R10-06: the change from an entry made today gives hours and minutes, like its caption; an older one its day', () => {
+  const now = new Date(), at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 12, 46).toISOString();
+  assert.equal(changeText([{ at, source: 'Entry', level: 7 }], 3), '4 points lower than 7/10 at 00:12.');
+  assert.equal(changeText([{ at, source: 'Entry', level: 7 }], 7), 'Unchanged since 00:12 (7/10).');
+  assert.equal(changeText([{ at, source: 'Entry', level: 7 }], null), 'Last reported 7/10 at 00:12.');
+  const before = new Date(2026, 10, 13, 15, 12).toISOString();
+  assert.equal(changeText([{ at: before, source: 'Entry', level: 7 }], null), 'Last reported 7/10 on 13 Nov.');
 });
 
-test('R11-02: fictional samples are named by day only; a tab reading keeps its time to the second', () => {
+test('R11-02: fictional samples are named by day only; a saved entry keeps its time to the second', () => {
   const { story } = seven();
   const names = story().children.map(b => b.getAttribute('aria-label'));
   assert.ok(names.some(n => /^Sample \d{1,2} \w{3} \d+ of 10$/.test(n)), names.join(' | '));
-  assert.ok(names.some(n => /^Tab \d{1,2} \w{3} \d\d:\d\d:\d\d 3 of 10$/.test(n)), names.join(' | '));
+  assert.ok(names.some(n => /^Entry \d{1,2} \w{3} \d\d:\d\d:\d\d 3 of 10$/.test(n)), names.join(' | '));
 });
 
 test('The saved shortcut keeps zero, skips gaps, ignores other kinds and keeps the editable draft separate', () => {
@@ -147,7 +184,10 @@ test('The saved shortcut keeps zero, skips gaps, ignores other kinds and keeps t
   button('Stiffness').click();
   assert.match(shortcut.textContent,/Last saved · 7\/10/);
   button('Weakness').click();
-  assert.equal(shortcut.hidden,true);
+  // Nothing saved for weakness: the chip keeps its place (invisible, disabled), so the scale does not move.
+  assert.equal(shortcut.hidden,false);
+  assert.equal(shortcut.getAttribute('data-empty'),'true');
+  assert.equal(shortcut.disabled,true);
 });
 
 // The portrait's marks: each <g data-part> with its first circle's centre.

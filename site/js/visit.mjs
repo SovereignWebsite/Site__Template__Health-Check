@@ -21,6 +21,8 @@ import { mountLayout } from './visit-layout.mjs';
 import { meDesk } from './me-desk.mjs';
 import { mountBody } from './visit-body.mjs';
 import { kindsFor } from './api.mjs';
+import { createEntryLog, memorySheet, latest, fromCheck, ENTRY_SHEET, ENTRY_QUESTIONS } from './api.mjs';
+import { saveStatus, changeLog } from './entry-view.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
 // check (api.mjs never imports G17 statically).
 const { createDriveStore } = await loadDriveStore();
@@ -35,6 +37,8 @@ function digitalMeEnabled(doc, live) {
 }
 
 const bodyHooks = new WeakMap();
+// Each mounted visit's change log, by its document: the tests save what is queued before a test ends.
+export const visitLogs = new WeakMap();
 export function mountVisit(doc, questions, live = false) {
   const screen = doc.getElementById('screen');
   const steps = doc.getElementById('steps');
@@ -56,7 +60,7 @@ export function mountVisit(doc, questions, live = false) {
   const params = new URLSearchParams(doc.location.search);
   const useDesk = params.get('digitalMe') !== '0' && params.get('bodyFirst') !== '0';
   let deskSlot = null, initialArea, initialKind, historyReady = false;
-  const previous = () => rows.at(-1)?.answers || {};
+  const previous = () => latestAnswers();
   const onQuestion = id => run(() => singleQuestion(id));
   const pages = visitPages(doc,live,tab => {
     if (!busy && (!live || owner)) run(() => {
@@ -67,7 +71,7 @@ export function mountVisit(doc, questions, live = false) {
       return openPage(tab);
     });
   });
-  const freshDesk = () => ({ area:'right_knee', kind:'pain', view:'Front', log:[], samples:!live && params.get('story') === 'sample' });
+  const freshDesk = () => ({ area:'right_knee', kind:'pain', view:'Front', samples:!live && params.get('story') === 'sample' });
   let deskState = freshDesk();
   function previousRating(area,kind) {
     for (const row of rows.slice().reverse()) {
@@ -76,7 +80,94 @@ export function mountVisit(doc, questions, live = false) {
     }
   }
   const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk,
-    previous, previousRating, unified: useDesk, onQuestion });
+    previous, previousRating, unified: useDesk, onQuestion, onChange: painsChanged });
+  // Every change saved as an entry (plan item B14, Dinis, 14 Dec 2026: "As soon as the user make a change, we should
+  // save it ... a log of every single entry"). Each rating on Digital Me and each answer the person changes is recorded
+  // at once, and saved after a short pause (one append for a burst of taps) as an encrypted row of the "entries"
+  // spreadsheet in their Drive (entry-log.mjs). Until Drive is connected the entries wait in this tab's memory, never
+  // in browser storage. The rehearsal and the examples keep them in a sheet in this tab's memory only.
+  const entryLog = createEntryLog({ questions, map: () => body.map, label: live ? visitLabel : SYNTHETIC_LABEL });
+  if (!live) entryLog.attach(memorySheet());
+  visitLogs.set(doc, entryLog);
+  let entryOwner = null, entriesFailed = false;
+  // The Drive sheet, through one gate: an append waits while a button's Google operation runs (the drive store does one
+  // at a time), and run() waits for an append in flight.
+  function attachEntries() {
+    if (!live || !drive || !owner) return;
+    if (entryOwner && entryOwner !== owner.sub) entryLog.reset();
+    entryOwner = owner.sub;
+    if (entryLog.attached) return;
+    const sheet = drive.sheet(ENTRY_SHEET, ENTRY_QUESTIONS);
+    entryLog.attach({ list: () => sheet.list(), append: async items => {
+      while (busy) await new Promise(resolve => setTimeout(resolve, 250));
+      return sheet.append(items);
+    } });
+  }
+  // The latest value of everything: saved checks, read as entries when the log has none for them, then every entry.
+  // exclude: a check just saved, whose answers are being recorded now.
+  function folded(exclude) {
+    const logged = entryLog.list();
+    const inLog = new Set(logged.filter(e => e.source === 'check').map(e => e.checkId));
+    const derived = rows.filter(r => r.id !== exclude && !inLog.has(r.id)).flatMap(r => fromCheck(r, savedPains[r.id] || []));
+    return latest([...derived, ...logged.filter(e => !(exclude && e.checkId === exclude))]);
+  }
+  const latestAnswers = () => Object.fromEntries(Object.entries(folded().answers).map(([id, a]) => [id, a.value]));
+  function remember(entry) {
+    try { return entryLog.record(entry); } catch { return null; } // an entry the log refuses is not a change it keeps
+  }
+  // One answer the person changed (a value the question accepts, and not the value it already has).
+  function answerChanged(q, value, source = 'edit') {
+    if (value === undefined || value === null || !validateAnswers([q], { [q.id]: value }).ok) return;
+    const before = folded().answers[q.id]?.value ?? null;
+    if (before === value) return;
+    remember({ kind: 'answer', target: q.id, value, previous: before, source });
+  }
+  // A rating on Digital Me: each area and symptom whose level changed, or that was cleared. The last one can be undone.
+  let lastRating = null, undoing = false;
+  function painsChanged(before, after) {
+    if (undoing) return;
+    const made = [];
+    const key = p => p.area + '|' + p.kind;
+    const was = new Map(before.map(p => [key(p), p.level])), now = new Map(after.map(p => [key(p), p.level]));
+    const latestPains = new Map(folded().pains.map(p => [key(p), p.level]));
+    const put = (k, level) => {
+      const [area, kind] = k.split('|');
+      const previous = latestPains.get(k) ?? null;
+      if (level === null && previous === null) return;
+      const e = remember({ kind: 'pain', target: area, symptom: kind, value: level, previous, source: 'digital-me' });
+      if (e) made.push(e);
+    };
+    for (const [k, level] of now) if (was.get(k) !== level) put(k, level);
+    for (const k of was.keys()) if (!now.has(k)) put(k, null);
+    lastRating = made.length === 1 ? { entry: made[0], before: before.slice() } : null;
+  }
+  // Undo (Dinis, 14 Dec 2026: "I can't seem to undo it"): the draft goes back to how it was, and a new entry (source
+  // undo) puts back the value before. Nothing is deleted from the log.
+  const kindWord = { pain: 'pain', stiff: 'stiffness', weak: 'weakness' };
+  const ratingUndo = {
+    label: () => lastRating && (body.map?.areas.find(a => a.id === lastRating.entry.target)?.label ?? lastRating.entry.target) + ' ' +
+      kindWord[lastRating.entry.symptom] + ' back to ' + (lastRating.entry.previous ?? 'no rating'),
+    run() {
+      const last = lastRating;
+      if (!last) return;
+      lastRating = null;
+      undoing = true;
+      try { body.setPains(last.before); } finally { undoing = false; }
+      undoEntry(last.entry, false);
+    },
+  };
+  // A new entry with the value before this one. For a rating, the draft drops it too (it is no longer what you said).
+  function undoEntry(e, fromList = true) {
+    const back = e.from !== undefined ? e.from : e.previous;
+    remember({ kind: e.kind, target: e.target, symptom: e.symptom, value: back ?? null, previous: e.value ?? null, source: 'undo' });
+    if (lastRating?.entry === e) lastRating = null;
+    if (fromList && e.kind === 'pain') {
+      undoing = true;
+      try { body.setPains(body.pains.filter(p => !(p.area === e.target && p.kind === e.symptom && p.level === e.value))); } finally { undoing = false; }
+    }
+  }
+  // A small live status beside the control: Saving…, Saved 12:04, or Not saved with Retry.
+  const saving = () => saveStatus(doc, h, entryLog, { live, signedIn: () => Boolean(owner && granted) });
   let onQuick = null;
   let bodyView = null;
   let savedPains = {};
@@ -170,8 +261,14 @@ export function mountVisit(doc, questions, live = false) {
       hint && h('span', {}, hint));
     status.replaceChildren(progress);
   }
+  let waitingForSave = false;
   async function run(fn) {
-    if (busy) return;
+    if (busy || waitingForSave) return;
+    // An entry being saved finishes first: the drive store does one Google operation at a time.
+    if (entryLog.flushing) {
+      waitingForSave = true;
+      try { await entryLog.settle(); } finally { waitingForSave = false; }
+    }
     const initial = page;
     busy = true;
     screen.inert = steps.inert = session.inert = true;
@@ -294,12 +391,17 @@ export function mountVisit(doc, questions, live = false) {
     events.length = 0;
     recipient = sim?.recipient || '';
     drive = null;
+    // Entries not yet saved stay in this tab's memory until Drive is connected again for the same account.
+    entryLog.detach();
+    lastRating = null;
   }
   function confirmEnd() {
     show(-1, 'Session', 'End this visit?', p(live ?
       'This signs you out on this page. Files and shared reports stay in Drive. Anyone using this browser while it is signed in to your Google account could still open your checks, so sign out of Google too on a shared computer.' :
       'This clears the fictional history and reports in this tab.', 'lede'),
     actions(btn('End and clear', async () => {
+      entryLog.reset();
+      entryOwner = null;
       if (live) await forgetDevice();
       let failed = false;
       try { await drive?.signOut(); } catch { failed = true; }
@@ -409,7 +511,11 @@ export function mountVisit(doc, questions, live = false) {
       start();
     }));
     const resumeDraft = Object.keys(answers).length > 0 && !rows.some(row => row.id === pending?.id);
+    // Saved entries for where it hurts, read on every paint; a check's own entries are drawn as the check (Visit).
+    const entries = () => entryLog.list().filter(e => e.kind === 'pain' && e.source !== 'check' && e.value !== null)
+      .map(e => ({ at: e.savedAt, source: 'Entry', pains: [{ area: e.target, kind: e.symptom, level: e.value }] }));
     deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions, answers, previous, onQuestion, initialArea, initialKind,
+      entries, latest: () => folded().pains, saving: saving(), undo: ratingUndo,
       next:resumeDraft ? alt('Resume check', questionnaire) : alt('Start check', newCheck) }));
     initialArea = initialKind = undefined;
   }
@@ -437,7 +543,7 @@ export function mountVisit(doc, questions, live = false) {
         journey('Check in', 'Review your answers and save an encrypted copy.'),
         shareOn && journey('Share a report', 'Choose exactly what the test doctor can read.'),
         shareOn && journey('Check access', 'Review what the reader sees and remove access.')),
-      live ? p('Only a confirmed save writes your answers to Drive.', 'note') :
+      live ? p('Each answer and rating you change is saved at once as an encrypted entry in a spreadsheet in your Drive. A full check saves all 18 answers together.', 'note') :
         p('Everything happens in this tab.' + (shareOn ? ' You can inspect the test doctor’s view after sharing.' : ''), 'note'));
     deskSlot = slot;
     mountDesk();
@@ -484,16 +590,18 @@ export function mountVisit(doc, questions, live = false) {
     else start();
   }
   function usePrevious() {
-    const last = rows.at(-1);
-    if (!last) return review();
+    // The latest value of each answer, from saved checks and every change since (B14), not only the last check.
+    const known = folded().answers;
+    if (!Object.keys(known).length) return review();
     // Reuse answers only on explicit request. Never copy a symptom to a new date.
     const draft = pending && rows.some(row => row.id === pending.id) ? {} : answers;
-    answers = { ...last.answers, ...Object.fromEntries(Object.entries(draft).filter(([,v]) => v != null)) };
+    answers = { ...latestAnswers(), ...Object.fromEntries(Object.entries(draft).filter(([,v]) => v != null)) };
     draftBegun = true;
     current = pending = null;
     selected.clear();
     review();
-    status.textContent = 'Using answers from ' + checkDate(last.savedAt) + ' for blank fields. Check them before saving. Earlier symptom ratings stay on their original dates.';
+    const newest = Object.values(known).map(a => a.at).sort().at(-1);
+    status.textContent = 'Using your latest values, up to ' + checkDate(newest) + ', for blank fields. Check them before saving. Earlier symptom ratings stay on their original dates.';
   }
   function singleQuestion(id) {
     const group = groups.findIndex(g => g.questions.some(q => q.id === id));
@@ -510,20 +618,23 @@ export function mountVisit(doc, questions, live = false) {
     const list = quick && body.quick ? quickGroups() : groups;
     const group = list[i] || groups[0];
     const visible = only ? group.questions.filter(q => q.id === only) : group.questions;
-    const last = rows.at(-1);
-    const prior = q => last?.answers[q.id] == null ? null :
-      p('Last saved · ' + formatValue(q,last.answers[q.id]) + ' · ' + checkDate(last.savedAt),'prior-answer');
-    const change = (q, value) => {
+    const known = folded().answers;
+    const prior = q => known[q.id] == null ? null :
+      p('Last saved · ' + formatValue(q,known[q.id].value) + ' · ' + checkDate(known[q.id].at),'prior-answer');
+    // Each answer is saved as an entry as soon as it is chosen (a number when it is complete: on change, not each key).
+    const change = (q, value, done = true) => {
       answers[q.id] = value;
       pending = null;
       current = null;
       selected.clear();
+      if (done) answerChanged(q, value);
     };
     const control = q => {
       if (q.type === 'number') return h('label', { class: 'q' }, q.text,
         h('span', { class: 'hint' }, rangeHint(q)),
         input('number', { min: q.min, max: q.max, step: q.step, name: q.id, value: answers[q.id] ?? '',
-          oninput: e => change(q, e.target.value === '' ? undefined : Number(e.target.value)) }));
+          oninput: e => change(q, e.target.value === '' ? undefined : Number(e.target.value), false),
+          onchange: e => change(q, e.target.value === '' ? undefined : Number(e.target.value)) }));
       const choices = q.type === 'scale' ? Array.from({ length: q.max - q.min + 1 }, (_, n) => {
         const value = q.min + n;
         return { value, label: String(value) };
@@ -544,8 +655,8 @@ export function mountVisit(doc, questions, live = false) {
     const count = quickCount();
     if (only) {
       const q = visible[0];
-      return show(0, 'Section · ' + group.name, last?.answers[only] != null ? 'Update an answer' : 'Add an answer',
-        prior(q), control(q), actions(btn('Review draft', () => {
+      return show(0, 'Section · ' + group.name, known[only] != null ? 'Update an answer' : 'Add an answer',
+        prior(q), control(q), saving(), actions(btn('Review draft', () => {
           const issue = validateAnswers([q], { [only]:answers[only] }).errors[0];
           if (issue) return alertUser(issue.message);
           review();
@@ -556,6 +667,7 @@ export function mountVisit(doc, questions, live = false) {
       body.quick && (list === groups ? quiet('Quick check (' + count + ' questions)', () => { quick = true; question(0); }) :
         quiet('All 18 questions', () => { quick = false; question(0); })),
       group.questions.flatMap(q => [asked(q), prior(q), control(q)]),
+      saving(),
       actions(alt('Back', () => i ? question(i - 1) : start()), btn(i + 1 === list.length ? 'Review answers' : 'Continue', () => {
         const issue = validateAnswers(group.questions, answers).errors[0];
         if (issue) return alertUser(group.questions.find(q => q.id === issue.id).text + ' ' + issue.message);
@@ -623,15 +735,15 @@ export function mountVisit(doc, questions, live = false) {
     const issue = validateAnswers(questions, answers).errors[0];
     if (issue) {
       const missing = new Set(validateAnswers(questions, answers).errors.map(e => e.id));
-      const last = rows.at(-1);
+      const last = rows.at(-1), known = folded().answers;
       const answer = q => box('answer review-entry', h('div', {}, q.text,
-        last?.answers[q.id] != null && p('Last saved · ' + formatValue(q, last.answers[q.id]), 'hint')),
+        known[q.id] != null && p('Last saved · ' + formatValue(q, known[q.id].value), 'hint')),
         h('strong', {}, missing.has(q.id) ? (answers[q.id] == null ? 'Unanswered' : 'Check value') : formatValue(q,answers[q.id])),
         quiet(missing.has(q.id) ? 'Answer' : 'Edit', () => singleQuestion(q.id)));
       show(1, 'Draft · ' + (questions.length - missing.size) + ' of ' + questions.length, 'Review your check',
         p('You can review or change any answer now. All ' + questions.length + ' are needed to save a new check.', 'lede'),
         last && p('Previous answers are from ' + checkDate(last.savedAt) + '. Your new ratings stay separate.', 'note'),
-        actions(last && btn('Update from last check', usePrevious),
+        actions(Object.keys(known).length > 0 && btn('Update from last check', usePrevious),
           alt('Next unanswered question', () => singleQuestion(issue.id)), alt('Digital Me dashboard', start)),
         draftRatings(),
         title('Still to answer · ' + missing.size), questions.filter(q=>missing.has(q.id)).map(answer),
@@ -871,32 +983,39 @@ export function mountVisit(doc, questions, live = false) {
   }
   // "What we know about you" (Dinis, 13 Dec 2026, plan item B4): after sign-in the person sees their data at once,
   // the latest value of every answer with its date and what it was before, and can change one value without answering
-  // everything again. A change saves a new check that keeps every other latest value: the value holds until the person
-  // changes it (the delta). Data points as their own store come later (plan item B3).
+  // everything again. Since B14 (Dinis, 14 Dec 2026: "move into a delta more than a new date") a change is one entry in
+  // the log, saved at once, not a new check: the value holds until the person changes it.
   async function known() {
     if (!granted) return connectDrive(known);
     if (!rows.length) await refresh();
-    if (!rows.length) return start();
-    const latest = rows.at(-1);
+    const now = folded().answers;
+    if (!Object.keys(now).length) return start();
+    // Every value each answer has had, oldest first, from checks and entries.
+    const logged = entryLog.list();
+    const inLog = new Set(logged.filter(e => e.source === 'check').map(e => e.checkId));
+    const trail = [...rows.filter(r => !inLog.has(r.id)).flatMap(r => fromCheck(r)), ...logged]
+      .filter(e => e.kind === 'answer' && e.value !== null).sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt));
     const since = q => {
-      const v = latest.answers[q.id];
-      for (let i = rows.length - 2; i >= 0; i--) {
-        const before = rows[i].answers[q.id];
-        if (before !== v) return 'was ' + formatValue(q, before) + ' on ' + checkDate(rows[i].savedAt);
+      const mine = trail.filter(e => e.target === q.id);
+      const v = now[q.id]?.value;
+      for (let i = mine.length - 2; i >= 0; i--) {
+        if (mine[i].value !== v) return 'was ' + formatValue(q, mine[i].value) + ' on ' + checkDate(mine[i].savedAt);
       }
-      return rows.length > 1 ? 'the same in all ' + rows.length + ' checks' : 'from your one check';
+      return mine.length > 1 ? 'the same each time you gave it' : 'given once';
     };
+    const newest = Object.values(now).map(a => a.at).sort().at(-1);
     show(1, live ? 'Signed in  /  Your data' : 'Your data', 'What we know about you',
-      p('The latest value of each answer, from ' + rows.length + ' saved ' + (rows.length === 1 ? 'check' : 'checks') + ', the last on ' +
-        longDate(latest.savedAt) + '. Change any one value: the others stay as they are.', 'lede'),
+      p('The latest value of each answer, from ' + rows.length + ' saved ' + (rows.length === 1 ? 'check' : 'checks') +
+        ' and every change since, the last on ' + longDate(newest) + '. Change any one value: it is saved at once, and the others stay as they are.', 'lede'),
       actions(btn('Start a new check', newCheck), alt('Open history', history)),
       groups.map(g => h('section', { class: 'known', 'aria-label': g.name },
         title(g.name),
         h('dl', { class: 'known-list' }, g.questions.map(q => [
           h('dt', {}, q.text),
-          h('dd', {}, h('div', {}, h('strong', {}, formatValue(q, latest.answers[q.id])), ' ', h('span', { class: 'hint' }, since(q))),
+          h('dd', {}, h('div', {}, h('strong', {}, now[q.id] ? formatValue(q, now[q.id].value) : 'Not answered yet'), ' ',
+            now[q.id] && h('span', { class: 'hint' }, since(q) + ' · ' + checkDate(now[q.id].at))),
             changeButton(q))])))));
-    bodyFrom(latest, 'From your latest values, ' + checkDate(latest.savedAt) + '.');
+    bodyFrom({ answers: latestAnswers() }, 'From your latest values, ' + checkDate(newest) + '.');
   }
   // Each Change names its answer for a screen reader's list of buttons; the visible word stays short.
   function changeButton(q) {
@@ -904,14 +1023,21 @@ export function mountVisit(doc, questions, live = false) {
     b.setAttribute('aria-label', 'Change: ' + q.text);
     return b;
   }
+  // One value, saved as an entry as soon as it is chosen (a number when it is complete), with a live status beside it.
   function changeOne(q) {
-    const latest = rows.at(-1);
-    let value = latest.answers[q.id];
-    const pick = v => { value = v; };
+    const was = folded().answers[q.id];
+    let value = was?.value;
+    const pick = v => {
+      if (v === undefined) return;
+      if (!validateAnswers([q], { [q.id]: v }).ok) return alertUser('Please give a value ' + rangeHint(q) + '.');
+      value = v;
+      status.textContent = '';
+      answerChanged(q, v);
+    };
     const control = q.type === 'number'
       ? h('label', { class: 'q' }, q.text, h('span', { class: 'hint' }, rangeHint(q)),
         input('number', { min: q.min, max: q.max, step: q.step, name: q.id, value: value ?? '',
-          oninput: e => pick(e.target.value === '' ? undefined : Number(e.target.value)) }))
+          onchange: e => pick(e.target.value === '' ? undefined : Number(e.target.value)) }))
       : h('fieldset', { class: 'q' }, h('legend', {}, q.text),
         q.labels && p(q.min + ' = ' + q.labels.min + ' · ' + q.max + ' = ' + q.labels.max, 'hint'),
         box('choices', (q.type === 'scale' ? Array.from({ length: q.max - q.min + 1 }, (_, n) => ({ value: q.min + n, label: String(q.min + n) }))
@@ -919,25 +1045,11 @@ export function mountVisit(doc, questions, live = false) {
           .map(o => h('label', {}, input('radio', { name: q.id, value: o.value + '', checked: value === o.value, onchange: () => pick(o.value) }),
             h('span', {}, o.label)))));
     show(1, 'Your data  /  Change one value', q.section,
-      p('Now: ' + formatValue(q, latest.answers[q.id]) + ', from ' + longDate(latest.savedAt) + '. Saving keeps every other value as it is.', 'lede'),
+      p((was ? 'Now: ' + formatValue(q, was.value) + ', from ' + longDate(was.at) + '. ' : '') +
+        'Your change is saved as soon as you choose it, as an entry in your change log. Every other value stays as it is.', 'lede'),
       control,
-      actions(btn('Save this change', () => saveOne(q, value)), alt('Cancel', known)));
-  }
-  async function saveOne(q, value) {
-    const latest = rows.at(-1);
-    if (value === latest.answers[q.id]) return alertUser('That is the value already saved. Choose a different one, or Cancel.');
-    const next = { ...latest.answers, [q.id]: value };
-    const check = validateAnswers([q], { [q.id]: value });
-    if (!check.ok) return alertUser('Please give a value ' + rangeHint(q) + '.');
-    const item = { id: crypto.randomUUID(), savedAt: new Date().toISOString(), label: live ? visitLabel : SYNTHETIC_LABEL, answers: next };
-    lockRows();
-    await drive.save(item);
-    await refresh();
-    const stored = rows.find(r => r.id === item.id);
-    if (!stored || questions.some(x => stored.answers[x.id] !== next[x.id])) return alertUser('Could not verify the change. Open history before trying again.');
-    record('Saved one change (' + q.id + ') as a new check that keeps your other latest values, and read it back.');
-    status.textContent = 'Saved: ' + q.text + ' ' + formatValue(q, value) + '.';
-    return known();
+      saving(),
+      actions(btn('Done', known), alt('Every change', () => everyChange({ target: 'answer:' + q.id }))));
   }
   function lockRows() {
     historyReady = false;
@@ -954,6 +1066,20 @@ export function mountVisit(doc, questions, live = false) {
     if (live && rows.length && drive.pains) stage('Loading body map entries…', 'Matching past ratings to saved checks.');
     savedPains = rows.length && drive.pains ? await drive.pains() : {};
     historyReady = true;
+    await loadEntries();
+  }
+  // The change log (B14): from Drive once it is connected; entries made before then are saved now. A log that cannot
+  // be read does not stop the checks from opening: History says so.
+  async function loadEntries() {
+    attachEntries();
+    if (!entryLog.attached) return;
+    if (live) stage('Loading your change log…', 'Reading and decrypting every saved change in this tab.');
+    try {
+      await entryLog.load();
+      entriesFailed = false;
+    } catch {
+      entriesFailed = true;
+    }
   }
   function setRows(all) {
     rows = byVisitDate(all.filter(r => !r.older));
@@ -982,9 +1108,9 @@ export function mountVisit(doc, questions, live = false) {
     }
     record('Verified all 18 answers by reading back the saved row.');
     await savePainsFor(stored);
-    // Replace the exact tab observation with its verified visit. An earlier equal score is a distinct entry.
-    if (savedPains[stored.id]) deskState.log = deskState.log.filter(row => !body.pains.includes(row.pains[0]));
+    checkEntries(stored, savedPains[stored.id] || []);
     body.reset();
+    lastRating = null;
     // A new rating after a verified save must open a new draft on Review.
     // Keep the verified row as the explicit report source until a new draft starts.
     draftBegun = quick = false;
@@ -992,6 +1118,19 @@ export function mountVisit(doc, questions, live = false) {
     answers = {};
     index = 0;
     savedCheck(stored);
+  }
+  // A saved check is in the change log too: one entry per answer and per rating, with the check's id, so the log
+  // holds every value the person gave and when (B14). Saved after the usual pause, like any other entry.
+  function checkEntries(check, pains) {
+    const before = folded(check.id);
+    for (const q of questions) {
+      remember({ kind: 'answer', target: q.id, value: check.answers[q.id], previous: before.answers[q.id]?.value ?? null, source: 'check', checkId: check.id });
+    }
+    for (const e of pains) {
+      const previous = before.pains.find(x => x.area === e.area && x.kind === e.kind)?.level ?? null;
+      remember({ kind: 'pain', target: e.area, symptom: e.kind, value: e.level, previous, source: 'check', checkId: check.id });
+    }
+    record('Recorded the check\'s answers in the change log.');
   }
   function savedCheck(item) {
     current = item;
@@ -1028,11 +1167,34 @@ export function mountVisit(doc, questions, live = false) {
       rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),
       olderRows.slice().reverse().map(r => box('row', when(r.savedAt, 'Locked (older format)'))),
+      changes({ limit: 10 }),
       actions(btn('New check', () => freshStart(() => { answers = {}; pending = current = null; selected.clear(); index = 0; start(); })),
         Object.keys(answers).length ? alt('Review current answers', review) : alt('Fill with sample answers', sample)),
       removeOlderButton() && actions(removeOlderButton()),
       rows.length > 0 && actions(alt('Delete checks', chooseDelete)));
     if (rows.length) bodyFrom(rows.at(-1), 'From your latest saved check, ' + checkDate(rows.at(-1).savedAt) + '.');
+  }
+
+  // Every change (B14, Dinis, 14 Dec 2026: "visualize that, like a change control ... I can see every single entry that
+  // I added"): the audit trail of every answer and rating, newest first, with what it was before and where it came from.
+  function changes(options = {}) {
+    return changeLog(doc, h, {
+      entries: entryLog.list(), checks: rows, pains: savedPains, questions, areas: body.map?.areas || [],
+      live, failed: entriesFailed, memory: !live, ...options,
+      undo: e => run(async () => {
+        undoEntry(e);
+        await (options.limit ? displayHistory() : everyChange(options));
+        status.textContent = 'Undone: a new entry puts back the value before.';
+      }),
+      all: options.limit ? () => run(() => everyChange()) : null,
+    });
+  }
+  async function everyChange(options = {}) {
+    if (!granted && live) return connectDrive(() => everyChange(options));
+    if (live && !historyReady) await refresh();
+    show(2, 'Private history', 'Change log',
+      actions(alt('Back to your checks', displayHistory), live && alt('Refresh', async () => { await refresh(); return everyChange(options); })),
+      changes({ ...options, limit: 0 }));
   }
 
   function sharing() {

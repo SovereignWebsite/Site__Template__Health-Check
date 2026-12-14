@@ -783,6 +783,26 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .me-desk .me-prior { display:block; margin:0 0 .65rem auto; background:var(--wash); color:var(--deep); border-color:#a1ccbf; font-size:.86rem; text-align:left; font-variant-numeric:tabular-nums }
 .me-desk .me-prior:enabled:hover { background:#dcf5eb; border-color:var(--sea) }
 .me-desk .me-prior[hidden] { display:none }
+/* The chip keeps its space when an area has no saved rating, so the 0 to 10 buttons never move (Dinis, 14 Dec 2026). */
+.me-desk .me-prior[data-empty="true"] { visibility:hidden }
+/* Every change saved as an entry (B14): the live status beside a control, and the change log in History. */
+.save-status { margin:.35rem 0; min-height:1.5rem; color:var(--muted); font-size:.9rem; display:flex; align-items:center; gap:.4rem; flex-wrap:wrap }
+.save-status[data-state="saved"] { color:var(--deep) }
+.save-status[data-state="error"] { color:#8a1c1c; font-weight:600 }
+.save-status button { min-height:2.75rem }
+.me-actions .save-status { margin:0; flex-basis:100% }
+.change-log { margin:1.5rem 0; border-top:1px solid var(--line); padding-top:1rem }
+.change-filter select { max-width:100% }
+.change-list { list-style:none; margin:.5rem 0; padding:0 }
+.change { display:grid; grid-template-columns:9.5rem minmax(0,1.6fr) minmax(0,1.4fr) minmax(0,1fr) 4.5rem; gap:.25rem 1rem; align-items:baseline; padding:.55rem 0; border-bottom:1px solid var(--line) }
+.change time { color:var(--muted); font-size:.88rem; font-variant-numeric:tabular-nums }
+.change-source { color:var(--muted); font-size:.88rem }
+.change button { min-height:2.75rem; white-space:nowrap; padding-inline:.4rem }
+@media (max-width:719px) {
+  .change { grid-template-columns:minmax(0,1fr) auto; gap:.1rem .75rem }
+  .change-what { grid-column:1 / -1; order:-1; font-weight:600 }
+  .change-delta { grid-column:1 / -1 }
+}
 /* The map and editor stay together, including inside the scrolling question rail. */
 .body-panel { container: body-rail / inline-size }
 .body-studio { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:.35rem }

@@ -164,6 +164,28 @@ await profile.remove(['profile-1']);        // -> { removed: 1, rows: [] }
 - Rows are held to the same rules as checks: every question answered and valid, the label rule, saved once (the same id with different answers is a conflict).
 - Under the drive store: `GoogleStore.openSheet(name, questions, { title })` and the in-memory twin `DemoStore.openSheet(...)`, with `find()`, `save(resp)`, `list()` and `remove(ids)`.
 
+## Every change as an entry: entry-log.mjs
+
+Since v0.3 (plan item B14, Dinis, 14 Dec 2026), each answer or rating the person changes is saved as an entry in an append-only log, on B13's sheet mechanism: a further encrypted spreadsheet named `entries`.
+
+```js
+import { createEntryLog, memorySheet, latest, fromCheck, ENTRY_SHEET, ENTRY_QUESTIONS } from '../api/latest/entry-log.mjs';
+const log = createEntryLog({ questions, map: () => bodyMap, label: 'Synthetic test entry' }); // debounceMs: 800
+log.attach(drive.sheet(ENTRY_SHEET, ENTRY_QUESTIONS));     // after sign-in and Drive; memorySheet() in a rehearsal
+log.onStatus(s => show(s.state, s.at));                    // 'idle' | 'local' | 'saving' | 'saved' | 'error'
+log.record({ kind: 'pain', target: 'right_knee', symptom: 'pain', value: 4, previous: 6, source: 'digital-me' });
+await log.load();                                          // the entries already saved
+latest(log.list());                                        // { answers: { id: { value, at, source } }, pains: [...] }
+```
+
+- `record(entry)`: `kind` is `answer` (target: a question id, value one it accepts) or `pain` (target: a body map area id, `symptom` one of `kindsFor(map, area)`, value a whole number 0 to 10). `value` or `previous` null means none (a cleared rating, or nothing before). `source` is `digital-me`, `check` (with `checkId`), `import`, `edit` or `undo`. It is checked, given an id and `savedAt`, and queued; an invalid entry throws `EntryLogError` (`invalid_entry`).
+- Saving: after `debounceMs` without a new entry, everything queued goes in one append of several rows. Never more than one append in flight. A failed append keeps its entries and goes again only on `retry()` (the person's action) or the next `record()`; a `busy` drive store (another Google operation) waits for the next pause. `settle()` resolves when nothing is in flight; `flush()` saves at once.
+- Before `attach()`, entries stay in memory (state `local`): no browser storage. `detach()` keeps them; `reset()` forgets them.
+- The log never edits or deletes an entry: a correction or an undo is a new entry.
+- `latest(entries)` folds entries, newest wins; `fromCheck(check, pains)` reads a saved check as entries (not stored), to fold checks that the log has no entries for.
+- Columns: `response_id` (the entry id), `saved_at`, `label`, then `kind`, `target`, `symptom`, `value`, `previous`, `source`, `check_id`. Every value is an enc2 cell bound to the spreadsheet, the entry and the column; an empty cell means none.
+- Underneath: `drive.sheet(name, questions).append(items)` (several rows in one request; reads nothing first unless the last append failed, so a lost reply is not saved twice) and `openSheet(...).append(resps)` on `GoogleStore` and `DemoStore`. A sheet question with `optional: true` may be null; every key is still given.
+
 ## Caching on GitHub Pages
 
 GitHub Pages sends `Cache-Control: max-age=600` for every file, and a browser caches each URL on its own.

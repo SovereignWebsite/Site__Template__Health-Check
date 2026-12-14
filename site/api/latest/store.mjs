@@ -16,7 +16,8 @@
 //   GoogleStore only, for the Google visit (no passphrase): loadDataKey() -> non-extractable key or null,
 //   saveDataKey(record) writes the data key record once, retireWrappedKey() removes the older wrapped key after migration
 //   openSheet(name, questions, { title })  a further encrypted spreadsheet beside the answers, under the same sign-in
-//                       and the same key (B13): -> { name, file, title, questions, find(), save(resp), list(), remove(ids) }
+//                       and the same key (B13): -> { name, file, title, questions, find(), save(resp), append([resp]),
+//                       list(), remove(ids) } (append: several rows in one request, B14)
 //
 // DemoStore is an in-memory twin of what GoogleStore will write: a spreadsheet (a header row, then one row per
 // response) and the Drive app data folder (named files). It uses no browser storage of any kind: everything lives
@@ -182,6 +183,13 @@ function checkSheetRow(questions, resp) {
     throw new StoreError('a row needs an id, a saved time, a short label and answers to this sheet\'s questions only', { code: 'invalid_response' });
   }
 }
+// Several rows for one append: 1 to 500, distinct ids, each a valid row.
+function checkSheetRows(questions, resps) {
+  if (!Array.isArray(resps) || !resps.length || resps.length > 500 || new Set(resps.map((r) => r?.id)).size !== resps.length) {
+    throw new StoreError('an append takes 1 to 500 rows with distinct ids', { code: 'invalid_response' });
+  }
+  for (const resp of resps) checkSheetRow(questions, resp);
+}
 // Every answer in a further sheet is encrypted; a clear cell is a changed record.
 function sealedRow(questions, header, row) {
   if (!validId(String(row[header.indexOf('response_id')] ?? ''))) invalidRecord();
@@ -315,6 +323,21 @@ export class DemoStore {
         }
         t.values.push(await toRow(qs, resp, this.key, t.id, { encryptAll: true }));
         return { sheetId: t.id, updatedRange: `${name}: one row appended` };
+      },
+      append: async (resps) => {
+        this.#needDrive();
+        checkSheetRows(qs, resps);
+        if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
+        let t = table();
+        if (!t) {
+          t = { title: named, id: `demo-${name}`, values: [header] };
+          this.extraSheets.set(name, t);
+          this.appData.set(file, JSON.stringify({ version: 1, spreadsheetId: t.id, sheet: name }));
+        }
+        const rows = [];
+        for (const resp of resps) rows.push(await toRow(qs, resp, this.key, t.id, { encryptAll: true }));
+        t.values.push(...rows);
+        return { sheetId: t.id, updatedRange: `${name}: ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} appended` };
       },
       list: async () => {
         this.#needUser();
@@ -1053,6 +1076,7 @@ export class GoogleStore {
   // memory (useKey: the visit's data key), bound to this spreadsheet's id, the row's id and the question id.
   //   find()      -> its spreadsheet id, or null before the first save
   //   save(resp)  resp = { id, savedAt, label, answers: { <question id>: value } }; appends one row
+  //   append([resp])  several rows in one append (B14's entry log), each checked as save() checks one
   //   list()      -> [resp]; without the key in memory, answers are null and listed in `locked`
   //   remove(ids) deletes those rows, each of which must open with the key; -> how many were removed
   openSheet(name, questions, { title } = {}) {
@@ -1085,6 +1109,20 @@ export class GoogleStore {
         const row = Object.fromEntries(header.map((h, i) => [h, cells[i]]));
         await this.#g17(() => headedSheets(this.#guarded, header).append(id, [row]));
         return { sheetId: id, updatedRange: `${name}: one row appended` };
+      },
+      // Several rows in one append (B14: a burst of entries is one request): each checked as save() checks one.
+      append: async (resps) => {
+        this.#needDrive();
+        checkSheetRows(qs, resps);
+        if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
+        const id = await find(true);
+        const rows = [];
+        for (const resp of resps) {
+          const cells = await toRow(qs, resp, this.key, id, { encryptAll: true });
+          rows.push(Object.fromEntries(header.map((h, i) => [h, cells[i]])));
+        }
+        await this.#g17(() => headedSheets(this.#guarded, header).append(id, rows));
+        return { sheetId: id, updatedRange: `${name}: ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} appended` };
       },
       list: async () => {
         this.#needUser();

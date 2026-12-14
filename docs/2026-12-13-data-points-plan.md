@@ -29,7 +29,7 @@ This template is the base the Sovereignty Health sites reuse (Site__Health and t
 
 - "Powered by Risk Mandate, yes." The home page line stays as it is.
 - "Ask about customization link, yes. But that should be linked to a page also, not just email." Built: the home page links to /customise/, which carries the mail link and the source code.
-- Pre-fill the previous answers: yes. Every change saved as it happens, as an entry in a log with full auditability and provenance ("a record log ... we can see every single change that happens ... visualize that, like a change control"); autosave with a small saving indicator. Item B14, being designed.
+- Pre-fill the previous answers: yes. Every change saved as it happens, as an entry in a log with full auditability and provenance ("a record log ... we can see every single change that happens ... visualize that, like a change control"); autosave with a small saving indicator. Item B14: built in API v0.3 (entry-log.mjs), with Undo, deselect and no layout jump on Digital Me (Dinis, 14 Dec).
 - The destination paths /digital-me/, /review/, /history/, /sharing/, /my-data/ are good.
 - The deploy checks the committed destination pages against their generator: done (HC52-1).
 - Keep the sealed Google sign-in token in localStorage, pending a G17 option (see B1).

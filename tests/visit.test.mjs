@@ -4,12 +4,14 @@ import { createRehearsal } from '../site/api/latest/rehearsal.mjs';
 import { driveClientId, liveOrigin } from '../site/js/visit-config.mjs';
 import { questions, installDeviceStorage, readJSON } from './helpers.mjs';
 import { SIGNED_IN_FLAG } from '../site/api/latest/device.mjs';
-import { mountVisit } from '../site/js/visit.mjs';
+import { mountVisit, visitLogs } from '../site/js/visit.mjs';
 import { sections } from '../site/api/latest/questionnaire.mjs';
 import { GoogleStore } from '../site/api/latest/store.mjs';
 import { createDriveStore } from '../site/api/latest/drive-store.mjs';
 import { createUserKey } from '../site/api/latest/crypto.mjs';
 import { syntheticUsers } from '../site/api/latest/synthetic.mjs';
+import { ENTRY_SHEET, ENTRY_QUESTIONS } from '../site/api/latest/entry-log.mjs';
+import { formatValue } from '../site/api/latest/results.mjs';
 // What sign-in asks for, in one consent (Dinis, 13 Dec 2026): who you are, drive.appdata and drive.file.
 const ONE_CONSENT = 'openid email profile https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
 
@@ -54,6 +56,8 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
   }
   const boxes = Object.fromEntries(['screen', 'steps', 'session', 'status'].map(id => [id, new Element('div')]));
   const document = { location: { origin, search }, getElementById: id => boxes[id], createElement: tag => new Element(tag) };
+  // Entries still waiting for the pause are saved before the test ends, not into the next test's stand-in (B14).
+  t.after(async () => { const log = visitLogs.get(document); if (log) { await log.flush(); await log.settle(); } });
   await mountVisit(document, questions, live);
   const controls = () => Object.values(boxes).flatMap(box => box.controls());
   const buttons = () => controls().filter(e => e.tagName === 'BUTTON');
@@ -95,8 +99,9 @@ async function visit(t, live = false, origin = liveOrigin, search = '') {
     assert.ok(input && !input.attributes.has('readonly'));
     input.value = value;
     input.emit('input');
+    input.emit('change'); // a typed value is complete when the field is left (a change event)
   }
-  return { ...boxes, find, button, click, tap, checks, tick, enter };
+  return { ...boxes, doc: document, find, button, click, tap, checks, tick, enter };
 }
 
 test('Visit: a blank assessment cannot be saved or shared', async t => {
@@ -772,7 +777,7 @@ test('Dashboard: sign-in opens the person\'s data at once, with no second consen
   assert.match(ui.screen.textContent, /What can the reader see\?/);
 });
 
-test('What we know about you: a returning account lands on its latest values; changing one keeps the rest', async t => {
+test('What we know about you: a returning account lands on its latest values; a change is saved at once as an entry (B14)', async t => {
   installDeviceStorage(t);
   const { prompts, sim } = mockGoogle(t);
   const before = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
@@ -790,19 +795,71 @@ test('What we know about you: a returning account lands on its latest values; ch
   for (const x of questions) assert.ok(ui.find('Change: ' + x.text), 'one Change per answer, named by it: ' + x.id);
   await ui.click('Change: ' + q.text);
   assert.match(ui.screen.textContent, /Change one value/);
-  await ui.click('Save this change');
-  assert.match(ui.status.textContent, /already saved/);
+  assert.match(ui.screen.textContent, /saved as soon as you choose it/);
+  assert.ok(!ui.find('Save this change'), 'no separate save: the change saves itself');
   const next = response.answers[q.id] === q.max ? q.min : q.max;
   ui.enter(String(next), 'number');
-  await ui.click('Save this change');
+  assert.match(ui.screen.textContent, /Saving to your Google Drive…/);
+  const log = visitLogs.get(ui.doc);
+  await log.flush();
+  await log.settle();
+  assert.match(ui.screen.textContent, /Saved to your Google Drive \d\d:\d\d/);
+  await ui.click('Done');
   assert.match(ui.screen.textContent, /What we know about you/);
-  assert.match(ui.screen.textContent, /from 2 saved checks/);
+  assert.match(ui.screen.textContent, /from 1 saved check and every change since/);
+  assert.ok(ui.screen.textContent.includes('was ' + formatValue(q, response.answers[q.id])));
+  // No new check: the change is one encrypted entry in the entries spreadsheet, beside the answers.
   const after = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
   await after.signIn(); await after.grantDrive();
-  const all = await after.history();
-  assert.equal(all.length, 2);
-  const changed = all.find(r => r.id !== response.id);
-  for (const x of questions) assert.equal(changed.answers[x.id], x.id === q.id ? next : response.answers[x.id], x.id);
+  assert.equal((await after.history()).length, 1);
+  const entries = await after.sheet(ENTRY_SHEET, ENTRY_QUESTIONS).list();
+  assert.equal(entries.length, 1);
+  assert.deepEqual(entries[0].answers, { kind: 'answer', target: q.id, symptom: null, value: next, previous: response.answers[q.id], source: 'edit', check_id: null });
+  // The change log in History shows it, from the old value to the new.
+  await ui.click('History');
+  assert.match(ui.screen.textContent, /Every change/);
+  assert.ok(ui.screen.textContent.includes(q.text));
+  assert.match(ui.screen.textContent, /Changed answer/);
+  assert.match(ui.screen.textContent, /read from the check/);
+  await ui.click('See every change');
+  assert.match(ui.screen.textContent, /Every change/);
+  // Undo is a new entry that puts the value before back; nothing is deleted.
+  await ui.click(/^Undo: /);
+  await log.flush(); await log.settle();
+  const again = await after.sheet(ENTRY_SHEET, ENTRY_QUESTIONS).list();
+  assert.equal(again.length, 2);
+  assert.equal(again[1].answers.source, 'undo');
+  assert.equal(again[1].answers.value, response.answers[q.id]);
+});
+
+test('B14: each answer changed in a check is saved as an entry, and a saved check records its 18 answers with its id', async t => {
+  installDeviceStorage(t);
+  const { sim } = mockGoogle(t);
+  const ui = await visit(t, true);
+  await ui.click('Sign in with Google');
+  const log = visitLogs.get(ui.doc);
+  await ui.click('Start a new check');
+  const first = sections(questions)[0].questions[0];
+  ui.enter(String(first.min), 'number');
+  assert.match(ui.screen.textContent, /Saving to your Google Drive…/);
+  await log.flush(); await log.settle();
+  assert.equal(log.status.state, 'saved');
+  await ui.click('Back');
+  await ui.click('Fill with sample answers');
+  await ui.click('Save encrypted check');
+  await log.flush(); await log.settle();
+  const check = (await (async () => { const d = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+    await d.signIn(); await d.grantDrive(); return { d, rows: await d.history() }; })());
+  const entries = (await check.d.sheet(ENTRY_SHEET, ENTRY_QUESTIONS).list()).map(r => r.answers);
+  assert.equal(entries[0].source, 'edit');
+  assert.equal(entries[0].target, first.id);
+  const fromCheck = entries.filter(e => e.source === 'check');
+  assert.equal(fromCheck.length, questions.length);
+  assert.ok(fromCheck.every(e => e.check_id === check.rows[0].id));
+  assert.equal(fromCheck.find(e => e.target === first.id).previous, first.min, 'the value before is the one entered earlier');
+  await ui.click('History');
+  assert.match(ui.screen.textContent, /Every change/);
+  assert.match(ui.screen.textContent, /Saved check/);
 });
 
 test('Dashboard: the rehearsal draws its stats from the checks in this tab', async t => {
@@ -896,13 +953,16 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   rate(7);
   assert.match(screen.textContent,/2 points higher than 5\/10/);
   rate(2);
-  assert.match(screen.textContent,/3 points lower than 5\/10/);
+  // B14: the 7 was saved as an entry the moment it was chosen, so the 2 is compared with it.
+  assert.match(screen.textContent,/5 points lower than 7\/10/);
+  assert.match(screen.textContent,/Saved entry/);
+  assert.doesNotMatch(screen.textContent,/Record in this tab/);
   const older=controls().find(e=>e.attributes.get('aria-label')?.startsWith('Sample '));
   older.emit('click');
-  assert.match(screen.textContent,/Right knee · Pain · 3\/10/);
+  // The strip shows the newest five: samples 6, 8 and 5, then the entries 7 and 2.
+  assert.match(screen.textContent,/Right knee · Pain · 6\/10/);
   assert.equal(find('data-intensity','2')[0].disabled,true);
   await tap('Return to now');
-  await tap('Record in this tab');
   rate(0);
   assert.match(screen.textContent,/2 points lower than 2\/10/);
   await tap('Stiffness');
@@ -912,7 +972,6 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   await tap('Clear rating');
   assert.match(screen.textContent,/Right knee · Pain · Unrated/);
   rate(7);
-  await tap('Record in this tab');
   await tap('Start a new check');
   assert.match(panel.textContent,/Right knee: Pain 7 of 10/);
   assert.match(screen.textContent,/Quick check \(9 questions\)/);
@@ -923,8 +982,7 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   await tap('Open body timeline');
   assert.match(screen.textContent,/Right knee · Pain · Unrated/);
   assert.ok(controls().some(el=>/^Visit .*7 of 10$/.test(el.attributes.get('aria-label'))));
-  assert.ok(!controls().some(el=>/^Tab .*7 of 10$/.test(el.attributes.get('aria-label'))));
-  assert.ok(controls().some(el=>/^Tab .*2 of 10$/.test(el.attributes.get('aria-label'))));
+  assert.ok(controls().some(el=>/^Entry .*2 of 10$/.test(el.attributes.get('aria-label'))));
   rate(3);
   assert.match(screen.textContent,/4 points lower than 7\/10/);
   await tap('Start check');
