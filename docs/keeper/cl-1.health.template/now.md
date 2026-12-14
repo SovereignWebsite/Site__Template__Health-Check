@@ -2,6 +2,12 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T08:12Z (hourly wake)
+- Since 07:12Z: B2 Your keys d5574d5, review fixes 3d2bfc8 (HC64, Semgrep HC73) and e54ea18 (HC65); Semgrep attested all; cl-1.google.dev gen 5 passed through 3d2bfc8, gen 6 (session_018yvwtPKKdefAQhpEQAwnMK) reviewing e54ea18. Live e54ea18, six pages load.
+- Gen 6 asks for its key swap (Site__Agent__Dev 920b906, file sha256 218e3d27…9525, signing f0954a8c621594bc; gen 5 retired): asked Dinis, waiting.
+- Now: B6 phase 1, agent access grants (worker).
+- Waiting on Dinis: key swap, sharing wording, 28-day rule, "select all", privacy lines, credit activity page, questions file encryption, device label.
+
 ## 2026-12-14T07:12Z (hourly wake)
 - Since 06:00Z: B10 Your questions fc80ebf with privacy wording f0fc28a and review fixes c697189 (HC62), 95b9005 (HC63); cl-1.google.dev: B10 done; Semgrep scanning b411f32..95b9005. Live 95b9005, six pages load.
 - Now: B2 person key pairs (P-256 ECDH and ECDSA in app data, private halves sealed with the data key; device key non-extractable in IndexedDB), worker.
