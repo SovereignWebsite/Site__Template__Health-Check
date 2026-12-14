@@ -2,6 +2,8 @@
 // changes something"). A plain inline SVG body, front and back, coloured from body-score.mjs, with a text list of the
 // same areas, and a place to say where it hurts. It reads only the answers it is given and stores nothing.
 // An illustration of the answers, not a diagnosis.
+import { portrait } from './me-portrait.mjs';
+import { areaQuestions } from './area-questions.mjs';
 import { scores, levelOf, kindsFor, areasFor, areaLabel } from './api.mjs';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -80,7 +82,7 @@ export const HINT = 'An illustration of your answers, not a diagnosis. Every ans
 // bodyPanel(doc, { questions, map, editable, hint }) -> { root, update(answers, pains, source), pains }
 // hint: the note under the figure; the doctor view passes its own, about the patient's answers (R9-04).
 // update() recolours in place; onPains(pains) is called when the person adds or removes one.
-export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT }) {
+export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, previous, previousRating, unified = false, hint = HINT }) {
   const h = (tag, attrs = {}, ...kids) => {
     const el = doc.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -103,22 +105,32 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
   svg.append(svgTitle);
   for (const [tag, attrs] of OUTLINE) svg.append(svgEl(doc, tag, { ...attrs, fill: NEUTRAL, stroke: '#b9c7c1' }));
   const regions = {};
-  const keyed = KEY_ORDER.filter(id => label[id]);
+  const available = KEY_ORDER.filter(id => label[id]);
+  let keyed = available;
+  // Keep a single set of keyboard buttons. Only the current portrait view is mounted.
+  // The diagram remains a fallback for readers and visits without the new portrait.
+  const art = unified && portrait(doc, choose, { regions, prefix: 'rail-' });
+  let view = 'Front';
+  const views = ['Front','Back','Inside'];
+  const tabs = views.map(v => h('button', { type:'button', onclick: () => { view = v; draw(); } }, v));
+  const cue = h('div', { class:'rail-cue' });
+  const visual = art ? h('div', { class:'me-portrait rail-portrait' },
+    h('div', { class:'me-views' }, tabs), art.figure, cue) : svg;
   let current = keyed[0];
   for (const id of ORDER) {
     if (!label[id]) continue;
-    const g = svgEl(doc, 'g', { class: 'region', 'data-area': id, role: 'button', tabindex: id === current ? 0 : -1 });
+    const g = svgEl(doc, 'g', { class: 'region', 'data-area': id, 'aria-controls': 'pain-editor', role: 'button', tabindex: id === current ? 0 : -1 });
     const t = svgEl(doc, 'title');
     g.append(t);
-    for (const shape of SHAPES[id]) {
+    for (const shape of art ? [] : SHAPES[id]) {
       const [tag, attrs] = hitShape(shape);
       g.append(svgEl(doc, tag, { ...attrs, class: 'hit', fill: 'transparent' }));
     }
-    const shapes = SHAPES[id].map(([tag, attrs]) => svgEl(doc, tag, attrs));
+    const shapes = art ? [] : SHAPES[id].map(([tag, attrs]) => svgEl(doc, tag, attrs));
     g.append(...shapes);
     g.addEventListener('click', () => choose(id));
     g.addEventListener('keydown', e => key(e, id));
-    svg.append(g);
+    if (!art) svg.append(g);
     regions[id] = { g, t, shapes };
   }
   function rove(id, focus = true) {
@@ -174,6 +186,10 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     if (!allowed.includes(kind.value)) kind.value = allowed[0];
   }
   function selectReading() {
+    if (art) {
+      view = art.viewFor(area.value, view);
+      rove(area.value, false);
+    }
     offerKinds();
     onChoose?.(area.value);
     syncLevel();
@@ -184,24 +200,24 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
   level.addEventListener('input', () => { editing = true; showLevel(level.value); draw(); });
   area.addEventListener('change', selectReading);
   kind.addEventListener('change', selectReading);
-  const painForm = h('details', { class: 'pain-box' },
-    h('summary', {}, 'Where does it hurt or feel not as good as it could?'),
-    h('p', { class: 'hint' }, 'Choose an area, then move the slider to preview. Add records the value in this visit, including zero.'),
-    // A short form: on a phone, area on one row, how much and what kind side by side, then the button (R8-03).
-    h('div', { class: 'pain-grid' },
-      h('div', { class: 'pain-cell pain-where' }, h('label', { class: 'field', for: 'pain-area' }, 'Area'), area),
-      h('div', { class: 'pain-cell' }, h('label', { class: 'field', for: 'pain-level' }, 'How much, 0 to 10'),
-        h('div', { class: 'pain-range' }, level, levelOut)),
-      h('div', { class: 'pain-cell' }, h('label', { class: 'field', for: 'pain-kind' }, 'What kind'), kind),
-      h('div', { class: 'actions pain-add' }, h('button', { type: 'button', class: 'secondary', onclick: add }, 'Add to my body map'))),
-    painList);
-
+  const linked = areaQuestions(h, { questions, map, previous, onQuestion });
+  const prompt = h('summary', {});
+  const prior = h('div', { class:'rail-prior' });
+  const controls = h('div', { class: 'pain-grid' },
+    h('div', { class: 'pain-cell pain-where' }, h('label', { class: 'field', for: 'pain-area' }, 'Area'), area),
+    h('div', { class: 'pain-cell' }, h('label', { class: 'field', for: 'pain-kind' }, 'What kind'), kind),
+    prior,
+    h('div', { class: 'pain-cell pain-how' }, h('label', { class: 'field', for: 'pain-level' }, 'Intensity · 0 to 10'),
+      h('div', { class: 'pain-range' }, level, levelOut)),
+    h('div', { class: 'actions pain-add' }, h('button', { type: 'button', class: 'secondary', onclick: add }, 'Add to my body map')));
+  const painForm = h('details', { class: 'pain-box', id: 'pain-editor' }, prompt, controls,
+    h('p', { class: 'hint' }, 'Slide to preview. Add records the value in this draft, including zero.'),
+    linked?.root, painList);
   const root = h('details', { class: 'body-panel', id: 'digital-me-body' },
     h('summary', {}, h('span', { class: 'body-title' }, 'Digital Me body map'), reported, dots, summary),
     h('div', { class: 'body-inner' },
-      calculation, source, svg, legend,
-      h('p', { class: 'hint' }, hint),
-      listBox, painForm));
+      h('div', { class: 'body-studio' }, visual, h('div', { class: 'body-tools' }, painForm)),
+      legend, calculation, source, h('p', { class: 'hint' }, hint), listBox));
 
   function choose(id, byKey = false) {
     if (!editable) return;
@@ -210,8 +226,10 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     painForm.open = true;
     root.open = true;
     selectReading();
-    // A tap leaves focus where it is; a key press moves on to the form, as the hint says.
-    if (byKey) area.focus?.();
+    // Reveal the editor, not the full panel or the top of the page. This includes the
+    // editor's own scroll frame when the rail is sticky. A tap never opens a native picker.
+    controls.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (byKey) area.focus?.({ preventScroll: true });
   }
   function add() {
     pains = pains.filter(p => !matches(p)).concat(reading());
@@ -232,9 +250,27 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     const s = scores(last.answers, questions, map, preview);
     // Keep the number visible even when the map is folded. The portrait uses a continuous
     // scale, whereas this map groups the combined score into bands.
+    const selected = editable && painForm.open;
+    prompt.textContent = selected ? label[area.value] + ' · ' + kindWord(kind.value) : 'Choose an area to rate';
+    linked?.show(selected ? area.value : null, last.answers);
+    const earlier = selected && previousRating?.(area.value, kind.value);
+    prior.hidden = earlier?.level == null;
+    prior.textContent = prior.hidden ? '' : 'Last saved · ' + earlier.level + '/10 · ' +
+      new Date(earlier.at).toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric'});
+    if (art) {
+      tabs.forEach((t,i) => t.setAttribute('aria-pressed', String(views[i] === view)));
+      keyed = available.filter(id => art.viewFor(id, view) === view);
+      if (!keyed.includes(current)) rove(keyed[0], false);
+      const active = selected && keyed.includes(area.value) ? area.value : null;
+      const band = id => levelOf(s[id], map.levels);
+      const bands = new Map(keyed.filter(id => band(id)).map(id => [id, band(id).colour]));
+      art.render(view, active, bands);
+      cue.textContent = active ? label[active] + ' · ' + (band(active)?.label || 'No data') + ' · calculated' :
+        'Calculated colours · ' + (editable ? 'tap an area' : 'saved check');
+    }
     // An entry from before left and right (an old pair id such as "knees") reads as both sides (B5).
     const scored = id => areasFor(map, id).find(x => s[x] != null);
-    const entry = preview.findLast(p => scored(p.area));
+    const entry = selected ? preview.find(matches) : preview.findLast(p => scored(p.area));
     reported.hidden = calculation.hidden = !entry;
     reported.textContent = entry ? (preview === shown ? 'Reported' : 'Preview') + ' · ' +
       entryLabel(entry.area) + ' ' + kindWord(entry.kind) + ' ' + entry.level + '/10' : '';
@@ -253,6 +289,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
         r.g.setAttribute('data-level', lv?.label ?? 'none');
         r.g.setAttribute('aria-label', regionName(a.label, lv?.label, hurts));
         r.g.setAttribute('aria-disabled', String(!editable));
+        r.g.setAttribute('aria-pressed', String(selected && area.value === a.id));
         r.t.textContent = a.label + ': ' + (lv ? lv.label : 'no answer yet');
       }
       if (lv?.label === map.levels[1]?.label) watch++;
@@ -292,7 +329,8 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, hint = HINT 
     reset() {
       pains = [];
       fixed = [];
-      area.value = keyed[0];
+      view = 'Front';
+      area.value = available[0];
       kind.value = PAIN_KINDS[0][0];
       rove(area.value, false);
       syncLevel();

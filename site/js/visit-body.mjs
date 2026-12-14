@@ -77,7 +77,8 @@ export function mountBody(doc, questions, opts = {}) {
       areaIds = map.areas.map(a => a.id);
       quick = quickSet(questions, map, 8);
       panel = bodyPanel(doc, { questions, map, onPains: list => { const was = pains; pains = list; adapt(was); },
-        onChoose: () => setLine('') });
+        unified: !!doc.defaultView?.SVGSVGElement && opts.unified !== false, previousRating: opts.previousRating,
+        previous: opts.previous, onQuestion: opts.onQuestion, onChoose: () => setLine('') });
       panel.root.querySelector('#pain-area')?.addEventListener('change', () => setLine(''));
       line = doc.createElement('p');
       line.className = 'note adapt-line';

@@ -55,6 +55,12 @@ for (const p of ARTICLES) ROUTE_POLICIES.set(p, REHEARSAL_CSP);
 // /api/: the human page about the API (site/api/index.html); static, like the articles.
 const API_PAGE = 'api/index.html';
 ROUTE_POLICIES.set(API_PAGE, REHEARSAL_CSP);
+// The visit's ten destination pages: committed copies of the two shells (tools/visit-pages.mjs), each with its shell's CSP.
+const LIVE_DESTINATIONS = ['digital-me', 'review', 'history', 'sharing', 'my-data'].map(d => d + '/index.html');
+const EXAMPLE_DESTINATIONS = LIVE_DESTINATIONS.map(p => 'example-' + p);
+for (const p of LIVE_DESTINATIONS) ROUTE_POLICIES.set(p, GOOGLE_CSP);
+for (const p of EXAMPLE_DESTINATIONS) ROUTE_POLICIES.set(p, REHEARSAL_CSP);
+for (const p of [...LIVE_DESTINATIONS, ...EXAMPLE_DESTINATIONS]) TEST_NOTICE_PAGES.add(join(site, p));
 const htmlFiles = () => walk(site).filter((x) => x.endsWith('.html'));
 
 test('only the meter, trusted device and layout preference modules use browser storage, no cookies or eval and only gis.mjs can create a script', () => {
@@ -127,7 +133,7 @@ test('every HTML page carries the exact notice for its route', () => {
 });
 
 test('every page carries its exact Content-Security-Policy, og:url and canonical', () => {
-  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', LAB, EXPERIMENTS, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES, API_PAGE];
+  const pages = [...NEW_PAGES, ...SEEDED_PAGES, REHEARSAL, GOOGLE, ADMIN_AGENTS, ADMIN_MAPPING, 'admin/questions/index.html', 'admin/decisions/index.html', LAB, EXPERIMENTS, FEEDBACK, DESIGNS, CHANGES, DOCTOR, ...PRESENTATIONS, ...ARTICLES, API_PAGE, ...LIVE_DESTINATIONS, ...EXAMPLE_DESTINATIONS];
   assert.deepEqual(htmlFiles().sort(), pages.map(p => join(site, p)).sort());
   for (const p of pages) {
     const s = readFileSync(join(site, p), 'utf8');
@@ -190,7 +196,7 @@ test('HC-3 / H7: no page allows unsafe-inline, has a style element or a style at
     assert.ok(!s.includes('unsafe-inline'), `${f}: unsafe-inline`);
     assert.ok(!/<style\b/i.test(s), `${f}: <style>`);
     assert.ok(!/<[^>]*\sstyle\s*=/i.test(s), `${f}: style attribute`);
-    if (f === join(site, GOOGLE)) {
+    if (f === join(site, GOOGLE) || LIVE_DESTINATIONS.some(p => f === join(site, p))) {
       assert.ok(s.includes(`<meta http-equiv="Content-Security-Policy" content="${GOOGLE_CSP}">`), `${f}: GIS stylesheet only`);
     } else {
       assert.match(s, /<meta http-equiv="Content-Security-Policy" content="[^"]*style-src 'self';/, `${f}: CSP style-src 'self'`);

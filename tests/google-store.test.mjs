@@ -605,9 +605,9 @@ test('the Google entry copy follows the site options; the template keeps its sha
   assert.equal(vc.realData, false);
   assert.equal(vc.shareOn, true);
   const src = readFileSync(new URL('../site/js/visit.mjs', import.meta.url), 'utf8');
-  assert.match(src, /\(shareOn \? ' and choose what to share at your next appointment\.' : '\.'\)/);
+  assert.match(src, /shareOn && journey\('Share a report'/);
   assert.match(src, /\(realData \? '' : ' Use fictional answers only\.'\)/);
-  assert.match(src, /shareOn \? \['03', 'Choose what to share'/);
+  assert.match(src, /shareOn && alt\('Share latest check'/);
 });
 
 // Stay signed in across a reload, in this tab (Dinis, 13 Dec 2026; G17 v0.9.0 persist 'tab', config.staySignedIn).

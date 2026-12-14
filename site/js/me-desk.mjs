@@ -1,3 +1,4 @@
+import { areaQuestions } from './area-questions.mjs';
 import { kindsFor, areasFor } from './api.mjs';
 import { portrait, intensity } from './me-portrait.mjs';
 
@@ -37,13 +38,30 @@ function examples() {
   });
 }
 
-export function meDesk(doc, h, { body, state, saved, live, load, next }) {
+export function meDesk(doc, h, { body, state, saved, live, load, next, initialArea, initialKind,
+  questions, answers, previous, onQuestion }) {
   const div = (cls,...children) => h('div',{class:cls},...children);
   const label = str => h('span',{class:'me-label'},str);
   const button = (text, fn, attrs = {}) => h('button',{type:'button',onclick:fn,...attrs},text);
   const press = (b, active) => b.setAttribute('aria-pressed',String(active));
   const title = id => body.map.areas.find(a=>a.id===id)?.label || id;
   const map = portrait(doc, select);
+  const linked = areaQuestions(h, { questions, map: body.map, previous, onQuestion });
+  if (body.map.areas.some(a => a.id === initialArea)) {
+    state.area = initialArea;
+    const allowed = kindsFor(body.map, initialArea);
+    state.kind = allowed.includes(initialKind) ? initialKind : allowed[0];
+    state.view = map.viewFor(state.area, state.view);
+  }
+  // The previous reading is a visual reference. Missing observations stay missing,
+  // including on a single saved visit. A previous rating never becomes an answer.
+  const baseline = new Map();
+  for (const row of saved.filter(row => row.source === 'Visit').sort((a,b) => Date.parse(a.at) - Date.parse(b.at))) {
+    for (const p of row.pains || []) if (p.level != null) {
+      if (!baseline.has(p.kind)) baseline.set(p.kind, new Map());
+      for (const id of areasFor(body.map,p.area)) baseline.get(p.kind).set(id,p.level);
+    }
+  }
   let past = null, offset = 0;
   const field = h('select',{'aria-label':'Body area',onchange:e=>select(e.target.value)},
     body.map.areas.map(a=>h('option',{value:a.id},a.label)));
@@ -142,7 +160,13 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     scale.forEach((b,i)=>{press(b,i===active);b.disabled=!!past;});
     scaleBox.setAttribute('aria-label',title(area)+', '+kinds[kind].toLowerCase()+', 0 to 10');
     const values = new Map(body.pains.filter(p=>p.kind===kind).map(p=>[p.area,p.level]));
-    map.render(view,area,past ? new Map([[area,past.level]]) : values,title(area));
+    const references = new Set();
+    if (!past) for (const [id, n] of baseline.get(kind) || []) if (!values.has(id)) {
+      values.set(id, n);
+      references.add(id);
+    }
+    map.render(view,area,past ? new Map([[area,past.level]]) : values,title(area),references);
+    linked?.show(past ? null : area, typeof answers === 'function' ? answers() : answers);
     summary.textContent=(past ? day(past.at)+' · ' : '')+title(area)+' · '+kinds[kind]+' · '+(active==null?'Unrated':active+'/10');
     question.textContent=past ? past.source+' · '+day(past.at)+(past.source==='Sample'?'':' · '+time(past.at)) :
       kind==='pain' ? 'How much does it hurt?' : 'How much '+kinds[kind].toLowerCase()+' do you feel?';
@@ -152,7 +176,9 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
     savedLabel.hidden=!!past || !visit;
     savedLabel.textContent=visit ? 'Last saved · '+visit.level+'/10 · '+new Date(visit.at).toLocaleDateString(
       'en-GB',{day:'numeric',month:'short',year:'numeric'})+' ↗' : '';
-    context.textContent='The colours show your own ratings.';
+    context.textContent=
+      (references.size ? 'Dashed rings show the last saved rating for each area. A solid ring shows a new rating.' :
+        past ? 'Showing the selected earlier reading.' : 'The colours show your own ratings.');
     const earlier = past ? series.slice(0,series.findIndex(p=>p.at===past.at&&p.source===past.source)) :
       logged ? series.slice(0,-1) : series;
     trend.textContent=changeText(earlier,active);
@@ -200,6 +226,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next }) {
         div('me-heading',question,div('me-score',nowLabel,score,h('span',{},' / 10'))),
         savedLabel,
         scaleBox,div('me-ends','None',h('span',{},'Most intense')),
+        linked?.root,
         div('me-series',div('me-top',label('Over time'),div('me-page',range,prev,more)),trend,story),
         div('me-actions',record,clear,today,load || sample),
         notice,

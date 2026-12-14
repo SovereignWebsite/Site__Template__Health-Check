@@ -1,6 +1,8 @@
 // The visit lives in one tab. Network operations always start from a button.
 import { getConfig } from './api.mjs';
-import { dashboard, heroOrder, samples, checkSummary } from './dashboard.mjs';
+import { visitPages, examples } from './visit-pages.mjs';
+import { visitTrends } from './visit-trends.mjs';
+import { dashboard, samples, checkSummary } from './dashboard.mjs';
 import { forgetDevice, rememberSignIn, signInRemembered } from './api.mjs';
 // The rehearsal passes an in-memory Google service to the shared store.
 import { sections, validateAnswers, rangeHint } from './api.mjs';
@@ -53,10 +55,28 @@ export function mountVisit(doc, questions, live = false) {
   // The separate multi-view iframe remains rehearsal-only.
   const params = new URLSearchParams(doc.location.search);
   const useDesk = params.get('digitalMe') !== '0' && params.get('bodyFirst') !== '0';
-  let deskSlot = null;
+  let deskSlot = null, initialArea, initialKind, historyReady = false;
+  const previous = () => rows.at(-1)?.answers || {};
+  const onQuestion = id => run(() => singleQuestion(id));
+  const pages = visitPages(doc,live,tab => {
+    if (!busy && (!live || owner)) run(() => {
+      if (tab === -1 && rehearsal && adaptiveFactory && doc.location.hash) {
+        activeDraft = null;
+        return adaptiveStart(doc.location.hash);
+      }
+      return openPage(tab);
+    });
+  });
   const freshDesk = () => ({ area:'right_knee', kind:'pain', view:'Front', log:[], samples:!live && params.get('story') === 'sample' });
   let deskState = freshDesk();
-  const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk });
+  function previousRating(area,kind) {
+    for (const row of rows.slice().reverse()) {
+      const rating = savedPains[row.id]?.find(p => p.area === area && p.kind === kind);
+      if (rating) return {level:rating.level,at:row.savedAt};
+    }
+  }
+  const body = mountBody(doc, questions, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk,
+    previous, previousRating, unified: useDesk, onQuestion });
   let onQuick = null;
   let bodyView = null;
   let savedPains = {};
@@ -72,6 +92,7 @@ export function mountVisit(doc, questions, live = false) {
   };
   const quickCount = () => quickGroups().reduce((n, g) => n + g.questions.length, 0);
   function adapted() {
+    if (body.pains.length) { current = null; selected.clear(); }
     if (busy || !quick || !onQuick) return;
     const list = quickGroups();
     if (onQuick === 'done') {
@@ -92,11 +113,19 @@ export function mountVisit(doc, questions, live = false) {
     screen.addEventListener?.('click', () => queueMicrotask(() => bodyHooks.get(screen)()));
   }
   bodyHooks.set(screen, drawBody);
-  const example = !live && new URLSearchParams(doc.location.search).get('example') === '1';
+  const profileId = !live && examples.includes(params.get('example')) ? params.get('example') : '';
+  const example = !!profileId;
+  const sampleNames = { sam:'Sam', alex:'Alex', jo:'Jo', 1:'Example' };
+  if (profileId === 'jo') deskState.area = initialArea = 'lower_back';
+  const sampleLink = doc.querySelector?.('[data-example="' + (profileId === '1' ? 'alex' : profileId) + '"]');
+  sampleLink?.setAttribute('aria-current','true');
+  for (const link of doc.querySelectorAll?.('.mode-switch [aria-current], .samples [aria-current]') || []) {
+    link.removeAttribute('href');
+  }
   const rehearsal = digitalMe && !example;
   // The example runs on the rehearsal's simulated storage; its banner names it as the example the side panel names.
   const banner = example && doc.querySelector?.('.banner strong');
-  if (banner) banner.textContent = 'Example';
+  if (banner) banner.textContent = sampleNames[profileId] + ' · Synthetic data';
   function meter(id, kind) {
     if (doc.dispatchEvent) doc.dispatchEvent(new CustomEvent('hc-view', { detail: { id, kind } }));
   }
@@ -133,13 +162,23 @@ export function mountVisit(doc, questions, live = false) {
     status.textContent = text;
     status.scrollIntoView?.({ block: 'nearest' });
   }
+  // Keep one live region outside the inert form. Each change names an operation we are
+  // actually waiting for. Never put account details, values or a guessed percentage here.
+  let progress;
+  function stage(label, hint) {
+    progress = h('span', { class: 'visit-progress' }, h('strong', {}, label),
+      hint && h('span', {}, hint));
+    status.replaceChildren(progress);
+  }
   async function run(fn) {
     if (busy) return;
     const initial = page;
     busy = true;
     screen.inert = steps.inert = session.inert = true;
     status.textContent = '';
-    const wait = setTimeout(() => { status.textContent = 'Working…'; }, 300);
+    const wait = setTimeout(() => {
+      if (!status.textContent) stage(live ? 'Waiting for a response…' : 'Preparing the example in this tab…');
+    }, 300);
     try {
       await fn();
     } catch (error) {
@@ -161,7 +200,9 @@ export function mountVisit(doc, questions, live = false) {
       if (live && error instanceof DriveStoreError && error.webViewLink) status.append(' ', driveLink(error.webViewLink));
     } finally {
       clearTimeout(wait);
-      if (status.textContent === 'Working…') status.textContent = '';
+      // A completion message or error may already have replaced this progress marker.
+      if (progress && status.children[0] === progress) status.textContent = '';
+      progress = null;
       screen.inert = steps.inert = session.inert = busy = false;
       // Move focus to a new screen the person asked for, never to the first screen at page load: on a phone that
       // scrolled the example about 550 px down, past the banner and the visit steps (round 1, R1-09).
@@ -179,7 +220,15 @@ export function mountVisit(doc, questions, live = false) {
   }, label);
   const alt = (label, fn) => btn(label, fn, 'secondary');
   const quiet = (label, fn) => btn(label, fn, 'quiet');
+  function openPage(tab) {
+    if (tab === 3 && !shareOn) return start();
+    return ([start, review, history, sharing, inspect][tab] || start)();
+  }
   function show(tab, kicker, heading, ...content) {
+    pages.show(tab, ['Digital Me','Review','History','Sharing','My data'][tab]);
+    // The inspector and the reader's copy need the entire page, with no live draft beside them.
+    const paper = doc.querySelector?.('.paper');
+    paper?.classList?.toggle?.('record-only', tab === 3 || tab === 4 || tab < 0);
     deskSlot = null;
     layout?.classList.remove('welcome');
     page++;
@@ -192,14 +241,14 @@ export function mountVisit(doc, questions, live = false) {
     const home = useDesk && doc.querySelector?.('.paper') ? ['Digital Me', start] : ['Questionnaire', questionnaire];
     // Without sharing (config.sharing false) the Sharing tab is left out; tabs keep their index for aria-current.
     const nav = [home, ['Review', review], ['History', history],
-      ['Sharing', sharing], ['Advanced', inspect]].map(([label, fn], i) => [label, fn, i]).filter(([label]) => shareOn || label !== 'Sharing');
+      ['Sharing', sharing], ['My data', inspect]].map(([label, fn], i) => [label, fn, i]).filter(([label]) => shareOn || label !== 'Sharing');
     closePortrait?.();
     closePortrait = null;
     steps.replaceChildren(...nav.map(([label, fn, tabIndex], i) => h('button', {
       type: 'button', 'aria-current': tab === tabIndex ? 'step' : null, onclick: () => run(fn),
     }, h('span', { 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')), label)));
     session.replaceChildren(p(live ? 'Signed in' : example ? 'Example visit' : 'Offline rehearsal'),
-      ...(owner ? [profile(owner)] : []),
+      ...(owner ? [profile(example && profileId !== '1' ? { ...owner, name: sampleNames[profileId] } : owner)] : []),
       quiet('End session', confirmEnd));
     onQuick = null;
     asking = tab === 0 && (kicker.startsWith('Section') || kicker.startsWith('New check  /  short'));
@@ -233,6 +282,7 @@ export function mountVisit(doc, questions, live = false) {
     deskSlot = null;
     deskState = freshDesk();
     savedPains = {};
+    historyReady = false;
     activeDraft = null;
     current = pending = owner = null;
     exists = granted = legacy = false;
@@ -255,7 +305,7 @@ export function mountVisit(doc, questions, live = false) {
       try { await drive?.signOut(); } catch { failed = true; }
       clearVisit();
       if (live) login();
-      else if (example) doc.defaultView.location.replace('./');
+      else if (example) doc.defaultView.location.replace('../visit/');
       else mountVisit(doc, questions, live);
       if (failed) alertUser('Signed out. Clear this site’s browser data to remove anything an earlier version stored.');
     }, 'danger'), alt('Back to visit', questionnaire)));
@@ -343,22 +393,35 @@ export function mountVisit(doc, questions, live = false) {
           locked ? alt('Start a new check', newCheck) : null,
           locked && quiet('Inspect stored data', inspect))));
   }
+  function trends() {
+    if (!rows.length) return null;
+    return visitTrends(doc,h,rows,savedPains,(area,kind) => run(() => {
+      initialArea = area;
+      initialKind = kind;
+      start();
+    }), { areas: body.map?.areas, questions });
+  }
   function mountDesk() {
     if (!deskSlot || !body.map || !useDesk) return;
     const saved = rows.map(row => ({ at:row.savedAt, source:'Visit', pains:savedPains[row.id] || [] }));
-    const load = live && alt('Load saved visits', () => connectDrive(async () => {
+    const load = live && !historyReady && alt('Load saved visits', () => connectDrive(async () => {
       await refresh();
       start();
     }));
     const resumeDraft = Object.keys(answers).length > 0 && !rows.some(row => row.id === pending?.id);
-    deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load,
+    deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions, answers, previous, onQuestion, initialArea, initialKind,
       next:resumeDraft ? alt('Resume check', questionnaire) : alt('Start check', newCheck) }));
+    initialArea = initialKind = undefined;
   }
   function start() {
     const slot = box('me-slot');
     show(0, live ? 'Signed in  /  Dashboard' : 'Dashboard', rows.length ? 'Your check-ups at a glance' : 'A check-up you can share',
+      rows.length && box('last-check',
+        box('last-when', p('Latest check · ' + checkDate(rows.at(-1).savedAt), 'eyebrow'),
+          p(checkSummary(previous(),rows.at(-1).locked))),
+        actions(btn('Update from last check', usePrevious), alt('Add a new reading', () => review()))),
       slot,
-      !rows.length && p('18 questions in 5 sections about sleep, activity and how you feel. Use fictional details only.', 'lede'),
+      !rows.length && p('18 questions in 5 sections about sleep, activity and how you feel.' + (live && realData ? '' : ' Use fictional details only.'), 'lede'),
       rehearsal && adaptiveFactory && box('ag-next',
         p('Digital Me · fictional rehearsal', 'eyebrow'),
         p('Compare three sample visits or see how answers change the next question.'),
@@ -366,6 +429,9 @@ export function mountVisit(doc, questions, live = false) {
           alt('Graph studio', () => newCheck('#graph')),
           alt('Question map', () => newCheck('#overview')))),
       overview(),
+      trends(),
+      h('p',{class:'hint'}, h('a',{href:'../how-it-works/#map',target:'_blank',rel:'noopener noreferrer'},'How to read Digital Me ↗'),
+        ' · ', h('a',{href:'../visit/#graph',target:'_blank',rel:'noopener noreferrer'},'Explore the fictional question graph ↗')),
       box('dash-tools', alt('Fill with sample answers', sample), sampleTools()),
       !rows.length && h('ol', { class: 'journey' },
         journey('Check in', 'Review your answers and save an encrypted copy.'),
@@ -402,6 +468,7 @@ export function mountVisit(doc, questions, live = false) {
     if (!sim) return;
     return connectDrive(async () => {
       const items = generateSeries(questions, { ...options, now: new Date().toISOString(), seed: 2026 + rows.length });
+      lockRows();
       for (const item of items) await drive.save({ ...item, id: crypto.randomUUID() });
       exists = true;
       record('Added ' + items.length + ' fictional sample checks to the rehearsal history.');
@@ -416,10 +483,36 @@ export function mountVisit(doc, questions, live = false) {
     if (Object.keys(answers).length && !saved) question(index);
     else start();
   }
-  function question(i) {
+  function usePrevious() {
+    const last = rows.at(-1);
+    if (!last) return review();
+    // Reuse answers only on explicit request. Never copy a symptom to a new date.
+    const draft = pending && rows.some(row => row.id === pending.id) ? {} : answers;
+    answers = { ...last.answers, ...Object.fromEntries(Object.entries(draft).filter(([,v]) => v != null)) };
+    draftBegun = true;
+    current = pending = null;
+    selected.clear();
+    review();
+    status.textContent = 'Using answers from ' + checkDate(last.savedAt) + ' for blank fields. Check them before saving. Earlier symptom ratings stay on their original dates.';
+  }
+  function singleQuestion(id) {
+    const group = groups.findIndex(g => g.questions.some(q => q.id === id));
+    if (group < 0) return;
+    if (pending && rows.some(row => row.id === pending.id)) answers = {};
+    current = pending = null;
+    selected.clear();
+    quick = false;
+    draftBegun = true;
+    question(group,id);
+  }
+  function question(i,only) {
     index = i;
     const list = quick && body.quick ? quickGroups() : groups;
     const group = list[i] || groups[0];
+    const visible = only ? group.questions.filter(q => q.id === only) : group.questions;
+    const last = rows.at(-1);
+    const prior = q => last?.answers[q.id] == null ? null :
+      p('Last saved · ' + formatValue(q,last.answers[q.id]) + ' · ' + checkDate(last.savedAt),'prior-answer');
     const change = (q, value) => {
       answers[q.id] = value;
       pending = null;
@@ -449,11 +542,20 @@ export function mountVisit(doc, questions, live = false) {
       return p('Your rating for ' + reason + ' added this question. ' + link, 'note asked');
     };
     const count = quickCount();
+    if (only) {
+      const q = visible[0];
+      return show(0, 'Section · ' + group.name, last?.answers[only] != null ? 'Update an answer' : 'Add an answer',
+        prior(q), control(q), actions(btn('Review draft', () => {
+          const issue = validateAnswers([q], { [only]:answers[only] }).errors[0];
+          if (issue) return alertUser(issue.message);
+          review();
+        }), alt('Back to Digital Me', start)));
+    }
     show(0, 'Section ' + (i + 1) + ' of ' + list.length + (list === groups ? '' : '  /  Quick check (' + count + ' questions)'), group.name,
       h('progress', { max: list.length, value: i + 1, 'aria-label': 'Questionnaire progress' }),
       body.quick && (list === groups ? quiet('Quick check (' + count + ' questions)', () => { quick = true; question(0); }) :
         quiet('All 18 questions', () => { quick = false; question(0); })),
-      group.questions.flatMap(q => [asked(q), control(q)]),
+      group.questions.flatMap(q => [asked(q), prior(q), control(q)]),
       actions(alt('Back', () => i ? question(i - 1) : start()), btn(i + 1 === list.length ? 'Review answers' : 'Continue', () => {
         const issue = validateAnswers(group.questions, answers).errors[0];
         if (issue) return alertUser(group.questions.find(q => q.id === issue.id).text + ' ' + issue.message);
@@ -512,16 +614,34 @@ export function mountVisit(doc, questions, live = false) {
     }
     return alt('Digital Me', pick);
   }
+  function draftRatings() {
+    return body.pains.length > 0 && box('review-ratings', title('New body ratings'),
+          body.pains.map(e => p((body.map?.areas.find(a=>a.id===e.area)?.label || e.area) + ' · ' +
+            ({pain:'Pain',stiff:'Stiffness',weak:'Weakness'}[e.kind]) + ' · ' + e.level + '/10')));
+  }
   function review() {
     const issue = validateAnswers(questions, answers).errors[0];
     if (issue) {
-      quick = false;
-      question(groups.findIndex(g => g.questions.some(q => q.id === issue.id)));
-      return alertUser('Finish this section before reviewing your visit.');
+      const missing = new Set(validateAnswers(questions, answers).errors.map(e => e.id));
+      const last = rows.at(-1);
+      const answer = q => box('answer review-entry', h('div', {}, q.text,
+        last?.answers[q.id] != null && p('Last saved · ' + formatValue(q, last.answers[q.id]), 'hint')),
+        h('strong', {}, missing.has(q.id) ? (answers[q.id] == null ? 'Unanswered' : 'Check value') : formatValue(q,answers[q.id])),
+        quiet(missing.has(q.id) ? 'Answer' : 'Edit', () => singleQuestion(q.id)));
+      show(1, 'Draft · ' + (questions.length - missing.size) + ' of ' + questions.length, 'Review your check',
+        p('You can review or change any answer now. All ' + questions.length + ' are needed to save a new check.', 'lede'),
+        last && p('Previous answers are from ' + checkDate(last.savedAt) + '. Your new ratings stay separate.', 'note'),
+        actions(last && btn('Update from last check', usePrevious),
+          alt('Next unanswered question', () => singleQuestion(issue.id)), alt('Digital Me dashboard', start)),
+        draftRatings(),
+        title('Still to answer · ' + missing.size), questions.filter(q=>missing.has(q.id)).map(answer),
+        missing.size < questions.length && title('Answered'), questions.filter(q=>!missing.has(q.id)).map(answer));
+      return;
     }
     const saved = pending && rows.find(row => row.id === pending.id);
     if (saved) return savedCheck(saved);
     show(1, 'Completed  /  18 of 18', 'Review your check',
+      draftRatings(),
       digitalAction(1, [{ answers }], review),
       p('Check each answer before saving. All 18 values will be encrypted in ' +
         (live ? 'your private Google spreadsheet.' : 'a simulated spreadsheet in this tab.') + ' Sharing comes later.', 'lede'),
@@ -542,32 +662,24 @@ export function mountVisit(doc, questions, live = false) {
   // an account change or seven idle days), the entry offers one "Continue as before" button: the click signs in as
   // usual, and for one consented account Google's pop-up closes by itself. No token is asked for at page load; with
   // the flag only, resume() below first asks Google without a pop-up who is signed in.
-  function login() {
+  function login(blocked = false) {
     layout?.classList.add('welcome');
     steps.replaceChildren();
     session.replaceChildren();
     const returning = live && doc.location.origin === liveOrigin && signInRemembered();
-    const entry = box('intro',
+    // The product tour lives on the home page. Only ask for the tap that opens
+    // Google's window. After a blocked attempt, the one retry is in #status.
+    screen.replaceChildren(box('account-entry',
       p('Personal health check', 'eyebrow'),
-      h('h2', {}, 'See how your habits change over time.'),
-      // Copy follows the site's options: no sharing line without sharing, no "fictional answers" where people keep real data.
-      p('Track sleep, activity and how you feel. Compare check-ups side by side' + (shareOn ? ' and choose what to share at your next appointment.' : '.'), 'lede'));
-    // The same split hero as the homepage (R1-11): focus goes from the copy to the card beside it, then the actions.
-    const next = box('intro hero-next',
-      returning && p('You signed in on this browser before. Continue to sign in with Google again; End session in the visit makes this browser forget it.', 'note'),
-      actions(btn(returning ? 'Continue as before' : 'Sign in with Google', signIn, 'primary google-login'),
-        h('a', { href: doc.location.pathname?.includes('/google/') ? '../visit/?example=1' : 'visit/?example=1' }, 'Explore a sample')),
-      p('Use your Gmail or Google account. Sign-in asks once for who you are and access to the files this site creates in your Drive and its app data.' + (realData ? '' : ' Use fictional answers only.'), 'fine'),
-      p('On a shared or public computer, sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'));
-    const card = dashboard(doc,h,samples,true);
-    screen.replaceChildren(box('hero split', entry, next, card),
-      box('benefits', ...[
-        ['01', 'Check in', 'Answer ' + questions.length + ' questions across ' + (['one','two','three','four','five','six','seven','eight','nine'][new Set(questions.map(q => q.section)).size - 1] ?? new Set(questions.map(q => q.section)).size) + ' areas of daily life.'],
-        ['02', 'Compare visits', 'Look back at your results in a chart, a table or a single check.'],
-        shareOn ? ['03', 'Choose what to share', 'Preview a report and give one test reader access.'] :
-          ['03', 'Keep it yours', 'Your check-ups stay encrypted in your own Google Drive.'],
-      ].map(([n,t,d]) => box('benefit',h('span',{},n),box('copy',title(t),p(d))))));
-    heroOrder(doc.defaultView, card, next);
+      h('h2', {}, 'Open Digital Me'),
+      returning && p('You signed in on this browser before. Choose your Google account to continue.'),
+      p('Google confirms who you are and asks for access to the files this site creates in Drive and its app data.' +
+        (realData ? '' : ' Use fictional answers only.')),
+      actions(!blocked && btn(returning ? 'Continue as before' : 'Sign in with Google', signIn, 'primary google-login'),
+        h('a', { href: '../visit/?example=sam' }, 'Use sample data')),
+      p((getConfig().staySignedIn === true ? 'This tab can stay signed in across reloads. ' : '') +
+        'On a shared or public computer, end your session and sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'),
+      h('a', { href: '../how-it-works/' }, 'How Google Drive stores your checks')));
   }
   // The silent part ("Both: button now, silent later"; G17 v0.6.0 identity). At page load, and only while the sign-in
   // flag is present (a first-time visitor's page asks Google for nothing), ask Google without a pop-up window who is
@@ -586,17 +698,18 @@ export function mountVisit(doc, questions, live = false) {
     resumed = true;
     return run(async () => {
       drive = liveDrive();
+      stage('Checking for a session in this tab…');
       const back = await drive.resume();
       if (back) {
         owner = back;
         rememberSignIn();
         record('Signed in again from this tab, without a pop-up.');
         if (!drive.driveGranted) return start();
-        await connectDrive(refresh);
-        return rows.length ? known() : start();
+        return openAccount();
       }
       if (!signInRemembered()) { drive = null; return; }
       try {
+        stage('Checking your Google account…', 'Choose an account if Google asks. If you skip the prompt, you can sign in here.');
         owner = await drive.autoSignIn();
       } catch {
         clearVisit();
@@ -615,11 +728,12 @@ export function mountVisit(doc, questions, live = false) {
   async function signIn() {
     if (!onOrigin()) return;
     drive = liveDrive();
+    stage('Waiting for Google…', 'Continue in the Google window or close it to cancel.');
     try {
       owner = await drive.signIn();
     } catch (error) {
       clearVisit();
-      if (error?.code === 'drive_declined') driveDeclined(); else login();
+      if (error?.code === 'drive_declined') driveDeclined(); else login(error?.code === 'popup_blocked');
       if (error?.code === 'popup_blocked') error.retry = signIn;
       throw error;
     }
@@ -627,14 +741,29 @@ export function mountVisit(doc, questions, live = false) {
     record('Google sign-in confirmed, with Drive access.');
     // One consent gave Drive too, so the person's data opens at once (Dinis, 13 Dec 2026: "after login ... I should see
     // my page. I should see my data"): no second tap, no Google window (the token is already held).
-    await connectDrive(refresh);
-    return rows.length ? known() : start();
+    return openAccount();
+  }
+  // A failed first read is not a failed login. Keep this account and retry only
+  // the read. Expired and mismatched accounts still go through run() above.
+  async function openAccount() {
+    try {
+      await connectDrive(refresh);
+    } catch (error) {
+      if (error?.code === 'popup_blocked') error.retry = openAccount;
+      screen.replaceChildren(box('account-entry',
+        p('Signed in', 'eyebrow'),
+        h('h2', {}, 'Your checks could not open'),
+        actions(error?.code !== 'popup_blocked' && btn('Retry opening checks', openAccount),
+          alt('End session', confirmEnd))));
+      throw error;
+    }
+    return openPage(pages.initial());
   }
   function driveDeclined() {
     layout?.classList.add('welcome');
     steps.replaceChildren();
     session.replaceChildren();
-    screen.replaceChildren(box('intro',
+    screen.replaceChildren(box('account-entry',
       h('h2', {}, 'Drive access is needed'),
       p('You signed in without allowing Drive. Your checks are saved, encrypted, in a spreadsheet this site creates in your Drive, with its key in the app data folder. Allow both Drive permissions to continue.', 'lede'),
       actions(btn('Grant Drive access', signIn, 'primary google-login'), alt('Back', login))));
@@ -650,7 +779,14 @@ export function mountVisit(doc, questions, live = false) {
     if (!granted) return connectDrive(inspect);
     const snapshot = await drive.inspectStorage();
     record('Read the sheet reference and key file status. Found ' + snapshot.rows.length + ' saved checks. No changes made.');
-    show(4, null, null,
+    show(4, 'My data', 'How your data is stored',
+      p(live ? 'Inspect your Google sheet and the fields this template can read. Viewing the table leaves your files unchanged.' :
+        'Explore a simulated spreadsheet. Reloading clears your changes.', 'lede'),
+      h('details', { class:'record-guide' }, h('summary', {}, 'How do the checks, ratings and reports fit together?'),
+        p('A saved check is a row of answers. Body ratings are stored separately and linked by check ID. The map uses rules to illustrate answers, without diagnosing a condition.'),
+        p('Google confirms your identity. With Drive permission, this template reads its own sheet and a key in app data. A report is a separate readable copy. Check which earlier answers and symptoms are included before sharing.'),
+        h('a',{href:'../how-it-works/'},'How Google sign-in and storage work'), ' · ',
+        h('a',{href:'../privacy/'},'Privacy and access')),
       actions(alt('Refresh stored data', inspect), btn('Open history', history),
         removeOlderButton()),
       renderInspector(doc, snapshot, { questions, responses: rows, live, events }),
@@ -667,6 +803,7 @@ export function mountVisit(doc, questions, live = false) {
       return next();
     }
     if (!owner || !drive) return login();
+    stage('Connecting to Google Drive…', drive.driveGranted ? 'Looking for your saved checks.' : 'Confirm access in the Google window if asked.');
     // From the click, with nothing awaited before it (Safari): grantDrive() asks for the token first when none is held.
     try {
       ({ exists, legacy } = await drive.grantDrive());
@@ -700,6 +837,8 @@ export function mountVisit(doc, questions, live = false) {
         lockRows();
         const { removed, rows: after } = await drive.removeOlder();
         setRows(after);
+        savedPains = rows.length && drive.pains ? await drive.pains() : {};
+        historyReady = true;
         legacy = false;
         record('Removed ' + removed + ' older ' + (removed === 1 ? 'check' : 'checks') + ' and the old passphrase key, then read back the rest.');
         return displayHistory();
@@ -725,6 +864,7 @@ export function mountVisit(doc, questions, live = false) {
         const { removed, rows: after } = await drive.removeChecks(ids);
         setRows(after);
         savedPains = rows.length && drive.pains ? await drive.pains() : {};
+        historyReady = true;
         record('Deleted ' + removed + ' ' + (removed === 1 ? 'check' : 'checks') + ' and their entries for where it hurts, then read back the rest.');
         return displayHistory();
       }, 'danger'), alt('Cancel', history)));
@@ -746,7 +886,7 @@ export function mountVisit(doc, questions, live = false) {
       }
       return rows.length > 1 ? 'the same in all ' + rows.length + ' checks' : 'from your one check';
     };
-    show(2, live ? 'Signed in  /  Your data' : 'Your data', 'What we know about you',
+    show(1, live ? 'Signed in  /  Your data' : 'Your data', 'What we know about you',
       p('The latest value of each answer, from ' + rows.length + ' saved ' + (rows.length === 1 ? 'check' : 'checks') + ', the last on ' +
         longDate(latest.savedAt) + '. Change any one value: the others stay as they are.', 'lede'),
       actions(btn('Start a new check', newCheck), alt('Open history', history)),
@@ -778,7 +918,7 @@ export function mountVisit(doc, questions, live = false) {
           : q.type === 'choice' ? q.options : [{ value: true, label: 'Yes' }, { value: false, label: 'No' }])
           .map(o => h('label', {}, input('radio', { name: q.id, value: o.value + '', checked: value === o.value, onchange: () => pick(o.value) }),
             h('span', {}, o.label)))));
-    show(2, 'Your data  /  Change one value', q.section,
+    show(1, 'Your data  /  Change one value', q.section,
       p('Now: ' + formatValue(q, latest.answers[q.id]) + ', from ' + longDate(latest.savedAt) + '. Saving keeps every other value as it is.', 'lede'),
       control,
       actions(btn('Save this change', () => saveOne(q, value)), alt('Cancel', known)));
@@ -800,15 +940,20 @@ export function mountVisit(doc, questions, live = false) {
     return known();
   }
   function lockRows() {
+    historyReady = false;
     rows = olderRows = [];
+    savedPains = {};
     current = null;
     selected.clear();
   }
   async function refresh() {
     lockRows();
+    if (live) stage('Opening saved checks…', 'Reading and decrypting your answers in this tab.');
     setRows(await drive.history());
     record('Read ' + rows.length + ' saved checks for this account.' + (olderRows.length ? ' ' + olderRows.length + ' older checks are locked (older format).' : ''));
+    if (live && rows.length && drive.pains) stage('Loading body map entries…', 'Matching past ratings to saved checks.');
     savedPains = rows.length && drive.pains ? await drive.pains() : {};
+    historyReady = true;
   }
   function setRows(all) {
     rows = byVisitDate(all.filter(r => !r.older));
@@ -840,7 +985,12 @@ export function mountVisit(doc, questions, live = false) {
     // Replace the exact tab observation with its verified visit. An earlier equal score is a distinct entry.
     if (savedPains[stored.id]) deskState.log = deskState.log.filter(row => !body.pains.includes(row.pains[0]));
     body.reset();
-    draftBegun = false;
+    // A new rating after a verified save must open a new draft on Review.
+    // Keep the verified row as the explicit report source until a new draft starts.
+    draftBegun = quick = false;
+    pending = activeDraft = null;
+    answers = {};
+    index = 0;
     savedCheck(stored);
   }
   function savedCheck(item) {
@@ -858,8 +1008,8 @@ export function mountVisit(doc, questions, live = false) {
   }
   async function history() {
     if (!granted) return connectDrive(history);
-    // A previous write may have reached Drive even when the response was lost.
-    await refresh();
+    // A write invalidates the in-tab snapshot, including when the reply was lost.
+    if (!historyReady) await refresh();
     if (rows.length || olderRows.length) exists = true;
     displayHistory();
   }
@@ -873,7 +1023,8 @@ export function mountVisit(doc, questions, live = false) {
       digitalAction(2, rows, displayHistory),
       p(rows.length ? (shareOn ? 'Open a check to view it or share selected answers.' : 'Open a check to view it.') : olderRows.length ? 'No new checks saved yet.' : 'No checks saved yet.', 'lede'),
       rows.length > 0 && dashboard(doc,h,rows),
-      actions(alt('View spreadsheet', inspect)),
+      trends(),
+      actions(alt('Refresh history', async () => { await refresh(); displayHistory(); }), alt('View spreadsheet', inspect)),
       rows.slice().reverse().map((r, i) => box('row', when(r.savedAt, checkSummary(r.answers, r.locked)),
         alt('Open check ' + (rows.length - i), () => savedCheck(r)))),
       olderRows.slice().reverse().map(r => box('row', when(r.savedAt, 'Locked (older format)'))),
@@ -887,13 +1038,17 @@ export function mountVisit(doc, questions, live = false) {
   function sharing() {
     if (!shareOn) return displayHistory();
     if (shares.length) return manageShares();
+    if (!current && granted && !historyReady) return refresh().then(selectReport);
     return selectReport();
   }
   function selectReport() {
     if (!current) {
       show(3, 'Reports', 'Choose a saved check',
-        p('Save a check or open one from history to select answers for a separate report.'),
-        actions(btn('Open history', history), alt('Review answers', review)));
+        p(rows.length ? 'Choose a check to preview. Nothing is shared until you confirm access.' :
+          'Save a check or open one from history to select answers for a separate report.'),
+        rows.slice().reverse().map((r,i) => box('row', when(r.savedAt,checkSummary(r.answers,r.locked)),
+          btn('Choose check ' + (rows.length-i), () => { current = r; selected.clear(); selectReport(); }))),
+        actions(alt('Open history', history), alt('Review answers', review)));
       return;
     }
     const to = input('email', { value: recipient, readonly: !live, id: 'report-to', 'aria-describedby': 'report-problem',
@@ -909,6 +1064,7 @@ export function mountVisit(doc, questions, live = false) {
     show(3, 'Report  /  1 of 2', 'What can the reader see?',
       p('Choose which questions to share, in a separate readable file. The preview also includes earlier answers to those questions and any entries for where it hurts from this check, by default. Untick either option there to leave it out.', 'lede'),
       p('Saved · ' + checkDate(current.savedAt)),
+      rows.length > 1 && quiet('Choose another check', () => { current = null; selected.clear(); selectReport(); }),
       field('Test doctor’s Google account email address', to),
       groups.map(g => box('section', title(g.name),
         g.questions.map(q => tick(input('checkbox', { name: q.id, checked: selected.has(q.id),
@@ -1007,7 +1163,7 @@ export function mountVisit(doc, questions, live = false) {
     adaptiveFactory = adaptive;
     const entry = doc.location.hash;
     if (['#graph', '#overview', '#changes', '#decisions', '#check-in'].includes(entry)) return newCheck(entry);
-    start();
+    return openPage(pages.initial());
   }).catch(() => {
     adaptiveFactory = null;
     start();
@@ -1023,11 +1179,23 @@ export function mountVisit(doc, questions, live = false) {
     return run(() => connectDrive(async () => {
       for (const [i, point] of samples.entries()) {
         const { response } = syntheticUsers(questions,1,2026+i)[0];
-        await drive.save({ ...response, id: crypto.randomUUID(), savedAt: point.savedAt,
-          answers: { ...response.answers, ...point.answers } });
+        const id = crypto.randomUUID();
+        const profile = profileId === 'jo' ? {sitting_hours:[8,7,9,6,7,5,7,6][i],sleep_hours:[7,6.5,7,8,7,7,7.5,7][i]} :
+          profileId === 'sam' ? {exercise_days:[4,3,1,2,3,4,3,2][i],steps_estimate:[9000,6000,3000,4000,6500,8000,7000,5000][i]} : {};
+        await drive.save({ ...response, id, savedAt: point.savedAt, answers: { ...response.answers, ...point.answers, ...profile } });
+        // This branch runs only with the in-memory rehearsal. No sample is generated in Google mode.
+        const levels = { sam:[2,4,6,5,3,0,2,3], jo:[6,5,4,4,5,3,2,1] }[profileId];
+        if (levels) {
+          const area = profileId === 'jo' ? 'lower_back' : 'right_knee';
+          const pains = [{ area, kind:'pain', level:levels[i] }];
+          if (profileId === 'sam') pains.push({ area:'left_knee', kind:'pain', level:[1,0,2,1,3,4,3,1][i] });
+          await drive.savePains({checkId:id, savedAt:point.savedAt, areaIds:pains.map(p=>p.area), pains});
+        }
       }
       exists = true;
-      await history();
+      await refresh();
+      const tab = pages.initial();
+      return openPage(tab < 0 && (profileId === '1' || profileId === 'alex') ? 2 : tab);
     }));
-  } else start();
+  } else return openPage(pages.initial());
 }

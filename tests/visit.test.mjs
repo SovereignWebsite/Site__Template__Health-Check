@@ -106,7 +106,8 @@ test('Visit: a blank assessment cannot be saved or shared', async t => {
   assert.match(ui.status.textContent, /Please answer this question/);
   assert.ok(ui.status.textContent.includes(questions[0].text));
   await ui.click('Review');
-  assert.match(ui.status.textContent, /Finish this section/);
+  assert.match(ui.screen.textContent, /Still to answer · 18/);
+  assert.ok(ui.find('Next unanswered question'));
   assert.ok(!ui.find('Save encrypted check'));
   await ui.click('Sharing');
   assert.ok(!ui.find('Choose answers to share'));
@@ -161,14 +162,14 @@ test('Example: each History row has a one-line summary of sleep, activity and en
   const order = [...text.matchAll(/Sleep ([\d.]+) h · Activity \d+ days a week · Energy \d\/5Open check (\d)/g)].map(m => [Number(m[1]), Number(m[2])]);
   assert.deepEqual(order, samples.map((s, i) => [s.answers.sleep_hours, i + 1]).reverse(), 'each summary sits beside its own check');
   // Row details shows the latest row's cells exactly as stored, ciphertext and the ISO time included.
-  await ui.click('Advanced');
+  await ui.click('My data');
   await ui.click('Row details');
   const cells = () => ui.screen.textContent.split('Select a saved row')[1].split('Local copies')[0];
   const stored = cells();
   assert.match(stored, /saved_atClear.*2026-12-12T00:00:00\.000Z/);
   assert.match(stored, /enc2:/);
   await ui.click('History');
-  await ui.click('Advanced');
+  await ui.click('My data');
   await ui.click('Row details');
   assert.equal(cells(), stored, 'stored cells unchanged');
 });
@@ -454,22 +455,22 @@ test('Configured client: save without a passphrase, reopen in a clean tab straig
   assert.ok(!second.find('Open check 2'));
 });
 
-test('Advanced opens straight after sign-in and can inspect again without saving or repeating consent', async t => {
+test('My data opens straight after sign-in and can inspect again without saving or repeating consent', async t => {
   const { prompts, writes } = mockGoogle(t);
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
-  await ui.click('Advanced');
+  await ui.click('My data');
   assert.match(ui.screen.textContent, /No spreadsheet found/);
   await ui.click('Refresh stored data');
   await ui.click('History');
   assert.match(ui.screen.textContent, /No checks saved/);
-  await ui.click('Advanced');
+  await ui.click('My data');
   assert.match(ui.screen.textContent, /No saved rows/);
   assert.equal(prompts.length, 1);
   assert.deepEqual(writes, []);
 });
 
-test('Advanced compares a saved row with its local previews and clears on exit; no automatic formatting', async t => {
+test('My data compares a saved row with its local previews and clears on exit; no automatic formatting', async t => {
   const { prompts, writes, urls } = mockGoogle(t);
   const first = await visit(t, true);
   await first.click('Sign in with Google');
@@ -487,11 +488,11 @@ test('Advanced compares a saved row with its local previews and clears on exit; 
   assert.doesNotMatch(first.screen.textContent, /enc2|Preview CSV|Verified all/);
   const next = await visit(t, true);
   await next.click('Sign in with Google');
-  await next.click('Advanced');
+  await next.click('My data');
   assert.match(next.screen.textContent, /18 encrypted/);
   assert.match(next.screen.textContent, /Open in Google Sheets/);
   await next.click('Open history');
-  await next.click('Advanced');
+  await next.click('My data');
   await next.click('Row details');
   assert.match(next.screen.textContent, /Preview JSON/);
   assert.equal(prompts.length, 2, 'one consent per sign-in');
@@ -592,10 +593,11 @@ test('Refresh: a blocked pop-up (error_callback popup_failed_to_open) leaves a c
   assert.equal(ui.session.textContent, '', 'nobody shown as signed in');
   assert.ok(!ui.find('Fill with sample answers'));
   assert.ok(!ui.find('Open history'));
-  assert.ok(ui.find('Continue as before'), 'the button is offered again');
+  assert.ok(!ui.find('Continue as before'), 'there is only one retry');
+  assert.ok(ui.find('Continue with Google'));
   assert.ok(device.items.has(SIGNED_IN_FLAG), 'a blocked pop-up removes nothing');
   assert.deepEqual(writes, []);
-  await ui.click('Continue as before');
+  await ui.click('Continue with Google');
   assert.ok(ui.find('Fill with sample answers'));
 });
 
@@ -782,6 +784,7 @@ test('What we know about you: a returning account lands on its latest values; ch
   await ui.click('Sign in with Google');
   assert.equal(prompts.length, 1);
   assert.match(ui.screen.textContent, /What we know about you/);
+  await ui.click('What we know about you');
   const q = questions.find(x => x.type === 'number');
   assert.ok(ui.screen.textContent.includes(q.text));
   for (const x of questions) assert.ok(ui.find('Change: ' + x.text), 'one Change per answer, named by it: ' + x.id);
@@ -1156,4 +1159,78 @@ test('Visit: delete chosen checks from History, nothing deleted until the box is
   assert.match(ui.screen.textContent, /Your checks/);
   assert.ok(ui.find('Open check 1'));
   assert.ok(!ui.find('Open check 2'), 'one check left');
+});
+
+test('Synthetic Sam can update one answer, navigate a partial review and pick a check directly in Sharing', async t => {
+  const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=sam');
+  assert.match(ui.screen.textContent,/Latest check/);
+  assert.match(ui.screen.textContent,/Right knee · pain/);
+  assert.match(ui.screen.textContent,/Left knee · pain/);
+  await ui.click('Sharing');
+  await ui.click('Choose check 8');
+  assert.equal(ui.checks().length,18);
+  assert.ok(ui.checks().every(c=>!c.checked));
+  await ui.click('Choose another check');
+  assert.ok(ui.find('Choose check 1'));
+  await ui.click('Review');
+  assert.ok(!ui.find('Save encrypted check'));
+  await ui.click('Next unanswered question');
+  assert.match(ui.screen.textContent, /Last saved/);
+  ui.enter('6.5','number');
+  await ui.click('Review draft');
+  assert.match(ui.screen.textContent,/Still to answer · 17/);
+  await ui.click('History');
+  await ui.click('Review');
+  assert.match(ui.screen.textContent,/Still to answer · 17/);
+  await ui.click('Update from last check');
+  assert.match(ui.screen.textContent,/6.5 hours/);
+  assert.ok(ui.find('Save encrypted check'));
+  await ui.click('History');
+  assert.ok(ui.find('Open check 8'));
+  assert.ok(!ui.find('Open check 9'));
+});
+
+for (const [id, expected] of [['jo',/Lower back · pain/],['alex',/Recent results/]]) {
+  test('The '+id+' profile opens its fictional history without Google', async t => {
+    const ui = await visit(t, false, 'http://127.0.0.1:8000','?example='+id);
+    assert.match(ui.screen.textContent,expected);
+    if (id==='alex') assert.doesNotMatch(ui.screen.textContent,/Right knee · pain/);
+    await ui.click('History');
+    assert.ok(ui.find('Refresh history'));
+    await ui.click('Refresh history');
+    assert.ok(ui.find('Open check 8'));
+  });
+}
+
+test('Review after a verified save keeps a new body rating separate from the older check', async t => {
+  const ui=await deskVisit(t);
+  await ui.tap('Fill with sample answers');
+  await ui.tap('Save encrypted check');
+  await ui.rate(4);
+  await ui.tap('02Review');
+  assert.match(ui.screen.textContent,/Draft · 0 of 18/);
+  assert.match(ui.screen.textContent,/Right knee · Pain · 4\/10/);
+  assert.doesNotMatch(ui.screen.textContent,/Save encrypted check/);
+  await ui.tap('Update from last check');
+  assert.match(ui.screen.textContent,/Right knee · Pain · 4\/10/);
+  assert.match(ui.screen.textContent,/Save encrypted check/);
+});
+
+test('History and Sharing reuse the opening read until an explicit refresh', async t => {
+  installDeviceStorage(t);
+  const { sim, urls } = mockGoogle(t);
+  const seed = createDriveStore({ clientId: sim.driveClientId, questions, env: sim.driveEnv });
+  await seed.signIn(); await seed.grantDrive();
+  await seed.save(syntheticUsers(questions,1,2026)[0].response);
+  await seed.signOut();
+  const ui=await visit(t,true);
+  await ui.click('Sign in with Google');
+  const initial = urls.length;
+  await ui.click('History');
+  await ui.click('Sharing');
+  assert.ok(ui.find('Choose check 1'));
+  await ui.click('History');
+  assert.equal(urls.length,initial);
+  await ui.click('Refresh history');
+  assert.ok(urls.length > initial);
 });
