@@ -21,7 +21,7 @@ test('every page has the family bar, first after the skip link, with its links',
     assert.equal(bars.length, 1, `${p}: one family bar`);
     const bar = bars[0];
     // The four links Dinis asked for, then the version and the GitHub star folded in from the build's strip.
-    assert.match(bar, /<a class="family-mark" href="https:\/\/sovereignweb\.site\/">[\s\S]*?Sovereign<span>Web<\/span>/, `${p}: SovereignWeb`);
+    assert.match(bar, /<a class="family-mark" href="https:\/\/sovereignwebsite\.org\/">[\s\S]*?Sovereign<span>Web<\/span>/, `${p}: SovereignWeb`);
     assert.ok(bar.includes('<a class="backer" href="https://riskmandate.ai/">Powered by Risk Mandate</a>'), `${p}: Risk Mandate`);
     assert.ok(bar.includes(`<a class="family-template" href="${up}customise/">Use this template</a>`), `${p}: Use this template`);
     assert.ok(bar.includes(`<a class="google-login" href="${up}google/">Sign in with Google</a>`), `${p}: Sign in with Google`);
