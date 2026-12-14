@@ -54,6 +54,7 @@ export function createRehearsal({ config } = {}) {
   const painSheet = 'rehearsalPainSheet', sheets = new Map([[sheet, rows]]);
   const appData = new Map(); // One entry per named file, just like the check page.
   const extraTitles = new Map(); // A further sheet's title -> its spreadsheet id.
+  const titles = new Map(); // Each spreadsheet's id -> its title.
   const PAIN_TITLE = painTitle(config);
   let fileNumber = 0, appDataNumber = 0;
 
@@ -65,23 +66,25 @@ export function createRehearsal({ config } = {}) {
       // further sheet a site opens (store.mjs openSheet(), B13), each once by its title, after the answers.
       if (method === 'POST' && pathname === base) {
         const title = JSON.parse(body)?.properties?.title;
-        if (!rows.length && title !== PAIN_TITLE) return Response.json({ spreadsheetId: sheet });
+        const made = id => { titles.set(id, title); return Response.json({ spreadsheetId: id }); };
+        if (!rows.length && title !== PAIN_TITLE) return made(sheet);
         if (title === PAIN_TITLE && !sheets.has(painSheet)) {
           sheets.set(painSheet, []);
-          return Response.json({ spreadsheetId: painSheet });
+          return made(painSheet);
         }
         if (rows.length && typeof title === 'string' && title !== PAIN_TITLE && !extraTitles.has(title)) {
           const id = 'rehearsalExtraSheet' + (extraTitles.size + 1);
           extraTitles.set(title, id);
           sheets.set(id, []);
-          return Response.json({ spreadsheetId: id });
+          return made(id);
         }
         return denied();
       }
       // Remove older checks: the tab's id, then deleteDimension row requests applied in order.
       const [, sheetOnly, batch] = pathname.match(/^\/v4\/spreadsheets\/(\w+)(:batchUpdate)?$/) || [];
       if (sheetOnly && sheets.has(sheetOnly)) {
-        if (method === 'GET' && !batch) return Response.json({ sheets: [{ properties: { sheetId: 0, title: 'data' } }] });
+        // The spreadsheet's title (store.mjs checks a pointer's spreadsheet by it) and its one tab.
+        if (method === 'GET' && !batch) return Response.json({ properties: { title: titles.get(sheetOnly) }, sheets: [{ properties: { sheetId: 0, title: 'data' } }] });
         if (method === 'POST' && batch) {
           const table = sheets.get(sheetOnly);
           for (const { deleteDimension } of JSON.parse(body).requests || []) {

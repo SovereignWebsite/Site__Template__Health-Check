@@ -217,13 +217,14 @@ test('the entries sheet in Drive: columns, every cell encrypted, one append per 
   assert.equal(appends.length, 2);
   assert.equal(JSON.parse(appends[1].body).values.length, 3, 'one append for the burst');
   for (const row of rows) {
-    for (const cell of row.slice(4)) assert.ok(cell === '' || isEncrypted(cell), 'every value encrypted or empty');
+    for (const cell of row.slice(4)) assert.match(cell, /^enc3:/, 'every value encrypted, an empty one too (review HC54-3)');
     for (const clear of ['right_knee', 'pain', 'digital-me', 6, '6']) assert.ok(!row.slice(4).includes(clear), 'nothing in clear');
     assert.equal(row[3], 'Synthetic test entry');
   }
-  // Empty cells only where there is no value: no symptom for an answer, no value before the first rating.
-  assert.equal(rows[0][8], '', 'previous of the first rating is empty');
-  assert.equal(rows[2][6], '', 'an answer has no symptom');
+  // No value (no symptom for an answer, no value before the first rating) looks like any other cell: every cell of
+  // every row has the same length, padded to one bucket.
+  const lengths = new Set(rows.flatMap(row => row.slice(4).map(cell => cell.length)));
+  assert.equal(lengths.size, 1, 'one cell length: ' + [...lengths]);
 
   // A reload: a new session reads them back, oldest first, and folds the latest values.
   const again = createDriveStore({ clientId: config.clientId, questions, env: fake.env });

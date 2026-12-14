@@ -111,7 +111,8 @@ export function fakeGoogle({ grant = (scope) => scope, account = () => 'syntheti
     if (path === '/drive/v3/files' && method === 'GET') {
       assert.equal(u.searchParams.get('spaces'), 'appDataFolder');
       const name = /^name = '([^']+)' and trashed = false$/.exec(u.searchParams.get('q'))[1];
-      return json({ files: [...files].filter(([, f]) => f.name === name).map(([id, f]) => ({ id, name: f.name })) });
+      // Drive's order is not promised: the stand-in lists newest first, so a store that took files[0] would be wrong.
+      return json({ files: [...files].filter(([, f]) => f.name === name).reverse().map(([id, f]) => ({ id, name: f.name, ...(f.createdTime ? { createdTime: f.createdTime } : {}) })) });
     }
     if (path.startsWith('/drive/v3/files/') && u.searchParams.get('alt') === 'media') return json(JSON.parse(files.get(path.split('/').pop()).content));
     if (path === '/upload/drive/v3/files' && method === 'POST') {
@@ -119,7 +120,7 @@ export function fakeGoogle({ grant = (scope) => scope, account = () => 'syntheti
       const parts = init.body.split(`--${boundary}`).slice(1, 3).map((p) => p.split('\r\n\r\n')[1].replace(/\r\n$/, ''));
       const meta = JSON.parse(parts[0]);
       const id = `file-${++ids}`;
-      files.set(id, { name: meta.name, parents: meta.parents, content: parts[1] });
+      files.set(id, { name: meta.name, parents: meta.parents, content: parts[1], createdTime: new Date(Date.UTC(2026, 11, 14, 9, 0, 0, ids)).toISOString() });
       return json({ id, name: meta.name });
     }
     if (path.startsWith('/drive/v3/files/') && method === 'DELETE') { files.delete(path.split('/').pop()); return new Response(null, { status: 204 }); }
@@ -130,6 +131,8 @@ export function fakeGoogle({ grant = (scope) => scope, account = () => 'syntheti
       titles.set(id, JSON.parse(init.body || '{}')?.properties?.title);
       return json({ spreadsheetId: id, spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}` });
     }
+    const meta = /^\/v4\/spreadsheets\/([^/:]+)$/.exec(path);
+    if (meta && method === 'GET' && sheets.has(meta[1]) && u.searchParams.get('fields') === 'properties.title') return json({ properties: { title: titles.get(meta[1]) } });
     const m = /^\/v4\/spreadsheets\/([^/]+)\/values\/(.+)$/.exec(path);
     if (m) {
       const rows = sheets.get(m[1]);

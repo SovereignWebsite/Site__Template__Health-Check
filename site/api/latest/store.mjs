@@ -30,7 +30,7 @@
 
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
-import { encryptField, decryptField, isEncrypted, importDataKey } from './crypto.mjs';
+import { encryptField, sealField, decryptField, isEncrypted, importDataKey, SEALED_CELL_PREFIX } from './crypto.mjs';
 import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.9.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
@@ -141,7 +141,8 @@ export const headerRow = (questions) => [...FIXED_COLUMNS, ...questions.map((q) 
 // Further sheets (B13, openSheet(); asked for by the My Knee Score site, 14 Dec 2026): one sign-in, several
 // spreadsheets. A site keeps, say, a profile (which knee, age, sex) beside its answers: the same session, the same scopes (drive.file makes
 // the spreadsheet, drive.appdata holds its pointer), the same key, so no second consent. Columns: FIXED_COLUMNS, then
-// the sheet's own question ids; every answer an enc2 cell bound to that spreadsheet's id, the row id and the question id.
+// the sheet's own question ids; every answer an enc3 cell (an empty one too, padded; crypto.mjs sealField) bound to that
+// spreadsheet's id, the row id, the question id and the row's saved_at. Rows written as enc2 before still read.
 // A name is a short lower-case slug. Its pointer in app data is "<prefix>.sheet.<name>.json": a prefix and a name hold
 // no dot, and every other app data name has none before ".json", so no prefix and no name can make another site's
 // file, or another sheet's (review M1's rule, kept by construction). The built-in names are refused all the same.
@@ -175,12 +176,21 @@ function sheetTitle(name, title, config) {
   if (typeof t !== 'string' || !t.trim() || t.length > 100) throw new StoreError('a sheet title must be 1 to 100 characters', { code: 'configuration' });
   return t;
 }
-// A row for a further sheet: an id, an ISO time, a short label, and answers to its own questions only.
+// A row for a further sheet, the one check store.mjs and drive-store.mjs (driveStore.sheet) share (review HC53-4): an
+// id, an ISO time, a label of at most 120 characters that meets labelRule (null: any; drive-store passes its own),
+// and an answer key for every one of the sheet's questions and no other. Each answer must be valid for its question
+// (questionnaire.mjs validateAnswers); a question with optional: true may be left empty (null, undefined or '').
+const emptyAnswer = (v) => v === undefined || v === null || v === '';
+export function sheetRowOk(questions, item, labelRule = null) {
+  return Boolean(validId(item?.id) && typeof item.savedAt === 'string' && Number.isFinite(Date.parse(item.savedAt)) &&
+    typeof item.label === 'string' && item.label.length <= 120 && (labelRule === null || labelRule.test(item.label)) &&
+    item.answers && typeof item.answers === 'object' && !Array.isArray(item.answers) &&
+    Object.keys(item.answers).length === questions.length && questions.every((q) => Object.hasOwn(item.answers, q.id)) &&
+    validateAnswers(questions.filter((q) => !q.optional || !emptyAnswer(item.answers[q.id])), item.answers).ok);
+}
 function checkSheetRow(questions, resp) {
-  if (!resp || !validId(resp.id) || typeof resp.savedAt !== 'string' || !Number.isFinite(Date.parse(resp.savedAt)) ||
-      (resp.label !== undefined && (typeof resp.label !== 'string' || resp.label.length > 120)) ||
-      !resp.answers || typeof resp.answers !== 'object' || Object.keys(resp.answers).some((k) => !questions.some((q) => q.id === k))) {
-    throw new StoreError('a row needs an id, a saved time, a short label and answers to this sheet\'s questions only', { code: 'invalid_response' });
+  if (!sheetRowOk(questions, resp)) {
+    throw new StoreError('a row needs an id, a saved time, a label of at most 120 characters and a valid answer to every one of this sheet\'s questions (an optional one may be empty)', { code: 'invalid_response' });
   }
 }
 // Several rows for one append: 1 to 500, distinct ids, each a valid row.
@@ -201,10 +211,18 @@ function sealedRow(questions, header, row) {
 
 // One response to one sheet row. Confidential answers become ciphertext cells, bound to the sheet, the response id
 // and the question id; the rest stay clear.
-export async function toRow(questions, resp, key, sheet, { encryptAll = false } = {}) {
+// sealed (a further sheet: openSheet, B13 and B14's entry log; review HC54-3 and HC54-4): every cell, an empty answer
+// too, is an enc3 cell (crypto.mjs sealField), padded to a fixed bucket and bound to the row's saved_at as well.
+export async function toRow(questions, resp, key, sheet, { encryptAll = false, sealed = false } = {}) {
   const cells = [resp.id, resp.savedAt, resp.label || ''];
+  if (sealed && !key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
   for (const q of questions) {
     const v = resp.answers?.[q.id];
+    if (sealed) {
+      const value = v === undefined || v === '' ? null : v;
+      cells.push(await sealField(key, { sheet, responseId: String(resp.id), fieldId: q.id, savedAt: String(resp.savedAt) }, value));
+      continue;
+    }
     if (v === undefined || v === null || v === '') { cells.push(''); continue; }
     if (encryptAll || q.confidential) {
       if (!key) throw new StoreError('confidential answers need the user key: unlock or create it first', { code: 'key_needed' });
@@ -231,7 +249,9 @@ export async function fromRow(questions, header, row, key, sheet) {
     const cell = i < 0 ? '' : row[i];
     // A visit encrypts every answer. Older checks in this same sheet encrypt only flagged cells.
     if (isEncrypted(cell)) {
-      if (key) resp.answers[q.id] = await decryptField(key, { sheet, responseId: String(resp.id), fieldId: q.id }, cell);
+      // An enc3 cell is bound to its row's saved_at too: a row with none is a changed record.
+      if (cell.startsWith(SEALED_CELL_PREFIX) && (typeof resp.savedAt !== 'string' || !resp.savedAt)) invalidRecord();
+      if (key) resp.answers[q.id] = await decryptField(key, { sheet, responseId: String(resp.id), fieldId: q.id, savedAt: resp.savedAt }, cell);
       else { resp.answers[q.id] = null; resp.locked.push(q.id); }
     } else resp.answers[q.id] = clearValue(q, cell);
   }
@@ -239,9 +259,13 @@ export async function fromRow(questions, header, row, key, sheet) {
 }
 
 export class DemoStore {
-  constructor({ questions } = {}) {
+  // storePrefix: the site's app data prefix (config.storePrefix), as GoogleStore takes it; it names a further sheet's
+  // pointer (review HC53-3). The default is the health check's.
+  constructor({ questions, storePrefix = STORE_PREFIX } = {}) {
     if (!Array.isArray(questions)) throw new StoreError('DemoStore needs the questions', { code: 'bad_setup' });
     this.mode = 'demo';
+    storeFiles(storePrefix);
+    this.storePrefix = storePrefix;
     this.questions = questions;
     this.user = null;
     this.key = null;
@@ -295,7 +319,7 @@ export class DemoStore {
   openSheet(name, questions, { title } = {}) {
     this.#needUser();
     const qs = sheetQuestions(questions);
-    const file = sheetFile(name);
+    const file = sheetFile(name, this.storePrefix);
     const named = sheetTitle(name, title, null);
     const header = headerRow(qs);
     const table = () => {
@@ -321,7 +345,7 @@ export class DemoStore {
           this.extraSheets.set(name, t);
           this.appData.set(file, JSON.stringify({ version: 1, spreadsheetId: t.id, sheet: name }));
         }
-        t.values.push(await toRow(qs, resp, this.key, t.id, { encryptAll: true }));
+        t.values.push(await toRow(qs, resp, this.key, t.id, { sealed: true }));
         return { sheetId: t.id, updatedRange: `${name}: one row appended` };
       },
       append: async (resps) => {
@@ -335,7 +359,7 @@ export class DemoStore {
           this.appData.set(file, JSON.stringify({ version: 1, spreadsheetId: t.id, sheet: name }));
         }
         const rows = [];
-        for (const resp of resps) rows.push(await toRow(qs, resp, this.key, t.id, { encryptAll: true }));
+        for (const resp of resps) rows.push(await toRow(qs, resp, this.key, t.id, { sealed: true }));
         t.values.push(...rows);
         return { sheetId: t.id, updatedRange: `${name}: ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} appended` };
       },
@@ -504,27 +528,50 @@ function inspection(questions, sheetId, values, hasKey, demo = false, keyFile = 
 
 // Refuse ambiguous app data and never replace a key or the spreadsheet pointer.
 // G17 calls find again inside write, so the refusal must cover that call too. Only retireWrappedKey may delete.
-function guardedData(session, { remove = false } = {}) {
+// pointer(name): true for the pointer of a spreadsheet made on first use (the pains, a further sheet). Two first saves
+// at once (two tabs or devices) can each write one, so several such files may share a name (review HC53-1): the list
+// is then narrowed to the oldest (oldestFirst), so G17's find, read and write all use that one, never Google's files[0].
+// Any other name (a key, the answers pointer) with more than one file is still refused.
+function guardedData(session, { remove = false, pointer = () => false } = {}) {
   return createAppData({
     has: session.has,
     async fetch(url, init = {}) {
       if (init.method === 'PATCH' || (init.method === 'DELETE' && !remove)) invalidRecord();
       const u = new URL(url);
       const list = u.pathname === '/drive/v3/files';
-      if (list) u.searchParams.set('fields', 'nextPageToken,incompleteSearch,files(id,name)');
+      if (list) u.searchParams.set('fields', LIST_FIELDS);
       const res = await session.fetch(u.href, init);
       if (res.ok && !init.method) {
         const data = await res.clone().json();
         if (list) {
           const name = u.searchParams.get('q').split("'")[1];
-          if (!Array.isArray(data?.files) || data.files.length > 1 || data.nextPageToken || data.incompleteSearch ||
-              data.files.some(f => !validId(f?.id) || f.name !== name)) invalidRecord();
+          const files = listedFiles(data, name);
+          if (files.length > 1) {
+            if (!pointer(name)) invalidRecord();
+            return new Response(JSON.stringify({ files: [oldestFirst(files)[0]] }), { status: 200, headers: { 'content-type': 'application/json' } });
+          }
         } else if (!data || typeof data !== 'object' || Array.isArray(data)) invalidRecord();
       }
       return res;
     },
   });
 }
+// The app data list: Drive's createdTime is metadata every app data file has, readable under drive.appdata.
+const LIST_FIELDS = 'nextPageToken,incompleteSearch,files(id,name,createdTime)';
+function listedFiles(data, name) {
+  if (!Array.isArray(data?.files) || data.nextPageToken || data.incompleteSearch ||
+      data.files.some(f => !validId(f?.id) || f.name !== name || (f.createdTime !== undefined && typeof f.createdTime !== 'string'))) invalidRecord();
+  return data.files;
+}
+// Oldest first: by createdTime, then by id, so every tab and device picks the same file. A file without a readable
+// createdTime sorts after those with one (Drive always gives it for the fields asked; the order by id is the fallback).
+const created = f => { const t = Date.parse(f.createdTime); return Number.isFinite(t) ? t : Infinity; };
+export function oldestFirst(files) {
+  return [...files].sort((a, b) => (created(a) - created(b)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+const sheetChanged = () => {
+  throw new StoreError('This sheet was set up again from another tab or device since this page opened it. Reload the page, then try again.', { code: 'sheet_changed' });
+};
 
 // Check G17's exact header read for both read() and append(). A changed column order
 // or encryption flag is a schema change, never an instruction to change the write. columns: every column after G17's
@@ -645,7 +692,7 @@ export class GoogleStore {
     const s = this.#session;
     // What G17's app data and Sheets modules get: the same session, with every address checked by the site first.
     this.#guarded = { has: (n) => s.has(n), fetch: (url, init) => { assertApiUrl(url); return s.fetch(url, init); } };
-    this.#appData = guardedData(this.#guarded);
+    this.#appData = guardedData(this.#guarded, { pointer: this.#isPointer });
     this.#sheets = guardedSheets(this.#guarded, this.questions);
   }
   // Run a G17 call; give back the site's error for a refusal the site made, a StoreError for any other.
@@ -795,6 +842,7 @@ export class GoogleStore {
     this.user = null; this.key = null; this.#spreadsheetId = null; this.#wrappedKey = null; this.driveGranted = false;
     this.#dataKeyCreated = null;
     this.#fromIdentity = false;
+    this.#titled.clear();
   }
 
   useKey(key) { this.key = key; }
@@ -926,7 +974,7 @@ export class GoogleStore {
   async retireWrappedKey() {
     this.#needDrive();
     if (!await this.#g17(() => this.#appData.find(this.files.dataKey))) invalidRecord();
-    await this.#g17(() => guardedData(this.#guarded, { remove: true }).remove(this.files.key));
+    await this.#g17(() => guardedData(this.#guarded, { remove: true, pointer: this.#isPointer }).remove(this.files.key));
     this.#wrappedKey = null;
   }
   // Remove older checks (Dinis, 13 Dec 2026: "Please remove those old checks with pass phrase"). With the data key in
@@ -1048,37 +1096,91 @@ export class GoogleStore {
   }
   async painSheetId(create = false) {
     this.#needDrive();
-    return this.#pointedSheet(this.files.painConfig, this.painTitle, PAIN_COLUMNS, create);
+    return this.#pointedSheet(this.files.painConfig, this.painTitle, PAIN_COLUMNS, create, {}, { checkTitle: true });
+  }
+  // The pointers of spreadsheets made on first use: the pains and every further sheet of this site's prefix.
+  #isPointer = (name) => name === this.files.painConfig || (name.startsWith(`${this.storePrefix}.sheet.`) && name.endsWith('.json'));
+  get storePrefix() { return this.config.storePrefix ?? STORE_PREFIX; }
+  // Spreadsheets this store made on a first save that another tab or device had already made: their pointers lost to
+  // an older one, so nothing was written to them. Nothing is trashed: they are listed here, { file, spreadsheetId },
+  // and in the result of the save that made them, for the person to remove in Drive (review HC53-1).
+  unusedSheets = [];
+  // Every pointer file of this name, oldest first (oldestFirst), each with its id and createdTime.
+  async #pointerFiles(file) {
+    const u = new URL('https://www.googleapis.com/drive/v3/files');
+    u.searchParams.set('spaces', 'appDataFolder');
+    u.searchParams.set('q', `name = '${file}' and trashed = false`);
+    u.searchParams.set('fields', LIST_FIELDS);
+    const res = await this.#g17(() => this.#guarded.fetch(u.href));
+    if (!res.ok) throw new GoogleApiError(res.status, '', 'list app data');
+    return oldestFirst(listedFiles(await res.json(), file));
+  }
+  // A pointer's spreadsheet must carry the title this store gives it (review HC53-2). G17's create goes through the
+  // Sheets API, which sets no Drive appProperties, so the title is the only marker; checked once per session and id.
+  #titled = new Set();
+  async #checkTitle(file, id, title) {
+    if (this.#titled.has(`${id}\n${title}`)) return;
+    const res = await this.#g17(() => this.#guarded.fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}?fields=properties.title`));
+    if (!res.ok) throw new GoogleApiError(res.status, '', 'spreadsheet title');
+    if ((await res.json())?.properties?.title !== title) {
+      throw new StoreError(`The spreadsheet that ${file} names is not titled "${title}". Check Drive before trying again.`, { code: 'wrong_sheet' });
+    }
+    this.#titled.add(`${id}\n${title}`);
   }
   // A spreadsheet of this app's found by its pointer in app data (file), made on the first write only: create it with
-  // these columns, write the pointer, read it back. The pains sheet and every further sheet (openSheet()) use it.
-  // extra: more fields in the pointer (a further sheet's name), checked on every read.
-  async #pointedSheet(file, title, columns, create, extra = {}) {
+  // these columns, write the pointer, then list the pointers of that name again. Two first saves at once (two tabs or
+  // devices) each make a spreadsheet and a pointer; both then adopt the oldest pointer's, so no row goes to a
+  // spreadsheet the pointer does not name, and a spreadsheet made here and not adopted goes to unusedSheets. The pains
+  // sheet and every further sheet (openSheet()) use it.
+  // extra: more fields in the pointer (a further sheet's name), checked on every read. checkTitle: refuse a
+  // spreadsheet titled otherwise than this store's title for it (the default, or the one the site gave).
+  // -> the spreadsheet id, or null; made: true when this call wrote a pointer; unused: a spreadsheet it made in vain.
+  async #pointed(file, title, columns, create, extra = {}, { checkTitle = true } = {}) {
     const session = this.#guarded;
+    const valid = (cfg) => {
+      if (cfg?.version !== 1 || !validId(cfg.spreadsheetId) || Object.entries(extra).some(([k, v]) => cfg[k] !== v)) invalidRecord();
+      return cfg.spreadsheetId;
+    };
     const cfg = await this.#g17(() => this.#appData.read(file));
     if (cfg) {
-      if (cfg.version !== 1 || !validId(cfg.spreadsheetId) || Object.entries(extra).some(([k, v]) => cfg[k] !== v)) invalidRecord();
-      return cfg.spreadsheetId;
+      const id = valid(cfg);
+      if (checkTitle) await this.#checkTitle(file, id, title);
+      return { id };
     }
-    if (!create) return null;
+    if (!create) return { id: null };
     const made = await this.#g17(() => headedSheets(session, columns).create(title, columns.map(name => ({ name }))));
     if (!validId(made?.id)) throw new StoreError('Google did not return the new spreadsheet', { code: 'no_spreadsheet' });
     if (session !== this.#guarded) invalidRecord();
     await this.#g17(() => this.#appData.write(file, { version: 1, spreadsheetId: made.id, g17: G17_VERSION, ...extra }));
-    const stored = await this.#g17(() => this.#appData.read(file));
-    if (stored?.spreadsheetId !== made.id) invalidRecord();
-    return made.id;
+    // Our pointer must be listed; the oldest of that name (ours, or one another tab wrote first) is the one to use.
+    const pointers = await this.#pointerFiles(file);
+    if (!pointers.length) invalidRecord();
+    const id = valid(await this.#g17(() => this.#appData.read(file)));
+    if (id === made.id) {
+      this.#titled.add(`${id}\n${title}`);
+      return { id, made: true };
+    }
+    if (pointers.length < 2) invalidRecord(); // the read-back names another spreadsheet, yet ours is the only pointer
+    if (checkTitle) await this.#checkTitle(file, id, title);
+    const unused = { file, spreadsheetId: made.id };
+    this.unusedSheets.push(unused);
+    return { id, made: true, unused };
   }
+  async #pointedSheet(...args) { return (await this.#pointed(...args)).id; }
 
   // A further encrypted spreadsheet beside the answers (B13), under this sign-in and this key: no new scope, no second
   // consent. Its pointer is in app data (sheetFile: "<prefix>.sheet.<name>.json"); it is made on the first save. Its
-  // header is checked on every read, as the answers sheet's is, and every answer is an enc2 cell made with the key in
-  // memory (useKey: the visit's data key), bound to this spreadsheet's id, the row's id and the question id.
+  // header is checked on every read, as the answers sheet's is, and every answer is an enc3 cell made with the key in
+  // memory (useKey: the visit's data key), bound to this spreadsheet's id, the row's id, the question id and saved_at.
   //   find()      -> its spreadsheet id, or null before the first save
   //   save(resp)  resp = { id, savedAt, label, answers: { <question id>: value } }; appends one row
   //   append([resp])  several rows in one append (B14's entry log), each checked as save() checks one
   //   list()      -> [resp]; without the key in memory, answers are null and listed in `locked`
   //   remove(ids) deletes those rows, each of which must open with the key; -> how many were removed
+  // save and append also give unused: a spreadsheet this first save made, not used because another tab or device
+  // had made one first (see #pointed). Refusals: sheet_changed, the pointer names another spreadsheet than when this
+  // handle first read it (reload the page); wrong_sheet, the pointer names a spreadsheet not titled as this one
+  // (checked only for the default title: a title the site gives is not checked).
   openSheet(name, questions, { title } = {}) {
     this.#ready();
     if (!this.user) throw new StoreError('sign in first', { code: 'not_signed_in' });
@@ -1086,7 +1188,17 @@ export class GoogleStore {
     const file = sheetFile(name, this.config.storePrefix ?? STORE_PREFIX);
     const named = sheetTitle(name, title, this.config);
     const header = headerRow(qs);
-    const find = (create) => this.#pointedSheet(file, named, header, create, { sheet: name });
+    // The spreadsheet this handle first found or made. The pointer is read again before every append and delete, and
+    // one that names another spreadsheet since (set up again from another tab or device) is refused: reload the page.
+    let known = null;
+    const resolve = async (create) => {
+      // A handle that has found its spreadsheet never makes another: a pointer gone since is a change too.
+      const got = await this.#pointed(file, named, header, create && known === null, { sheet: name }, { checkTitle: true });
+      if (known !== null && got.id !== known) sheetChanged();
+      if (got.id) known = got.id;
+      return got;
+    };
+    const find = async (create) => (await resolve(create)).id;
     const read = async (id, key) => {
       const rows = await this.#g17(() => headedSheets(this.#guarded, header).read(id));
       const out = [];
@@ -1104,25 +1216,25 @@ export class GoogleStore {
         this.#needDrive();
         checkSheetRow(qs, resp);
         if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
-        const id = await find(true);
-        const cells = await toRow(qs, resp, this.key, id, { encryptAll: true });
+        const { id, unused } = await resolve(true);
+        const cells = await toRow(qs, resp, this.key, id, { sealed: true });
         const row = Object.fromEntries(header.map((h, i) => [h, cells[i]]));
         await this.#g17(() => headedSheets(this.#guarded, header).append(id, [row]));
-        return { sheetId: id, updatedRange: `${name}: one row appended` };
+        return { sheetId: id, updatedRange: `${name}: one row appended`, ...(unused ? { unused: unused.spreadsheetId } : {}) };
       },
       // Several rows in one append (B14: a burst of entries is one request): each checked as save() checks one.
       append: async (resps) => {
         this.#needDrive();
         checkSheetRows(qs, resps);
         if (!this.key) throw new StoreError('the data key is needed first', { code: 'key_needed' });
-        const id = await find(true);
+        const { id, unused } = await resolve(true);
         const rows = [];
         for (const resp of resps) {
-          const cells = await toRow(qs, resp, this.key, id, { encryptAll: true });
+          const cells = await toRow(qs, resp, this.key, id, { sealed: true });
           rows.push(Object.fromEntries(header.map((h, i) => [h, cells[i]])));
         }
         await this.#g17(() => headedSheets(this.#guarded, header).append(id, rows));
-        return { sheetId: id, updatedRange: `${name}: ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} appended` };
+        return { sheetId: id, updatedRange: `${name}: ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} appended`, ...(unused ? { unused: unused.spreadsheetId } : {}) };
       },
       list: async () => {
         this.#needUser();
@@ -1154,8 +1266,10 @@ export class GoogleStore {
     });
   }
   // rows: [{ check_id, saved_at, entry, area, level, kind }], cells already encrypted by pain-store.mjs.
+  // The pointer is read again first: a pains sheet set up again from another tab since id was read is refused.
   async appendPainRows(id, rows) {
     this.#needDrive();
+    if (await this.painSheetId(false) !== id) sheetChanged();
     await this.#g17(() => this.#painSheets().append(id, rows));
   }
   async readPainRows(id) {
@@ -1180,5 +1294,5 @@ export class GoogleStore {
 // The store a page should use: Google when asked for and the site's OAuth client is set, the demo twin otherwise.
 export function createStore(config, questions, env) {
   if (config?.mode === 'google' && config.clientId) return new GoogleStore(config, { questions, env });
-  return new DemoStore({ questions });
+  return new DemoStore({ questions, storePrefix: config?.storePrefix ?? STORE_PREFIX });
 }

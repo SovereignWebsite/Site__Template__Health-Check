@@ -75,7 +75,10 @@ export const entryKey = e => e.kind === 'answer' ? 'answer:' + e.target : 'pain:
 const byTime = (a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt);
 
 // Fold entries into the latest value of each thing (newest wins; the order given breaks a tie). A null value (a
-// cleared rating) removes it. -> { answers: { <question id>: { value, at, source } },
+// cleared rating) removes it. "Newest" is by saved_at, which each device stamps from its own clock (review HC54-4): two
+// devices with clocks apart can fold in the order their clocks say, not the order the changes were made. saved_at is
+// bound into each encrypted cell of the row (crypto.mjs sealField, enc3), so it cannot be changed in the sheet without
+// the row failing to open; rows saved before (enc2) are not bound to it. -> { answers: { <question id>: { value, at, source } },
 //                                  pains: [{ area, kind, level, at, source }] }
 export function latest(entries = []) {
   const now = new Map();
@@ -109,6 +112,19 @@ export function toItem(entry) {
     kind: entry.kind, target: entry.target, symptom: entry.symptom ?? null, value: entry.value ?? null,
     previous: entry.previous ?? null, source: entry.source, check_id: entry.checkId ?? null } };
 }
+// A row read back as an entry (fromItem), checked again (review HC54-5): an id, a time, and an entry validateEntry
+// accepts against the questions and the body map as far as they are known (an empty questions list, or no map yet,
+// leaves those targets unchecked). Throws EntryLogError (invalid_entry) otherwise.
+export function checkStoredEntry(e, { questions = [], map = null } = {}) {
+  if (!validId(e?.id) || typeof e.savedAt !== 'string' || !Number.isFinite(Date.parse(e.savedAt))) fail('An entry needs an id and a saved time.');
+  if (!ENTRY_KINDS.includes(e.kind)) fail(`An entry's kind must be one of ${ENTRY_KINDS.join(', ')}.`);
+  if ((e.kind === 'answer' && questions.length) || (e.kind === 'pain' && map)) return validateEntry(e, { questions, map });
+  if (!ENTRY_SOURCES.includes(e.source)) fail(`An entry's source must be one of ${ENTRY_SOURCES.join(', ')}.`);
+  if (e.checkId !== null && !validId(e.checkId)) fail('A check id is letters, digits, _ or -.');
+  if (typeof e.target !== 'string' || !e.target) fail('An entry needs a target.');
+  if (e.kind === 'pain' && (!SYMPTOMS.includes(e.symptom) || [e.value, e.previous].some(v => v !== null && !level(v)))) fail('A rating is a whole number from 0 to 10.');
+  return e;
+}
 export function fromItem(item) {
   const a = item.answers || {};
   return Object.freeze({ id: item.id, savedAt: item.savedAt, label: item.label ?? '', kind: a.kind, target: a.target,
@@ -134,7 +150,11 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
   label = ENTRY_LABEL, timers = globalThis, id = () => globalThis.crypto.randomUUID() } = {}) {
   if (typeof label !== 'string' || !label.trim() || label.length > 120) throw new EntryLogError('configuration', 'An entry label is 1 to 120 characters.');
   let sink = null, stored = [], queue = [], inflight = null, timer = null, again = false, busyTries = 0;
-  let status = { state: 'idle', at: null, pending: 0, error: null, memory: false };
+  // unsure: an append failed after it may have reached the sheet (a lost reply). The next append, to this sheet or to
+  // one attached after a sign-out and a new sign-in, first reads what is there and sends only the entries missing
+  // (review HC54-1). skipped: rows read back that are not valid entries, left out of list() (review HC54-5).
+  let unsure = false, skipped = [];
+  let status = { state: 'idle', at: null, pending: 0, error: null, memory: false, skipped: 0 };
   const listeners = new Set();
   const mapNow = () => (typeof map === 'function' ? map() : map);
   function emit(next) {
@@ -154,8 +174,16 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     emit({ state: 'saving', error: null });
     inflight = (async () => {
       let retryBusy = false;
+      const wasUnsure = unsure;
       try {
-        await target.append(batch.map(toItem));
+        let send = batch;
+        if (unsure) {
+          const have = new Set((await target.list()).map(item => item?.id));
+          send = batch.filter(e => !have.has(e.id));
+        }
+        unsure = true;
+        if (send.length) await target.append(send.map(toItem));
+        unsure = false;
         busyTries = 0;
         if (target === sink) {
           stored.push(...batch);
@@ -164,6 +192,8 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
         }
       } catch (err) {
         // Another Google operation was running (the drive store does one at a time): try again after the pause, a few times.
+        // A busy drive store sent nothing: no more doubt than before.
+        if (err?.code === 'busy') unsure = wasUnsure;
         if (err?.code === 'busy' && busyTries < 10) { busyTries++; retryBusy = true; }
         else if (target === sink) emit({ state: 'error', error: { code: err?.code || 'request', message: err?.message || 'The change could not be saved.' } });
       } finally {
@@ -203,23 +233,46 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     get attached() { return Boolean(sink); },
     // Read the entries already saved. An entry still queued that is already there (a reply that was lost) is dropped
     // from the queue.
+    // A row saved twice (the same id and content) is kept once; the same id with other content fails the load, as
+    // does a row that will not open (the drive store's checks). A row that opens but is not a valid entry is left out
+    // and listed in skipped ({ id, message }), so one bad row does not hide the rest.
     async load() {
       if (!sink) return this.list();
       const target = sink;
-      const rows = (await target.list()).map(fromItem);
+      const items = await target.list();
       if (target !== sink) return this.list();
+      const byId = new Map(), bad = [], m = mapNow();
+      for (const item of items) {
+        const e = fromItem(item);
+        const seen = byId.get(e.id);
+        if (seen) {
+          if (JSON.stringify(seen) !== JSON.stringify(e)) throw new EntryLogError('invalid_record', 'Two saved entries share an id with different content.');
+          continue;
+        }
+        try { checkStoredEntry(e, { questions, map: m }); }
+        catch (err) {
+          if (!(err instanceof EntryLogError)) throw err;
+          bad.push(Object.freeze({ id: e.id, message: err.message }));
+          continue;
+        }
+        byId.set(e.id, e);
+      }
+      const rows = [...byId.values()];
+      skipped = bad;
       stored = rows;
-      const have = new Set(rows.map(e => e.id));
+      const have = new Set([...rows.map(e => e.id), ...bad.map(e => e.id)]);
       if (!inflight) queue = queue.filter(e => !have.has(e.id));
-      emit({});
+      emit({ skipped: bad.length });
       return this.list();
     },
     // Every entry, saved and still queued, oldest first.
     list() { return [...stored, ...queue].map((e, i) => [e, i]).sort(([a, i], [b, j]) => byTime(a, b) || i - j).map(([e]) => e); },
     get pending() { return queue.length; },
+    // Rows the last load() left out: they opened but are not valid entries. [{ id, message }]
+    get skipped() { return skipped; },
     get status() { return status; },
     onStatus(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // Forget everything in memory (End session). Saved entries are untouched.
-    reset() { cancel(); sink = null; stored = []; queue = []; again = false; busyTries = 0; emit({ state: 'idle', at: null, error: null }); },
+    reset() { cancel(); sink = null; stored = []; queue = []; skipped = []; again = false; busyTries = 0; unsure = false; emit({ state: 'idle', at: null, error: null, skipped: 0 }); },
   };
 }

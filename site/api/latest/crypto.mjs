@@ -11,6 +11,11 @@
 //   binds the spreadsheet id (or "demo"), the response id and the question id, so a cell copied to another row,
 //   another column or another sheet fails to decrypt.
 // - A stored cell reads "enc2:<iv base64>:<ciphertext base64>".
+// - Since v0.3, a further sheet's cells (store.mjs openSheet: B13's sheets, B14's entry log) are "enc3:", made by
+//   sealField (review HC54-3, HC54-4): every value is encrypted, an empty one too (as JSON null), so an empty cell no
+//   longer tells an answer from a rating; the JSON is padded with spaces to a multiple of CELL_BUCKET bytes before
+//   encryption, so a cell's length no longer shows the value's; and the additional data ("health-check/cell/v2")
+//   binds the row's clear saved_at as well as the sheet, the row and the column. enc2 cells still read as before.
 
 const subtle = globalThis.crypto.subtle;
 export const PBKDF2_ITERATIONS = 600000;
@@ -20,6 +25,9 @@ export const MIN_PASSPHRASE_LENGTH = 12;
 export const KEY_WRAP_CONTEXT = 'health-check/user-key/v1';
 export const CELL_CONTEXT = 'health-check/cell/v1';
 export const CELL_PREFIX = 'enc2:';
+export const SEALED_CELL_CONTEXT = 'health-check/cell/v2';
+export const SEALED_CELL_PREFIX = 'enc3:';
+export const CELL_BUCKET = 32;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -136,7 +144,26 @@ export async function migrateUserKey(wrapped, passphrase, owner) {
   return { key: await importDataKey(record), record };
 }
 
-export const isEncrypted = (cell) => typeof cell === 'string' && cell.startsWith(CELL_PREFIX);
+export const isEncrypted = (cell) => typeof cell === 'string' && (cell.startsWith(CELL_PREFIX) || cell.startsWith(SEALED_CELL_PREFIX));
+
+// The additional data for one enc3 cell: cellData's, under its own context, and the row's clear saved_at.
+export function sealedCellData({ sheet, responseId, fieldId, savedAt } = {}) {
+  for (const [name, v] of [['sheet', sheet], ['responseId', responseId], ['fieldId', fieldId], ['savedAt', savedAt]]) {
+    if (typeof v !== 'string' || v.length === 0) throw new CryptoError(`a cell needs its ${name}`, 'cell_context_missing');
+  }
+  return [SEALED_CELL_CONTEXT, sheet, responseId, fieldId, savedAt].join('\n');
+}
+// Encrypt one value (any JSON value; undefined is null) as an enc3 cell: ctx = { sheet, responseId, fieldId, savedAt }.
+// The JSON text is padded with spaces (which JSON.parse ignores) to the next multiple of CELL_BUCKET bytes.
+export async function sealField(key, ctx, value) {
+  const additionalData = enc.encode(sealedCellData(ctx));
+  const json = enc.encode(JSON.stringify(value === undefined ? null : value));
+  const clear = new Uint8Array(Math.ceil(json.length / CELL_BUCKET) * CELL_BUCKET).fill(0x20);
+  clear.set(json);
+  const iv = randomBytes(12);
+  const ct = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, clear);
+  return `${SEALED_CELL_PREFIX}${toBase64(iv)}:${toBase64(ct)}`;
+}
 
 // Encrypt one answer (any JSON value) for one cell: ctx = { sheet, responseId, fieldId }.
 export async function encryptField(key, ctx, value) {
@@ -146,16 +173,18 @@ export async function encryptField(key, ctx, value) {
   return `${CELL_PREFIX}${toBase64(iv)}:${toBase64(ct)}`;
 }
 
-// Decrypt one cell made by encryptField for the same sheet, response and question.
+// Decrypt one cell made by encryptField (enc2) or sealField (enc3; ctx.savedAt needed) for the same sheet, response,
+// question and, for enc3, saved time.
 export async function decryptField(key, ctx, cell) {
-  const additionalData = enc.encode(cellData(ctx));
-  const fieldId = ctx.fieldId;
+  const fieldId = ctx?.fieldId;
   if (!isEncrypted(cell)) throw new CryptoError(`${fieldId}: not an encrypted cell`, 'cell_format');
-  const [iv, ct] = cell.slice(CELL_PREFIX.length).split(':');
+  const sealed = cell.startsWith(SEALED_CELL_PREFIX);
+  const additionalData = enc.encode(sealed ? sealedCellData(ctx) : cellData(ctx));
+  const [iv, ct] = cell.slice(sealed ? SEALED_CELL_PREFIX.length : CELL_PREFIX.length).split(':');
   try {
     const clear = await subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv), additionalData }, key, fromBase64(ct));
     return JSON.parse(dec.decode(clear));
   } catch {
-    throw new CryptoError(`${fieldId}: could not decrypt (wrong key, or the cell was moved to another row, column or sheet, or damaged)`, 'cell_open_failed');
+    throw new CryptoError(`${fieldId}: could not decrypt (wrong key, or the cell was moved to another row, column or sheet, its row's time changed, or damaged)`, 'cell_open_failed');
   }
 }

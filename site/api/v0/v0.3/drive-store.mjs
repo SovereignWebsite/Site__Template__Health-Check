@@ -5,7 +5,7 @@
 // passphrase-wrapped key is never asked for it to save (Dinis, 13 Dec 2026): it starts fresh with a new data key, its
 // older rows show as locked (older format) until the person removes them (removeOlder).
 import { forgetDevice, forgetEarlierVersions } from './device.mjs';
-import { GoogleStore } from './store.mjs';
+import { GoogleStore, sheetRowOk } from './store.mjs';
 import { createDataKey } from './crypto.mjs';
 import { DriveStoreError } from './drive-error.mjs';
 import { validateAnswers } from './questionnaire.mjs';
@@ -20,6 +20,8 @@ const fail = (code, message) => { throw new DriveStoreError(code, message); };
 // in the click. If the window is blocked all the same, the page offers a fresh tap rather than saying "cancelled".
 export const BLOCKED = 'Google\'s window was blocked. Tap Continue with Google to open it.';
 export const CANCELLED = 'Sign-in was cancelled.';
+// A sheet set up again from another tab or device since this page opened it (store.mjs, review HC53-1).
+const SHEET_CHANGED = 'This sheet was set up again in another tab or on another device. Reload the page, then try again.';
 const UNAVAILABLE = 'Google sign-in did not load. Check the connection, then reload the page.';
 const invalidRecord = () => fail('invalid_record', 'The saved Health Check data is incomplete or has changed. Inspect Drive before retrying.');
 
@@ -57,6 +59,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
   // older: this account still has a passphrase-wrapped key.
   let older = false;
   const shares = new Map();
+  // Further sheets whose last append failed after it may have reached Google, by account and sheet name (review
+  // HC54-1): kept here, not on a handle, so a handle opened after a sign-out and a new sign-in still reads first.
+  const uncertain = new Set();
 
   function clear() {
     store.endSession();
@@ -89,7 +94,8 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
         fail('consent', 'Google access was cancelled or the granted permissions did not match.');
       }
       if (err.status === 401 || err.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
-      if (['invalid_record', 'cell_open_failed', 'cell_format'].includes(err.code)) invalidRecord();
+      if (err.code === 'sheet_changed') fail('sheet_changed', SHEET_CHANGED);
+      if (['invalid_record', 'cell_open_failed', 'cell_format', 'wrong_sheet'].includes(err.code)) invalidRecord();
       // Keep raw API errors, account identifiers and file references out of the UI.
       throw new DriveStoreError('request', 'Google could not confirm this operation. Check Drive and reopen history before retrying.', err.status);
     } finally { busy = false; }
@@ -354,35 +360,37 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
       try { extra = store.openSheet(name, sheetQuestions, options); }
       catch (err) { fail('configuration', err?.message || 'This sheet cannot be opened.'); }
       const owner = user.sub, qs = extra.questions;
-      // uncertain: an append failed after it may have reached Google, so the next append first reads which rows are there.
-      let uncertain = false;
+      // unsure: an append failed after it may have reached Google, so the next append to this sheet, from this handle or
+      // a later one, first reads which rows are there.
+      const unsureKey = owner + '\n' + extra.name;
+      // The same row twice (an id, a time, a label and every answer alike) is one row.
+      const sameRow = (a, b) => a.savedAt === b.savedAt && a.label === b.label && qs.every(q => JSON.stringify(a.answers[q.id] ?? null) === JSON.stringify(b.answers[q.id] ?? null));
       const mine = () => {
         if (!user || user.sub !== owner) fail('sign_in', 'Sign in to Google again, then open this sheet again.');
         requireAccess();
       };
-      // A question marked optional (B14's entry log: a symptom, a value before) may be null; every key is still there.
-      const empty = v => v === undefined || v === null || v === '';
+      // The row check store.mjs uses too (sheetRowOk, review HC53-4), with this site's label rule. A question marked
+      // optional (B14's entry log: a symptom, a value before) may be null; every key is still there.
       const checkItem = item => {
-        if (!validId(item?.id) || typeof item.savedAt !== 'string' || !Number.isFinite(Date.parse(item.savedAt)) ||
-            typeof item.label !== 'string' || item.label.length > 120 || (labelRule !== null && !labelRule.test(item.label)) ||
-            !item.answers || Object.keys(item.answers).length !== qs.length || qs.some(q => !(q.id in item.answers)) ||
-            !validateAnswers(qs.filter(q => !q.optional || !empty(item.answers[q.id])), item.answers).ok) {
-          fail('invalid_response', `Choose one complete row for the ${extra.name} sheet.`);
-        }
+        if (!sheetRowOk(qs, item, labelRule)) fail('invalid_response', `Choose one complete row for the ${extra.name} sheet.`);
       };
       const rowsOf = async () => {
         if (!store.key) {
           if (await extra.find()) invalidRecord(); // a sheet of encrypted rows, and no key to open them
           return [];
         }
-        const out = (await extra.list()).map(({ id, savedAt, label, answers, locked }) => {
+        // A row saved twice (a lost reply, then the same append again) is kept once; the same id with other content
+        // is a changed record.
+        const byId = new Map();
+        for (const { id, savedAt, label, answers, locked } of await extra.list()) {
           if (locked?.length) invalidRecord();
           const item = { id, savedAt, label, answers };
           checkItem(item);
-          return item;
-        });
-        if (new Set(out.map(item => item.id)).size !== out.length) invalidRecord();
-        return out;
+          const seen = byId.get(id);
+          if (seen && !sameRow(seen, item)) invalidRecord();
+          if (!seen) byId.set(id, item);
+        }
+        return [...byId.values()];
       };
       return Object.freeze({
         name: extra.name,
@@ -399,8 +407,9 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           return { created: !old };
         }),
         // Several new rows in one append (B14: a burst of entries is one request), for an append-only sheet. It reads
-        // nothing first, unless the last append failed after it may have reached Google: then rows already there with
-        // the same content are not added again, and the same id with other content is a conflict.
+        // nothing first, unless the last append to this sheet (from any handle of this drive store, for this account)
+        // failed after it may have reached Google: then rows already there with the same content are not added again,
+        // and the same id with other content is a conflict.
         append: items => exclusive(async () => {
           mine();
           if (!Array.isArray(items) || !items.length || items.length > 500 || new Set(items.map(item => item?.id)).size !== items.length) {
@@ -409,19 +418,19 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           items.forEach(checkItem);
           if (!store.key) await open(true);
           let fresh = items;
-          if (uncertain) {
+          if (uncertain.has(unsureKey)) {
             const have = new Map((await rowsOf()).map(row => [row.id, row]));
             for (const item of items) {
               const old = have.get(item.id);
-              if (old && (old.savedAt !== item.savedAt || old.label !== item.label || qs.some(q => (old.answers[q.id] ?? null) !== (item.answers[q.id] ?? null)))) {
+              if (old && !sameRow(old, item)) {
                 fail('conflict', `This row ID already belongs to different answers in the ${extra.name} sheet.`);
               }
             }
             fresh = items.filter(item => !have.has(item.id));
           }
-          uncertain = true;
+          uncertain.add(unsureKey);
           if (fresh.length) await extra.append(fresh);
-          uncertain = false;
+          uncertain.delete(unsureKey);
           return { created: fresh.length };
         }),
         list: () => exclusive(async () => {
@@ -442,6 +451,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
           catch (err) {
             if (err instanceof DriveStoreError) throw err;
             if (err?.status === 401 || err?.code === 'not_signed_in') fail('expired', 'Google access expired. Sign in again.');
+            if (err?.code === 'sheet_changed') fail('sheet_changed', SHEET_CHANGED);
             fail('delete_stopped', 'The delete stopped part way. Open the sheet again and try Delete again.');
           }
           const after = await rowsOf();
