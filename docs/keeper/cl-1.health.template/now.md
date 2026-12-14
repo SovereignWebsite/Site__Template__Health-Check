@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-14T12:18Z
+- Context compacted at about 783k of 1M tokens (window threshold 784k); reloaded notes. cl-1.google.dev gen 6 passed 71e6635 with HC71-1 (medium: the confirm screen does not show what earlier checks carry) to HC71-4; one worker is fixing HC70-1..4 and HC71-1..4 with the mutant and value tests in a single commit.
+
 ## 2026-12-14T12:12Z (hourly wake, re-enabled after Dinis answered at ~11:47Z)
 - Dinis: retire gen 5, add gen 6 (2a27c08); agent access live on the template and documented (7706b2b, /agent-access/; shared default stays off; family sites keep it off per the conductor); device labels identified, renamable (7706b2b); select all includes the history (71e6635); credit chip opens /activity/, event ids only (71e6635); questions file stays clear. Semgrep HC83-1: share screen says the link is not encrypted (f4a5aa0). Live f4a5aa0; /agent-access/ and /activity/ answer 200.
 - Waiting on reviews: cl-1.google.dev gen 6 on 7706b2b and 71e6635; Semgrep scan 1d472c2..f4a5aa0. Then freeze v0.6.
