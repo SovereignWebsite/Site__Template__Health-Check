@@ -8,7 +8,7 @@ export const questions = questionsDoc.questions;
 
 // A minimal in-memory stand-in for the browser storage that site/api/latest/device.mjs uses (Node has neither):
 // localStorage (`items`, where G17 v0.10.0 persist 'device' keeps the sealed sign-in of this browser,
-// config.staySignedIn), and indexedDB.open / deleteDatabase with one object store, get, put and delete. Also
+// config.staySignedIn), and indexedDB.open / deleteDatabase with one object store, get, put, add and delete. Also
 // sessionStorage (`tab`). A new visit() in the same test is a reload; clearing `tab` first is a new tab or a browser
 // restart.
 export function installDeviceStorage(t) {
@@ -42,6 +42,8 @@ export function installDeviceStorage(t) {
             const tx = { objectStore: () => ({
               get: id => ({ result: entries.get(id) }),
               put: (value, id) => write(() => (entries.set(id, value), { result: id })),
+              // add: as put, but a key already there is an error (the transaction fails), as in IndexedDB.
+              add: (value, id) => write(() => { if (entries.has(id)) throw Error('ConstraintError'); entries.set(id, value); return { result: id }; }),
               delete: id => write(() => (entries.delete(id), { result: undefined })),
             }) };
             later(() => tx.oncomplete?.());

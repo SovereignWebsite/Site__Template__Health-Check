@@ -27,6 +27,7 @@ import { importPanel, measureCharts, ImportRefused } from './import-view.mjs';
 import { loadingCard } from './visit-loading.mjs';
 import { createQuestionOverrides, memoryOverrides, overridesWords } from './api.mjs';
 import { questionsPanel } from './question-editor.mjs';
+import { memoryDeviceStore, showFingerprint } from './api.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
 // check (api.mjs never imports G17 statically).
 const { createDriveStore } = await loadDriveStore();
@@ -62,6 +63,8 @@ export function mountVisit(doc, questions, live = false) {
   const digitalMe = digitalMeEnabled(doc, live);
   let closePortrait, adaptiveFactory, activeDraft;
   const sim = live ? null : createRehearsal();
+  // The rehearsal's device key stays in this tab's memory (B2); the live visit's is kept in this browser (device-key.mjs).
+  const simDeviceKeys = live ? null : memoryDeviceStore();
   const clientId = driveClientId;
   const layout = doc.querySelector?.('.layout');
   mountLayout(doc);
@@ -115,6 +118,7 @@ export function mountVisit(doc, questions, live = false) {
   }
   own.onChange(applyQuestions);
   let questionsFailed = false;
+  let keysState = null, keysFailed = false;
   visitLogs.set(doc, entryLog);
   // Closing the tab (review HC54-2): a change still waiting for the pause, or in an append in flight, would be lost. The
   // log is saved at once when the page is hidden or closed, and while anything is waiting the browser asks before leaving.
@@ -463,6 +467,8 @@ export function mountVisit(doc, questions, live = false) {
     answers = {};
     index = 0;
     rows = olderRows = [];
+    keysState = null;
+    keysFailed = false;
     selected.clear();
     shares = [];
     events.length = 0;
@@ -1098,6 +1104,7 @@ export function mountVisit(doc, questions, live = false) {
     if (!granted) return connectDrive(inspect);
     const snapshot = await drive.inspectStorage();
     record('Read the sheet reference and key file status. Found ' + snapshot.rows.length + ' saved checks. No changes made.');
+    await loadKeys(true);
     show(4, 'My data', 'How your data is stored',
       p(live ? 'Inspect your Google sheet and the fields this template can read. Viewing the table leaves your files unchanged.' :
         'Explore a simulated spreadsheet. Reloading clears your changes.', 'lede'),
@@ -1114,6 +1121,7 @@ export function mountVisit(doc, questions, live = false) {
         p(overridesWords(own.document) + ' Hide, change or add questions: ' + (live ? 'kept in your Google Drive\'s app data for this site.' : 'kept in this tab only in the rehearsal.')),
         questionsFailed && p('Your saved questions could not be read just now, so the template\'s questions are in use. Refresh stored data to try again.', 'warning'),
         actions(alt('Change your questions', yourQuestions))),
+      keysSection(),
       ...sheetActions(snapshot),
       importer(),
       // Delete one check, or several (Dinis, 14 Dec 2026), never everything at once; and why the change log has no delete.
@@ -1123,6 +1131,45 @@ export function mountVisit(doc, questions, live = false) {
           'No saved checks to delete.'),
         rows.length > 0 && actions(alt('Choose checks to delete', () => chooseDelete(inspect))),
         p('Your change log (every answer and rating you changed) has no delete: it only ever adds entries, so you can always see what changed and when. To correct a value, change it, or use Undo in History: the correction is a new entry.', 'hint')));
+  }
+  // Your keys (B2): the person's two key fingerprints, this device's, the device list and Forget this device.
+  function keysSection() {
+    const k = keysState;
+    const fp = f => h('code', { class: 'fingerprint' }, showFingerprint(f));
+    const devices = k?.devices || [];
+    return h('section', { class: 'data-keys', 'aria-labelledby': 'data-keys' },
+      h('h3', { id: 'data-keys' }, 'Your keys'),
+      p('Two key pairs are yours and one belongs to this browser. They are for what comes next: letting you hand your data to an agent or another app you choose, and proving which device wrote what. Nothing is shared with them yet.'),
+      p(live ? 'Your own keys are kept in your Google Drive\'s app data for this site, their secret halves encrypted with your data key. This device\'s key is kept in this browser, and its secret half can never be read out, not even by this site. Compare the short codes below to tell keys apart.' :
+        'In the rehearsal these keys stay in this tab\'s memory and are gone when you reload.', 'hint'),
+      keysFailed && p('Your keys could not be read just now. Refresh stored data to try again.', 'warning'),
+      !keysFailed && !k?.person && p(k?.waiting ? 'Your keys are made after your first save.' : 'No keys yet. Refresh stored data to look again.'),
+      k?.person && h('dl', { class: 'key-list' },
+        h('dt', {}, 'Your key for encryption'), h('dd', {}, fp(k.person.ecdh.fingerprint)),
+        h('dt', {}, 'Your key for signing'), h('dd', {}, fp(k.person.ecdsa.fingerprint)),
+        h('dt', {}, 'This device'), h('dd', {}, k.device ? fp(k.device.fingerprint) :
+          'No key in this browser: it was forgotten. A new one is made the next time you sign in here.')),
+      devices.length > 0 && h('h4', {}, 'Your devices'),
+      devices.length > 0 && h('ul', { class: 'device-list' }, devices.map(d => h('li', {},
+        h('strong', {}, d.label + (d.current ? ' (this device)' : '')), ' ', fp(d.fingerprint), ' ',
+        h('span', {}, d.removed ? 'forgotten ' + checkDate(d.removed) : 'added ' + checkDate(d.added))))),
+      k?.device && actions(alt('Forget this device', confirmForgetDevice)),
+      p('End session keeps this device\'s key: it names the device, it is not a sign-in. Forget this device deletes it from this browser and marks it forgotten in your list.', 'hint'));
+  }
+  async function confirmForgetDevice() {
+    const confirm = input('checkbox');
+    show(4, 'My data  /  Your keys', 'Forget this device?',
+      p('This deletes this device\'s key from this browser and marks it forgotten in your device list. Your checks, your own keys and your other devices are not touched. A new device key is made the next time you sign in here.', 'lede'),
+      keysState?.device && p(h('span', {}, 'This device: '), h('code', { class: 'fingerprint' }, showFingerprint(keysState.device.fingerprint))),
+      tick(confirm, 'I understand this browser\'s device key will be deleted.'),
+      actions(btn('Forget this device', async () => {
+        if (!confirm.checked) return alertUser('Tick the box to confirm first.');
+        confirm.checked = false;
+        await drive.forgetThisDevice();
+        record('Forgot this device: its key was deleted from this browser and marked forgotten in your device list.');
+        await inspect();
+        alertUser('This device was forgotten. Its key is deleted from this browser.');
+      }, 'danger'), alt('Cancel', inspect)));
   }
   // Your questions (B10): hide, change or add questions. Each change applies at once and is saved after a short pause.
   async function yourQuestions() {
@@ -1138,7 +1185,7 @@ export function mountVisit(doc, questions, live = false) {
   async function connectDrive(next) {
     if (granted) return next();
     if (sim) {
-      drive = createDriveStore({ clientId: sim.driveClientId, env: sim.driveEnv, questions });
+      drive = createDriveStore({ clientId: sim.driveClientId, env: sim.driveEnv, questions, deviceKeys: simDeviceKeys, deviceName: 'Rehearsal browser' });
       owner = await drive.signIn();
       ({ exists } = await drive.grantDrive());
       granted = true;
@@ -1308,6 +1355,14 @@ export function mountVisit(doc, questions, live = false) {
     historyReady = true;
     await loadQuestions();
     await loadEntries();
+    await loadKeys();
+  }
+  // Your keys (B2): made at the first Drive connection once the account has a data key (after its first save), then
+  // only read. A failure does not stop the checks from opening: My data says so. force: read again (My data).
+  async function loadKeys(force = false) {
+    if (!drive?.keys || (!force && keysState?.person && keysState.device)) return;
+    try { keysState = await drive.keys(); keysFailed = false; }
+    catch { keysFailed = true; }
   }
   // The person's own questions (B10), read before the change log so the entries that answer them are read as valid.
   // A file that cannot be read does not stop the checks from opening: the template's questions are used, and My data

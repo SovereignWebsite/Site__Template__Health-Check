@@ -999,3 +999,13 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .yq-area { margin: .5rem 0; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .5rem; min-width: 0 }
 .yq-area legend { font-weight: 650; padding: 0 .25rem }
 @media (max-width: 599px) { .yq-item { grid-template-columns: 1fr } .yq-buttons { justify-content: start } }
+/* Your keys (B2), in My data: fingerprints as short codes, the device list. */
+.data-keys { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line) }
+.data-keys h4 { margin: 1.2rem 0 .4rem; font-size: 1rem }
+.key-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1rem; margin: .6rem 0 }
+.key-list dt { font-weight: 650 }
+.key-list dd { margin: 0; min-width: 0 }
+.fingerprint { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; white-space: normal }
+.device-list { list-style: none; margin: 0; padding: 0 }
+.device-list li { padding: .45rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+@media (max-width: 36rem) { .key-list { grid-template-columns: minmax(0, 1fr) } }

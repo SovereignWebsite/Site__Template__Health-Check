@@ -574,7 +574,8 @@ test('Stay signed in: a reload or a browser restart is signed in with no tap and
   await reload.click('End session');
   await reload.click('End and clear');
   assert.ok(!device.items.has('g17.device.v1.' + driveClientId), 'End session removes the g17.device.v1 entry');
-  assert.deepEqual(device.leftovers(), [], 'End session removes the kept sign-in and its key pair');
+  // This device's own key (B2) is its identity, not a sign-in: End session keeps it; only Forget this device removes it.
+  assert.deepEqual(device.leftovers(), ['health-check-device-keys/keys/device'], 'End session removes the kept sign-in and its key pair');
   const after = await visit(t, true);
   assert.ok(after.find('Sign in with Google'));
   assert.equal(after.session.textContent, '');

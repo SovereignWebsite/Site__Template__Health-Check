@@ -32,6 +32,7 @@
 import { formatting } from './sheet-format.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { encryptField, sealField, decryptField, isEncrypted, importDataKey, SEALED_CELL_PREFIX } from './crypto.mjs';
+import { checkPersonKeysRecord } from './person-keys.mjs';
 import { createSession, createIdentity, createAppData, createSheets, GoogleApiError as G17Error, VERSION as G17_VERSION } from './g17/v0.10.0/index.mjs';
 
 const DRIVE_APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
@@ -123,8 +124,10 @@ export function storeFiles(prefix = STORE_PREFIX) {
   }
   // questions (v0.4, B10): the person's own questions and changes (question-overrides.mjs), <prefix>.questions.json. A
   // prefix has no dot, so no other prefix's name, and no sheet pointer (<prefix>.sheet.<name>.json), can equal it.
+  // personKeys and devices (v0.4, B2): the person's key pairs (person-keys.mjs), written once, and their device list
+  // (device-key.mjs), replaced as the questions file is. Dotted like it, so no other prefix's name can equal them.
   return Object.freeze({ key: `${prefix}-key.json`, dataKey: `${prefix}-data-key.json`, config: `${prefix}-config.json`, painConfig: `${prefix}-pains-config.json`,
-    questions: `${prefix}.questions.json` });
+    questions: `${prefix}.questions.json`, personKeys: `${prefix}.person-keys.json`, devices: `${prefix}.devices.json` });
 }
 const DEFAULT_FILES = storeFiles();
 export const KEY_FILE = DEFAULT_FILES.key;
@@ -292,6 +295,24 @@ function questionsText(doc) {
   if (new TextEncoder().encode(text).length > QUESTIONS_MAX_BYTES) throw new StoreError('the questions file is too large', { code: 'invalid_questions' });
   return text;
 }
+// The person's keys file (B2): checked by shape on every read and write (person-keys.mjs checkPersonKeysRecord), at most
+// KEYS_MAX_BYTES. The device list: a JSON object of version 1, at most KEYS_MAX_BYTES; device-key.mjs checkDevices does
+// the full check.
+export const KEYS_MAX_BYTES = 64 * 1024;
+function keysRecord(record) {
+  try { checkPersonKeysRecord(record); } catch { throw new StoreError('not a person keys record', { code: 'invalid_record' }); }
+  return record;
+}
+function devicesText(doc) {
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.version !== 1 || !Array.isArray(doc.devices)) throw new StoreError('the device list must be a JSON object with version 1', { code: 'invalid_record' });
+  const text = JSON.stringify(doc);
+  if (new TextEncoder().encode(text).length > KEYS_MAX_BYTES) throw new StoreError('the device list is too large', { code: 'invalid_record' });
+  return text;
+}
+const devicesChanged = () => {
+  throw new StoreError('Your device list was changed in another tab or on another device since it was read.', { code: 'changed' });
+};
+
 export class DemoStore {
   // storePrefix: the site's app data prefix (config.storePrefix), as GoogleStore takes it; it names a further sheet's
   // pointer (review HC53-3). The default is the health check's.
@@ -435,6 +456,36 @@ export class DemoStore {
     if (expect !== undefined && expect !== (this.appData.has(file) ? this.#questionsVersion : null)) questionsChanged();
     this.appData.set(file, text);
     this.#questionsVersion = `demo-${++this.#questionsWrites}`;
+    return { saved: true };
+  }
+  // The twins of GoogleStore's person keys and device list (B2), in this page's memory.
+  async readPersonKeys() {
+    this.#needDrive();
+    const s = this.appData.get(storeFiles(this.storePrefix).personKeys);
+    return s ? keysRecord(JSON.parse(s)) : null;
+  }
+  async writePersonKeys(record) {
+    this.#needDrive();
+    keysRecord(record);
+    const file = storeFiles(this.storePrefix).personKeys;
+    if (!this.appData.has(file)) this.appData.set(file, JSON.stringify(record));
+    return this.readPersonKeys();
+  }
+  #devicesVersion = null;
+  #devicesWrites = 0;
+  async readDevices({ withVersion = false } = {}) {
+    this.#needDrive();
+    const s = this.appData.get(storeFiles(this.storePrefix).devices);
+    const doc = s ? JSON.parse(s) : null;
+    return withVersion ? { doc, version: s ? this.#devicesVersion : null } : doc;
+  }
+  async writeDevices(doc, { expect } = {}) {
+    this.#needDrive();
+    const text = devicesText(doc);
+    const file = storeFiles(this.storePrefix).devices;
+    if (expect !== undefined && expect !== (this.appData.has(file) ? this.#devicesVersion : null)) devicesChanged();
+    this.appData.set(file, text);
+    this.#devicesVersion = `demo-${++this.#devicesWrites}`;
     return { saved: true };
   }
   // For the demo page: a copy of the twin sheet and app data, exactly as stored.
@@ -1073,6 +1124,55 @@ export class GoogleStore {
     if (!file) return null;
     return typeof file.modifiedTime === 'string' ? file.modifiedTime : undefined;
   }
+  // The person's key pairs (B2, person-keys.mjs): one file in app data, this.files.personKeys (<prefix>.person-keys.json),
+  // written once and never replaced: the public halves and fingerprints in clear, the private halves sealed (enc3) with
+  // the data key. Two first writes at once (two tabs or devices) may make two files: every read, and so this write's
+  // read-back, uses the oldest (as for the sheet pointers), so both tabs end up with the same keys.
+  // readPersonKeys() -> the record or null; writePersonKeys(record) -> the record kept (the oldest), which may be
+  // another tab's, not the one given: use what it returns.
+  async readPersonKeys() {
+    this.#needDrive();
+    const record = await this.#g17(() => this.#appData.read(this.files.personKeys));
+    return record === null ? null : keysRecord(record);
+  }
+  async writePersonKeys(record) {
+    this.#needDrive();
+    keysRecord(record);
+    if (!await this.#g17(() => this.#appData.find(this.files.personKeys))) {
+      await this.#g17(() => this.#appData.write(this.files.personKeys, record));
+    }
+    const kept = await this.readPersonKeys();
+    if (!kept) invalidRecord();
+    return kept;
+  }
+  // The person's device list (B2, device-key.mjs): one plain JSON file, this.files.devices (<prefix>.devices.json),
+  // public keys only, replaced on each change with the same version check as the questions file (Drive's
+  // modifiedTime; code 'changed'); the caller merges (device-key.mjs mergeDevices) and tries again.
+  #devicesData() {
+    const name = this.files.devices;
+    return guardedData(this.#guarded, { update: true, pointer: (n) => n === name });
+  }
+  async readDevices({ withVersion = false } = {}) {
+    this.#needDrive();
+    const data = this.#devicesData();
+    const file = withVersion ? await this.#g17(() => data.find(this.files.devices)) : undefined;
+    const doc = await this.#g17(() => data.read(this.files.devices));
+    if (doc !== null && (typeof doc !== 'object' || Array.isArray(doc))) invalidRecord();
+    if (!withVersion) return doc;
+    return { doc, version: doc === null || !file ? null : (typeof file.modifiedTime === 'string' ? file.modifiedTime : undefined) };
+  }
+  async writeDevices(doc, { expect } = {}) {
+    this.#needDrive();
+    const value = JSON.parse(devicesText(doc));
+    const data = this.#devicesData();
+    if (expect !== undefined) {
+      const file = await this.#g17(() => data.find(this.files.devices));
+      const now = file ? (typeof file.modifiedTime === 'string' ? file.modifiedTime : undefined) : null;
+      if (now !== undefined && now !== expect) devicesChanged();
+    }
+    await this.#g17(() => data.write(this.files.devices, value));
+    return { saved: true };
+  }
   // After a verified migration only: delete the older passphrase-wrapped key, so no copy of it remains to unlock.
   async retireWrappedKey() {
     this.#needDrive();
@@ -1204,7 +1304,8 @@ export class GoogleStore {
     return this.#pointedSheet(this.files.painConfig, this.painTitle, PAIN_COLUMNS, create, {}, { checkTitle: true, orHeader: true });
   }
   // The pointers of spreadsheets made on first use: the pains and every further sheet of this site's prefix.
-  #isPointer = (name) => name === this.files.painConfig || (name.startsWith(`${this.storePrefix}.sheet.`) && name.endsWith('.json'));
+  // The person keys file too (B2): two first writes at once may make two, and the oldest is used.
+  #isPointer = (name) => name === this.files.painConfig || name === this.files.personKeys || (name.startsWith(`${this.storePrefix}.sheet.`) && name.endsWith('.json'));
   get storePrefix() { return this.config.storePrefix ?? STORE_PREFIX; }
   // Spreadsheets this store made on a first save that another tab or device had already made: their pointers lost to
   // an older one, so nothing was written to them. Nothing is trashed: they are listed here, { file, spreadsheetId },

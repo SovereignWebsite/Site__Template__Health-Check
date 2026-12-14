@@ -11,6 +11,8 @@ import { DriveStoreError } from './drive-error.mjs';
 import { validateAnswers } from './questionnaire.mjs';
 import { getConfig } from './site-config.mjs';
 import { savePains, listPains } from './pain-store.mjs';
+import { createPersonKeys, personKeysRecord, openPersonKeys } from './person-keys.mjs';
+import { deviceKey, forgetDeviceKey, defaultDeviceStore, checkDevices, mergeDevices, deviceEntry, deviceLabel } from './device-key.mjs';
 
 export { DriveStoreError };
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(value);
@@ -47,7 +49,11 @@ function checkResponse(item, questions, labelRule) {
 //   painStore      { savePains, listPains } (default ./pain-store.mjs).
 //   staySignedIn   true for the live Google visit only: keep the sign-in in this browser for the token's hour, across a
 //                  reload or a browser restart (resume()), if config.staySignedIn is also true. Default false: the rehearsal and the example never keep it.
-export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = getConfig(), painStore = { savePains, listPains }, staySignedIn = false }) {
+//   deviceKeys     where this device's key pair is kept (device-key.mjs): default the browser's key database
+//                  "health-check-device-keys" (defaultDeviceStore()), else this page's memory; the rehearsal passes memoryDeviceStore().
+//   deviceName     the device's name in the person's device list (default: device-key.mjs deviceLabel(), e.g. "Firefox on Linux").
+export function createDriveStore({ clientId = '', questions, env = {}, questionCount = 18, labelRule = TEST_LABEL, config = getConfig(), painStore = { savePains, listPains }, staySignedIn = false,
+  deviceKeys = defaultDeviceStore(), deviceName = deviceLabel() }) {
   const count = questionCount ?? questions.length;
   if (!Number.isInteger(count) || count < 1 || questions.length !== count || new Set(questions.map(q => q.id)).size !== count) invalidRecord();
   if (labelRule !== null && (!(labelRule instanceof RegExp) || labelRule.global || labelRule.sticky)) fail('configuration', 'The label rule must be null or a regular expression without the g or y flag.');
@@ -68,7 +74,10 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     store.endSession();
     forgetLocal();
   }
+  // forgotten: "Forget this device" was chosen in this session; no new device key is made until the next sign-in.
+  let forgotten = false;
   function forgetLocal() {
+    forgotten = false;
     user = null;
     opened = false;
     older = false;
@@ -123,6 +132,71 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     }
     await store.saveDataKey(made.record);
     return store.loadDataKey();
+  }
+  // The person's device list, changed by fn (a checked list -> a list) and merged with what is there: read with its
+  // version, written with { expect }, read back; a write refused because another tab or device wrote meanwhile is
+  // merged and tried again, at most three times. -> the list as kept.
+  async function changeDevices(fn) {
+    for (let tries = 0; tries < 3; tries++) {
+      const { doc, version } = await store.readDevices({ withVersion: true });
+      let there;
+      try { there = doc ? await checkDevices(doc) : null; } catch { invalidRecord(); }
+      let next;
+      try { next = await checkDevices(mergeDevices(there, fn(there))); } catch { invalidRecord(); }
+      if (there && JSON.stringify(next) === JSON.stringify(there)) return there;
+      try { await store.writeDevices(next, { expect: version }); }
+      catch (err) { if (err?.code === 'changed') continue; throw err; }
+      let back;
+      try { back = await checkDevices(await store.readDevices()); } catch { invalidRecord(); }
+      const kept = new Map(back.devices.map(d => [d.fingerprint, d]));
+      if (next.devices.every(d => kept.has(d.fingerprint) && (!d.removed || kept.get(d.fingerprint).removed))) return back;
+    }
+    fail('changed', 'Your device list kept changing on another device. Try again.');
+  }
+  const publicHalf = ({ publicJwk, fingerprint }) => ({ publicJwk, fingerprint });
+  // The person's keys (B2, person-keys.mjs) and this device's (device-key.mjs). Made only once the account has a data
+  // key (after its first save): the person's pairs written once to app data, sealed with the data key, and opened again
+  // here to check them; this device's pair in this browser, added to the device list. -> { person, device, devices }.
+  async function keysNow(create) {
+    await store.refreshSpreadsheet();
+    const key = store.hasSheet ? await store.loadDataKey() : null;
+    if (!key) return { person: null, device: null, devices: [], waiting: true };
+    let record = await store.readPersonKeys();
+    let made = false;
+    if (!record && create) {
+      const fresh = await personKeysRecord(await createPersonKeys(), key);
+      try { record = await store.writePersonKeys(fresh); }
+      catch (err) {
+        // Another tab or device wrote first, between the look and the write: use the one kept.
+        record = await store.readPersonKeys();
+        if (!record) throw err;
+      }
+      made = record.sealed === fresh.sealed;
+    }
+    let person = null;
+    if (record) {
+      let opened;
+      try { opened = await openPersonKeys(record, key); } catch { invalidRecord(); }
+      person = { created: opened.created, ecdh: publicHalf(opened.ecdh), ecdsa: publicHalf(opened.ecdsa), made };
+    }
+    let device = await deviceKey({ store: deviceKeys, create: create && !forgotten });
+    let list = await store.readDevices();
+    let there;
+    try { there = list ? await checkDevices(list) : null; } catch { invalidRecord(); }
+    // A key this list marks removed was forgotten: it is not used again; a new one is made.
+    if (device && there?.devices.some(d => d.fingerprint === device.fingerprint && d.removed)) {
+      await forgetDeviceKey({ store: deviceKeys });
+      device = await deviceKey({ store: deviceKeys, create: create && !forgotten });
+    }
+    if (device && create && !there?.devices.some(d => d.fingerprint === device.fingerprint)) {
+      there = await changeDevices(() => ({ devices: [deviceEntry(device, deviceName)] }));
+    }
+    return {
+      person,
+      device: device ? { fingerprint: device.fingerprint, publicJwk: device.publicJwk, created: device.created } : null,
+      devices: (there?.devices || []).map(d => ({ ...d, current: d.fingerprint === device?.fingerprint })),
+      waiting: false,
+    };
   }
   // In an older account, a row the data key cannot open is listed as locked (older format) only if it was saved before
   // the data key was created (its record's `created`; a record without it stays strict). A later row that will not
@@ -362,6 +436,29 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     saveQuestionOverrides: (doc, options = {}) => exclusive(async () => {
       requireAccess();
       return store.writeQuestionOverrides(doc, options?.expect === undefined ? {} : { expect: options.expect });
+    }),
+    // Your keys (B2): keys() -> { person, device, devices, waiting }. person: { created, ecdh, ecdsa, made }, each half
+    // { publicJwk, fingerprint } (no private half leaves the drive store); device: this browser's { fingerprint,
+    // publicJwk, created }; devices: the device list, each { fingerprint, publicJwk, label, added, removed?, current };
+    // waiting: true while the account has no data key yet (nothing is made before the first save). With create (the
+    // default) the person's pairs and this device's are made and listed when missing; keys({ create: false }) only reads.
+    keys: (options = {}) => exclusive(async () => {
+      requireAccess();
+      return keysNow(options?.create !== false);
+    }),
+    // Forget this device: mark its key removed in the device list, then delete it from this browser. No new device key
+    // is made until the next sign-in. -> { forgotten: true, fingerprint } or { forgotten: false } when there was none.
+    forgetThisDevice: () => exclusive(async () => {
+      requireAccess();
+      const device = await deviceKey({ store: deviceKeys, create: false });
+      if (!device) { forgotten = true; return { forgotten: false }; }
+      const when = new Date().toISOString();
+      // Merged with the list there: an entry already listed keeps its name and the time it was added.
+      await changeDevices(() => ({ devices: [{ ...deviceEntry(device, deviceName, device.created), removed: when }] }));
+      await forgetDeviceKey({ store: deviceKeys });
+      if (await deviceKey({ store: deviceKeys, create: false })) fail('request', 'This browser did not delete its device key. Try again, or clear this site\'s data in the browser.');
+      forgotten = true;
+      return { forgotten: true, fingerprint: device.fingerprint };
     }),
     // A further encrypted spreadsheet beside the answers (B13: one sign-in, several sheets), e.g. a profile:
     // sheet('profile', profileQuestions) after sign-in. The same session, scopes and data key: no second consent. Its

@@ -82,6 +82,8 @@ test('only the meter, trusted device and layout preference modules use browser s
     const rules = f === join(site, 'js/meter.mjs') ? banned.slice(2) :
       f === join(site, 'js/family-bar.mjs') ? banned.slice(2) :
       f === join(api, 'device.mjs') ? banned.filter((_,i) => i !== 0 && i !== 2) :
+      // This device's key pair (B2): a non-extractable key in the browser's own key database, nothing else.
+      f === join(api, 'device-key.mjs') ? banned.filter((_,i) => i !== 2) :
       f === join(site, 'js/visit-layout.mjs') || f === join(site, 'js/admin-mapping.mjs') ? banned.slice(1) : banned;
     for (const re of rules) assert.ok(!re.test(s), `${f}: ${re}`);
     const scripts = s.match(/createElement\s*\(\s*['"`]script['"`]\s*\)/gi) ?? [];
