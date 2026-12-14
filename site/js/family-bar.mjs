@@ -76,7 +76,8 @@ export function mountFamilyBar(doc, stores = browserStores(doc.defaultView || gl
     // restored from the back/forward cache never offer "Use Google" beside "Your Digital Me". The sign-in is G17's
     // persist 'device' entry, kept by this browser (not only this tab).
     // B15 (Dinis, 14 Dec 2026: the main button "should be the login"): signed out, the hero's main button is Sign in
-    // with Google, to the same google/ page as the bar's Sign in, and #home-next says what happens next.
+    // with Google, to the same google/ page as the bar's Sign in, and #home-next says what happens next: the
+    // google/ page first (how Drive is used), then Google's account chooser (T-18 point 1).
     const action = doc.querySelector('a.home-account'), stage = doc.getElementById('home-stage'), next = doc.getElementById('home-next');
     if (action) {
       action.href = signedIn ? digitalMe : google;
@@ -85,7 +86,7 @@ export function mountFamilyBar(doc, stores = browserStores(doc.defaultView || gl
     if (stage) stage.textContent = signedIn ? 'This browser is signed in. Examples stay separate.' :
       'Examples stay in this tab, with sample data.';
     if (next) next.textContent = signedIn ? 'Your Digital Me opens with your checks, kept in your own Drive.' :
-      'Google asks you to choose your account, then your Digital Me opens with your checks, kept in your own Drive.';
+      'Next, see how this template uses your Drive, then choose your Google account.';
     for (const a of logos) a.href = signedIn ? digitalMe : home;
     return signedIn;
   }

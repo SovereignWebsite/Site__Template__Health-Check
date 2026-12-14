@@ -105,7 +105,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     if (rating) return { level: rating.level, at: rating.at };
   }
   const body = mountBody(doc, asked, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk,
-    previous, previousRating, unified: useDesk, onQuestion, onChange: painsChanged });
+    previous, previousRating, unified: useDesk, onQuestion, onChange: painsChanged,
+    onDated: useDesk ? () => choose(0, start, 'Digital Me') : null });
   // Every change saved as an entry (plan item B14, Dinis, 14 Dec 2026: "As soon as the user make a change, we should
   // save it ... a log of every single entry"). Each rating on Digital Me and each answer the person changes is recorded
   // at once, and saved after a short pause (one append for a burst of taps) as an encrypted row of the "entries"
@@ -195,8 +196,13 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   const sessionStart = new Date().toISOString();
   const points = () => timeline(entryLog.list(), rows, { pains: savedPains, since: sessionStart });
   const latestAnswers = () => Object.fromEntries(Object.entries(folded().answers).map(([id, a]) => [id, a.value]));
+  // "No entries yet" on the first page (T-18 point 3) is true only until the first entry: then it says so no more.
+  let emptyWords = [];
   function remember(entry) {
-    try { return entryLog.record(entry); } catch { return null; } // an entry the log refuses is not a change it keeps
+    let made = null;
+    try { made = entryLog.record(entry); } catch { return null; } // an entry the log refuses is not a change it keeps
+    if (made && emptyWords.length) { for (const [el, text] of emptyWords) el.textContent = text; emptyWords = []; }
+    return made;
   }
   // One answer the person changed (a value the question accepts, and not the value it already has).
   // confirm: the same value given again counts when the one held is old enough for Review to ask again (it is dated now).
@@ -628,6 +634,10 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     if (rehearsal && adaptiveFactory) return adaptiveStart(entry);
     question(0);
   }
+  // An empty account (T-18 point 3): no saved check and no entry, once what is saved has been read (the rehearsal and
+  // the examples hold everything in this tab). The first page then says "No entries yet" with one Add information.
+  const emptyAccount = () => !rows.length && !entryLog.list().length && (!live || historyReady);
+  const noted = (el, later) => { if (later) emptyWords.push([el, later]); return el; };
   function overview() {
     if (rows.length) {
       const first = rows[0], last = rows.at(-1);
@@ -645,10 +655,11 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     }
     const ghost = ['Sleep', 'Activity', 'Energy'].map(label => h('li', {}, label, h('span', {}, 'No data yet')));
     const locked = live && !granted;
+    const empty = !locked && emptyAccount();
     return box('home-dash empty',
       h('section', { class: 'dash-empty', 'aria-label': 'Your stats' },
         p('Your stats', 'eyebrow'),
-        h('h3', {}, locked ? 'Open your history to see your stats' : 'No checks yet'),
+        noted(h('h3', {}, locked ? 'Open your history to see your stats' : empty ? 'No entries yet' : 'No checks yet'), empty && 'No checks yet'),
         p(locked ? 'Sleep, activity and energy from your saved checks appear here, with a chart over time. They open with the Drive access you gave at sign-in.' :
           live ? 'Save your first check to start your stats.' :
             'Save a check, or add a series of sample checks under Test data, to see your stats here.'),
@@ -703,7 +714,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       .map(p => ({ at: p.at, source: 'Entry', pains: p.pains }));
     deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions: asked, answers, previous, onQuestion, initialArea, initialKind,
       entries, latest: () => folded().pains, saving: saving(), undo: ratingUndo,
-      next:resumeDraft ? alt('Continue adding information', questionnaire) : alt('Add information', newCheck) }));
+      // On an empty account the one Add information is beside "No entries yet" (overview), not here as well.
+      next:resumeDraft ? alt('Continue adding information', questionnaire) : !emptyAccount() && alt('Add information', newCheck) }));
     initialArea = initialKind = undefined;
   }
   // Your history on Digital Me (B16, Dinis, 14 Dec 2026: "open your history ... You should see the history here"):
@@ -724,11 +736,13 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
         h('strong', {}, checkDate(r.savedAt)), ' ',
         h('span', {}, checkSummary(r.answers, r.locked)),
         ratings(r).length > 0 && h('span', { class: 'recent-ratings' }, ratings(r).join(' · '))))) :
-        p(live && !historyReady ? 'Your saved checks show here once History has read them from your Drive.' : 'No checks saved yet.', 'hint'),
+        noted(p(live && !historyReady ? 'Your saved checks show here once History has read them from your Drive.' :
+          emptyAccount() ? 'No entries yet.' : 'No checks saved yet.', 'hint'), emptyAccount() && 'No checks saved yet.'),
       rows.length > RECENT && p('Showing the last ' + RECENT + ' of ' + rows.length + ' checks.', 'hint'),
-      actions(all));
+      !emptyAccount() && actions(all));
   }
   function start() {
+    emptyWords = [];
     const slot = box('me-slot');
     show(0, live ? 'Signed in  /  Dashboard' : 'Dashboard', rows.length ? 'Your check-ups at a glance' : 'A check-up you can share',
       rows.length && box('last-check',
@@ -1055,7 +1069,9 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
         p('Your latest check, ' + checkDate(last.savedAt) + ', already holds these answers: nothing new to save as a check.', 'note');
       slot.replaceChildren(...[
         draftRatings(),
-        h('h3', { id: 'review-ask' }, ask.length ? 'To answer · ' + ask.length : 'Nothing to answer'),
+        // T-18 point 5: nothing to answer, but entries not yet in a saved check (a check can be saved now): say so.
+        h('h3', { id: 'review-ask' }, ask.length ? 'To answer · ' + ask.length : !missing && !stale && !hiddenGap && changed ?
+          'All answers current. Save a check to ' + (shareOn ? 'share' : 'keep') + ' these updates.' : 'Nothing to answer'),
         ask.length ? askRows : p('Every question has an answer from the last ' + STALE_DAYS + ' days. Change any of them below.', 'hint'),
         effective.all.some(q => q.hidden || q.added || q.changed) && p('Your own questions are asked here too, and questions you hid are not. Change them in My data, Your questions.', 'hint'),
         answersBox, saveBox].flat().filter(Boolean));
@@ -1103,6 +1119,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
         (realData ? '' : ' Use fictional answers only.')),
       actions(!blocked && btn(returning ? 'Continue as before' : 'Sign in with Google', signIn, 'primary google-login'),
         h('a', { href: '../visit/?example=sam' }, 'Use sample data')),
+      // T-18 point 2: the shared-computer advice sits next to the action; the full explanation stays below it.
+      p('Shared computer? Use sample data, or end your session and sign out of Google when you finish.', 'shared-note'),
       p((getConfig().staySignedIn === true ? 'Your sign-in is kept in this browser, sealed, for up to an hour, even if you close the browser: anyone using this browser profile in that hour is signed in as you. ' : '') +
         'On a shared or public computer, use End session and sign out of Google when you finish: anyone using this browser while signed in to your Google account could open your answers.', 'fine'),
       h('a', { href: '../how-it-works/' }, 'How Google Drive stores your checks')));
@@ -1892,11 +1910,33 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
         h('li', {}, 'The reader can download or copy the file. Revoking access later stops them opening it, but cannot recall a copy they already made. The file stays in your Drive until you delete it there.')),
       h('a', { href: '../privacy/' }, 'Privacy and access'));
   }
+  // Entries newer than the newest saved check (T-18 point 6): a report carries checks only, so say that a new check
+  // is needed to include them, with a way to Review. Imported measurements are not part of a check and are left out.
+  const shortDay = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short',
+    ...(new Date(s).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+  function laterEntries(check, words = 'This check') {
+    const newest = rows.at(-1);
+    if (!newest || !check) return null;
+    const since = Date.parse(newest.savedAt);
+    if (!points().some(pt => pt.kind === 'entry' && !pt.measures?.length && Date.parse(pt.savedAt) > since)) return null;
+    return h('p', { class: 'note share-later' }, words + ' is from ' + shortDay(check.savedAt) + '. Save a new check to include later entries. ',
+      quiet('Go to Review', review));
+  }
+  // What goes with the answers ticked now (T-18 point 6), counted from the payload fitPayload makes for this choice,
+  // as the preview's describePayload words it: "1 answer · 2 ratings · 0 earlier checks".
+  function selectionWords() {
+    if (!selected.size) return 'No answer ticked yet.';
+    const data = fitPayload(questions, rows, current, selected, savedPains, include).data;
+    const now = data.c.at(-1), n = Object.keys(now.a).length, r = now.p?.length ?? 0, e = data.c.length - 1;
+    return 'Goes with this selection: ' + n + (n === 1 ? ' answer' : ' answers') + ' · ' + r + (r === 1 ? ' rating' : ' ratings') +
+      ' · ' + e + (e === 1 ? ' earlier check' : ' earlier checks') + '.';
+  }
   function selectReport() {
     if (!current) {
       show(3, 'Reports', 'Choose a saved check',
         p(rows.length ? 'Choose a check to preview. Nothing is shared until you confirm access.' :
           'Save a check or open one from history to select answers for a separate report.'),
+        laterEntries(rows.at(-1), 'Your newest check'),
         rows.length > 0 && shareExplained(),
         rows.slice().reverse().map((r,i) => box('row', when(r.savedAt,checkSummary(r.answers,r.locked)),
           btn('Choose check ' + (rows.length-i), () => { current = r; selected.clear(); include = { ...SHARE_DEFAULT }; selectReport(); }))),
@@ -1931,11 +1971,13 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     // How much of the history one link holds, for the answers ticked now (every answer while none is ticked). The two
     // labels count the earlier checks that go, after fitPayload's limits, not every earlier check (review HC71-2).
     const fits = h('p', { class: 'note share-fit', 'aria-live': 'polite' });
+    const goes = h('p', { class: 'note share-goes', 'aria-live': 'polite' });
     const allWords = h('span', {}), pastWords = h('span', {});
     const checksWords = n => n === 1 ? '1 earlier check' : n + ' earlier checks';
     const sync = () => {
       all.checked = whole();
       all.indeterminate = !all.checked && selected.size > 0;
+      goes.textContent = selectionWords();
       if (!pastTick) return;
       const fit = fitPayload(questions, rows, current, selected.size ? selected : new Set(questions.map(q => q.id)), savedPains, { ...include, earlier: true });
       const allFit = fitPayload(questions, rows, current, new Set(questions.map(q => q.id)), savedPains, { ...include, earlier: true });
@@ -1958,9 +2000,11 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       p('Choose which answers to share. Nothing is shared until you review the exact report on the next screen and confirm.', 'lede'),
       shareExplained(),
       p('Saved · ' + checkDate(current.savedAt)),
+      laterEntries(current),
       rows.length > 1 && quiet('Choose another check', () => { current = null; selected.clear(); include = { ...SHARE_DEFAULT }; selectReport(); }),
       field('Test doctor’s Google account email address', to),
       box('select-all', tick(all, pastTick ? allWords : 'Select all ' + questions.length + ' answers from this check'),
+        goes,
         pastTick && tick(pastTick, pastWords),
         pastTick && fits),
       groups.map(g => box('section', title(g.name), g.questions.map(answerTick))),

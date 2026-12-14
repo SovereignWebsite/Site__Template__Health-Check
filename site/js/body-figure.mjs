@@ -82,7 +82,10 @@ export const HINT = 'An illustration of your answers, not a diagnosis. Every ans
 // bodyPanel(doc, { questions, map, editable, hint }) -> { root, update(answers, pains, source), pains }
 // hint: the note under the figure; the doctor view passes its own, about the patient's answers (R9-04).
 // update() recolours in place; onPains(pains) is called when the person adds or removes one.
-export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, previous, previousRating, unified = false, hint = HINT }) {
+// title: the panel's name (the visit's questionnaire calls it "This check", T-18 point 4); onDated: when given, a
+// button under the title goes back to the dated values (the visit's Digital Me page).
+export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, previous, previousRating, unified = false, hint = HINT,
+  title = 'Digital Me body map', onDated = null }) {
   const h = (tag, attrs = {}, ...kids) => {
     const el = doc.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -216,8 +219,10 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
     h('p', { class: 'hint' }, 'Slide to preview. Add records the value in this draft, including zero.'),
     linked?.root, painList);
   const root = h('details', { class: 'body-panel', id: 'digital-me-body' },
-    h('summary', {}, h('span', { class: 'body-title' }, 'Digital Me body map'), reported, dots, summary),
+    h('summary', {}, h('span', { class: 'body-title' }, title), reported, dots, summary),
     h('div', { class: 'body-inner' },
+      onDated && h('p', { class: 'hint body-dated' }, 'This map shows this check only. ',
+        h('button', { type: 'button', class: 'quiet', onclick: onDated }, 'See your dated values on Digital Me')),
       h('div', { class: 'body-studio' }, visual, h('div', { class: 'body-tools' }, painForm)),
       legend, calculation, source, h('p', { class: 'hint' }, hint), listBox));
 

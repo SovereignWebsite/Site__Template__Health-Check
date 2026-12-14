@@ -780,6 +780,9 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 /* Keep the reported number distinct from the calculated bands in the compact map. */
 .body-reading:not([hidden]) { flex-basis:100%; color:var(--deep); font-size:.94rem; font-variant-numeric:tabular-nums }
 .me-score .me-origin { display:block; text-align:right; font-size:.78rem; color:var(--muted); font-weight:600 }
+.me-score .me-where { display:block; text-align:right; font-size:.74rem; color:var(--muted); font-weight:500 }
+.me-score .me-where[hidden] { display:none }
+.me-current .me-add { display:block; font-size:.8rem; font-weight:500; color:#b9e8da }
 .me-desk .me-prior { display:block; margin:0 0 .65rem auto; background:var(--wash); color:var(--deep); border-color:#a1ccbf; font-size:.86rem; text-align:left; font-variant-numeric:tabular-nums }
 .me-desk .me-prior:enabled:hover { background:#dcf5eb; border-color:var(--sea) }
 .me-desk .me-prior[hidden] { display:none }
@@ -859,6 +862,7 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .account-entry .actions { margin: 1.2rem 0; gap: .6rem 1.25rem }
 .account-entry a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .92rem; font-weight: 600 }
 .account-entry .fine { padding-top: 1rem; border-top: 1px solid var(--line) }
+.account-entry .shared-note { margin: -.4rem 0 1rem; font-size: .92rem; font-weight: 600; color: var(--ink) }
 .layout.welcome #status:has(.visit-progress) + #screen { display: none }
 .visit-progress { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .3rem .9rem }
 .visit-progress > span { grid-column: 2; font-weight: 400; font-size: .93rem }

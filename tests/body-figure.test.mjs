@@ -275,3 +275,22 @@ test('R9-04: the note under the figure is the caller\'s, the patient\'s own by d
   assert.ok(hints(doctor).includes('An illustration of the patient’s answers, not a diagnosis.'));
   assert.ok(!hints(doctor).includes(HINT));
 });
+
+// T-18 point 4: in the questionnaire the map is this check's ("Left knee, no answer yet" while the last check had 1/10
+// read like lost history): it is named "This check", with a way back to the dated values on Digital Me. The doctor
+// view keeps its own name and has no such button.
+test('T-18: the questionnaire map is labelled This check, with a button back to the dated values', () => {
+  let back = 0;
+  const p = bodyPanel(doc, { questions, map, onPains() {}, title: 'This check', onDated: () => back++ });
+  p.update({}, '', true);
+  assert.equal(p.root.all().find(e => e.getAttribute('class') === 'body-title').textContent, 'This check');
+  const line = p.root.all().find(e => (e.getAttribute('class') || '').includes('body-dated'));
+  assert.match(line.textContent, /^This map shows this check only\. See your dated values on Digital Me$/);
+  const button = line.children.find(c => c instanceof El && c.tagName === 'button');
+  assert.equal(button.getAttribute('type'), 'button');
+  button.emit('click');
+  assert.equal(back, 1);
+  const doctor = bodyPanel(doc, { questions, map });
+  assert.equal(doctor.root.all().find(e => e.getAttribute('class') === 'body-title').textContent, 'Digital Me body map');
+  assert.ok(!doctor.root.all().some(e => (e.getAttribute('class') || '').includes('body-dated')));
+});

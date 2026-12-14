@@ -98,7 +98,9 @@ export function mountBody(doc, questions, opts = {}) {
       quick = quickSet(questions, map, 8);
       panel = bodyPanel(doc, { questions, map, onPains: list => { const was = pains; pains = list; opts.onChange?.(was, list); adapt(was); },
         unified: !!doc.defaultView?.SVGSVGElement && opts.unified !== false, previousRating: opts.previousRating,
-        previous: opts.previous, onQuestion: opts.onQuestion, onChoose: () => setLine('') });
+        previous: opts.previous, onQuestion: opts.onQuestion, onChoose: () => setLine(''),
+        // T-18 point 4: the questionnaire's map is this check's; the dated values are on Digital Me.
+        title: 'This check', onDated: opts.onDated });
       panel.root.querySelector('#pain-area')?.addEventListener('change', () => setLine(''));
       line = doc.createElement('p');
       line.className = 'note adapt-line';

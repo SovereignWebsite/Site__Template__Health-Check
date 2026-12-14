@@ -33,7 +33,8 @@ const h = (tag, attrs = {}, ...children) => {
 };
 
 // As the visit does (B14): each rating is saved as an entry at once, and the last one can be undone (a new entry).
-function desk(saved = []) {
+// latest: as the visit's folded().pains, the latest value of each area and symptom (a cleared one is gone).
+function desk(saved = [], { withLatest = true } = {}) {
   let pains = [], last = null;
   const log = [];
   const put = (area, kind, level, before) => log.push({ at: new Date(Date.now() + log.length).toISOString(), area, kind, level, before });
@@ -49,7 +50,14 @@ function desk(saved = []) {
     body.undoing = true; pains = last.was; body.undoing = false; put(last.e.area, last.e.kind, null); last = null;
   } };
   const state = { area: 'right_knee', kind: 'pain', view: 'Front', samples: true };
-  const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Add information'), entries, undo });
+  const latest = () => {
+    const last = new Map();
+    for (const v of saved) for (const p of v.pains || []) last.set(p.area + '|' + p.kind, { ...p, at: v.at });
+    for (const e of log) last.set(e.area + '|' + e.kind, { area: e.area, kind: e.kind, level: e.level, at: e.at });
+    return [...last.values()].filter(p => p.level != null);
+  };
+  const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Add information'), entries, undo,
+    ...(withLatest ? { latest } : {}) });
   const button = name => root.all().find(e => e.tagName === 'button' &&
     (e.getAttribute('aria-label') === name || e.textContent === name));
   const story = () => root.all().find(e => e.getAttribute('class') === 'me-story');
@@ -64,7 +72,8 @@ test('B14: a rating is saved as an entry at once, with no Record button; Undo pu
   assert.equal(undo.hidden, true, 'nothing to undo yet');
   button('7 out of 10').click();
   assert.equal(log.length, 1);
-  assert.match(root.textContent, /Saved entry/);
+  assert.match(root.textContent, /Latest7 \/ 10saved in this tab/, 'T-18: the current rating is the Latest, saved in this tab');
+  assert.doesNotMatch(root.textContent, /Saved entry/);
   const last = story().children.at(-1);
   assert.match(last.getAttribute('aria-label'), /^Entry .* 7 of 10$/);
   assert.ok(pressed(last));
@@ -74,7 +83,7 @@ test('B14: a rating is saved as an entry at once, with no Record button; Undo pu
   undo.click();
   assert.equal(log.length, 2, 'undo is a new entry, nothing deleted');
   assert.equal(log[1].level, null);
-  assert.match(root.textContent, /Right knee · Pain · Unrated/);
+  assert.match(root.textContent, /Right knee · Pain · No rating yet/, 'undone to no rating: nothing saved now, never 0');
   assert.equal(undo.hidden, true);
   assert.notEqual(doc.active, undo, 'focus moves to the reading now selected');
 });
@@ -180,7 +189,8 @@ test('The saved shortcut keeps zero, skips gaps, ignores other kinds and keeps t
   assert.match(root.textContent,/Right knee · Pain · 0\/10/);
   assert.equal(button('Return to now'),doc.active);
   button('Return to now').click();
-  assert.match(root.textContent,/Right knee · Pain · 3\/10/);
+  assert.match(root.textContent,/Right knee · 3\/10 · \d{1,2} \w{3}/,'T-18: the latest saved value leads, with its date');
+  assert.match(shortcut.textContent,/^Previous check · 0\/10 · 17 Nov 2026/,'the earlier value is named as the previous one');
   button('Stiffness').click();
   assert.match(shortcut.textContent,/Last saved · 7\/10/);
   button('Weakness').click();
@@ -254,4 +264,47 @@ test('B17: one mark per area, no extra symptom marks above the rings (Dinis, 14 
   assert.ok(right[0].g.all().some(e=>e.tagName==='circle'&&e.getAttribute('opacity')==='0.34'));
   const left=marks(root).find(m=>m.id==='left_knee');
   assert.ok(!left.g.all().some(e=>e.getAttribute('opacity')==='0.34'));
+});
+
+// T-18 point 3 (ChatGPT review of the first visit, 14 Dec 2026): "Unrated" read like missing history. A saved value
+// leads, with its date and a smaller "Add a rating"; only an area with nothing saved says "No rating yet"; never 0.
+test('T-18: the editor leads with the latest saved value and its date; only an empty area says No rating yet', () => {
+  const visit = (day, pains) => ({ at: '2026-12-' + day + 'T12:00:00Z', source: 'Visit', pains });
+  const { root, button } = desk([visit(10, [{ area: 'right_knee', kind: 'pain', level: 5 }]),
+    visit(12, [{ area: 'right_knee', kind: 'pain', level: 3 }, { area: 'left_knee', kind: 'pain', level: 1 }])]);
+  const summary = root.all().find(e => e.getAttribute('class') === 'me-current');
+  assert.equal(summary.textContent, 'Right knee · 3/10 · 12 DecAdd a rating');
+  assert.equal(summary.children.at(-1).getAttribute('class'), 'me-add', 'the prompt is a smaller line of its own');
+  assert.doesNotMatch(root.textContent, /Unrated/);
+  const score = root.all().find(e => e.tagName === 'strong' && e.children.length === 1 && /^(–|\d+)$/.test(e.textContent));
+  assert.equal(score.textContent, '–', 'no draft rating: shown as missing, not 0');
+  button('Stiffness').click();
+  assert.equal(summary.textContent, 'Right knee · Stiffness · No rating yet');
+  marks(root).find(m => m.id === 'left_knee').g.click();
+  assert.equal(summary.textContent, 'Right knee · Stiffness · No rating yet'.replace('Right', 'Left'));
+  button('Pain').click();
+  assert.equal(summary.textContent, 'Left knee · 1/10 · 12 DecAdd a rating', 'the other knee keeps its own value');
+});
+
+// T-18 point 4: 7 then 3 reads "Previous entry · 7/10" beside "Latest · 3/10", saved where the visit keeps it.
+test('T-18: two entries read Previous entry and Latest, saved in this tab (rehearsal) or in your Drive (live)', () => {
+  for (const live of [false, true]) {
+    const pains = [], log = [];
+    const body = { map, pains, setPains(p) {
+      for (const e of p) log.push({ at: new Date(Date.UTC(2026, 11, 14, 9, log.length)).toISOString(), source: 'Entry', pains: [e] });
+      body.pains = p;
+    } };
+    const root = meDesk(doc, h, { body, state: { area: 'right_knee', kind: 'pain', view: 'Front' }, saved: [], live, load: null,
+      next: null, entries: () => log, latest: () => log.length ? [{ ...log.at(-1).pains[0], at: log.at(-1).at }] : [] });
+    const button = name => root.all().find(e => e.tagName === 'button' && (e.getAttribute('aria-label') === name || e.textContent === name));
+    button('7 out of 10').click();
+    button('3 out of 10').click();
+    const shortcut = root.all().find(e => e.getAttribute('class') === 'me-prior');
+    assert.match(shortcut.textContent, /^Previous entry · 7\/10 · 14 Dec 2026/);
+    const where = root.all().find(e => e.getAttribute('class') === 'me-where');
+    assert.equal(where.hidden, false);
+    assert.equal(where.textContent, live ? 'saved in your Drive' : 'saved in this tab');
+    assert.match(root.textContent, live ? /Latest3 \/ 10saved in your Drive/ : /Latest3 \/ 10saved in this tab/);
+    assert.doesNotMatch(root.textContent, /Saved entry|Last saved/);
+  }
 });

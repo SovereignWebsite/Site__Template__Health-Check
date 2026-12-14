@@ -157,3 +157,12 @@ test('Dashboard: the timeline\'s entry points show in the chart of the answer th
   assert.equal(panel.all().filter(n => n.attributes.get('class') === 'point-kind').length, 1);
   assert.equal(panel.all().filter(n => n.tag === 'circle' && n.attributes.get('fill') !== '#fff').length, 1);
 });
+
+// T-18 point 5: the chart draws the latest eight points; with nine checks it said "8 checks". It names the window.
+test('T-18: the chart count names its window, Latest 8 of 9 checks, and says 8 checks only when all are shown', () => {
+  const nine = [...samples, { savedAt: new Date(Date.UTC(2026, 11, 14)).toISOString(), answers: { sleep_hours: 7, exercise_days: 3, energy: 3 } }];
+  const title = panel => panel.all().find(n => n.attributes.get('class') === 'chart-title');
+  assert.equal(title(dashboard(doc, h, nine)).children[1].textContent, 'Latest 8 of 9 checks');
+  assert.equal(title(dashboard(doc, h, samples)).children[1].textContent, '8 checks');
+  assert.equal(title(dashboard(doc, h, samples.slice(-3))).children[1].textContent, '3 checks');
+});

@@ -138,7 +138,8 @@ test('B15: the home page main button is Sign in with Google, to the same google/
   assert.match(links[0].attrs,/href="google\/"/);
   assert.match(html,/<a class="google-login" href="google\/">Sign in with Google<\/a>/,'the family bar goes to the same page');
   assert.deepEqual(links.slice(1).map(l=>l.text),['Try Digital Me','Choose an example'],'sample data is a secondary link');
-  assert.match(html,/id="home-next">Google asks you to choose your account, then your Digital Me opens/);
+  assert.match(html,/id="home-next">Next, see how this template uses your Drive, then choose your Google account\.<\/p>/,'T-18: the button goes to the Google entry page first');
+  assert.match(/<div class="invitation">([\s\S]*?)<\/div>\s*<section/.exec(html)[1],/class="fine">Use fictional answers\./,'the fictional-data warning stays beside the main action');
   // Signed in, the same button and line follow the bar.
   const hero={},stage={},next={};
   const doc={baseURI:'https://site.test/?home',location:{href:'https://site.test/?home',search:'?home'},
@@ -149,4 +150,5 @@ test('B15: the home page main button is Sign in with Google, to the same google/
   assert.match(next.textContent,/^Your Digital Me opens/);
   mountFamilyBar(doc,{local:storage([])});
   assert.equal(hero.textContent,'Sign in with Google');assert.equal(hero.href,'https://site.test/google/');
+  assert.equal(next.textContent,'Next, see how this template uses your Drive, then choose your Google account.');
 });

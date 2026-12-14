@@ -65,9 +65,17 @@ export function dashboard(doc, h, rows, example = false, options = {}) {
   }
   choices.append(...controls);
   const count = h('span', {});
+  // The chart draws the latest 8 points of a measure. When it leaves some out, the count says so (T-18 point 5:
+  // "Latest 8 of 9 checks"); checks and entries are counted separately.
   const counted = () => {
+    const id = metrics[shown][0];
     const entries = items.filter(isEntry).length, checks = items.length - entries;
-    count.textContent = checks + (checks === 1 ? ' check' : ' checks') + (entries ? ', ' + entries + (entries === 1 ? ' entry' : ' entries') : '');
+    const allEntries = all.filter(r => isEntry(r) && num(r.answers?.[id]) !== null).length, allChecks = all.filter(r => !isEntry(r)).length;
+    const cut = checks < allChecks || entries < allEntries;
+    const checkWords = checks < allChecks ? checks + ' of ' + allChecks + (allChecks === 1 ? ' check' : ' checks') : checks + (checks === 1 ? ' check' : ' checks');
+    const entryWords = entries < allEntries ? entries + ' of ' + allEntries + (allEntries === 1 ? ' entry' : ' entries') :
+      entries + (entries === 1 ? ' entry' : ' entries');
+    count.textContent = (cut ? 'Latest ' : '') + checkWords + (entries || entries < allEntries ? ', ' + entryWords : '');
   };
   panel.append(h('div', { class:'chart-title' }, h('strong', {}, example ? 'Example results' : options.title || 'Recent results'),
     count), choices, plot);

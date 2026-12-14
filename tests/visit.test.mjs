@@ -150,7 +150,7 @@ test('Visit: manually complete all sections, including zero and No', async t => 
     await ui.click(i < groups.length - 1 ? 'Continue' : 'Review answers');
   }
   assert.ok(ui.button('Save encrypted check'));
-  assert.match(ui.screen.textContent, /Nothing to answer/);
+  assert.match(ui.screen.textContent, /All answers current\. Save a check to share these updates\./, 'T-18: nothing asked, but no check holds these answers yet');
   assert.match(ui.screen.textContent, /Your answers · 18/);
   assert.match(ui.screen.textContent, /0 hours/);
   const yesNo = questions.find(q => q.type === 'boolean').text;
@@ -596,7 +596,7 @@ test('Stay signed in: a new account with no checks lands on the start page; a ke
   const reload = await visit(t, true);
   assert.equal(prompts.length, 1);
   assert.match(reload.session.textContent, /Signed in/);
-  assert.match(reload.screen.textContent, /No checks yet/);
+  assert.match(reload.screen.textContent, /No entries yet/);
   const key = 'g17.device.v1.' + driveClientId;
   device.items.set(key, 's1.' + 'A'.repeat(87) + '.' + 'A'.repeat(16) + '.' + 'A'.repeat(22));
   const broken = await visit(t, true);
@@ -808,7 +808,7 @@ test('Dashboard: sign-in opens the person\'s data at once, with no second consen
   const ui = await visit(t, true);
   await ui.click('Sign in with Google');
   assert.deepEqual(prompts, [ONE_CONSENT], 'Drive opens on the one consent, with no second request');
-  assert.match(ui.screen.textContent, /No checks yet/);
+  assert.match(ui.screen.textContent, /No entries yet/);
   assert.match(ui.screen.textContent, /Save your first check/);
   assert.doesNotMatch(ui.screen.textContent, /Open your history to see your stats|Your results/);
   await ui.click('Fill with sample answers');
@@ -909,7 +909,7 @@ test('B14: each answer changed in a check is saved as an entry, and a saved chec
 
 test('Dashboard: the rehearsal draws its stats from the checks in this tab', async t => {
   const ui = await visit(t);
-  assert.match(ui.screen.textContent, /No checks yet/);
+  assert.match(ui.screen.textContent, /No entries yet/);
   assert.doesNotMatch(ui.screen.textContent, /Your results/);
   await ui.click('Fill with sample answers');
   await ui.click('Save encrypted check');
@@ -990,17 +990,17 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   assert.equal(find('data-part','left_knee').length,1);
   assert.equal(find('data-part','knees').length,0);
   find('data-part','right_elbow')[0].emit('click');
-  assert.match(screen.textContent,/Right elbow · Pain · Unrated/);
+  assert.match(screen.textContent,/Right elbow · Pain · No rating yet/);
   find('data-part','left_knee')[0].emit('click');
-  assert.match(screen.textContent,/Left knee · Pain · Unrated/);
+  assert.match(screen.textContent,/Left knee · Pain · No rating yet/);
   find('data-part','right_knee')[0].emit('click');
-  assert.match(screen.textContent,/Right knee · Pain · Unrated/);
+  assert.match(screen.textContent,/Right knee · Pain · No rating yet/);
   rate(7);
   assert.match(screen.textContent,/2 points higher than 5\/10/);
   rate(2);
   // B14: the 7 was saved as an entry the moment it was chosen, so the 2 is compared with it.
   assert.match(screen.textContent,/5 points lower than 7\/10/);
-  assert.match(screen.textContent,/Saved entry/);
+  assert.match(screen.textContent,/Latest2 \/ 10saved in this tab/);
   assert.doesNotMatch(screen.textContent,/Record in this tab/);
   const older=controls().find(e=>e.attributes.get('aria-label')?.startsWith('Sample '));
   older.emit('click');
@@ -1011,11 +1011,11 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   rate(0);
   assert.match(screen.textContent,/2 points lower than 2\/10/);
   await tap('Stiffness');
-  assert.match(screen.textContent,/Right knee · Stiffness · Unrated/);
+  assert.match(screen.textContent,/Right knee · Stiffness · No rating yet/);
   await tap('Pain');
-  assert.match(screen.textContent,/Right knee · Pain · 0\/10/);
+  assert.match(screen.textContent,/Right knee · 0\/10 · \d{1,2} \w{3}/, 'a saved 0 is a value, shown as 0');
   await tap('Clear rating');
-  assert.match(screen.textContent,/Right knee · Pain · Unrated/);
+  assert.match(screen.textContent,/Right knee · Pain · No rating yet/, 'cleared: no rating now, never 0');
   rate(7);
   await tap('Add information');
   assert.match(panel.textContent,/Right knee: Pain 7 of 10/);
@@ -1025,7 +1025,7 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   await tap('Fill with sample answers');
   await tap('Save encrypted check');
   await tap('Open body timeline');
-  assert.match(screen.textContent,/Right knee · Pain · Unrated/);
+  assert.match(screen.textContent,/Right knee · 7\/10 · \d{1,2} \w{3}Add a rating/, 'T-18: the saved check leads, with a smaller Add a rating');
   assert.ok(controls().some(el=>/^Visit .*7 of 10$/.test(el.attributes.get('aria-label'))));
   assert.ok(controls().some(el=>/^Entry .*2 of 10$/.test(el.attributes.get('aria-label'))));
   rate(3);
@@ -1441,7 +1441,7 @@ test('Review after a verified save keeps a new body rating separate from the old
   await ui.tap('Save encrypted check');
   await ui.rate(4);
   await ui.tap('02Review');
-  assert.match(ui.screen.textContent,/Nothing to answer/);
+  assert.match(ui.screen.textContent,/All answers current\. Save a check to share these updates\./);
   assert.match(ui.screen.textContent,/Right knee · Pain · 4\/10/);
   // The answers are the saved check's; the new rating is what a new check would add.
   assert.match(ui.screen.textContent,/with your new body ratings/);
@@ -2242,4 +2242,65 @@ test('timeline marks (B20): the rehearsal marks its pages, and a visit with no r
   await broken.click('Add information');
   await broken.click('Review');
   assert.match(broken.screen.textContent, /To answer/);
+});
+
+// ---- T-18 (ChatGPT review of the first visit, 14 Dec 2026, docs/design/2026-12-14-t18-first-visit-google.md) ----
+
+test('T-18 point 2: the Google entry puts the shared-computer line next to the action, with the full explanation below', async t => {
+  mockGoogle(t);
+  const ui = await visit(t, true);
+  const text = ui.screen.textContent;
+  const line = 'Shared computer? Use sample data, or end your session and sign out of Google when you finish.';
+  assert.ok(text.includes(line));
+  assert.ok(text.indexOf('Use sample data') < text.indexOf(line), 'after the actions');
+  assert.ok(text.indexOf(line) < text.indexOf('On a shared or public computer'), 'before the full explanation, which stays');
+});
+
+test('T-18 point 3: an empty account says No entries yet with one Add information; the first entry ends that', async t => {
+  const plain = await visit(t);
+  assert.match(plain.screen.textContent, /No entries yet/);
+  assert.equal(plain.screen.controls().filter(e => e.tagName === 'BUTTON' && e.textContent === 'Add information').length, 1);
+  const ui = await deskVisit(t);
+  const adds = () => ui.screen.controls().filter(e => e.tagName === 'BUTTON' && e.textContent === 'Add information').length;
+  assert.match(ui.screen.textContent, /Right knee · Pain · No rating yet/);
+  assert.match(ui.screen.textContent, /Your statsNo entries yet/);
+  assert.equal(adds(), 1, 'one Add information, beside No entries yet');
+  await ui.rate(6);
+  assert.doesNotMatch(ui.screen.textContent, /No entries yet/, 'an entry now exists');
+  assert.match(ui.screen.textContent, /Your statsNo checks yet/);
+  await ui.tap('01Digital Me');
+  assert.equal(adds(), 2, 'with an entry, Digital Me offers Add information again');
+});
+
+test('T-18 point 4: the questionnaire map is This check, with a way back to the dated values on Digital Me', async t => {
+  const ui = await deskVisit(t);
+  await ui.tap('Add information');
+  assert.match(ui.panel.textContent, /^This check/);
+  const back = ui.panel.controls().find(e => e.tagName === 'BUTTON' && e.textContent === 'See your dated values on Digital Me');
+  assert.ok(back);
+  await back.emit('click');
+  assert.match(ui.screen.textContent, /Digital MeTap a body area/);
+});
+
+test('T-18 point 6: Sharing says when later entries are not in the check, and counts what goes with the selection', async t => {
+  const ui = await deskVisit(t);
+  await ui.rate(6);
+  await ui.tap('Fill with sample answers');
+  await ui.tap('Save encrypted check');
+  await ui.tap('04Sharing');
+  assert.doesNotMatch(ui.screen.textContent, /Save a new check to include later entries/, 'nothing newer than the check');
+  const goes = () => ui.screen.textContent.match(/Goes with this selection: [^.]*\.|No answer ticked yet\./)?.[0];
+  assert.equal(goes(), 'No answer ticked yet.');
+  const ticks = () => ui.screen.controls().filter(e => e.type === 'checkbox');
+  const first = ticks()[1];
+  first.checked = true;
+  first.emit('change');
+  assert.equal(goes(), 'Goes with this selection: 1 answer · 1 rating · 0 earlier checks.');
+  await ui.rate(4);
+  await ui.tap('04Sharing');
+  assert.match(ui.screen.textContent, /Your newest check is from \d{1,2} \w{3}\. Save a new check to include later entries\. Go to Review/);
+  await ui.tap('Choose check 1');
+  assert.match(ui.screen.textContent, /This check is from \d{1,2} \w{3}\. Save a new check to include later entries\. Go to Review/);
+  await ui.tap('Go to Review');
+  assert.match(ui.screen.textContent, /All answers current\. Save a check to share these updates\./);
 });
