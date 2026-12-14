@@ -3,7 +3,7 @@
 // the page shows the mapping, the first rows, what will be imported and what is skipped, and Import records the values
 // as entries in the change log (entry-log.mjs recordMany, saved MAX_APPEND rows an append). Also each measure's chart,
 // from the timeline (one point per observed day).
-import { planImport, MEASURES, measureById, formatMeasure, IMPORT_UNITS } from './api.mjs';
+import { planImport, MEASURES, measureById, formatMeasure, IMPORT_UNITS, MAX_RECORD } from './api.mjs';
 import { saveStatus } from './entry-view.mjs';
 export { measureText } from './entry-view.mjs';
 
@@ -12,6 +12,60 @@ const shortDay = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeri
 const UNIT_NAMES = { kg: 'kg', lb: 'lb, converted to kg', bpm: 'bpm', hours: 'hours', min: 'minutes, converted to hours', steps: 'steps a day' };
 const FORMAT_NAMES = [['dmy', 'Day/month/year (03/01/2026)'], ['mdy', 'Month/day/year (01/03/2026)'], ['iso', 'Year-month-day (2026-01-03)']];
 
+
+// prepare() throws this when an import must wait (review HC61-3: the change log not read yet); its message is shown
+// as it is, with a Retry.
+export class ImportRefused extends Error {
+  constructor(message) { super(message); this.name = 'ImportRefused'; }
+}
+
+const values = n => (n === 1 ? '1 value' : n + ' values');
+
+// Record entries in the log in chunks of at most MAX_RECORD (review HC61-2: a file's rows can give up to four values
+// each, more than one recordMany() takes). Each chunk is all or none (recordMany), and is saved before the next is
+// recorded, so a failure stops the import with a clear count. onProgress({ recorded, saved, total }) after each chunk.
+// -> { total, made, saved, unsaved, notRecorded, error, saveError, attached }
+//    made: the entries recorded (in this page); saved: of them, how many the sheet has; unsaved: recorded, still
+//    queued (Retry saves them); notRecorded: never recorded (a chunk refused, or the import stopped after a failed
+//    save); error: why a chunk was refused; saveError: the log's error when a save failed.
+export async function importEntries(log, entries, { size = MAX_RECORD, onProgress = () => {} } = {}) {
+  const total = entries.length, made = [];
+  let error = null, saveError = null;
+  const unsavedNow = () => (log.attached ? Math.min(made.length, log.pending) : made.length);
+  for (let i = 0; i < total && !saveError; i += size) {
+    try { made.push(...log.recordMany(entries.slice(i, i + size))); }
+    catch (err) { error = err; break; }
+    if (log.attached) {
+      // Save now, every append in turn, rather than wait for the pause.
+      let guard = 0;
+      while (log.pending && log.status.state !== 'error' && guard++ < 100) { await log.flush(); await log.settle(); }
+      if (log.status.state === 'error') saveError = log.status.error || { message: 'The values could not be saved.' };
+    }
+    onProgress({ recorded: made.length, saved: log.attached ? made.length - unsavedNow() : 0, total });
+  }
+  const unsaved = unsavedNow();
+  return { total, made, saved: made.length - unsaved, unsaved, notRecorded: total - made.length, error, saveError, attached: log.attached };
+}
+
+// What happened, in plain words (review HC61-5). live: Google mode; else the rehearsal (this tab's memory).
+export function importSummary(r, { live = false } = {}) {
+  const where = live ? 'in your Drive, encrypted' : 'in this tab';
+  if (!r.made.length) return 'Nothing was imported: ' + (r.error?.message || 'a value was refused.');
+  const parts = [];
+  if (!r.attached) {
+    parts.push((r.notRecorded ? 'Recorded ' + r.made.length + ' of ' + r.total + ' values' : 'Recorded ' + values(r.made.length)) +
+      ' in this page only: they are not saved yet, because ' + (live ? 'Google Drive is not connected. They are saved when you connect it again with the same account; closing this tab before then loses them.' : 'nothing is attached to save them.'));
+  } else if (!r.unsaved && !r.notRecorded) {
+    return 'Imported ' + values(r.made.length) + (live ? '. They are saved, encrypted, in your Drive.' : '. In this rehearsal they are kept in this tab only.');
+  } else {
+    parts.push(r.saved ? values(r.saved) + (r.saved === 1 ? ' is' : ' are') + ' saved ' + where + '.' : 'No value is saved ' + where + ' yet.');
+    if (r.unsaved) parts.push(values(r.unsaved) + (r.unsaved === 1 ? ' is' : ' are') + ' recorded in this page but not saved' +
+      (r.saveError?.message ? ' (' + r.saveError.message.replace(/\.$/, '') + ')' : '') + ': use Retry to save ' + (r.unsaved === 1 ? 'it.' : 'them.'));
+  }
+  if (r.notRecorded) parts.push(values(r.notRecorded) + (r.notRecorded === 1 ? ' was' : ' were') + ' not imported' +
+    (r.error?.message ? ' (' + r.error.message.replace(/\.$/, '') + ')' : '') + '. To add ' + (r.notRecorded === 1 ? 'it' : 'them') + ', choose the file again: values already in your data are left out.');
+  return parts.join(' ');
+}
 
 // The file's text, read in this browser.
 export function readFileText(file) {
@@ -29,20 +83,34 @@ export function readFileText(file) {
 // onImported(entries): after the values are recorded and saved; signedIn(): for the status words.
 export function importPanel(doc, h, { log, live = false, prepare = async () => {}, readFile = readFileText, sample = null,
   onImported = () => {}, signedIn } = {}) {
-  let text = null, name = '', mapping = {}, dateFormat = null, plan = null;
+  let text = null, name = '', mapping = {}, dateFormat = null, plan = null, busy = false;
   const body = h('div', { class: 'import-body' });
   const live1 = h('p', { class: 'hint import-message', 'aria-live': 'polite' });
   const file = h('input', { type: 'file', id: 'import-file', accept: '.csv,text/csv,text/plain', onchange: () => choose(file.files?.[0]) });
+  // The log made ready first (prepare). If it is not (review HC61-3), nothing is read or imported: the reason, and a
+  // Retry that tries the same again. -> true when ready.
+  async function ready(again) {
+    try { await prepare(); return true; }
+    catch (err) {
+      plan = null;
+      live1.textContent = err instanceof ImportRefused ? err.message :
+        'Your saved data could not be read, so nothing can be imported yet. Nothing has been imported. Use Retry to try again.';
+      body.replaceChildren(h('div', { class: 'actions' }, h('button', { type: 'button', class: 'secondary', onclick: again }, 'Retry')));
+      return false;
+    }
+  }
   async function choose(f) {
     if (!f) return;
     if (f.size > 2 * 1024 * 1024) { live1.textContent = 'That file is larger than 2 MB. Choose a smaller file, or split it.'; return; }
     live1.textContent = 'Reading ' + f.name + ' in this browser…';
-    try {
-      await prepare();
-      load(await readFile(f), f.name);
-    } catch {
-      live1.textContent = 'The file could not be read. Choose a CSV file (comma, semicolon or tab separated).';
-    }
+    if (!(await ready(() => choose(f)))) return;
+    try { load(await readFile(f), f.name); }
+    catch { live1.textContent = 'The file could not be read. Choose a CSV file (comma, semicolon or tab separated).'; }
+  }
+  async function useSample() {
+    if (!(await ready(useSample))) return;
+    try { load(await sample.text(), 'the fictional sample file'); }
+    catch { live1.textContent = 'The sample file could not be read.'; }
   }
   function load(t, n) {
     text = t; name = n; mapping = {}; dateFormat = null;
@@ -107,23 +175,20 @@ export function importPanel(doc, h, { log, live = false, prepare = async () => {
   }
   async function run() {
     const entries = plan?.entries || [];
-    if (!entries.length) return;
-    let made;
-    try { made = log.recordMany(entries); }
-    catch (err) { live1.textContent = 'Nothing was imported: ' + (err?.message || 'a value was refused.'); return; }
+    if (!entries.length || busy) return;
+    busy = true;
+    live1.textContent = 'Importing ' + values(entries.length) + '…';
     body.replaceChildren(saveStatus(doc, h, log, { live, signedIn }));
-    live1.textContent = 'Importing ' + made.length + (made.length === 1 ? ' value' : ' values') + '…';
-    // Save now, every batch in turn, rather than wait for the pause.
-    if (log.attached) {
-      let guard = 0;
-      while (log.pending && log.status.state !== 'error' && guard++ < 50) { await log.flush(); await log.settle(); }
-    }
-    const failed = log.status.state === 'error';
+    let result;
+    try {
+      result = await importEntries(log, entries, { onProgress: ({ saved, recorded, total }) => {
+        live1.textContent = 'Importing: ' + (log.attached ? saved + ' of ' + total + ' values saved' : recorded + ' of ' + total + ' values recorded') + '…';
+      } });
+    } finally { busy = false; }
     text = null; plan = null;
     file.value = '';
-    live1.textContent = failed ? 'Imported ' + made.length + ' values into this page, but they are not saved yet. Use Retry.' :
-      'Imported ' + made.length + (made.length === 1 ? ' value' : ' values') + (live ? '. They are saved, encrypted, in your Drive.' : '. In this rehearsal they are kept in this tab only.');
-    onImported(made);
+    live1.textContent = importSummary(result, { live });
+    if (result.made.length) onImported(result.made);
   }
   return h('section', { class: 'import', 'aria-labelledby': 'import-title' },
     h('h3', { id: 'import-title' }, 'Import measurements'),
@@ -133,10 +198,7 @@ export function importPanel(doc, h, { log, live = false, prepare = async () => {
         'This is the rehearsal: imported values stay in this tab\'s memory only, and are gone when you close it.')),
     h('label', { class: 'field', for: 'import-file' }, 'Choose a CSV file', file),
     sample && h('p', { class: 'import-sample' },
-      !live && h('button', { type: 'button', class: 'secondary', onclick: async () => {
-        try { await prepare(); load(await sample.text(), 'the fictional sample file'); }
-        catch { live1.textContent = 'The sample file could not be read.'; }
-      } }, 'Use the fictional sample file'), ' ',
+      !live && h('button', { type: 'button', class: 'secondary', onclick: useSample }, 'Use the fictional sample file'), ' ',
       h('a', { href: sample.url, download: 'sample-measurements.csv' }, 'Download the fictional sample file')),
     live1, body);
 }

@@ -23,7 +23,7 @@ import { mountBody } from './visit-body.mjs';
 import { kindsFor } from './api.mjs';
 import { createEntryLog, memorySheet, latest, fromCheck, timeline, ENTRY_SHEET, ENTRY_QUESTIONS } from './api.mjs';
 import { saveStatus, changeLog } from './entry-view.mjs';
-import { importPanel, measureCharts } from './import-view.mjs';
+import { importPanel, measureCharts, ImportRefused } from './import-view.mjs';
 import { loadingCard } from './visit-loading.mjs';
 // The Google tier, after every static import has run: visit-page.mjs imports this module only once G17 has passed its
 // check (api.mjs never imports G17 statically).
@@ -110,7 +110,8 @@ export function mountVisit(doc, questions, live = false) {
     }
     unloadLogs.set(win, { log: entryLog, live });
   }
-  let entryOwner = null, entriesFailed = false;
+  // entriesLoaded: the log attached now has been read (load() resolved), so an import can leave out what is there.
+  let entryOwner = null, entriesFailed = false, entriesLoaded = false;
   // The Drive sheet, through one gate: an append waits while a button's Google operation runs (the drive store does one
   // at a time), and run() waits for an append in flight.
   function attachEntries() {
@@ -124,6 +125,7 @@ export function mountVisit(doc, questions, live = false) {
       return fn(...args);
     };
     // reopen and former: the log follows a spreadsheet set up again in another tab or on another device (review HC56-2).
+    entriesLoaded = false;
     entryLog.attach({ list: () => sheet.list(), append: gate(items => sheet.append(items)),
       reopen: gate(() => sheet.reopen()), former: gate(() => sheet.former()) });
   }
@@ -553,8 +555,15 @@ export function mountVisit(doc, questions, live = false) {
   function importer() {
     return importPanel(doc, h, {
       log: entryLog, live, signedIn: () => Boolean(owner && granted),
-      // The change log attached and read first, so values already there are not imported twice.
-      prepare: async () => { if (live && !historyReady) await refresh(); else if (live) attachEntries(); },
+      // The change log attached and read first, so values already there are not imported twice. Until it has been read,
+      // nothing is imported (review HC61-3): the import panel shows the reason and a Retry, which calls this again.
+      prepare: async () => {
+        if (!live) return;
+        if (!historyReady) await refresh();
+        else { attachEntries(); if (!entriesLoaded) await loadEntries(); }
+        if (!entryLog.attached) throw new ImportRefused('Google Drive is not connected, so your change log cannot be read. Sign in, then use Retry.');
+        if (!entriesLoaded) throw new ImportRefused('Your change log could not be read, so values already in it could not be left out and might be imported twice. Nothing has been imported. Use Retry to read it again.');
+      },
       sample: { url: SAMPLE_CSV, text: async () => (await fetch(SAMPLE_CSV)).text() },
       onImported: made => {
         record('Imported ' + made.length + ' measurements from a file read in this tab.');
@@ -1231,8 +1240,10 @@ export function mountVisit(doc, questions, live = false) {
     try {
       await entryLog.load();
       entriesFailed = false;
+      entriesLoaded = true;
     } catch {
       entriesFailed = true;
+      entriesLoaded = false;
     }
   }
   function setRows(all) {

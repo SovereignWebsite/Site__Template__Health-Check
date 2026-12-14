@@ -25,6 +25,9 @@ import { MEASURES, measureById, toStep, measureValueOk } from './measures.mjs';
 
 export const MAX_IMPORT_ROWS = 5000;
 export const MAX_IMPORT_CHARS = 2 * 1024 * 1024;
+// The longest number cell and date cell read (review HC61-6): a longer cell is skipped with its reason, never parsed.
+export const MAX_NUMBER_CHARS = 32;
+export const MAX_DATE_CHARS = 40;
 export const DATE_FORMATS = Object.freeze(['iso', 'dmy', 'mdy']);
 const LB = 0.45359237;
 // The units each measure can be read in, with the factor to its own unit. The first is the measure's own.
@@ -41,6 +44,8 @@ export class ImportError extends Error {
 
 // The file's text as rows of cells: commas, semicolons or tabs (whichever the first line has most of), double quotes
 // around a cell that holds the separator, a quote or a line break ("" is a quote). A byte order mark is dropped.
+// A quote that opens a cell and is never closed is an error (review HC61-6): ImportError names its line, and nothing is
+// read, rather than the rest of the file going into one cell. One pass over the text, no regular expression on a cell.
 export function parseCsv(text) {
   if (typeof text !== 'string') throw new ImportError('The file could not be read as text.');
   if (text.length > MAX_IMPORT_CHARS) throw new ImportError('The file is larger than 2 MB. Choose a smaller file, or split it.');
@@ -49,23 +54,28 @@ export function parseCsv(text) {
   const count = ch => first.split(ch).length - 1;
   const sep = [';', '\t'].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ',');
   const rows = [];
-  let row = [], cell = '', quoted = false, i = 0;
+  // blank: the cell so far is only spaces (a quote there opens a quoted cell). line: the file's line, from 1.
+  let row = [], cell = '', quoted = false, blank = true, i = 0, line = 1, opened = 0;
+  const isSpace = ch => ch === ' ' || ch === '\t' || ch === '\u00a0';
   while (i < src.length) {
     const ch = src[i];
     if (quoted) {
       if (ch === '"' && src[i + 1] === '"') { cell += '"'; i += 2; continue; }
       if (ch === '"') { quoted = false; i++; continue; }
+      if (ch === '\n' || (ch === '\r' && src[i + 1] !== '\n')) line++;
       cell += ch; i++; continue;
     }
-    if (ch === '"' && cell.trim() === '') { quoted = true; cell = ''; i++; continue; }
-    if (ch === sep) { row.push(cell); cell = ''; i++; continue; }
+    if (ch === '"' && blank) { quoted = true; blank = false; opened = line; cell = ''; i++; continue; }
+    if (ch === sep) { row.push(cell); cell = ''; blank = true; i++; continue; }
     if (ch === '\r' || ch === '\n') {
-      row.push(cell); rows.push(row); row = []; cell = '';
+      row.push(cell); rows.push(row); row = []; cell = ''; blank = true; line++;
       i += ch === '\r' && src[i + 1] === '\n' ? 2 : 1;
       continue;
     }
+    if (blank && !isSpace(ch)) blank = false;
     cell += ch; i++;
   }
+  if (quoted) throw new ImportError('Line ' + opened + ': a quote (") opens a cell that is never closed, so the rest of the file cannot be read. Nothing was imported. Close the quote, or remove it, and choose the file again.');
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
   return { sep, rows: rows.map(r => r.map(c => c.trim())).filter(r => r.some(c => c !== '')) };
 }
@@ -88,6 +98,7 @@ export function guessMeasure(header) {
 const ISO = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 const SLASH = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ T,]+(\d{1,2}):(\d{2})(?::\d{2})?)?$/;
 function readDate(cell, format) {
+  if (cell.length > MAX_DATE_CHARS) return null;
   let y, m, d, hh = null, mm = null, zone = null;
   if (format === 'iso') {
     const x = ISO.exec(cell);
@@ -128,14 +139,21 @@ function dateFormats(cells) {
 
 // A number cell: 82.4, 82,4 (when the separator is not a comma), 10,000 or 10 000 (thousands, a measure in whole
 // numbers), an optional unit after it (82.4 kg, 181 lb). -> { n, unit } or null. Anything else is not a number.
+// Review HC61-1: the unit is split off by hand (the letters at the end), then each part is matched on its own, by
+// patterns whose parts never overlap, so no input makes them backtrack (a cell of 200 000 characters takes
+// milliseconds). planImport refuses a cell longer than MAX_NUMBER_CHARS before it gets here (review HC61-6).
+const isLetter = c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 function readNumber(cell, sep, whole) {
-  const x = /^([0-9][0-9 ,.]*)\s*([a-z]*)$/i.exec(cell);
-  if (!x) return null;
-  let t = x[1].trim();
-  if (whole && /^\d{1,3}([, ]\d{3})+$/.test(t)) t = t.replace(/[, ]/g, '');
+  let end = cell.length;
+  while (end > 0 && isLetter(cell[end - 1])) end--;
+  const unit = cell.slice(end).toLowerCase();
+  const t0 = cell.slice(0, end).trimEnd();
+  if (!/^[0-9][0-9 ,.]*$/.test(t0)) return null;
+  let t = t0;
+  if (whole && /^\d{1,3}(?:[, ]\d{3})+$/.test(t)) t = t.replace(/[, ]/g, '');
   else if (sep !== ',' && /^\d+,\d+$/.test(t)) t = t.replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(t)) return null;
-  return { n: Number(t), unit: x[2].toLowerCase() };
+  if (!/^\d+(?:\.\d+)?$/.test(t)) return null;
+  return { n: Number(t), unit };
 }
 const UNIT_WORDS = { kg: 'kg', kgs: 'kg', lb: 'lb', lbs: 'lb', bpm: 'bpm', h: 'hours', hr: 'hours', hrs: 'hours', hours: 'hours', min: 'min', mins: 'min', steps: 'steps' };
 
@@ -199,6 +217,7 @@ export function planImport(text, { mapping = {}, dateFormat = null, existing = [
   const latest = now.getTime() + 36 * 3600 * 1000;
   data.forEach((r, n) => {
     const line = n + 2; // the header is line 1
+    const skippedBefore = out.skipped.length;
     const cell = r[dc] ?? '';
     const read = cell ? readDate(cell, out.dateFormat) : null;
     const when = read && toObserved(read);
@@ -214,7 +233,9 @@ export function planImport(text, { mapping = {}, dateFormat = null, existing = [
       const m = measureById(c.measure, measures);
       const raw = r[c.index] ?? '';
       if (raw === '') { values.push(null); continue; }
-      const num = readNumber(raw, parsed.sep, m.step >= 1);
+      // A long cell that starts like a number is refused as too long; any other long cell is not a number.
+      if (raw.length > MAX_NUMBER_CHARS && raw[0] >= '0' && raw[0] <= '9') { out.skipped.push({ line, column: c.header, reason: '"' + short(raw) + '" is too long to be a number (more than ' + MAX_NUMBER_CHARS + ' characters).' }); values.push(null); continue; }
+      const num = raw.length > MAX_NUMBER_CHARS ? null : readNumber(raw, parsed.sep, m.step >= 1);
       const unitWord = num?.unit ? UNIT_WORDS[num.unit] : null;
       if (!num || (num.unit && !unitWord)) { out.skipped.push({ line, column: c.header, reason: '"' + short(raw) + '" is not a number.' }); values.push(null); continue; }
       const units = IMPORT_UNITS[c.measure];
@@ -234,7 +255,7 @@ export function planImport(text, { mapping = {}, dateFormat = null, existing = [
       out.entries.push(Object.freeze({ kind: 'measure', target: c.measure, value, previous: null, source: 'import', observedAt }));
       values.push({ measure: c.measure, value });
     }
-    if (values.every(v => v === null) && !out.skipped.some(s => s.line === line)) out.skipped.push({ line, column: '', reason: 'No values in this row.' });
+    if (values.every(v => v === null) && out.skipped.length === skippedBefore) out.skipped.push({ line, column: '', reason: 'No values in this row.' });
     if (out.preview.length < 5) out.preview.push({ line, date: observedAt, timed: read.hh !== null, values });
   });
   return Object.freeze(out);

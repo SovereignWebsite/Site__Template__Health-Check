@@ -40,6 +40,8 @@ export const ENTRY_SHEET = 'entries';
 export const ENTRY_KINDS = Object.freeze(['answer', 'pain', 'measure']);
 // The most rows one append sends (the drive store's limit): a longer queue, such as an import, goes in several.
 export const MAX_APPEND = 500;
+// The most entries one recordMany() takes: a longer import goes in several calls (review HC61-2; import-view.mjs).
+export const MAX_RECORD = 5000;
 // undo: an entry that puts back the value before another entry (the log never deletes; Dinis, 14 Dec 2026).
 export const ENTRY_SOURCES = Object.freeze(['digital-me', 'check', 'import', 'edit', 'undo']);
 export const SYMPTOMS = Object.freeze(['pain', 'stiff', 'weak']);
@@ -358,13 +360,30 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     for (const e of [...earlier, ...stored]) if (!have.has(e.id) && !carry.has(e.id)) carry.set(e.id, e);
     return { there, have, carry: [...carry.values()], unreadable };
   }
-  // The same in an append: the carried entries and the batch not there yet, in one append.
+  // The same in appends: the carried entries and the batch not there yet, MAX_APPEND rows an append.
+  // If an append fails part way (review HC61-4), what was sent counts as saved there, and every carried entry not sent
+  // yet is queued (first), so the next flush, or Retry, sends it to the new spreadsheet; the batch's own unsent
+  // entries stay queued as they were. The error is thrown on, as before.
   async function moveTo(target, batch) {
     const { there, have, carry, unreadable } = await follow(target);
     const ids = new Set(carry.map(e => e.id));
     const send = [...carry, ...batch.filter(e => !have.has(e.id) && !ids.has(e.id))];
     unsure = true;
-    for (let i = 0; i < send.length; i += MAX_APPEND) await target.append(send.slice(i, i + MAX_APPEND).map(toItem));
+    let i = 0;
+    try {
+      for (; i < send.length; i += MAX_APPEND) await target.append(send.slice(i, i + MAX_APPEND).map(toItem));
+    } catch (err) {
+      if (target === sink) {
+        const sent = send.slice(0, i), sentIds = new Set(sent.map(e => e.id));
+        const queued = new Set(queue.map(e => e.id));
+        const left = send.slice(i).filter(e => ids.has(e.id) && !queued.has(e.id));
+        stored = [...there.rows, ...sent];
+        skipped = there.bad;
+        queue = [...left, ...queue.filter(e => !sentIds.has(e.id))];
+        emit({ skipped: there.bad.length, moved: status.moved + carry.length, unreadable });
+      }
+      throw err;
+    }
     unsure = false;
     return { rows: [...there.rows, ...carry], bad: there.bad, moved: carry.length, unreadable };
   }
@@ -429,9 +448,10 @@ export function createEntryLog({ sheet = null, questions = [], map = null, now =
     // Several entries at once, such as an import (v0.4): every one is checked first, and if any is refused none is
     // kept (EntryLogError names the first, with its place in the list as error.index). Each is stamped as record()
     // stamps one, with the same savedAt, and queued; they are saved after the pause, MAX_APPEND rows an append.
-    // At most 5000 at a time. -> the entries as stored.
+    // At most MAX_RECORD (5000) at a time: a longer import goes in several calls (import-view.mjs importEntries).
+    // -> the entries as stored.
     recordMany(list) {
-      if (!Array.isArray(list) || list.length > 5000) throw new EntryLogError('invalid_entry', 'Record 0 to 5000 entries at a time.');
+      if (!Array.isArray(list) || list.length > MAX_RECORD) throw new EntryLogError('invalid_entry', 'Record 0 to ' + MAX_RECORD + ' entries at a time.');
       const m = mapNow();
       const checked = list.map((entry, index) => {
         try { return validateEntry(entry, { questions, map: m }); }
