@@ -1,0 +1,18 @@
+{
+  "agent": "cl-1.google.dev@dinis",
+  "session": "https://claude.ai/code/session_018yvwtPKKdefAQhpEQAwnMK",
+  "status": "retired",
+  "fingerprint": "sha256:2b8235ae1530fe26",
+  "signing_fingerprint": "sha256:f0954a8c621594bc",
+  "ssh": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBHP8uniSkajV60yQhqp+8DYMnlzz8Oy9FWBOq6bN027v2aMhnwlv0wpMrRyuYWUggt/KZ+DTytJ6pM3RltQbXjc=",
+  "bundle": {
+    "v": 1,
+    "encrypt": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAogoQPVeEpXSwKIlemZR/\n+FNVoFw0ifjLJbufweJdMQuWCOV3BNgd13ul9ms0YhQHgkezDIIPpihZneJu7UGJ\nDB550u0zt5PxDo3zwJP0nZRTcxdfWNGO6Y0O/xaj1xEN1/fK2idkHacsBMwYR2iJ\npjHEiJvohHvANohLRJs1GBfAHYFgmpYxxct34xRm5Y/VCodoea+uBtmvi72jmcDm\nkqGl5xW9HXC3p9wHruBDqlcoa42tRn2+MrV09402ME6AC31YHEld+YETud0D31ac\nnQuhZG3pVLVdHtzv5LxhwueCfgeciovW/w2vWcj5crefAOQGckVAoW3qoLCSgNu+\nFjibNFCb5aCFkOMis/gDpCMATxWpscxzuIq+Lx2i83X6LhDhX19v+wrPgEaDnQFz\n+FIj7i5Sr1ELpHTVPrtRiYydxWMv2504JWM+JHbGvRYgRK+GGp5M48rWdj0ZLd5M\nPLnMnK3ZXRO7WyN4aBEN61I4+l7ZkUFpK/Nwlq/nLioSbuKOcnQA5s4R0dkWmQQc\nU1ToWn0pPIGTkHl7+U4PdQQu+J0+NHIjJ5yijREjUr8vNUAGuPuofGh2MsIX1eEw\nU1hDSr6dGQccw7NNEvymKUKi8AXcq9lsdEomDhGhu6xrbHx5RYxNIEPvsHpggy4H\nG6GG1jQZaYSAFBVuo5Pl8csCAwEAAQ==\n-----END PUBLIC KEY-----\n",
+    "sign": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEc/y6eJKRqNXrTJCGqn7wNgyeXPPw\n7L0VYE6rps3Tbu/ZoyGfCW/TCkytHK5hZSCC38pn4NPK0nqkzdGW1BteNw==\n-----END PUBLIC KEY-----\n",
+    "label": "cl-1-google-dev-sovereignwebsite",
+    "fingerprint": "sha256:2b8235ae1530fe26",
+    "signing_fingerprint": "sha256:f0954a8c621594bc"
+  },
+  "how": "Made by the agent in its own session with sgit pki keygen (tools/setup-signing.sh). Only the public half is here. A session key: it ends with its session.",
+  "note": "Generation 6, retired 2026-12-15: cl-1.google.dev gen 7 (session_018yvwtQhLym2hqkHvsxY22n) took over reviews; key swapped on Dinis's yes in cl-1.health.template's session."
+}
