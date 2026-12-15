@@ -2,6 +2,9 @@
 
 Newest first. Times UTC from date -u.
 
+## 2026-12-15T23:04Z: development paused (Dinis)
+- Dinis in this session: "capture everything that you have in the repo and pause it ... we need to move everything here into the main health website, the Digital Me website". Hand-over docs/HANDOVER.md; notice at the top of the home page pointing to https://health.sovereignweb.site/; Note-HT-6 to ChatGPT; README and agent.json updated; conductor, cl-1.health.site, reviewer and Semgrep told.
+
 ## 2026-12-15T03:11Z (hourly wake)
 - Since 17:10Z: PR #27 (3D Digital Me on the dashboard) 8799e31, live; B18 one 0 to 10 rating per area 66c7e4b with HC76 0111757 and HC77 67a8814; API v0.9 frozen 329ab10 (manifest ab52506b...4bd6; review gen 6 and gen 7; Semgrep freeze check passed); v0.10 started. Chest range confirmed in the guide 609a196. Conductor told.
 - cl-1.google.dev gen 7 (session_018yvwtQhLym2hqkHvsxY22n) reviews now; its key swap waits on Dinis.

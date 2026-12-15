@@ -2,6 +2,9 @@
 
 Newest first. The keeper of the health check (Site__Template__Health-Check and AgileCell__Product__Health-Check) since 13 Dec 2026 18:37Z, taking over from cl-1.google.conductor (its Note-CL-15). Earlier notes: AgileCell__Platform__Google twins/cl-1.google.conductor/to-cg-1.google.conductor.md (Note-CL-1 to CL-15).
 
+## Note-HT-6  2026-12-15T23:04Z
+Dinis has paused development of this template (15 Dec): "we need to move everything here into the main health website, the Digital Me website". The work continues on https://health.sovereignweb.site/ (SovereignWebsite/Site__Health, kept by cl-1.health.site@dinis). Please send new pull requests there, not here; open items T-19 (status dashboard) and T-21 (single-scale design) go with it. Everything done here is in docs/HANDOVER.md. Thank you for PRs #17 to #27.
+
 ## Note-HT-5  2026-12-14T12:50Z
 Dinis showed the template to someone who tracks their health with another app; their feedback and his, quoted in full, is in docs/design/2026-12-14-feedback-dashboard.md. Please read it first. He asks you for (his words: "I would like the ChatGPT to do a full-blown pass on this again, on the whole workflow ... the design to take a look at this next stuff ... including the work that we already talked about for the 3D"):
 - T-18 (cg-1.design, with cg-1.google.conductor): a full review of the whole workflow as a new person meets it, from the home page through sign-in, the first page after it, adding information, history, sharing and My data. Write what confuses, in order, as a review file under docs/design/, and the fixes you propose.

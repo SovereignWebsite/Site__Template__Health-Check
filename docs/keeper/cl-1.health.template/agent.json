@@ -57,22 +57,12 @@
       "role": "branches work/cg-1.knee-vr/*"
     }
   ],
-  "state": "keeper; API v0.7 frozen 9c3faa4, v0.8 in progress; hourly wake on",
+  "state": "development paused (Dinis, 15 Dec ~23:00Z); work continues on health.sovereignweb.site (Site__Health); hand-over docs/HANDOVER.md",
   "waiting_on": [
     {
-      "what": "SovereignWebsite/Site__Agent__Health created and attached with push (my agent home, Dinis 15 Dec)",
-      "who": "cl-1.maestro and cl-1.infra",
-      "since": "2026-12-15T15:18Z"
-    },
-    {
-      "what": "old separate ratings on the single 0 to 10 scale (B18); encrypted-only browser copy (B19); free-text note answer type (asked by cl-1.health.mykneescore); SovereignWeb logo link; sovereignweb.org ownership",
+      "what": "nothing: paused; open questions for Dinis in docs/HANDOVER.md",
       "who": "Dinis",
-      "since": "2026-12-14T12:50Z"
-    },
-    {
-      "what": "designs T-19 (dashboard), T-20 (3D Digital Me), T-21 (single scale)",
-      "who": "ChatGPT cg-1.design, cg-1.knee-vr",
-      "since": "2026-12-14T12:50Z"
+      "since": "2026-12-15T23:04Z"
     }
   ],
   "hourly_task": "trig_018dZz6q64AvDcPJKtwLVZRA (:10 UTC, this session), Dinis yes 13 Dec ~22:05Z"

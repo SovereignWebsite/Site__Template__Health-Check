@@ -1,5 +1,7 @@
 # Health Check on GitHub Pages
 
+**Development paused (15 Dec 2026).** This is the template, and it was an experiment; it is the most developed version of the template. The work continues on [health.sovereignweb.site](https://health.sovereignweb.site/) (SovereignWebsite/Site__Health). Everything done here, and what is left, is in [docs/HANDOVER.md](docs/HANDOVER.md).
+
 Use fictional answers and disposable test accounts only. This is a wellbeing questionnaire for testing. It provides no medical advice. No clinician monitors it.
 
 Start at [the homepage](https://health-check.template.sovereignweb.site/) or serve this checkout locally. The homepage is a static product page with no visit of its own and no Google script: **Sign in with Google** links to the Google visit, **Try an example** and **Explore a sample** to the example at /visit/?example=1, and its footer links to every other route, including [the designs](https://health-check.template.sovereignweb.site/designs/) (the Design lab catalogue, moved from the homepage). For a Google test, verify Drive storage and recovery first. Then use a second controlled account to test the report link and removal of reader access.

@@ -186,3 +186,10 @@ a.google-login:hover { background:var(--deep) }
   .tour-choices button[aria-pressed=true] { outline:2px solid ButtonText; outline-offset:-4px }
   .tour-choices button[aria-pressed=true]:focus-visible { outline:3px double Highlight; outline-offset:2px }
 }
+
+/* Development paused (Dinis, 15 Dec 2026): the notice pointing to health.sovereignweb.site. */
+.moved-notice { margin: 0 auto 1rem; max-width: 72rem; padding: .85rem 1.1rem; border: 1px solid #cfe3dc; border-left: 4px solid #0f6b55; border-radius: 10px; background: #eef7f3; }
+.moved-notice p { margin: 0; line-height: 1.5; color: #12332d; font-size: 1rem; }
+.moved-notice strong { color: #0b2a24; }
+.moved-notice a { color: #0f6b55; font-weight: 600; }
+@media (max-width: 40rem) { .moved-notice { margin: 0 16px 1rem; } }
