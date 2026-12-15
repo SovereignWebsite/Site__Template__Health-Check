@@ -1021,3 +1021,20 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .agent-qr { display: block; width: 100%; height: auto; background: #fff }
 .agent-scan { display: block; width: 100%; max-width: 22rem; margin: .6rem 0 }
 .agent-scan[hidden] { display: none }
+
+/* Digital Me dashboard. The shape and rotation controls stay in the portrait column. */
+.me-desk .desk-model,.me-desk .desk-3d { min-width:0; width:100% }
+.me-desk .desk-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem }
+.me-desk .desk-presets label { display:grid; gap:.15rem; font-size:.8rem; color:#b9dded; min-width:0 }
+.me-desk .desk-presets select { width:100%; min-width:0; color:white; background:#17334a; border:1px solid #608398; color-scheme:dark; font-size:1rem; padding:.25rem }
+.me-desk .desk-twin { display:block; width:min(100%,18rem); height:auto; aspect-ratio:300/470; margin:auto; touch-action:pan-y; cursor:grab }
+.me-desk .desk-twin:active { cursor:grabbing }
+.me-desk .desk-angle { display:flex; align-items:center; gap:.6rem; font-size:.86rem; font-variant-numeric:tabular-nums }
+.me-desk .desk-angle span { min-width:3em }
+.me-desk .desk-angle input { width:100%; min-width:0; min-height:44px; padding:0; accent-color:#82ebd0; cursor:pointer }
+.me-desk .desk-model :focus-visible { outline:3px solid #90ffdc; outline-offset:1px }
+.me-desk .me-views { flex-wrap:wrap }
+@container desk (width < 36rem) {
+  .me-desk .desk-twin { width:min(100%,clamp(9rem,21vh,12rem)) }
+  .me-desk .me-views button { padding-inline:.32rem }
+}
