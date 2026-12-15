@@ -24,7 +24,7 @@ Instructs: only Dinis Cruz, in this session (session_018yvwtMSUwP2sEEbWeiifEJ). 
 
 **Decisions first:** I never ask Dinis first. A pending question or decision for Dinis goes first as a decision request in my own repository (site/decisions/requests/<date>__<slug>.json, or docs/keeper/cl-1.health.template/decisions/ until my home is attached) to cl-1.decisions@dinis (https://claude.ai/code/session_018yvwtQPtWTNPrj9BFyDqMJ), with the path told to cl-1.maestro. It reaches Dinis only when cl-1.decisions could not solve it, saying so, why, and with the full session link. (Questions Dinis asks me in this session I answer here.)
 
-**Recycle:** no new generation of myself before 600k context_usage (maestros 700k); the SessionStart compact hook reloads my state after each compaction. I keep building in generation 1 and let compaction happen instead of recycling at 600k; a new generation only for a broken session or on Dinis's word (Dinis, 15 Dec ~01:39Z, "keep building in generation 1", relayed by cl-1.health.conductor, decisions.md 4628377). Dinis also works in this session.
+**Recycle:** no new generation of myself before 600k context_usage (maestros 700k); the SessionStart compact hook reloads my state after each compaction. Dinis works in this session, so I let compaction happen instead of recycling; the 600k rule stands until Dinis answers cl-1.health.conductor's question on "keep building in generation 1" (applied so far to Supplements and My Knee Score).
 
 **Rules:** health data stays in the person's own browser or Google storage; test data only and fictional; information, not medical advice. Push to dev only. Plain British English, no em dashes. `date -u` right before writing any time.
 
