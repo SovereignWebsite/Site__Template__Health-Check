@@ -78,12 +78,15 @@ function observedTime(v) {
 // One entry, checked against the questions and the body map: a known question with a value it accepts, or a body
 // area and a whole number from 0 to 10 inside the area's range (body-score.mjs rangeFor; v0.9, B18). A rating's
 // symptom is set here to the band of its value (bandFor), or of the value before for a cleared rating; a symptom given
-// is not used. An undo may put back an older value outside the area's range (a rating from before v0.9). null is "no value" (a
+// is not used. An undo may put back an older value outside the area's range (a rating from before v0.9) only when a
+// real earlier entry of the log for that area (earlier: the log's entries, given by record) had that value, or is the
+// entry it undoes (its value the undo's previous and its previous the undo's value); otherwise it is held to the range
+// as any rating is (review HC76-3). null is "no value" (a
 // cleared rating, or no value before). A measure (v0.4): a measure of the catalogue (measures), a value in its range
 // and on its step, and optionally observedAt, the ISO time the reading was taken (the log stamps savedAt when there is
 // none); only a measure may have an observedAt other than its savedAt. Returns a plain copy with only the entry's own
 // fields (observedAt only for a measure, null when not given).
-export function validateEntry(entry, { questions = [], map = null, measures = MEASURES } = {}) {
+export function validateEntry(entry, { questions = [], map = null, measures = MEASURES, earlier = [] } = {}) {
   if (!entry || typeof entry !== 'object') fail('An entry must be an object.');
   const { kind, target, source } = entry;
   const value = entry.value ?? null, previous = entry.previous ?? null, checkId = entry.checkId ?? null;
@@ -119,12 +122,20 @@ export function validateEntry(entry, { questions = [], map = null, measures = ME
   if (!map?.areas?.some(a => a.id === target)) fail(`No body area has the id ${target}.`);
   if (present(entry.symptom) && !SYMPTOMS.includes(entry.symptom)) fail(`A rating's symptom must be one of ${SYMPTOMS.join(', ')}.`);
   for (const v of [value, previous]) if (v !== null && !level(v)) fail('A rating is a whole number from 0 to 10.');
-  if (value !== null && source !== 'undo' && !levelAllowed(map, target, value)) {
+  if (value !== null && !levelAllowed(map, target, value) && !(source === 'undo' && undoes(earlier, target, value, previous))) {
     const r = rangeFor(map, target);
     fail(`${target}: a rating is a whole number from ${r.min} to ${r.max}.`);
   }
   const symptom = bandFor(value) ?? bandFor(previous) ?? 'pain';
   return { kind, target, symptom, value, previous, source, checkId };
+}
+
+// Whether an undo's value outside the area's range was the value of a real earlier rating of that area (HC76-3): an
+// entry of the log (not an undo itself) whose value it is, or whose value before it is with the undo's previous as its
+// value (the entry it undoes).
+function undoes(earlier, target, value, previous) {
+  return Array.isArray(earlier) && earlier.some(e => e && e.kind === 'pain' && e.target === target && e.source !== 'undo' &&
+    (e.value === value || (e.previous === value && e.value === previous)));
 }
 
 // A question marked recorded (question-overrides.mjs history, B10): one of the person's own questions, read back from
@@ -151,15 +162,17 @@ const byTime = (a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt);
 // When the value was so: its observedAt (a measurement's own date), or else when it was saved.
 export const observedAt = e => e?.observedAt || e?.savedAt;
 const byObserved = (a, b) => Date.parse(observedAt(a)) - Date.parse(observedAt(b)) || byTime(a, b);
-// Older ratings of one area saved at the same moment (a check's pain, stiffness and weakness): the weakness first and
-// the pain last, so the pain is the one kept (body-score.mjs foldPains has the rule).
-const SYMPTOM_RANK = { weak: 0, stiff: 1, pain: 2 };
-const symptomRank = e => (e.kind === 'pain' ? SYMPTOM_RANK[e.symptom] ?? 2 : 0);
+// Older ratings of one area saved together by one check (before v0.9 a check's pain, stiffness and weakness, at the
+// same moment): the highest level is the one kept, and on equal levels the last given, as body-score.mjs foldPains keeps
+// (reviews HC76-1, HC76-2). Other entries at one moment (taps, an undo) keep the order given: the last is the value.
+const sameCheck = (a, b) => a.kind === 'pain' && b.kind === 'pain' && a.source === 'check' && b.source === 'check' &&
+  a.checkId === b.checkId && Date.parse(observedAt(a)) === Date.parse(observedAt(b)) && a.savedAt === b.savedAt;
 
 // Fold entries into the latest value of each thing (newest wins: by observedAt, then saved_at; the order given breaks
 // a tie), so a weight imported today for last March does not replace one taken yesterday. A null value (a
 // cleared rating) removes it. A body area has one rating (v0.9, B18): its newest, whatever the symptom of an older
-// row; among older ratings of one area saved at the same moment, pain wins, then stiffness, then weakness. A rating's
+// row; among older ratings of one area saved by one check at the same moment, the highest level wins (the last given on
+// equal levels). A rating's
 // kind is the band of its level (bandFor): an older stiffness of 8 reads as 8, pain. "Newest" is by saved_at, which each device stamps from its own clock (review HC54-4): two
 // devices with clocks apart can fold in the order their clocks say, not the order the changes were made. saved_at is
 // bound into each encrypted cell of the row (crypto.mjs sealField, enc3), so it cannot be changed in the sheet without
@@ -168,7 +181,9 @@ const symptomRank = e => (e.kind === 'pain' ? SYMPTOM_RANK[e.symptom] ?? 2 : 0);
 //                                  measures: [{ measure, value, at, savedAt, source }] }  (at: the observed time)
 export function latest(entries = []) {
   const now = new Map();
-  for (const e of entries.map((e, i) => [e, i]).sort(([a, i], [b, j]) => byObserved(a, b) || symptomRank(a) - symptomRank(b) || i - j).map(([e]) => e)) {
+  for (const e of entries.map((e, i) => [e, i]).sort(([a, i], [b, j]) => byObserved(a, b) || i - j).map(([e]) => e)) {
+    const was = now.get(entryKey(e));
+    if (was && sameCheck(was, e) && Number.isInteger(e.value) && was.value > e.value) continue;
     if (e.value === null || e.value === undefined) now.delete(entryKey(e));
     else now.set(entryKey(e), e);
   }
@@ -508,7 +523,7 @@ export function createEntryLog({ sheet = null, questions = [], history = null, m
   return {
     // Validate, stamp (id, saved_at, label) and queue one entry; it is saved after the pause. -> the entry as stored.
     record(entry) {
-      const checked = validateEntry(entry, { questions: questionsNow(), map: mapNow() });
+      const checked = validateEntry(entry, { questions: questionsNow(), map: mapNow(), earlier: [...stored, ...queue] });
       const savedAt = now().toISOString();
       const e = Object.freeze({ id: id(), savedAt, label, ...checked, observedAt: checked.observedAt ?? savedAt });
       queue.push(e);
@@ -525,7 +540,7 @@ export function createEntryLog({ sheet = null, questions = [], history = null, m
       if (!Array.isArray(list) || list.length > MAX_RECORD) throw new EntryLogError('invalid_entry', 'Record 0 to ' + MAX_RECORD + ' entries at a time.');
       const m = mapNow(), qs = questionsNow();
       const checked = list.map((entry, index) => {
-        try { return validateEntry(entry, { questions: qs, map: m }); }
+        try { return validateEntry(entry, { questions: qs, map: m, earlier: [...stored, ...queue] }); }
         catch (err) { if (err instanceof EntryLogError) err.index = index; throw err; }
       });
       if (!checked.length) return [];

@@ -93,9 +93,12 @@ test('Pains: none entered writes nothing, and invalid entries are refused before
     await assert.rejects(drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [bad], areaIds }), e => e.code === 'invalid_pain');
   }
   assert.deepEqual(creates, ['Health check responses']);
-  // One per area (v0.9): the first of two ratings of one kind; the kind written is the band of the level (3: stiffness).
-  assert.deepEqual(cleanPains([{ area: 'right_knee', level: 3, kind: 'pain' }, { area: 'right_knee', level: 5, kind: 'pain' }], areaIds),
-    [{ area: 'right_knee', level: 3, kind: 'stiff' }]);
+  // One per area (v0.9): the higher of two ratings of one kind, in either order (review HC76-2: as latest() keeps); the
+  // kind written is the band of the level (5: stiffness).
+  for (const two of [[3, 5], [5, 3]]) {
+    assert.deepEqual(cleanPains(two.map(level => ({ area: 'right_knee', level, kind: 'pain' })), areaIds),
+      [{ area: 'right_knee', level: 5, kind: 'stiff' }]);
+  }
   assert.deepEqual(cleanPains([{ area: 'right_knee', level: 3, kind: 'pain' }, { area: 'left_knee', level: 0, kind: 'pain' }], areaIds).length, 2);
 });
 

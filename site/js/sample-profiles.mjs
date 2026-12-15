@@ -39,6 +39,20 @@ const TABLE = {
 };
 const NAMES = ['very poor', 'poor', 'below average', 'average', 'good', 'very good', 'excellent'];
 
+// The fictional ratings of the named examples (?example=sam, ?example=jo), one per saved check, oldest first, each a
+// whole number inside its area's range in body-map.json (review HC76-4: the back takes 3 to 10). Sam's right knee
+// flares and settles, the left one creeps up; Jo's lower back, stiff from long sitting, eases as the sitting hours
+// fall, down to a mild stiffness.
+export const SAMPLE_PAINS = Object.freeze({
+  sam: Object.freeze([
+    Object.freeze({ area: 'right_knee', levels: Object.freeze([2, 4, 6, 5, 3, 0, 2, 3]) }),
+    Object.freeze({ area: 'left_knee', levels: Object.freeze([1, 0, 2, 1, 3, 4, 3, 1]) }),
+  ]),
+  jo: Object.freeze([
+    Object.freeze({ area: 'lower_back', levels: Object.freeze([7, 6, 5, 5, 6, 4, 3, 3]) }),
+  ]),
+});
+
 export const PROFILES = NAMES.map((name, i) => ({
   level: i + 1,
   name: name[0].toUpperCase() + name.slice(1),

@@ -16,7 +16,7 @@ import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveSt
 import { renderInspector } from './inspector.mjs';
 import { clearTimeline } from './timeline-recorder.mjs';
 // Test data panel (sample profiles, past dates, series): see the block after sample() below.
-import { PROFILES, profileAnswers, backdate, generateSeries } from './sample-profiles.mjs';
+import { PROFILES, profileAnswers, backdate, generateSeries, SAMPLE_PAINS } from './sample-profiles.mjs';
 import { samplePanel } from './sample-panel.mjs';
 import { mountLayout } from './visit-layout.mjs';
 import { meDesk } from './me-desk.mjs';
@@ -2202,11 +2202,10 @@ const AGENT_WARNING = 'This gives that agent the key to all your health data in 
           profileId === 'sam' ? {exercise_days:[4,3,1,2,3,4,3,2][i],steps_estimate:[9000,6000,3000,4000,6500,8000,7000,5000][i]} : {};
         await drive.save({ ...response, id, savedAt: point.savedAt, answers: { ...response.answers, ...point.answers, ...profile } });
         // This branch runs only with the in-memory rehearsal. No sample is generated in Google mode.
-        const levels = { sam:[2,4,6,5,3,0,2,3], jo:[6,5,4,4,5,3,2,1] }[profileId];
-        if (levels) {
-          const area = profileId === 'jo' ? 'lower_back' : 'right_knee';
-          const pains = [{ area, kind:'pain', level:levels[i] }];
-          if (profileId === 'sam') pains.push({ area:'left_knee', kind:'pain', level:[1,0,2,1,3,4,3,1][i] });
+        // Each rating inside its area's range (review HC76-4; sample-profiles.mjs SAMPLE_PAINS).
+        const series = SAMPLE_PAINS[profileId];
+        if (series) {
+          const pains = series.map(({ area, levels }) => ({ area, level:levels[i] }));
           await drive.savePains({checkId:id, savedAt:point.savedAt, areaIds:pains.map(p=>p.area), pains});
         }
       }

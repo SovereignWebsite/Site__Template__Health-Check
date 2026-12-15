@@ -7,7 +7,7 @@
 // One rating per area (B18, v0.9): a row's kind cell now holds the band of its level (body-score.mjs bandFor), so the
 // pains sheet keeps its columns and a reader from before v0.9 still opens every row (it reads a rating of 8 as pain 8,
 // of 4 as stiffness 4). Older checks may hold several rows for one area (pain, stiffness, weakness): listPains folds
-// them to one (foldPains: pain, else stiffness, else weakness); the rows themselves are never changed.
+// them to one (foldPains: the highest level); the rows themselves are never changed.
 import { encryptField, decryptField, isEncrypted } from './crypto.mjs';
 import { bandFor, foldPains } from './body-score.mjs';
 
@@ -22,7 +22,7 @@ export const PAIR_IDS = Object.freeze(['shoulders', 'arms', 'elbows', 'wrists_ha
 // The entries a person can save (v0.9): a known area and a whole level 0 to 10, one per area. ranges (optional, on
 // save): { areaId: { min, max } } from body-map.json (body-score.mjs rangeFor), so a new rating stays inside the numbers
 // its area offers (the head: 7 to 10). A kind given with an entry is not used: the kind written is the band of the
-// level (bandFor). Older input with several kinds for one area is folded first (foldPains: pain wins). Entries read
+// level (bandFor). Older input with several kinds for one area is folded first (foldPains: the highest level). Entries read
 // back are not held to the ranges: older ones stay readable.
 export function cleanPains(pains, areaIds, ranges = null) {
   const known = new Set(areaIds), out = [];

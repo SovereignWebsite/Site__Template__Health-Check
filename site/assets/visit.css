@@ -708,19 +708,21 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .me-heading h3 { margin:0; font:600 clamp(1.05rem,4.5cqi,1.42rem)/1.2 system-ui,sans-serif; letter-spacing:-.025em }
 .me-score { white-space:nowrap; color:var(--muted); font-variant-numeric:tabular-nums }
 .me-score strong { font-size:2.25rem; line-height:1.1; font-weight:550; color:var(--deep) }
-.me-scale { display:grid; gap:4px; grid-template-columns:repeat(11,minmax(0,1fr)) }
+.me-scale { display:grid; gap:4px; grid-template-columns:3fr 4fr 4fr; margin:0 0 .85rem }
 .me-scale button,.me-page button,.me-story button { background:#f3f7f7; border:1px solid var(--rule); color:#23444d; padding:0; min-width:0; font-size:1rem; font-variant-numeric:tabular-nums }
 .me-scale button:enabled:hover,.me-story button:enabled:hover,.me-page button:enabled:hover { background:#def6ee; border-color:var(--sea) }
 .me-scale button[aria-pressed=true],.me-scale button[aria-pressed=true]:enabled:hover { background:var(--deep); border-color:var(--deep); color:white; opacity:1 }
 .me-ends { font-size:.8rem; color:#4a666a; margin:.35rem 0 .85rem }
 .me-scale button[data-offered=false] { opacity:.35; border-style:dashed }
-/* One scale, three bands (B18): weakness 0 to 2, stiffness 3 to 6, pain 7 to 10, lined up under the numbers. */
-.me-bands { display:grid; grid-template-columns:3fr 4fr 4fr; gap:4px; font-size:.78rem; color:#4a666a; margin:.35rem 0 .85rem }
-.me-bands span { border-top:3px solid #c9d8d6; padding-top:.2rem; text-align:center }
-.me-bands b { color:#23444d }
-.me-bands [data-band=weak] { border-color:#73e4c9 }
-.me-bands [data-band=stiff] { border-color:#f5df83 }
-.me-bands [data-band=pain] { border-color:#ff7980 }
+/* One scale, three bands (B18): weakness 0 to 2, stiffness 3 to 6, pain 7 to 10. Each band is a group of its own
+   numbers with its label beneath, so the label stays under its numbers when the scale wraps (review HC76). */
+.me-band { display:grid; gap:.35rem; align-content:start; min-width:0 }
+.me-band-keys { display:grid; gap:4px; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr) }
+.me-band-label { border-top:3px solid #c9d8d6; padding-top:.2rem; text-align:center; font-size:.78rem; color:#4a666a }
+.me-band-label b { color:#23444d }
+.me-band[data-band=weak] .me-band-label { border-color:#73e4c9 }
+.me-band[data-band=stiff] .me-band-label { border-color:#f5df83 }
+.me-band[data-band=pain] .me-band-label { border-color:#ff7980 }
 .me-series { border-block:1px solid var(--rule); padding:.4rem 0 .8rem; margin:0 0 .75rem }
 .me-label { font:.74rem/1.3 system-ui,sans-serif; font-weight:750; text-transform:uppercase; letter-spacing:.13em; color:var(--sea) }
 .me-page { font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums; gap:.3rem }
@@ -750,12 +752,11 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .me-desk .me-link { padding-inline:.35rem; background:none; color:var(--sea); text-decoration:underline; text-underline-offset:.2em }
 .me-link:enabled:hover { background:var(--wash) }
 @container readout (width < 33rem) {
-  .me-scale { grid-template-columns:repeat(6,minmax(0,1fr)) }
-  .me-scale button:last-child { grid-column:span 2 }
-  .me-bands { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  /* Narrow: one band a row, four numbers a row, each band's label beneath its own numbers. */
+  .me-scale { grid-template-columns:minmax(0,1fr); gap:.5rem }
+  .me-band-keys { grid-auto-flow:row; grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
 @container readout (width < 17.5rem) {
-  .me-scale { grid-template-columns:repeat(4,minmax(0,1fr)) }
   .me-story button { flex-basis:52px }
 }
 @container desk (width < 36rem) {

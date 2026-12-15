@@ -96,14 +96,17 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   // One scale from 0 to 10 for every area (B18, Dinis, 14 Dec 2026): 0 to 2 weakness, 3 to 6 stiffness, 7 to 10 pain.
   // There is no switch between pain, stiffness and weakness: the number says which. An area that uses only part of
   // the scale (body-map.json "range": the head, pain only) offers only those numbers; the others stay in place,
-  // disabled, so the bands under the row line up.
+  // disabled, so each band keeps its numbers.
   const scale = Array.from({length:11},(_,i)=>button(String(i),()=>rate(i),{
     'data-intensity':i,'data-band':BANDS.find(b=>i<=b.max).id,'aria-label':i+' out of 10, '+bandWord(i,{lower:true})
   }));
   // R10-02: the numbers are named "7 out of 10, pain"; the group says which area they rate.
-  const scaleBox = h('div',{class:'me-scale',role:'group'},scale);
-  const bandRow = h('div',{class:'me-bands','aria-hidden':'true'},BANDS.map(b=>h('span',{'data-band':b.id},
-    h('b',{},b.label),' '+b.min+' to '+b.max)));
+  // The keeper (review HC76): each band is its own group of numbers with its label beneath (0 to 2 Weakness, 3 to 6
+  // Stiffness, 7 to 10 Pain), so a label always sits under its own numbers however the row wraps (visit.css .me-band).
+  const scaleBox = h('div',{class:'me-scale',role:'group'},BANDS.slice().sort((a,b)=>a.min-b.min).map(b=>
+    h('div',{class:'me-band','data-band':b.id},
+      h('div',{class:'me-band-keys'},scale.slice(b.min,b.max+1)),
+      h('span',{class:'me-band-label','aria-hidden':'true'},h('b',{},b.label),' '+b.min+' to '+b.max))));
   const score = h('strong',{}), question=h('h3',{}), trend=h('p',{class:'me-change',role:'status'});
   // Show the latest matching saved visit or entry beside the current answer. A sample
   // or a missing value must never be labelled as saved.
@@ -290,7 +293,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
         context,
         div('me-heading',question,div('me-score',nowLabel,score,h('span',{},' / 10'),where)),
         savedLabel,
-        scaleBox,bandRow,
+        scaleBox,
         linked?.root,
         div('me-series',div('me-top',label('Over time'),div('me-page',range,prev,more)),trend,story),
         div('me-actions',record,undoButton,clear,today,load || sample),

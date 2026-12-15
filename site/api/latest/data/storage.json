@@ -133,7 +133,7 @@
       "kind": "spreadsheet",
       "contents": "clear and sealed",
       "answers": "encrypted",
-      "holds": "One row per entry for where it hurts: check_id, saved_at and entry in clear; area, level and kind as enc2 cells. From v0.9 a check has one row per body area, its level 0 to 10, and kind is the band of that level (weak 0 to 2, stiff 3 to 6, pain 7 to 10); older checks may hold a pain, a stiffness and a weakness row for one area, read as one (pain, else stiffness, else weakness).",
+      "holds": "One row per entry for where it hurts: check_id, saved_at and entry in clear; area, level and kind as enc2 cells. From v0.9 a check has one row per body area, its level 0 to 10, and kind is the band of that level (weak 0 to 2, stiff 3 to 6, pain 7 to 10); older checks may hold a pain, a stiffness and a weakness row for one area, read as one (the highest level).",
       "created": "first save",
       "turnedOnBy": "The first save that has entries for where it hurts."
     },

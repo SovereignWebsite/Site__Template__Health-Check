@@ -1,6 +1,6 @@
 // B18 (Dinis, 14 and 15 Dec 2026): one rating from 0 to 10 per body area, read as a spectrum (0 to 2 weakness, 3 to 6
-// stiffness, 7 to 10 pain). Older separate pain, stiffness and weakness ratings fold to one per area (pain, else
-// stiffness, else weakness), nothing written back. And what the frozen v0.8 API makes of data v0.9 writes. Fictional data.
+// stiffness, 7 to 10 pain). Older separate pain, stiffness and weakness ratings fold to one per area (the highest
+// level, review HC76-1), nothing written back. And what the frozen v0.8 API makes of data v0.9 writes. Fictional data.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readJSON, questions } from './helpers.mjs';
@@ -33,7 +33,7 @@ test('B18 new writes: one entry per area, its symptom the band of its value, ins
   assert.throws(() => cleanPains([{ area: 'head', level: 3 }], areaIds, { head: { min: 7, max: 10 } }), e => e.code === 'invalid_pain');
 });
 
-test('B18 older entries: still read; the newest of an area is its value; at one moment pain, then stiffness, then weakness', () => {
+test('B18 older entries: still read; the newest of an area is its value; at one moment the highest level', () => {
   // Rows written before v0.9: a stiffness on an organ (outside today's range) and separate kinds on one knee.
   const old = [
     stored(at(1), { target: 'heart', symptom: 'stiff', value: 3 }),
@@ -47,13 +47,15 @@ test('B18 older entries: still read; the newest of an area is its value; at one 
   // A new rating after them wins whatever their kinds.
   const now = [...old, stored(at(4), { target: 'right_knee', symptom: 'weak', value: 1 })];
   assert.deepEqual(latest(now).pains.find(p => p.area === 'right_knee'), { area: 'right_knee', kind: 'weak', level: 1, at: at(4), source: 'digital-me' });
-  // Saved at the same moment (a check's three ratings, in any order): pain wins, then stiffness, then weakness.
-  const same = ['pain', 'stiff', 'weak'].map((symptom, i) => stored(at(5), { target: 'left_knee', symptom, value: [2, 6, 9][i] }));
+  // Saved at the same moment (a check's three ratings, in any order): the highest level wins (review HC76-1).
+  const same = ['pain', 'stiff', 'weak'].map((symptom, i) => stored(at(5), { target: 'left_knee', symptom, value: [2, 6, 9][i], source: 'check', checkId: 'c0' }));
   for (const order of [same, [...same].reverse(), [same[1], same[0], same[2]]]) {
-    assert.deepEqual(latest(order).pains.map(p => [p.area, p.level, p.kind]), [['left_knee', 2, 'weak']]);
+    assert.deepEqual(latest(order).pains.map(p => [p.area, p.level, p.kind]), [['left_knee', 9, 'pain']]);
   }
-  const noPain = same.slice(1);
-  assert.deepEqual(latest(noPain).pains.map(p => [p.level, p.kind]), [[6, 'stiff']]);
+  assert.deepEqual(latest(same.slice(0, 2)).pains.map(p => [p.level, p.kind]), [[6, 'stiff']]);
+  // Taps at one moment (not one check's rows): the order given, the last is the value.
+  const taps = [6, 4].map(value => stored(at(5), { target: 'left_knee', symptom: 'stiff', value }));
+  assert.deepEqual(latest(taps).pains.map(p => p.level), [4]);
   assert.deepEqual(latest([same[2]]).pains.map(p => [p.level, p.kind]), [[9, 'pain']]);
   // A check read from the pains sheet: folded before it becomes entries.
   const derived = fromCheck({ id: 'c1', savedAt: at(6), answers: {} },
@@ -69,7 +71,7 @@ test('B18 pains sheet: listPains folds an older check\'s three rows to one per a
     { area: 'right_knee', level: 3, kind: 'weak' }, { area: 'right_knee', level: 8, kind: 'stiff' }, { area: 'right_knee', level: 5, kind: 'pain' },
     { area: 'lower_back', level: 2, kind: 'weak' }, { area: 'lower_back', level: 6, kind: 'stiff' }]);
   const store = { key, painSheetId: async () => 'sheetA', readPainRows: async () => rows };
-  assert.deepEqual(await listPains(store), { old1: [{ area: 'right_knee', level: 5, kind: 'stiff' }, { area: 'lower_back', level: 6, kind: 'stiff' }] });
+  assert.deepEqual(await listPains(store), { old1: [{ area: 'right_knee', level: 8, kind: 'pain' }, { area: 'lower_back', level: 6, kind: 'stiff' }] });
   assert.equal((await fromPainRows(key, 'sheetA', rows)).old1.length, 5, 'all five rows still there and readable');
 });
 
@@ -77,11 +79,11 @@ test('B18 sharing: the doctor link carries one rating per area, its kind the ban
   const rows = [{ id: 'c1', savedAt: at(1), answers: { sleep_hours: 7 } }];
   const older = { c1: [{ area: 'right_knee', level: 8, kind: 'stiff' }, { area: 'right_knee', level: 2, kind: 'pain' }, { area: 'neck', level: 4, kind: 'pain' }] };
   const { data } = fitPayload(questions, rows, rows[0], new Set(['sleep_hours']), older);
-  assert.deepEqual(data.c[0].p, [['right_knee', 2, 'weak'], ['neck', 4, 'stiff']]);
-  assert.match(describePayload(data), /Right knee 2 of 10 \(weakness\), Neck 4 of 10 \(stiffness\)/);
+  assert.deepEqual(data.c[0].p, [['right_knee', 8, 'pain'], ['neck', 4, 'stiff']]);
+  assert.match(describePayload(data), /Right knee 8 of 10 \(pain\), Neck 4 of 10 \(stiffness\)/);
   // A link made before v0.9 with two kinds for one area.
   const before = { v: 1, c: [{ t: '2026-12-01', a: {}, p: [['left_knee', 7, 'stiff'], ['left_knee', 3, 'pain']] }] };
-  assert.deepEqual(decodePayload(encodePayload(before), questions, map).c[0].p, [['left_knee', 3, 'stiff']]);
+  assert.deepEqual(decodePayload(encodePayload(before), questions, map).c[0].p, [['left_knee', 7, 'pain']]);
 });
 
 // What the frozen v0.8 API (still served at /api/v0/v0.8/ for other sites) makes of data written by v0.9. Nothing is

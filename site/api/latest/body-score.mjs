@@ -70,7 +70,7 @@ export function badness(q, value, better = 'high') {
 // scores(answers, questions, map, pains, override) -> { areaId: 0..1 }, 0 good and 1 not good.
 // Each area is the weighted mean of the answers linked to it; an area with no answer and no pain is left out.
 // A rating the person entered ({ area, level 0..10 }, B18: one per area) raises its area to at least level/10; older
-// separate ratings of one area count as one (foldPains: pain, else stiffness, else weakness); an older entry on an old pair id (map.aliases) raises both sides.
+// separate ratings of one area count as one (foldPains: the highest level); an older entry on an old pair id (map.aliases) raises both sides.
 export function scores(answers = {}, questions = [], map, pains = [], override) {
   const m = mergeMap(map, override);
   const known = new Set(m.areas.map(a => a.id));
@@ -207,20 +207,18 @@ export function kindsFor(map, areaId) {
 }
 // Older ratings to one per area (Dinis, 15 Dec 2026: "Don't worry about the older stiffness. You can just pick one of
 // them, and actually we don't mind if we lose that data for now"). Before v0.9 an area could have a pain, a stiffness
-// and a weakness rating at once. Read now, an area keeps one: its pain rating if it has one, else its stiffness, else
-// its weakness, shown on the new scale as it is (a stiffness of 8 reads as 8, which is pain on the new scale). The
-// others are not shown; nothing is written back. A rating with no kind (v0.9) counts by its own band. Areas keep the
-// order they first appear in; the result's kind is the band of its level (bandFor). Entries that are not
-// { area, level 0 to 10 } are left out.
+// and a weakness rating at once. Read now, an area keeps one: the highest level among them, whatever its kind, shown
+// on the new scale as it is (a stiffness of 8 and a pain of 0 read as 8, which is pain on the new scale; review HC76-1).
+// On equal levels the last one given is kept (the same as latest() in entry-log.mjs; review HC76-2); the band follows
+// the number either way. The others are not shown; nothing is written back. Areas keep the order they first appear
+// in; the result's kind is the band of its level (bandFor). Entries that are not { area, level 0 to 10 } are left out.
 // foldPains([{ area, level, kind? }]) -> [{ area, level, kind }]
-const RANK = { weak: 0, stiff: 1, pain: 2 };
 export function foldPains(pains = []) {
   const best = new Map();
   for (const p of pains ?? []) {
     if (!p || typeof p.area !== 'string' || bandFor(p.level) === null) continue;
-    const rank = RANK[p.kind] ?? RANK[bandFor(p.level)];
     const was = best.get(p.area);
-    if (!was || rank > was.rank) best.set(p.area, { rank, level: p.level });
+    if (!was || p.level >= was.level) best.set(p.area, { level: p.level });
   }
   return [...best].map(([area, { level }]) => ({ area, level, kind: bandFor(level) }));
 }

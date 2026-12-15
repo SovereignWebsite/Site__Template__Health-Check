@@ -23,8 +23,8 @@ const { areas } = readJSON('site/api/latest/data/body-map.json');
 
 test('B18: one series per area on the 0 to 10 scale, each reading with its band, including zero and gaps', () => {
   const rows=[row(3),row(1),row(2),row(4)];
-  // Check 2 is older: it rated the knee's stiffness and its pain separately; the pain is the one read (foldPains).
-  const pains={ 1:[pain(6,'right_knee')], 2:[pain(8,'right_knee','stiff'),pain(5,'right_knee')], 3:[pain(0,'right_knee'),pain(3,'lower_back')], 5:[pain(9,'neck')] };
+  // Check 2 is older: it rated the knee's stiffness and its pain separately; the highest level is the one read (foldPains).
+  const pains={ 1:[pain(6,'right_knee')], 2:[pain(5,'right_knee','stiff'),pain(2,'right_knee')], 3:[pain(0,'right_knee'),pain(3,'lower_back')], 5:[pain(9,'neck')] };
   const calls=[];
   const view=visitTrends(doc,h,rows,pains,(...args) => calls.push(args),{ areas });
   const plot=view.byClass('vt-plot'), result=view.byClass('vt-result');

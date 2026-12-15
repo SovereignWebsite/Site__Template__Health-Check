@@ -86,9 +86,12 @@ test('entries are checked against the questions and the body map', () => {
   for (const [value, band] of [[0, 'weak'], [2, 'weak'], [3, 'stiff'], [6, 'stiff'], [7, 'pain'], [10, 'pain']]) {
     assert.equal(validateEntry({ kind: 'pain', target: 'right_knee', symptom: 'pain', value, source: 'digital-me' }, ctx).symptom, band, String(value));
   }
-  // A cleared rating takes the band of the value before; an undo may put back an older value outside the range.
+  // A cleared rating takes the band of the value before; an undo may put back an older value outside the range, when
+  // a real earlier entry of that area had it (review HC76-3; more in review-hc76.test.mjs).
   assert.equal(validateEntry({ kind: 'pain', target: 'right_knee', value: null, previous: 4, source: 'digital-me' }, ctx).symptom, 'stiff');
-  assert.equal(validateEntry({ kind: 'pain', target: organ.id, value: 3, previous: 8, source: 'undo' }, ctx).symptom, 'stiff');
+  const earlier = [{ kind: 'pain', target: organ.id, value: 8, previous: 3, source: 'digital-me' }];
+  assert.equal(validateEntry({ kind: 'pain', target: organ.id, value: 3, previous: 8, source: 'undo' }, { ...ctx, earlier }).symptom, 'stiff');
+  bad({ kind: 'pain', target: organ.id, value: 3, previous: 8, source: 'undo' });
   bad({ kind: 'pain', target: 'right_knee', symptom: 'pain', value: 3, source: 'digital-me', checkId: 'not an id' });
 });
 

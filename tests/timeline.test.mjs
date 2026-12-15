@@ -112,14 +112,14 @@ test('The same moment: the check comes before the entry', () => {
   assert.deepEqual(points.map(p => p.kind), ['check', 'entry']);
 });
 
-test('B18: a check\'s older separate ratings are one point per area, pain first; a new rating and an older one fold', () => {
+test('B18: a check\'s older separate ratings are one point per area, the highest level; a new rating and an older one fold', () => {
   const c = check('c1', at(2), {});
   const older = { c1: [{ area: 'right_knee', kind: 'stiff', level: 8 }, { area: 'right_knee', kind: 'pain', level: 2 }, { area: 'neck', kind: 'weak', level: 1 }] };
   const [p] = timeline([], [c], { pains: older });
-  // Pain wins over stiffness, and the 2 reads as weakness on the one scale.
-  assert.deepEqual(p.pains, [{ area: 'right_knee', level: 2, kind: 'weak' }, { area: 'neck', level: 1, kind: 'weak' }]);
+  // The highest level wins (review HC76-1): the stiffness of 8 over the pain of 2, read as pain on the one scale.
+  assert.deepEqual(p.pains, [{ area: 'right_knee', level: 8, kind: 'pain' }, { area: 'neck', level: 1, kind: 'weak' }]);
   // A rating tapped in this session and saved in the check: one point, whatever kind the older row named.
-  const tapped = rating(at(2, 11, 59, 30), 'right_knee', 2);
+  const tapped = rating(at(2, 11, 59, 30), 'right_knee', 8);
   const points = timeline([tapped], [c], { pains: older, since: at(1) });
   assert.deepEqual(points.map(x => x.kind), ['check']);
   assert.deepEqual(points[0].folded, [tapped]);

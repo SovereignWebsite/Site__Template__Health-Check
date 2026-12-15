@@ -19,7 +19,7 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
     .sort((a,b) => Date.parse(a.savedAt) - Date.parse(b.savedAt));
   const symptoms = new Map();
   // Start with the most recently rated area. Never split an old pair into two new sides. One series per area (B18):
-  // its one rating from 0 to 10 at each point, older separate ratings folded (foldPains: pain, else stiffness).
+  // its one rating from 0 to 10 at each point, older separate ratings folded (foldPains: the highest level).
   for (const r of [...all].reverse()) {
     for (const {area, level} of foldPains(r.pains || savedPains?.[r.id] || [])) {
       if (!readable(level,0,10)) continue;

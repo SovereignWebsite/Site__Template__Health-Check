@@ -8,8 +8,8 @@
 // Payload (compact JSON, short keys): { v: 1, c: [ { t: 'YYYY-MM-DD', a: { questionId: value }, p: [[area, level, kind]] } ] }
 // oldest check first. From v0.9 (B18) p holds one rating per body area, and its kind is the band of the level
 // (body-score.mjs bandFor: weak 0 to 2, stiff 3 to 6, pain 7 to 10), so a reader from before v0.9 still opens the link;
-// a link made before v0.9 with several kinds for one area is read as one (foldPains: pain, else stiffness, else
-// weakness), its level as it was. Encoded as base64url in chunks of 16 joined by '.', so no run of 32 letters and digits reaches
+// a link made before v0.9 with several kinds for one area is read as one (foldPains: the highest
+// level, the last on equal levels), its level as it was. Encoded as base64url in chunks of 16 joined by '.', so no run of 32 letters and digits reaches
 // the report (shareSnapshot refuses anything that looks like a recovery phrase or key).
 
 import { getConfig } from './site-config.mjs';

@@ -188,22 +188,33 @@ test('B18: restricted areas offer only their numbers; a bad or missing range is 
   }
 });
 
-test('B18: older separate ratings fold to one per area: pain wins, then stiffness, then weakness, the number as it was', () => {
+test('B18, HC76-1: older separate ratings fold to one per area: the highest level, whatever its kind, the number as it was', () => {
   assert.deepEqual(foldPains([
     { area: 'right_knee', level: 3, kind: 'weak' }, { area: 'right_knee', level: 8, kind: 'stiff' }, { area: 'right_knee', level: 2, kind: 'pain' },
     { area: 'lower_back', level: 1, kind: 'weak' }, { area: 'lower_back', level: 5, kind: 'stiff' },
     { area: 'left_elbow', level: 9, kind: 'weak' },
   ]), [
-    // Pain 2 wins over a stiffness of 8, and reads as 2 on the new scale: weakness.
-    { area: 'right_knee', level: 2, kind: 'weak' },
+    // A stiffness of 8 is the highest: 8 on the new scale, pain.
+    { area: 'right_knee', level: 8, kind: 'pain' },
     { area: 'lower_back', level: 5, kind: 'stiff' },
     // A weakness of 9 is 9 on the new scale: pain.
     { area: 'left_elbow', level: 9, kind: 'pain' },
   ]);
+  // The finding: a stiffness of 8 and a pain of 0 at one moment is 8 (pain band), never 0 (weakness), in either order.
+  for (const order of [[0, 1], [1, 0]]) {
+    const two = [{ area: 'right_knee', level: 8, kind: 'stiff' }, { area: 'right_knee', level: 0, kind: 'pain' }];
+    assert.deepEqual(foldPains(order.map(i => two[i])), [{ area: 'right_knee', level: 8, kind: 'pain' }]);
+  }
+  // A pain of 2 and a weakness of 1: 2, the weakness band (the band follows the number).
+  assert.deepEqual(foldPains([{ area: 'neck', level: 2, kind: 'pain' }, { area: 'neck', level: 1, kind: 'weak' }]),
+    [{ area: 'neck', level: 2, kind: 'weak' }]);
   // A new rating has no kind: its own band counts; not a valid level: left out.
   assert.deepEqual(foldPains([{ area: 'head', level: 8 }, { area: 'neck', level: null }, { area: 'chest', level: 12 }, null]),
     [{ area: 'head', level: 8, kind: 'pain' }]);
-  // The body map's colours use the one folded value: an older check with pain 2 and stiffness 8 on one knee scores 0.2.
+  // The body map's colours use the one folded value: an older check with pain 2 and stiffness 8 on one knee scores 0.8,
+  // and stiffness 8 with pain 0 too (scores folds the same way).
   const s = scores({}, [], map, [{ area: 'right_knee', level: 2, kind: 'pain' }, { area: 'right_knee', level: 8, kind: 'stiff' }]);
-  assert.equal(s.right_knee, 0.2);
+  assert.equal(s.right_knee, 0.8);
+  assert.equal(scores({}, [], map, [{ area: 'right_knee', level: 8, kind: 'stiff' }, { area: 'right_knee', level: 0, kind: 'pain' }]).right_knee, 0.8);
 });
+

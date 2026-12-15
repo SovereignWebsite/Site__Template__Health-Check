@@ -125,23 +125,33 @@ test('R10-02, B18: one 0 to 10 row named for the area, each number with its band
   const { root, button, state, body } = desk();
   const group = root.all().find(e => e.getAttribute('role') === 'group');
   assert.equal(group.getAttribute('class'), 'me-scale');
-  assert.equal(group.children.length, 11);
+  const keys = () => group.all().filter(e => e.tagName === 'button');
+  assert.equal(keys().length, 11);
   assert.equal(group.getAttribute('aria-label'), 'Right knee, 0 to 10');
-  assert.deepEqual(group.children.map(b => b.getAttribute('aria-label')), [
+  assert.deepEqual(keys().map(b => b.getAttribute('aria-label')), [
     '0 out of 10, weakness', '1 out of 10, weakness', '2 out of 10, weakness', '3 out of 10, stiffness', '4 out of 10, stiffness',
     '5 out of 10, stiffness', '6 out of 10, stiffness', '7 out of 10, pain', '8 out of 10, pain', '9 out of 10, pain', '10 out of 10, pain']);
   for (const kind of ['Pain', 'Stiffness', 'Weakness']) assert.equal(button(kind), undefined, 'no ' + kind + ' switch');
   assert.equal(root.all().find(e => /me-symptoms/.test(e.getAttribute('class') || '')), undefined);
-  // The three bands are labelled under the row, and the question is plain.
-  const bands = root.all().find(e => e.getAttribute('class') === 'me-bands');
-  assert.deepEqual(bands.children.map(b => b.textContent), ['Weakness 0 to 2', 'Stiffness 3 to 6', 'Pain 7 to 10']);
+  // The three bands are labelled, each under its own numbers (review HC76: a label under the wrong numbers when the
+  // row wrapped), and the question is plain.
+  const bands = group.children;
+  assert.deepEqual(bands.map(b => b.getAttribute('class')), ['me-band', 'me-band', 'me-band']);
+  assert.deepEqual(bands.map(b => b.getAttribute('data-band')), ['weak', 'stiff', 'pain']);
+  assert.deepEqual(bands.map(b => b.children.map(c => c.getAttribute('class'))), Array(3).fill(['me-band-keys', 'me-band-label']),
+    'the numbers first, the label beneath');
+  assert.deepEqual(bands.map(b => b.children[0].children.map(k => k.textContent)),
+    [['0', '1', '2'], ['3', '4', '5', '6'], ['7', '8', '9', '10']], 'each band group holds exactly its numbers');
+  assert.deepEqual(bands.map(b => b.children[1].textContent), ['Weakness 0 to 2', 'Stiffness 3 to 6', 'Pain 7 to 10']);
+  assert.ok(bands.every(b => b.children[1].getAttribute('aria-hidden') === 'true'), 'the labels are not read twice');
+  for (const b of bands) for (const k of b.children[0].children) assert.equal(k.getAttribute('data-band'), b.getAttribute('data-band'));
   assert.match(root.textContent, /How does it feel\?/);
   assert.equal('kind' in state, false);
   // An area with part of the scale offers only those numbers: the head, 7 to 10.
   root.all().find(e => e.tagName === 'select').handlers.get('change')({ target: { value: 'head' } });
   assert.equal(state.area, 'head');
   assert.equal(group.getAttribute('aria-label'), 'Head, 7 to 10');
-  assert.deepEqual(group.children.filter(b => !b.disabled).map(b => b.textContent), ['7', '8', '9', '10']);
+  assert.deepEqual(keys().filter(b => !b.disabled).map(b => b.textContent), ['7', '8', '9', '10']);
   button('6 out of 10').click();
   assert.deepEqual(body.pains, [], 'a number the area does not offer is not taken');
   button('8 out of 10').click();
