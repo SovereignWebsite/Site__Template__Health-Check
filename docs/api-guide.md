@@ -272,7 +272,7 @@ foldPains([{ area: 'right_knee', level: 8, kind: 'stiff' }, { area: 'right_knee'
                              // [{ area: 'right_knee', level: 2, kind: 'weak' }]: the pain, read on the one scale
 ```
 
-- An area may use only part of the scale: `"range": [min, max]` on the area in body-map.json (the template: the head and the organs 7 to 10, the neck and the back 3 to 10, the rest the whole scale). A page offers only those numbers; the pains sheet and the change log refuse a new rating outside them.
+- An area may use only part of the scale: `"range": [min, max]` on the area in body-map.json (the template, v0.9: 7 to 10 for the head, brain, chest, heart, lungs, stomach, liver and kidneys; 3 to 10 for the neck, upper back and lower back; the whole scale for the shoulders, arms, elbows, wrists and hands, hips, knees, ankles and feet. Each follows the area's older `kinds`: the chest was pain only in v0.8, so it is 7 to 10, as intended). A page offers only those numbers; the pains sheet and the change log refuse a new rating outside them.
 - Ratings saved before v0.9 could give one area a pain, a stiffness and a weakness rating. They stay readable and are read as one: the pain if there is one, else the stiffness, else the weakness, with its number as it was (`foldPains`). Nothing is written back. The band shown is the band of that number: a stiffness of 8 reads as 8, pain.
 - The stored formats keep their columns: the pains sheet's `kind` cell, the change log's `symptom` and the doctor link's third field hold the band of the level, so a page on v0.8 still reads them (see v0.9's notes for what it shows).
 
