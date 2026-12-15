@@ -29,7 +29,8 @@ site/api/
     v0.6/               released the same way: device labels, site settings, the doctor link in full, resumeWithin
     v0.7/               released the same way: G17 v0.11.0, an abortable resume
     v0.8/               released the same way: free-text answers, typed results
-    v0.9/               in progress: started as a byte copy of v0.8; no manifest.json yet; carries G17 v0.11.0
+    v0.9/               released the same way: one 0 to 10 rating per body area
+    v0.10/              in progress: started as a byte copy of v0.9; no manifest.json yet; carries G17 v0.11.0
                         (g17/v0.11.0/) in place of v0.10.0 (v0.3 to v0.6 carry g17/v0.10.0/ in place of v0.9.0)
 ```
 

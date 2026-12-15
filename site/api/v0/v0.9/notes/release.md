@@ -1,8 +1,9 @@
-# v0.9: in progress
+# v0.9, after v0.8
 
-Started 2026-12-14 as a byte copy of v0.8. Not released: no manifest.json yet, and its files may still change. The site runs it through /api/latest/. Pin v0.8 for code that must not change.
+Released 2026-12-15. Every file's bytes, sha256 and SRI hash are in ../manifest.json. This folder never changes: a fix is a new version.
 
-## What changed so far
+## What changed
+
 
 - One scale from 0 to 10 per body area (plan item B18, Dinis, 14 and 15 Dec 2026: "0 to 1 and 2 is weakness, 3, 4, 5, 6 is stiffness, 7, 8, 9, 10 is pain"). Each area has one rating, a whole number from 0 to 10, read as a spectrum; its band is never chosen and never stored on its own: `bandFor(level)` (body-score.mjs, pure) gives `'weak'` (0 to 2), `'stiff'` (3 to 6) or `'pain'` (7 to 10), `bandWord(level)` its word, `BANDS` the three. The codes are the older kinds' codes, so the stored formats keep their columns.
 - An area may use only part of the scale: body-map.json gives it `"range": [min, max]` (the head and the organs `[7, 10]`, pain only; the neck and the back `[3, 10]`; every other area the whole scale, by having no `range`). These follow the older per-area `kinds` (R8-08, R10-07), which the map no longer has: each range is the span of the bands its kinds named (an arm, pain and weakness then, now the whole scale). `rangeFor`, `levelsFor`, `levelAllowed`. `kindsFor(map, area)` stays, worked out from the range.
@@ -11,3 +12,14 @@ Started 2026-12-14 as a byte copy of v0.8. Not released: no manifest.json yet, a
 - The doctor view and the link's words name each rating with its band: "Lower back 8 of 10 (pain)" (`ratingWords`).
 - Frozen v0.8 reading data v0.9 wrote (tested against the frozen modules in tests/one-scale.test.mjs): nothing is corrupted, since every format keeps its columns and v0.8 only reads. v0.8 opens every pains row and every doctor link v0.9 writes, reading a rating of 4 as stiffness 4 and of 9 as pain 9. Its change log reads v0.9's entries, except a rating whose band v0.8's map did not allow for that area (the arms took pain and weakness only, so an arm rated 3 to 6 now): that row is left out and listed in `skipped`, as any row it cannot check. v0.8 keys a rating by area and kind, so where the person's newest rating moved to another band it also shows their last rating in the earlier band (pain 8 from before beside stiffness 4 now); v0.9 shows the 4 only.
 - data/storage.json describes the pains and entries cells as above.
+- Reviewed by cl-1.google.dev gen 6 and gen 7 (HC76, HC77 closed); attested by cl-1.security.semgrep, 8799e31..67a8814.
+
+## Files
+
+- changed: `body-score.mjs`
+- changed: `data/body-map.json`
+- changed: `data/storage.json`
+- changed: `doctor-link.mjs`
+- changed: `drive-store.mjs`
+- changed: `entry-log.mjs`
+- changed: `pain-store.mjs`
