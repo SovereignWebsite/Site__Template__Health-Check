@@ -33,33 +33,34 @@ const h = (tag, attrs = {}, ...children) => {
 };
 
 // As the visit does (B14): each rating is saved as an entry at once, and the last one can be undone (a new entry).
-// latest: as the visit's folded().pains, the latest value of each area and symptom (a cleared one is gone).
+// latest: as the visit's folded().pains, the latest value of each area (one per area, B18; a cleared one is gone).
 function desk(saved = [], { withLatest = true, live = false } = {}) {
   let pains = [], last = null;
   const log = [];
-  const put = (area, kind, level, before) => log.push({ at: new Date(Date.now() + log.length).toISOString(), area, kind, level, before });
+  const put = (area, level, before) => log.push({ at: new Date(Date.now() + log.length).toISOString(), area, level, before });
   const body = { map, get pains() { return pains; }, setPains(p) {
     const was = pains;
     pains = p;
     if (body.undoing) return;
-    for (const e of p) { const b = was.find(x => x.area === e.area && x.kind === e.kind); if (b?.level !== e.level) { put(e.area, e.kind, e.level); last = { e, was }; } }
-    for (const b of was) if (!p.some(x => x.area === b.area && x.kind === b.kind)) { put(b.area, b.kind, null); last = null; }
+    for (const e of p) { const b = was.find(x => x.area === e.area); if (b?.level !== e.level) { put(e.area, e.level); last = { e, was }; } }
+    for (const b of was) if (!p.some(x => x.area === b.area)) { put(b.area, null); last = null; }
   } };
-  const entries = () => log.filter(e => e.level != null).map(e => ({ at: e.at, source: 'Entry', pains: [{ area: e.area, kind: e.kind, level: e.level }] }));
+  const entries = () => log.filter(e => e.level != null).map(e => ({ at: e.at, source: 'Entry', pains: [{ area: e.area, level: e.level }] }));
   const undo = { label: () => last && 'back to before', run() {
-    body.undoing = true; pains = last.was; body.undoing = false; put(last.e.area, last.e.kind, null); last = null;
+    body.undoing = true; pains = last.was; body.undoing = false; put(last.e.area, null); last = null;
   } };
-  const state = { area: 'right_knee', kind: 'pain', view: 'Front', samples: true };
+  const state = { area: 'right_knee', view: 'Front', samples: true };
   const latest = () => {
     const last = new Map();
-    for (const v of saved) for (const p of v.pains || []) last.set(p.area + '|' + p.kind, { ...p, at: v.at });
-    for (const e of log) last.set(e.area + '|' + e.kind, { area: e.area, kind: e.kind, level: e.level, at: e.at });
+    for (const v of saved) for (const p of v.pains || []) last.set(p.area, { ...p, at: v.at });
+    for (const e of log) last.set(e.area, { area: e.area, level: e.level, at: e.at });
     return [...last.values()].filter(p => p.level != null);
   };
   const root = meDesk(doc, h, { body, state, saved, live, load: null, next: h('button', {}, 'Add information'), entries, undo,
     ...(withLatest ? { latest } : {}) });
+  // A number is named with its band ("7 out of 10, pain", B18): found here by its number.
   const button = name => root.all().find(e => e.tagName === 'button' &&
-    (e.getAttribute('aria-label') === name || e.textContent === name));
+    (e.getAttribute('aria-label') === name || e.getAttribute('aria-label')?.startsWith(name + ', ') || e.textContent === name));
   const story = () => root.all().find(e => e.getAttribute('class') === 'me-story');
   return { root, button, story, state, body, log };
 }
@@ -83,7 +84,7 @@ test('B14: a rating is saved as an entry at once, with no Record button; Undo pu
   undo.click();
   assert.equal(log.length, 2, 'undo is a new entry, nothing deleted');
   assert.equal(log[1].level, null);
-  assert.match(root.textContent, /Right knee · Pain · No rating yet/, 'undone to no rating: nothing saved now, never 0');
+  assert.match(root.textContent, /Right knee · No rating yet/, 'undone to no rating: nothing saved now, never 0');
   assert.equal(undo.hidden, true);
   assert.notEqual(doc.active, undo, 'focus moves to the reading now selected');
 });
@@ -120,15 +121,32 @@ test('R10-01: Clear rating and Return to now leave focus on the reading now sele
   assert.equal(doc.active.getAttribute('aria-label'), 'Now unrated');
 });
 
-test('R10-02: the 0 to 10 buttons sit in a group named for the area and symptom they rate', () => {
-  const { root, button, state } = desk();
+test('R10-02, B18: one 0 to 10 row named for the area, each number with its band; no Pain, Stiffness, Weakness switch', () => {
+  const { root, button, state, body } = desk();
   const group = root.all().find(e => e.getAttribute('role') === 'group');
   assert.equal(group.getAttribute('class'), 'me-scale');
   assert.equal(group.children.length, 11);
-  assert.equal(group.getAttribute('aria-label'), 'Right knee, pain, 0 to 10');
-  button('Stiffness').click();
-  assert.equal(state.kind, 'stiff');
-  assert.equal(group.getAttribute('aria-label'), 'Right knee, stiffness, 0 to 10');
+  assert.equal(group.getAttribute('aria-label'), 'Right knee, 0 to 10');
+  assert.deepEqual(group.children.map(b => b.getAttribute('aria-label')), [
+    '0 out of 10, weakness', '1 out of 10, weakness', '2 out of 10, weakness', '3 out of 10, stiffness', '4 out of 10, stiffness',
+    '5 out of 10, stiffness', '6 out of 10, stiffness', '7 out of 10, pain', '8 out of 10, pain', '9 out of 10, pain', '10 out of 10, pain']);
+  for (const kind of ['Pain', 'Stiffness', 'Weakness']) assert.equal(button(kind), undefined, 'no ' + kind + ' switch');
+  assert.equal(root.all().find(e => /me-symptoms/.test(e.getAttribute('class') || '')), undefined);
+  // The three bands are labelled under the row, and the question is plain.
+  const bands = root.all().find(e => e.getAttribute('class') === 'me-bands');
+  assert.deepEqual(bands.children.map(b => b.textContent), ['Weakness 0 to 2', 'Stiffness 3 to 6', 'Pain 7 to 10']);
+  assert.match(root.textContent, /How does it feel\?/);
+  assert.equal('kind' in state, false);
+  // An area with part of the scale offers only those numbers: the head, 7 to 10.
+  root.all().find(e => e.tagName === 'select').handlers.get('change')({ target: { value: 'head' } });
+  assert.equal(state.area, 'head');
+  assert.equal(group.getAttribute('aria-label'), 'Head, 7 to 10');
+  assert.deepEqual(group.children.filter(b => !b.disabled).map(b => b.textContent), ['7', '8', '9', '10']);
+  button('6 out of 10').click();
+  assert.deepEqual(body.pains, [], 'a number the area does not offer is not taken');
+  button('8 out of 10').click();
+  assert.deepEqual(body.pains, [{ area: 'head', level: 8 }]);
+  assert.match(root.all().find(e => e.getAttribute('class') === 'me-current').textContent, /^Head · 8\/10 · Pain/);
 });
 
 // Seven readings: four samples and three saved entries, so the strip under Over time has two pages.
@@ -178,23 +196,22 @@ test('R11-02: fictional samples are named by day only; a saved entry keeps its t
   assert.ok(names.some(n => /^Entry \d{1,2} \w{3} \d\d:\d\d:\d\d 3 of 10$/.test(n)), names.join(' | '));
 });
 
-test('The saved shortcut keeps zero, skips gaps, ignores other kinds and keeps the editable draft separate', () => {
+test('The saved shortcut keeps zero, skips gaps, reads one value per area and keeps the editable draft separate', () => {
   const visit=(day, pains) => ({ at:'2026-11-'+day+'T12:00:00Z', source:'Visit', pains });
+  // Folded as the visit folds them (B18): one value per area at each check, whatever kind it was saved as.
   const { root, button }=desk([visit(17,[{area:'knees',kind:'pain',level:0}]),
     visit(18,[{area:'knees',kind:'stiff',level:7}]),visit(19,[])]);
   const shortcut=root.all().find(el=>el.getAttribute('class')==='me-prior');
-  assert.match(shortcut.textContent,/Last saved · 0\/10 · 17 Nov 2026/);
+  assert.match(shortcut.textContent,/Last saved · 7\/10 · 18 Nov 2026/);
   button('3 out of 10').click();
   shortcut.click();
-  assert.match(root.textContent,/Right knee · Pain · 0\/10/);
+  assert.match(root.textContent,/Right knee · 7\/10 · Pain/);
   assert.equal(button('Return to now'),doc.active);
   button('Return to now').click();
-  assert.match(root.textContent,/Right knee · 3\/10 · \d{1,2} \w{3}/,'T-18: the latest saved value leads, with its date');
-  assert.match(shortcut.textContent,/^Previous check · 0\/10 · 17 Nov 2026/,'the earlier value is named as the previous one');
-  button('Stiffness').click();
-  assert.match(shortcut.textContent,/Last saved · 7\/10/);
-  button('Weakness').click();
-  // Nothing saved for weakness: the chip keeps its place (invisible, disabled), so the scale does not move.
+  assert.match(root.textContent,/Right knee · 3\/10 · Stiffness · \d{1,2} \w{3}/,'T-18: the latest saved value leads, with its band and date');
+  assert.match(shortcut.textContent,/^Previous check · 7\/10 · 18 Nov 2026/,'the earlier value is named as the previous one');
+  // An area with nothing saved: the chip keeps its place (invisible, disabled), so the scale does not move.
+  root.all().find(e => e.tagName === 'select').handlers.get('change')({ target: { value: 'left_hip' } });
   assert.equal(shortcut.hidden,false);
   assert.equal(shortcut.getAttribute('data-empty'),'true');
   assert.equal(shortcut.disabled,true);
@@ -220,7 +237,7 @@ test('Left and right (B5): each knee on the portrait selects its own side; the r
   marks(root).find(m => m.id === 'right_knee').g.click();
   assert.equal(state.area, 'right_knee');
   button('7 out of 10').click();
-  assert.deepEqual(body.pains, [{ area: 'right_knee', kind: 'pain', level: 7 }]);
+  assert.deepEqual(body.pains, [{ area: 'right_knee', level: 7 }]);
   assert.ok(root.all().some(e => e.getAttribute('class') === 'me-caption' && e.textContent === 'The colours show your own ratings.'));
   assert.ok(!root.all().some(e => /Either knee/.test(e.textContent ?? '')));
   // The area list names both sides.
@@ -235,13 +252,12 @@ test('Left and right (B5): each knee on the portrait selects its own side; the r
 test('Left and right (B5): a saved check from before the split, rated on "knees", reads for each knee in Over time', () => {
   const at = '2026-12-01T10:00:00.000Z';
   const saved = [{ at, source: 'Visit', pains: [{ area: 'knees', kind: 'pain', level: 5 }] }];
-  assert.deepEqual(readingsFor(saved, { area: 'left_knee', kind: 'pain' }, map).map(r => r.level), [5]);
-  assert.deepEqual(readingsFor(saved, { area: 'right_knee', kind: 'pain' }, map).map(r => r.level), [5]);
-  assert.deepEqual(readingsFor(saved, { area: 'right_knee', kind: 'stiff' }, map).map(r => r.level), [undefined]);
-  assert.deepEqual(readingsFor(saved, { area: 'left_hip', kind: 'pain' }, map).map(r => r.level), [undefined]);
+  assert.deepEqual(readingsFor(saved, { area: 'left_knee' }, map).map(r => r.level), [5]);
+  assert.deepEqual(readingsFor(saved, { area: 'right_knee' }, map).map(r => r.level), [5]);
+  assert.deepEqual(readingsFor(saved, { area: 'left_hip' }, map).map(r => r.level), [undefined]);
   // A side's own entry wins over the older pair entry in the same check.
   const both = [{ at, source: 'Visit', pains: [{ area: 'knees', kind: 'pain', level: 5 }, { area: 'right_knee', kind: 'pain', level: 8 }] }];
-  assert.deepEqual(readingsFor(both, { area: 'right_knee', kind: 'pain' }, map).map(r => r.level), [8]);
+  assert.deepEqual(readingsFor(both, { area: 'right_knee' }, map).map(r => r.level), [8]);
   const { root, state } = desk(saved);
   state.samples = false;
   marks(root).find(m => m.id === 'left_knee').g.click();
@@ -249,16 +265,14 @@ test('Left and right (B5): a saved check from before the split, rated on "knees"
 });
 
 test('B17: one mark per area, no extra symptom marks above the rings (Dinis, 14 Dec 2026: "those dots above are weird")',()=>{
-  const {root,button}=desk();
-  for(const [kind,n] of [['Pain',7],['Stiffness',3],['Weakness',0]]){
-    button(kind).click();button(n+' out of 10').click();
-  }
+  const {root,button,body}=desk();
+  for(const n of [3,0,7]) button(n+' out of 10').click();
+  assert.deepEqual(body.pains,[{area:'right_knee',level:7}],'one value per area: the last number chosen');
   const all=root.all();
   assert.ok(!all.some(e=>e.getAttribute?.('data-symptom')),'no symptom marks above the rings');
   assert.ok(!all.some(e=>/me-signals/.test(e.getAttribute?.('class')||'')),'no key line for the removed marks');
-  // The ring carries the chosen symptom's value: back to Pain, the right knee's ring is the 7's colour, and the left
-  // knee (never rated) has no ring.
-  button('Pain').click();
+  // The ring carries the area's one value: the right knee's ring is the 7's colour, and the left knee (never rated)
+  // has no ring.
   const right=marks(root).filter(m=>m.id==='right_knee');
   assert.equal(right.length,1);
   assert.ok(right[0].g.all().some(e=>e.tagName==='circle'&&e.getAttribute('opacity')==='0.34'));
@@ -273,17 +287,15 @@ test('T-18: the editor leads with the latest saved value and its date; only an e
   const { root, button } = desk([visit(10, [{ area: 'right_knee', kind: 'pain', level: 5 }]),
     visit(12, [{ area: 'right_knee', kind: 'pain', level: 3 }, { area: 'left_knee', kind: 'pain', level: 1 }])]);
   const summary = root.all().find(e => e.getAttribute('class') === 'me-current');
-  assert.equal(summary.textContent, 'Right knee · 3/10 · 12 DecAdd a rating');
+  assert.equal(summary.textContent, 'Right knee · 3/10 · Stiffness · 12 DecAdd a rating');
   assert.equal(summary.children.at(-1).getAttribute('class'), 'me-add', 'the prompt is a smaller line of its own');
   assert.doesNotMatch(root.textContent, /Unrated/);
   const score = root.all().find(e => e.tagName === 'strong' && e.children.length === 1 && /^(–|\d+)$/.test(e.textContent));
   assert.equal(score.textContent, '–', 'no draft rating: shown as missing, not 0');
-  button('Stiffness').click();
-  assert.equal(summary.textContent, 'Right knee · Stiffness · No rating yet');
   marks(root).find(m => m.id === 'left_knee').g.click();
-  assert.equal(summary.textContent, 'Right knee · Stiffness · No rating yet'.replace('Right', 'Left'));
-  button('Pain').click();
-  assert.equal(summary.textContent, 'Left knee · 1/10 · 12 DecAdd a rating', 'the other knee keeps its own value');
+  assert.equal(summary.textContent, 'Left knee · 1/10 · Weakness · 12 DecAdd a rating', 'the other knee keeps its own value');
+  marks(root).find(m => m.id === 'right_hip').g.click();
+  assert.equal(summary.textContent, 'Right hip · No rating yet');
 });
 
 // T-18 point 4: 7 then 3 reads "Previous entry · 7/10" beside "Latest · 3/10", saved where the visit keeps it.
@@ -294,9 +306,9 @@ test('T-18: two entries read Previous entry and Latest, saved in this tab (rehea
       for (const e of p) log.push({ at: new Date(Date.UTC(2026, 11, 14, 9, log.length)).toISOString(), source: 'Entry', pains: [e] });
       body.pains = p;
     } };
-    const root = meDesk(doc, h, { body, state: { area: 'right_knee', kind: 'pain', view: 'Front' }, saved: [], live, load: null,
+    const root = meDesk(doc, h, { body, state: { area: 'right_knee', view: 'Front' }, saved: [], live, load: null,
       next: null, entries: () => log, latest: () => log.length ? [{ ...log.at(-1).pains[0], at: log.at(-1).at }] : [] });
-    const button = name => root.all().find(e => e.tagName === 'button' && (e.getAttribute('aria-label') === name || e.textContent === name));
+    const button = name => root.all().find(e => e.tagName === 'button' && (e.getAttribute('aria-label')?.startsWith(name + ', ') || e.textContent === name));
     button('7 out of 10').click();
     button('3 out of 10').click();
     const shortcut = root.all().find(e => e.getAttribute('class') === 'me-prior');

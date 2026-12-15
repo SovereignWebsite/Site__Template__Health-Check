@@ -73,31 +73,32 @@ test('Selecting a part reveals its controls and holds selection through preview 
 });
 
 test('History opens the matching view, keeps the latest saved reference out of the draft and links back to editable questions', () => {
-  const state = { area: 'right_knee', view: 'Front', kind: 'pain', log: [] };
+  const state = { area: 'right_knee', view: 'Front', log: [] };
   const body = { map, pains: [], setPains(p) { this.pains = p; } };
   const visit = (n, level) => ({ source: 'Visit', at: '2026-11-0' + n + 'T12:00:00Z',
     pains: [{ area: 'lower_back', kind: 'stiff', level }] });
   let opened;
-  const root = meDesk(doc, h, { body, state, saved: [visit(4, 0), visit(1, 8)], live: true,
-    initialArea: 'lower_back', initialKind: 'stiff', questions, answers: {}, onQuestion: id => { opened = id; } });
+  const root = meDesk(doc, h, { body, state, saved: [visit(4, 4), visit(1, 8)], live: true,
+    initialArea: 'lower_back', questions, answers: {}, onQuestion: id => { opened = id; } });
   assert.equal(state.view, 'Back');
   assert.equal(state.area, 'lower_back');
-  assert.equal(state.kind, 'stiff');
   assert.equal(root.by('data-part', 'lower_back').cls('me-reference').tag, 'circle');
-  assert.match(root.cls('me-prior').textContent, /Last saved · 0\/10/);
+  assert.match(root.cls('me-prior').textContent, /Last saved · 4\/10/);
+  // B18: the back uses 3 to 10 (stiffness and pain); 0 to 2 stay in the row, not offered.
+  assert.equal(root.by('aria-label', '2 out of 10, weakness').disabled, true);
   assert.deepEqual(body.pains, []);
   root.cls('area-answers').children[0].events.click();
   assert.equal(opened, 'sitting_hours');
-  root.by('aria-label', '3 out of 10').events.click();
+  root.by('aria-label', '3 out of 10, stiffness').events.click();
   assert.equal(root.cls('me-reference'), undefined);
-  assert.deepEqual(body.pains, [{ area: 'lower_back', kind: 'stiff', level: 3 }]);
+  assert.deepEqual(body.pains, [{ area: 'lower_back', level: 3 }]);
   root.cls('me-prior').events.click();
   assert.ok(root.cls('area-questions').hidden, 'never edit a historical snapshot');
 });
 
 test('The compact portrait has only visible keyboard regions, separate sides and saved zero without copying it', () => {
-  const p = bodyPanel(doc, { questions, map, unified: true, previousRating: (area, kind) =>
-    area === 'right_knee' && kind === 'pain' ? {level:0, at:'2026-11-01T12:00:00Z'} : null });
+  const p = bodyPanel(doc, { questions, map, unified: true, previousRating: area =>
+    area === 'right_knee' ? {level:0, at:'2026-11-01T12:00:00Z'} : null });
   const root = p.root;
   p.update({}, '', true);
   assert.equal(root.all().filter(e => e.tag === 'svg').length, 1);

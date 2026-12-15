@@ -3,10 +3,9 @@
 // rows: saved checks, or the timeline (entry-log.mjs timeline), whose points carry their own pains. An entry point
 // ({ kind: 'entry' }) is a column only in the chart of the answer or rating it changed, labelled Entry; every check is
 // a column in every chart, a blank one a gap.
-import { checkDate } from './api.mjs';
+import { checkDate, foldPains, bandWord } from './api.mjs';
 import { labels } from './graph-model.mjs';
 
-const kinds = { pain:'pain', stiff:'stiffness', weak:'weakness' };
 const mainMetrics = new Set(['sleep_hours', 'exercise_days', 'energy']);
 const pageSize = 5;
 const readable = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
@@ -19,17 +18,18 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
   const all = rows.filter(r => Number.isFinite(Date.parse(r.savedAt)))
     .sort((a,b) => Date.parse(a.savedAt) - Date.parse(b.savedAt));
   const symptoms = new Map();
-  // Start with the most recently rated area. Never split an old pair into two new sides.
+  // Start with the most recently rated area. Never split an old pair into two new sides. One series per area (B18):
+  // its one rating from 0 to 10 at each point, older separate ratings folded (foldPains: pain, else stiffness).
   for (const r of [...all].reverse()) {
-    for (const {area, kind, level} of r.pains || savedPains?.[r.id] || []) {
-      if (!Object.hasOwn(kinds,kind) || !Number.isInteger(level) || !readable(level,0,10)) continue;
-      const id = area + ':' + kind;
+    for (const {area, level} of foldPains(r.pains || savedPains?.[r.id] || [])) {
+      if (!readable(level,0,10)) continue;
+      const id = area;
       if (!symptoms.has(id)) {
         const region = areas?.find(a => a.id === area);
         symptoms.set(id, {
-          area, kind, name:region?.label || title(area), label:(region?.label || title(area)) + ' · ' + kinds[kind],
-          canOpen: !areas || region && (!region.kinds || region.kinds.includes(kind)),
-          max:10, rating:true, values:new Map(),
+          area, name:region?.label || title(area), label:(region?.label || title(area)) + ' · rating',
+          canOpen: !areas || !!region,
+          max:10, rating:true, band:true, values:new Map(),
         });
       }
       symptoms.get(id).values.set(r,level);
@@ -72,7 +72,7 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
     page = Math.floor((visits.length - 1 - index) / pageSize);
     action.replaceChildren();
     if (metric.canOpen && onArea) action.append(button('Open ' + metric.name + ' in Digital Me',
-      () => onArea(metric.area, metric.kind), {class:'secondary'}));
+      () => onArea(metric.area), {class:'secondary'}));
     draw();
   }
   function move(direction) {
@@ -84,7 +84,7 @@ export function visitTrends(doc, h, rows, savedPains, onArea, { areas, questions
   }
   function reading(v) {
     if (v == null) return 'No reading';
-    return v + (metric.rating ? '/' + metric.max : ' ' + metric.unit);
+    return v + (metric.rating ? '/' + metric.max + (metric.band ? ', ' + bandWord(v, { lower: true }) : '') : ' ' + metric.unit);
   }
   function details() {
     const value = metric.values.get(visits[index]);

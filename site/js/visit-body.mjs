@@ -36,7 +36,7 @@ export function mountBody(doc, questions, opts = {}) {
     if (!quick) return;
     const before = added;
     added = adaptQuick(quick, questions, map, pains, opts.answers?.() ?? {}, before);
-    const gone = previousPains.find(p => !pains.some(now => now.area === p.area && now.kind === p.kind));
+    const gone = previousPains.find(p => !pains.some(now => now.area === p.area));
     const entry = gone ?? pains.at(-1);
     if (line) {
       const fresh = added.filter(e => !before.some(b => b.q.id === e.q.id)).length;
@@ -54,7 +54,7 @@ export function mountBody(doc, questions, opts = {}) {
   const fetcher = doc.defaultView?.fetch;
   const api = {
     // saved: a saved check's entries for where it hurts, shown with its answers. base: with mine, the latest ratings
-    // drawn under the draft's own (Review: where the person is now); the draft's rating of an area and kind wins.
+    // drawn under the draft's own (Review: where the person is now); the draft's rating of an area wins.
     show(answers, text, mine, saved, base) {
       pending = [answers, text, mine, saved, base];
       panel?.update(answers, text, mine, mine ? pains : saved, base);

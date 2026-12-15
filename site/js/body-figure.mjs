@@ -4,10 +4,9 @@
 // An illustration of the answers, not a diagnosis.
 import { portrait } from './me-portrait.mjs';
 import { areaQuestions } from './area-questions.mjs';
-import { scores, levelOf, kindsFor, areasFor, areaLabel } from './api.mjs';
+import { scores, levelOf, areasFor, areaLabel, rangeFor, bandWord, BANDS } from './api.mjs';
 
 const NS = 'http://www.w3.org/2000/svg';
-export const PAIN_KINDS = [['pain', 'Pain'], ['stiff', 'Stiffness'], ['weak', 'Weakness']];
 const NEUTRAL = '#dfe7e3', EMPTY = '#f4f7f5';
 
 // The shapes of each area: [tag, attributes]. Front view centred on x 80, back view on x 205. Left and right are the
@@ -65,12 +64,13 @@ export function hitShape([tag, a]) {
   const width = Math.max(a.width, HIT), height = Math.max(a.height, HIT);
   return ['rect', { x: a.x - (width - a.width) / 2, y: a.y - (height - a.height) / 2, width, height, rx: a.rx }];
 }
-// The accessible name of an area on the figure: "Right knee, Problem" or "Right knee, Problem: pain 7 of 10".
+// A rating in words (B18, one scale per area): "7 of 10, pain", the band named from the number.
+export const ratingText = level => level + ' of 10, ' + bandWord(level, { lower: true });
+// The accessible name of an area on the figure: "Right knee, Problem" or "Right knee, Problem: 7 of 10, pain".
 export function regionName(areaLabel, levelLabel, hurts = []) {
   return areaLabel + ', ' + (levelLabel || 'no answer yet') +
-    (hurts.length ? ': ' + hurts.map(p => kindWord(p.kind) + ' ' + p.level + ' of 10').join(', ') : '');
+    (hurts.length ? ': ' + hurts.map(p => ratingText(p.level)).join('; ') : '');
 }
-const kindWord = kind => (PAIN_KINDS.find(k => k[0] === kind)?.[1] ?? kind).toLowerCase();
 
 function svgEl(doc, tag, attrs = {}) {
   const el = doc.createElementNS(NS, tag);
@@ -165,58 +165,55 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
   const list = h('ul', { class: 'body-list' });
   const listBox = h('details', { class: 'body-list-box' }, h('summary', {}, 'Each area in words'), list);
 
-  // Where it hurts: an area (from the list or the figure), how much (0 to 10) and what kind.
+  // Where it hurts: an area (from the list or the figure) and one number from 0 to 10 (B18, Dinis, 14 Dec 2026): 0 to 2
+  // weakness, 3 to 6 stiffness, 7 to 10 pain. No choice of kind: the number says which. The slider offers only the
+  // numbers the area uses (body-map.json "range": the head, 7 to 10).
   const area = h('select', { id: 'pain-area' }, map.areas.map(a => h('option', { value: a.id }, a.label)));
   const level = h('input', { type: 'range', id: 'pain-level', min: 0, max: 10, step: 1, value: 0 });
   const levelOut = h('output', { for: 'pain-level' }, '–');
-  const kind = h('select', { id: 'pain-kind' }, PAIN_KINDS.map(([v, t]) => h('option', { value: v }, t)));
+  const bands = h('p', { class: 'pain-bands hint' }, BANDS.map((b, i) => [i ? ' · ' : '', h('b', {}, b.label), ' ' + b.min + ' to ' + b.max]).flat());
   const painList = h('ul', { class: 'pain-list' });
-  const matches = p => p.area === area.value && p.kind === kind.value;
-  const reading = () => ({ area: area.value, level: Number(level.value), kind: kind.value });
+  const matches = p => p.area === area.value;
+  const reading = () => ({ area: area.value, level: Number(level.value) });
   let editing = false;
   function showLevel(n) {
-    levelOut.textContent = n == null ? '–' : String(n);
-    level.setAttribute('aria-valuetext', n == null ? 'Unrated. Add to record zero.' : n + ' of 10');
+    levelOut.textContent = n == null ? '–' : n + ' · ' + bandWord(Number(n));
+    level.setAttribute('aria-valuetext', n == null ? 'Unrated. Add to record ' + rangeFor(map, area.value).min + '.' : ratingText(Number(n)));
   }
   function syncLevel() {
     editing = false;
     const n = pains.find(matches)?.level;
-    level.value = String(n ?? 0);
+    const { min, max } = rangeFor(map, area.value);
+    level.setAttribute('min', min);
+    level.setAttribute('max', max);
+    level.min = String(min);
+    level.max = String(max);
+    level.value = String(Math.min(max, Math.max(min, n ?? min)));
     showLevel(n);
-  }
-  // Only the kinds that make sense for the chosen area (R8-08, R10-07).
-  function offerKinds() {
-    const allowed = kindsFor(map, area.value);
-    for (const o of kind.options ?? []) { o.hidden = !allowed.includes(o.value); o.disabled = !allowed.includes(o.value); }
-    if (!allowed.includes(kind.value)) kind.value = allowed[0];
   }
   function selectReading() {
     if (art) {
       view = art.viewFor(area.value, view);
       rove(area.value, false);
     }
-    offerKinds();
     onChoose?.(area.value);
     syncLevel();
     draw();
   }
-  offerKinds();
   syncLevel();
   level.addEventListener('input', () => { editing = true; showLevel(level.value); draw(); });
   area.addEventListener('change', selectReading);
-  kind.addEventListener('change', selectReading);
   const linked = areaQuestions(h, { questions, map, previous, onQuestion });
   const prompt = h('summary', {}, 'Choose an area to rate'); // named from the start (axe summary-name); paint() updates it
   const prior = h('div', { class:'rail-prior' });
   const controls = h('div', { class: 'pain-grid' },
     h('div', { class: 'pain-cell pain-where' }, h('label', { class: 'field', for: 'pain-area' }, 'Area'), area),
-    h('div', { class: 'pain-cell' }, h('label', { class: 'field', for: 'pain-kind' }, 'What kind'), kind),
     prior,
-    h('div', { class: 'pain-cell pain-how' }, h('label', { class: 'field', for: 'pain-level' }, 'Intensity · 0 to 10'),
-      h('div', { class: 'pain-range' }, level, levelOut)),
+    h('div', { class: 'pain-cell pain-how' }, h('label', { class: 'field', for: 'pain-level' }, 'How does it feel? · 0 to 10'),
+      h('div', { class: 'pain-range' }, level, levelOut), bands),
     h('div', { class: 'actions pain-add' }, h('button', { type: 'button', class: 'secondary', onclick: add }, 'Add to my body map')));
   const painForm = h('details', { class: 'pain-box', id: 'pain-editor' }, prompt, controls,
-    h('p', { class: 'hint' }, 'Slide to preview. Add records the value in this draft, including zero.'),
+    h('p', { class: 'hint' }, 'Slide to preview. Add records the value in this draft, including the lowest.'),
     linked?.root, painList);
   const root = h('details', { class: 'body-panel', id: 'digital-me-body' },
     h('summary', {}, h('span', { class: 'body-title' }, title), reported, dots, summary),
@@ -255,16 +252,16 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
     const shown = editable ? pains : fixed;
     const own = editable && painForm.open && editing ? shown.filter(p => !matches(p)).concat(reading()) : shown;
     // The latest ratings under the draft's own (Review), so the map shows where the person is now.
-    const preview = editable && base.length ? base.filter(b => !own.some(p => p.area === b.area && p.kind === b.kind)).concat(own) : own;
+    const preview = editable && base.length ? base.filter(b => !own.some(p => p.area === b.area)).concat(own) : own;
     const s = scores(last.answers, questions, map, preview);
     // Keep the number visible even when the map is folded. The portrait uses a continuous
     // scale, whereas this map groups the combined score into bands.
     const selected = editable && painForm.open;
-    prompt.textContent = selected ? label[area.value] + ' · ' + kindWord(kind.value) : 'Choose an area to rate';
+    prompt.textContent = selected ? label[area.value] + ' · how it feels' : 'Choose an area to rate';
     linked?.show(selected ? area.value : null, last.answers);
-    const earlier = selected && previousRating?.(area.value, kind.value);
+    const earlier = selected && previousRating?.(area.value);
     prior.hidden = earlier?.level == null;
-    prior.textContent = prior.hidden ? '' : 'Last saved · ' + earlier.level + '/10 · ' +
+    prior.textContent = prior.hidden ? '' : 'Last saved · ' + earlier.level + '/10, ' + bandWord(earlier.level, { lower: true }) + ' · ' +
       new Date(earlier.at).toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric'});
     if (art) {
       tabs.forEach((t,i) => t.setAttribute('aria-pressed', String(views[i] === view)));
@@ -282,7 +279,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
     const entry = selected ? preview.find(matches) : preview.findLast(p => scored(p.area));
     reported.hidden = calculation.hidden = !entry;
     reported.textContent = entry ? (own === shown ? (shown.includes(entry) || !editable ? 'Reported' : 'Latest') : 'Preview') + ' · ' +
-      entryLabel(entry.area) + ' ' + kindWord(entry.kind) + ' ' + entry.level + '/10' : '';
+      entryLabel(entry.area) + ' ' + entry.level + '/10, ' + bandWord(entry.level, { lower: true }) : '';
     calculation.textContent = entry ? 'Map · ' + entryLabel(entry.area) + ' · ' + levelOf(s[scored(entry.area)], map.levels).label +
       '. Each colour covers a range. The highest rating for this area sets the minimum score. Linked answers can raise it.' : '';
     const items = [];
@@ -305,7 +302,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
       if (lv?.label === map.levels.at(-1)?.label) problem++;
       items.push(h('li', { 'data-level': lv?.label ?? 'none' }, h('span', { class: 'swatch', 'data-colour': colour }),
         a.label + ': ' + (lv ? lv.label : 'no answer yet') +
-        (hurts.length ? ' (' + hurts.map(p => PAIN_KINDS.find(k => k[0] === p.kind)[1].toLowerCase() + ' ' + p.level + ' of 10').join(', ') + ')' : '')));
+        (hurts.length ? ' (' + hurts.map(p => ratingText(p.level)).join('; ') + ')' : '')));
       if (lv) dots.append(h('span', { class: 'swatch', 'data-colour': colour }));
     }
     list.replaceChildren(...items);
@@ -314,8 +311,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
     // Before any answer the summary states the fact; the line below it says what to do (R12-01: the two said the same).
     summary.textContent = answered ? (problem + ' to look at, ' + watch + ' to watch') : 'No answers yet';
     source.textContent = last.source;
-    painList.replaceChildren(...shown.map(p => h('li', {}, entryLabel(p.area) + ': ' +
-      PAIN_KINDS.find(k => k[0] === p.kind)[1] + ' ' + p.level + ' of 10 ',
+    painList.replaceChildren(...shown.map(p => h('li', {}, entryLabel(p.area) + ': ' + ratingText(p.level) + ' ',
       h('button', { type: 'button', class: 'quiet', onclick: () => remove(p) }, 'Remove ' + entryLabel(p.area)))));
   }
   painForm.addEventListener('toggle', () => { if (!painForm.open) syncLevel(); draw(); });
@@ -326,7 +322,7 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
     // painsNow: the draft's entries, or a saved check's entries (shown, not editable).
     update(answers, text, mine = true, painsNow, latest) {
       last = { answers: answers || {}, source: text || '' };
-      base = mine && Array.isArray(latest) ? latest.filter(p => p && Number.isInteger(p.level)).map(p => ({ area: p.area, kind: p.kind, level: p.level })) : [];
+      base = mine && Array.isArray(latest) ? latest.filter(p => p && Number.isInteger(p.level)).map(p => ({ area: p.area, level: p.level })) : [];
       const changed = mine !== editable || (mine && painsNow && painsNow !== pains);
       editable = mine;
       if (mine && painsNow) pains = painsNow;
@@ -341,7 +337,6 @@ export function bodyPanel(doc, { questions, map, onPains, onChoose, onQuestion, 
       fixed = [];
       view = 'Front';
       area.value = available[0];
-      kind.value = PAIN_KINDS[0][0];
       rove(area.value, false);
       syncLevel();
       painForm.open = false;

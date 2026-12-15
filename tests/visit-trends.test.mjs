@@ -21,35 +21,34 @@ const row = (id,answers={}) => ({id, savedAt:new Date(Date.UTC(2026,11,id,12)).t
 const pain = (level,area='knees',kind='pain') => ({area,kind,level});
 const { areas } = readJSON('site/api/latest/data/body-map.json');
 
-test('Saved symptoms stay separate by type and area, including zero and gaps', () => {
-  const rows=[row(3),row(1),row(2)];
-  const pains={ 1:[pain(6,'right_knee')], 2:[pain(5,'right_knee','stiff')], 3:[pain(0,'right_knee'),pain(3,'lower_back')], 4:[pain(9,'neck')] };
+test('B18: one series per area on the 0 to 10 scale, each reading with its band, including zero and gaps', () => {
+  const rows=[row(3),row(1),row(2),row(4)];
+  // Check 2 is older: it rated the knee's stiffness and its pain separately; the pain is the one read (foldPains).
+  const pains={ 1:[pain(6,'right_knee')], 2:[pain(8,'right_knee','stiff'),pain(5,'right_knee')], 3:[pain(0,'right_knee'),pain(3,'lower_back')], 5:[pain(9,'neck')] };
   const calls=[];
   const view=visitTrends(doc,h,rows,pains,(...args) => calls.push(args),{ areas });
   const plot=view.byClass('vt-plot'), result=view.byClass('vt-result');
-  assert.equal(plot.attrs['aria-label'],'Right knee · pain by check');
-  assert.deepEqual(rows.map(r => r.id),[3,1,2]);
-  assert.deepEqual(plot.find('b').map(n=>n.textContent),['6','N/A','0']);
-  assert.equal(plot.find('rect').length,2);
-  assert.match(result.textContent,/0\/10.*-6 points.*6\/10/);
-  plot.find('button')[1].attrs.onclick();
+  assert.equal(plot.attrs['aria-label'],'Right knee · rating by check');
+  assert.deepEqual(plot.find('b').map(n=>n.textContent),['6','5','0','N/A']);
+  assert.equal(plot.find('rect').length,3);
+  assert.match(result.textContent,/0\/10, weakness.*-5 points.*5\/10, stiffness/);
+  plot.find('button')[3].attrs.onclick();
   assert.match(result.textContent,/No reading/);
   plot.find('button')[0].attrs.onclick();
-  assert.match(result.textContent,/6\/10.*First reading/);
-  assert.deepEqual(plot.find('button').map(b=>b.attrs['aria-pressed']),['true','false','false']);
-  assert.equal(view.find('option').length,3);
+  assert.match(result.textContent,/6\/10, stiffness.*First reading/);
+  assert.deepEqual(view.find('option').map(o=>o.textContent),['Right knee · rating','Lower back · rating']);
   view.choose(1);
   view.byClass('vt-action').find('button')[0].attrs.onclick();
-  view.choose(2);
+  view.choose(0);
   view.byClass('vt-action').find('button')[0].attrs.onclick();
-  assert.deepEqual(calls,[['lower_back','pain'],['right_knee','stiff']]);
+  assert.deepEqual(calls,[['lower_back'],['right_knee']]);
 });
 
 test('Recorded sides and older unsided entries never infer each other', () => {
   const view=visitTrends(doc,h,[row(1),row(2)],{
     1:[pain(5)], 2:[pain(8,'left_knee'),pain(4,'right_knee')],
   },()=>{}, {areas:[{id:'left_knee',label:'Left knee'},{id:'right_knee',label:'Right knee'}]});
-  assert.deepEqual(view.find('option').map(o=>o.textContent),['Left knee · pain','Right knee · pain','Knees · pain']);
+  assert.deepEqual(view.find('option').map(o=>o.textContent),['Left knee · rating','Right knee · rating','Knees · rating']);
   assert.match(view.byClass('vt-result').textContent,/8\/10.*First reading/);
   view.choose(2);
   assert.match(view.byClass('vt-result').textContent,/5\/10.*First reading/);
@@ -101,7 +100,7 @@ test('Timeline points: an entry is a column only in its own chart, labelled Entr
   assert.deepEqual(plot.find('b').map(n=>n.textContent),['N/A','6','4']);
   assert.equal(plot.find('button').filter(b=>b.attrs.class==='vt-entry').length,1);
   assert.match(plot.find('button')[1].attrs['aria-label'],/^Entry, /);
-  assert.equal(plot.attrs['aria-label'],'Right knee · pain by check and entry');
+  assert.equal(plot.attrs['aria-label'],'Right knee · rating by check and entry');
   assert.match(panel.byClass('vt-result').textContent,/4\/10.*-2 points/);
   panel.choose(1);
   assert.deepEqual(panel.byClass('vt-plot').find('b').map(n=>n.textContent),['3','2','4']);

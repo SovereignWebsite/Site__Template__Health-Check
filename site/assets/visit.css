@@ -649,7 +649,8 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .body-list-box > summary, .pain-box > summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-size: .9rem; font-weight: 600; color: var(--sea) }
 .pain-box select, .pain-box input[type=range] { width: 100%; min-height: 2.75rem }
 .pain-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .1rem .6rem; align-items: end }
-.pain-grid .pain-where, .pain-grid .pain-add { grid-column: 1 / -1 }
+.pain-grid .pain-where, .pain-grid .pain-how, .pain-grid .pain-add { grid-column: 1 / -1 }
+.pain-grid .pain-bands { margin: .1rem 0 0; font-size: .8rem }
 .pain-grid .field { margin: .3rem 0 .1rem; font-size: .85rem }
 .pain-grid .pain-add { margin: .4rem 0 0 }
 .pain-box > .hint { margin: 0 0 .2rem; font-size: .85rem }
@@ -689,12 +690,11 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
   linear-gradient(#98eaff09 1px,transparent 1px) 50%/24px 24px, #091b2b;
   border-radius:1.1rem; color:#f3fffb; display:grid; grid-template-rows:auto minmax(0,1fr) auto; align-items:center;
   justify-items:center; padding:1rem .6rem; min-width:0; gap:.6rem }
-.me-views,.me-symptoms { display:flex; background:#edf4f3; border-radius:.8rem; padding:3px; max-width:100% }
+.me-views { display:flex; background:#edf4f3; border-radius:.8rem; padding:3px; max-width:100% }
 .me-views { background:#ffffff12; border:1px solid #b9e6ee38 }
-.me-desk :is(.me-views,.me-symptoms) button { flex:1 1 auto; border:0; background:transparent; padding:.35rem .7rem; color:inherit; font-size:.84rem }
+.me-desk .me-views button { flex:1 1 auto; border:0; background:transparent; padding:.35rem .7rem; color:inherit; font-size:.84rem }
 .me-desk .me-views button:enabled:hover,.me-desk .me-views button[aria-pressed=true] { background:#b1f3df; color:#103f43 }
 .me-desk .me-views button:focus-visible { outline-color:white }
-.me-symptoms button:enabled:hover,.me-symptoms button[aria-pressed=true] { background:white; color:var(--sea); box-shadow:0 1px 5px #00212523 }
 .me-art { display:block; width:100%; height:auto; max-height:31rem; overflow:visible }
 .me-marks [data-part] { cursor:pointer; touch-action:manipulation }
 .me-marks [data-part]:hover > :first-child { stroke-width:3; stroke:white }
@@ -702,7 +702,6 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .me-recording { min-width:0; padding:clamp(.8rem,2.4cqi,2rem); align-self:center; container:readout / inline-size }
 .me-field { flex-wrap:wrap }
 .me-field select { flex:1 1 9rem; min-width:8rem; width:auto; margin:0; font-weight:700; font-size:1rem; background:white; border:1px solid #9bb4b1; border-radius:.6rem }
-.me-symptoms { flex:1 1 auto }
 .me-desk p.me-caption,.me-message { font-size:.82rem; line-height:1.45; color:var(--muted); margin:.55rem 0 0 }
 .me-message:not(:empty) { display:block; color:var(--sea); font-weight:600 }
 .me-heading { margin:.85rem 0 .55rem }
@@ -714,6 +713,14 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 .me-scale button:enabled:hover,.me-story button:enabled:hover,.me-page button:enabled:hover { background:#def6ee; border-color:var(--sea) }
 .me-scale button[aria-pressed=true],.me-scale button[aria-pressed=true]:enabled:hover { background:var(--deep); border-color:var(--deep); color:white; opacity:1 }
 .me-ends { font-size:.8rem; color:#4a666a; margin:.35rem 0 .85rem }
+.me-scale button[data-offered=false] { opacity:.35; border-style:dashed }
+/* One scale, three bands (B18): weakness 0 to 2, stiffness 3 to 6, pain 7 to 10, lined up under the numbers. */
+.me-bands { display:grid; grid-template-columns:3fr 4fr 4fr; gap:4px; font-size:.78rem; color:#4a666a; margin:.35rem 0 .85rem }
+.me-bands span { border-top:3px solid #c9d8d6; padding-top:.2rem; text-align:center }
+.me-bands b { color:#23444d }
+.me-bands [data-band=weak] { border-color:#73e4c9 }
+.me-bands [data-band=stiff] { border-color:#f5df83 }
+.me-bands [data-band=pain] { border-color:#ff7980 }
 .me-series { border-block:1px solid var(--rule); padding:.4rem 0 .8rem; margin:0 0 .75rem }
 .me-label { font:.74rem/1.3 system-ui,sans-serif; font-weight:750; text-transform:uppercase; letter-spacing:.13em; color:var(--sea) }
 .me-page { font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums; gap:.3rem }
@@ -745,10 +752,10 @@ body[data-mode]:has(.layout.welcome) :is(.mast, main, footer) { width: min(75rem
 @container readout (width < 33rem) {
   .me-scale { grid-template-columns:repeat(6,minmax(0,1fr)) }
   .me-scale button:last-child { grid-column:span 2 }
+  .me-bands { grid-template-columns:repeat(3,minmax(0,1fr)) }
 }
 @container readout (width < 17.5rem) {
   .me-scale { grid-template-columns:repeat(4,minmax(0,1fr)) }
-  .me-desk .me-symptoms button { padding-inline:.3rem; font-size:.78rem }
   .me-story button { flex-basis:52px }
 }
 @container desk (width < 36rem) {

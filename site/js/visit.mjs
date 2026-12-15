@@ -11,7 +11,7 @@ import { syntheticUsers } from './api.mjs';
 import { loadDriveStore, DriveStoreError } from './api.mjs';
 import { createRehearsal } from './api.mjs';
 import { reportText, recipientEmail, byVisitDate } from './visit-model.mjs';
-import { fitPayload, doctorLink, decodePayload, describePayload, earlierChecks, fromHash, AREA_MAP, doctorUrl, KINDS, MAX_CHECKS, MAX_CHARS } from './api.mjs';
+import { fitPayload, doctorLink, decodePayload, describePayload, earlierChecks, fromHash, AREA_MAP, doctorUrl, MAX_CHECKS, MAX_CHARS } from './api.mjs';
 import { driveClientId, liveOrigin, shareOn, visitLabel, SYNTHETIC_LABEL, liveStoreOptions, realData } from './visit-config.mjs';
 import { renderInspector } from './inspector.mjs';
 import { clearTimeline } from './timeline-recorder.mjs';
@@ -21,7 +21,7 @@ import { samplePanel } from './sample-panel.mjs';
 import { mountLayout } from './visit-layout.mjs';
 import { meDesk } from './me-desk.mjs';
 import { mountBody } from './visit-body.mjs';
-import { kindsFor } from './api.mjs';
+import { rangeFor, bandWord } from './api.mjs';
 import { createEntryLog, memorySheet, latest, fromCheck, timeline, ENTRY_SHEET, ENTRY_QUESTIONS } from './api.mjs';
 import { saveStatus, changeLog } from './entry-view.mjs';
 import { importPanel, measureCharts, ImportRefused } from './import-view.mjs';
@@ -85,7 +85,7 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   // The separate multi-view iframe remains rehearsal-only.
   const params = new URLSearchParams(doc.location.search);
   const useDesk = params.get('digitalMe') !== '0' && params.get('bodyFirst') !== '0';
-  let deskSlot = null, initialArea, initialKind, historyReady = false;
+  let deskSlot = null, initialArea, historyReady = false;
   const previous = () => latestAnswers();
   const onQuestion = id => run(() => singleQuestion(id));
   const pages = visitPages(doc,live,tab => {
@@ -97,11 +97,11 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
       return openPage(tab);
     });
   });
-  const freshDesk = () => ({ area:'right_knee', kind:'pain', view:'Front', samples:!live && params.get('story') === 'sample' });
+  const freshDesk = () => ({ area:'right_knee', view:'Front', samples:!live && params.get('story') === 'sample' });
   let deskState = freshDesk();
-  // The latest rating of an area and symptom: from saved checks and every entry since (B14).
-  function previousRating(area,kind) {
-    const rating = folded().pains.find(p => p.area === area && p.kind === kind);
+  // The latest rating of an area (one per area, B18): from saved checks and every entry since (B14).
+  function previousRating(area) {
+    const rating = folded().pains.find(p => p.area === area);
     if (rating) return { level: rating.level, at: rating.at };
   }
   const body = mountBody(doc, asked, { answers: () => answers, onAdapt: () => adapted(), onReady: mountDesk,
@@ -217,19 +217,19 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     if (before === value && !(confirm && !text && isStale(was.at))) return;
     remember({ kind: 'answer', target: q.id, value, previous: before, source });
   }
-  // A rating on Digital Me: each area and symptom whose level changed, or that was cleared. The last one can be undone.
+  // A rating on Digital Me: each area whose level changed, or that was cleared (one rating per area, B18; its symptom
+  // is the band of the level, set by the log). The last one can be undone.
   let lastRating = null, undoing = false;
   function painsChanged(before, after) {
     if (undoing) return;
     const made = [];
-    const key = p => p.area + '|' + p.kind;
+    const key = p => p.area;
     const was = new Map(before.map(p => [key(p), p.level])), now = new Map(after.map(p => [key(p), p.level]));
     const latestPains = new Map(folded().pains.map(p => [key(p), p.level]));
-    const put = (k, level) => {
-      const [area, kind] = k.split('|');
-      const previous = latestPains.get(k) ?? null;
+    const put = (area, level) => {
+      const previous = latestPains.get(area) ?? null;
       if (level === null && previous === null) return;
-      const e = remember({ kind: 'pain', target: area, symptom: kind, value: level, previous, source: 'digital-me' });
+      const e = remember({ kind: 'pain', target: area, value: level, previous, source: 'digital-me' });
       if (e) made.push(e);
     };
     for (const [k, level] of now) if (was.get(k) !== level) put(k, level);
@@ -238,10 +238,9 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   }
   // Undo (Dinis, 14 Dec 2026: "I can't seem to undo it"): the draft goes back to how it was, and a new entry (source
   // undo) puts back the value before. Nothing is deleted from the log.
-  const kindWord = { pain: 'pain', stiff: 'stiffness', weak: 'weakness' };
   const ratingUndo = {
-    label: () => lastRating && (body.map?.areas.find(a => a.id === lastRating.entry.target)?.label ?? lastRating.entry.target) + ' ' +
-      kindWord[lastRating.entry.symptom] + ' back to ' + (lastRating.entry.previous ?? 'no rating'),
+    label: () => lastRating && (body.map?.areas.find(a => a.id === lastRating.entry.target)?.label ?? lastRating.entry.target) +
+      ' back to ' + (lastRating.entry.previous ?? 'no rating'),
     run() {
       const last = lastRating;
       if (!last) return;
@@ -254,11 +253,11 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   // A new entry with the value before this one. For a rating, the draft drops it too (it is no longer what you said).
   function undoEntry(e, fromList = true) {
     const back = e.from !== undefined ? e.from : e.previous;
-    remember({ kind: e.kind, target: e.target, symptom: e.symptom, value: back ?? null, previous: e.value ?? null, source: 'undo' });
+    remember({ kind: e.kind, target: e.target, value: back ?? null, previous: e.value ?? null, source: 'undo' });
     if (lastRating?.entry === e) lastRating = null;
     if (fromList && e.kind === 'pain') {
       undoing = true;
-      try { body.setPains(body.pains.filter(p => !(p.area === e.target && p.kind === e.symptom && p.level === e.value))); } finally { undoing = false; }
+      try { body.setPains(body.pains.filter(p => !(p.area === e.target && p.level === e.value))); } finally { undoing = false; }
     }
   }
   // A small live status beside the control: Saving…, Saved 12:04, or Not saved with Retry.
@@ -676,9 +675,8 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   function trends() {
     const all = points();
     if (!all.length) return null;
-    return visitTrends(doc,h,all,savedPains,(area,kind) => run(() => {
+    return visitTrends(doc,h,all,savedPains,area => run(() => {
       initialArea = area;
-      initialKind = kind;
       start();
     }), { areas: body.map?.areas, questions: [...questions, ...effective.all.filter(q => q.added)] });
   }
@@ -717,21 +715,21 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
     // tapped in this session and then saved in the check, are drawn once, as the check (Visit).
     const entries = () => points().filter(p => p.kind === 'entry' && p.pains.some(r => r.level !== null))
       .map(p => ({ at: p.at, source: 'Entry', pains: p.pains }));
-    deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions: asked, answers, previous, onQuestion, initialArea, initialKind,
+    deskSlot.replaceChildren(meDesk(doc,h,{ body, state:deskState, saved, live, load, questions: asked, answers, previous, onQuestion, initialArea,
       entries, latest: () => folded().pains, saving: saving(), undo: ratingUndo,
       // On an empty account the one Add information is beside "No entries yet" (overview), not here as well.
       next:resumeDraft ? alt('Continue adding information', questionnaire) : !emptyAccount() && alt('Add information', newCheck) }));
-    initialArea = initialKind = undefined;
+    initialArea = undefined;
   }
   // Your history on Digital Me (B16, Dinis, 14 Dec 2026: "open your history ... You should see the history here"):
   // the last few checks, newest first, each with its date, its sleep, activity and energy, and its ratings for where it
   // hurts. Only what this tab has already read: nothing is read from Drive to draw it.
   const RECENT = 3;
-  const SYMPTOM = { pain: 'pain', stiff: 'stiffness', weak: 'weakness' };
   function recentHistory() {
     const area = id => body.map?.areas?.find(a => a.id === id)?.label ?? String(id).replace(/_/g, ' ');
-    const ratings = r => (savedPains[r.id] || []).filter(e => e && e.level != null && SYMPTOM[e.kind])
-      .map(e => area(e.area) + ' ' + SYMPTOM[e.kind] + ' ' + e.level + '/10');
+    // One rating per area (B18), with its band: "Right knee 8/10, pain".
+    const ratings = r => (savedPains[r.id] || []).filter(e => e && Number.isInteger(e.level))
+      .map(e => area(e.area) + ' ' + e.level + '/10, ' + bandWord(e.level, { lower: true }));
     const recent = rows.slice(-RECENT).reverse();
     const all = h('button', { type: 'button', class: 'secondary', onclick: () => choose(2, history, 'History') },
       rows.length ? 'See all your history' : 'Open History');
@@ -948,7 +946,7 @@ export function mountVisit(doc, questions, live = false, { mark = () => {} } = {
   function draftRatings() {
     return body.pains.length > 0 && box('review-ratings', title('New body ratings'),
           body.pains.map(e => p((body.map?.areas.find(a=>a.id===e.area)?.label || e.area) + ' · ' +
-            ({pain:'Pain',stiff:'Stiffness',weak:'Weakness'}[e.kind]) + ' · ' + e.level + '/10')));
+            e.level + '/10 · ' + bandWord(e.level))));
   }
   // The control for one answer, the same in the questionnaire, Review and Change one value: a number field, or a row of
   // choices. pick(value) when an answer is complete (a choice, or a number on change); typing(value) as a number is typed.
@@ -1798,8 +1796,8 @@ const AGENT_WARNING = 'This gives that agent the key to all your health data in 
   // read them back, and keep them for the body map. None entered: nothing is written.
   async function savePainsFor(item) {
     if (!body.pains.length || !drive.savePains) return;
-    const kinds = body.map ? Object.fromEntries(body.map.areas.map(a => [a.id, kindsFor(body.map, a.id)])) : null;
-    const result = await drive.savePains({ checkId: item.id, savedAt: item.savedAt, pains: body.pains, areaIds: body.areaIds, kinds });
+    const ranges = body.map ? Object.fromEntries(body.map.areas.map(a => [a.id, rangeFor(body.map, a.id)])) : null;
+    const result = await drive.savePains({ checkId: item.id, savedAt: item.savedAt, pains: body.pains, areaIds: body.areaIds, ranges });
     savedPains = { ...savedPains, [item.id]: result.pains };
     if (result.created) record('Saved ' + result.created + ' encrypted entries for where it hurts, and read them back.');
   }
@@ -1839,8 +1837,8 @@ const AGENT_WARNING = 'This gives that agent the key to all your health data in 
       remember({ kind: 'answer', target: q.id, value: check.answers[q.id], previous: before.answers[q.id]?.value ?? null, source: 'check', checkId: check.id });
     }
     for (const e of pains) {
-      const previous = before.pains.find(x => x.area === e.area && x.kind === e.kind)?.level ?? null;
-      remember({ kind: 'pain', target: e.area, symptom: e.kind, value: e.level, previous, source: 'check', checkId: check.id });
+      const previous = before.pains.find(x => x.area === e.area)?.level ?? null;
+      remember({ kind: 'pain', target: e.area, value: e.level, previous, source: 'check', checkId: check.id });
     }
     record('Recorded the check\'s answers in the change log.');
   }
@@ -2111,7 +2109,7 @@ const AGENT_WARNING = 'This gives that agent the key to all your health data in 
     const confirm = input('checkbox');
     // The ratings tick is offered when this check, or an earlier one the link can carry, has a rating for where it hurts.
     const at = rows.findIndex(r => r === current || (r.id && r.id === current.id));
-    const rated = r => (savedPains[r.id] ?? []).some(e => KINDS.includes(e?.kind));
+    const rated = r => (savedPains[r.id] ?? []).some(e => Number.isInteger(e?.level));
     const hasPains = rated(current) || (include.earlier && at > 0 && rows.slice(0, at).some(rated));
     const option = (key, label) => tick(input('checkbox', { checked: include[key], onchange: e => {
       const choice = { ...include, [key]: e.target.checked };

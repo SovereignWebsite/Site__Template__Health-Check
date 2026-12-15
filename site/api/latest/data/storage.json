@@ -133,7 +133,7 @@
       "kind": "spreadsheet",
       "contents": "clear and sealed",
       "answers": "encrypted",
-      "holds": "One row per entry for where it hurts: check_id, saved_at and entry in clear; area, level and kind as enc2 cells.",
+      "holds": "One row per entry for where it hurts: check_id, saved_at and entry in clear; area, level and kind as enc2 cells. From v0.9 a check has one row per body area, its level 0 to 10, and kind is the band of that level (weak 0 to 2, stiff 3 to 6, pain 7 to 10); older checks may hold a pain, a stiffness and a weakness row for one area, read as one (pain, else stiffness, else weakness).",
       "created": "first save",
       "turnedOnBy": "The first save that has entries for where it hurts."
     },
@@ -143,7 +143,7 @@
       "kind": "spreadsheet",
       "contents": "clear and sealed",
       "answers": "encrypted",
-      "holds": "The change log (entry-log.mjs), append only: response_id (the entry id), saved_at and label (\"Synthetic test entry\") in clear; kind, target, symptom, value, previous, source and check_id as enc3 cells. A value may be free text (v0.8, an answer to a text question): encrypted like the rest, padded so its length does not show.",
+      "holds": "The change log (entry-log.mjs), append only: response_id (the entry id), saved_at and label (\"Synthetic test entry\") in clear; kind, target, symptom, value, previous, source and check_id as enc3 cells. From v0.9 a rating's symptom is the band of its value (weak 0 to 2, stiff 3 to 6, pain 7 to 10), one rating per body area. A value may be free text (v0.8, an answer to a text question): encrypted like the rest, padded so its length does not show.",
       "created": "first save",
       "turnedOnBy": "The first change saved to the change log."
     },

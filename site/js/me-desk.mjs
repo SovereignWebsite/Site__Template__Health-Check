@@ -1,9 +1,8 @@
 import { deskFigure } from './desk-figure.mjs';
 import { areaQuestions } from './area-questions.mjs';
-import { kindsFor, areasFor } from './api.mjs';
+import { areasFor, levelsFor, rangeFor, bandWord, BANDS } from './api.mjs';
 import { portrait, intensity } from './me-portrait.mjs';
 
-const kinds = { pain: 'Pain', stiff: 'Stiffness', weak: 'Weakness' };
 const day = date => new Date(date).toLocaleDateString('en-GB', { day:'numeric', month:'short' });
 const time = date => new Date(date).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
 // The column caption has room for hours and minutes on a phone; the button's name keeps the seconds.
@@ -11,10 +10,13 @@ const clock = date => new Date(date).toLocaleTimeString('en-GB', { hour:'2-digit
 // A saved entry (B14) is named by its time on the day it was made, and by its day after that.
 const sameDay = date => new Date(date).toDateString() === new Date().toDateString();
 const entryWhen = date => sameDay(date) ? clock(date) : day(date);
-const same = (p, key) => p.area === key.area && p.kind === key.kind;
+// One rating per area (B18, v0.9): a rating is found by its area alone, whatever its band.
+const same = (p, key) => p.area === key.area;
 // With the map, an older entry on an old pair id ("knees", before left and right) reads for each side it stands for.
 const valueAt = (entries, key, map) => (entries?.find(p => same(p, key)) ??
-  (map ? entries?.find(p => p.kind === key.kind && p.area !== key.area && areasFor(map, p.area).includes(key.area)) : undefined))?.level;
+  (map ? entries?.find(p => p.area !== key.area && areasFor(map, p.area).includes(key.area)) : undefined))?.level;
+// A rating in words with its band: "8/10, pain".
+const rated = n => n + '/10 · ' + bandWord(n);
 export function readingsFor(visits, key, map) {
   return visits.map(v => ({ at:v.at, source:v.source, level:valueAt(v.pains,key,map) }))
     .sort((a,b) => Date.parse(a.at)-Date.parse(b.at));
@@ -23,7 +25,7 @@ export function readingsFor(visits, key, map) {
 export function changeText(series, value) {
   const known = series.filter(s => s.level != null);
   const last = known.at(-1);
-  if (!last) return value == null ? 'Choose a number to see it on the map.' : 'First rating for this area and symptom.';
+  if (!last) return value == null ? 'Choose a number to see it on the map.' : 'First rating for this area.';
   // R10-06: hours and minutes, as the reading's caption under Over time shows it.
   const timed = last.source === 'Entry' && sameDay(last.at);
   const when = last.source === 'Entry' ? entryWhen(last.at) : day(last.at);
@@ -44,11 +46,11 @@ function examples() {
 }
 
 // entries(): the saved entries for where it hurts (B14), [{ at, source: 'Entry', pains: [{ area, kind, level }] }],
-// read on every paint, so a rating saved a moment ago is already there; latest(): the latest rating of each area and
-// symptom, [{ area, kind, level }], from saved checks and entries; saving: the live save status, shown under the scale;
+// read on every paint, so a rating saved a moment ago is already there; latest(): the latest rating of each area
+// (one per area, B18), [{ area, kind, level }], from saved checks and entries; saving: the live save status, shown under the scale;
 // undo: { label() -> text or null, run() } puts back the rating before the last one (a new entry; nothing is deleted).
 // state.area null: no area is chosen (a tap on the figure away from every area clears the choice).
-export function meDesk(doc, h, { body, state, saved, live, load, next, initialArea, initialKind,
+export function meDesk(doc, h, { body, state, saved, live, load, next, initialArea,
   questions, answers, previous, onQuestion, entries = () => [], latest = null, saving = null, undo = null }) {
   const div = (cls,...children) => h('div',{class:cls},...children);
   const label = str => h('span',{class:'me-label'},str);
@@ -68,8 +70,6 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   const linked = areaQuestions(h, { questions, map: body.map, previous, onQuestion });
   if (body.map.areas.some(a => a.id === initialArea)) {
     state.area = initialArea;
-    const allowed = kindsFor(body.map, initialArea);
-    state.kind = allowed.includes(initialKind) ? initialKind : allowed[0];
     state.view = map.viewFor(state.area, state.view);
   }
   // The previous reading is a visual reference. Missing observations stay missing,
@@ -78,8 +78,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
     const baseline = new Map();
     const put = p => {
       if (p.level == null) return;
-      if (!baseline.has(p.kind)) baseline.set(p.kind, new Map());
-      for (const id of areasFor(body.map,p.area)) baseline.get(p.kind).set(id,p.level);
+      for (const id of areasFor(body.map,p.area)) baseline.set(id,p.level);
     };
     if (latest) latest().forEach(put);
     else for (const row of saved.filter(row => row.source === 'Visit').sort((a,b) => Date.parse(a.at) - Date.parse(b.at))) (row.pains || []).forEach(put);
@@ -94,15 +93,17 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
     if (map.viewFor(state.area,v)!==v) select({Front:'chest', Back:'lower_back', Inside:'heart'}[v]);
     else paint();
   }));
-  const symptoms = Object.entries(kinds).map(([k,name])=>button(name,()=>{
-    state.kind=k;
-    if (state.area == null) paint(); else select(state.area);
-  }));
+  // One scale from 0 to 10 for every area (B18, Dinis, 14 Dec 2026): 0 to 2 weakness, 3 to 6 stiffness, 7 to 10 pain.
+  // There is no switch between pain, stiffness and weakness: the number says which. An area that uses only part of
+  // the scale (body-map.json "range": the head, pain only) offers only those numbers; the others stay in place,
+  // disabled, so the bands under the row line up.
   const scale = Array.from({length:11},(_,i)=>button(String(i),()=>rate(i),{
-    'data-intensity':i,'aria-label':i+' out of 10'
+    'data-intensity':i,'data-band':BANDS.find(b=>i<=b.max).id,'aria-label':i+' out of 10, '+bandWord(i,{lower:true})
   }));
-  // R10-02: the numbers are named "7 out of 10"; the group says which area and symptom they rate.
+  // R10-02: the numbers are named "7 out of 10, pain"; the group says which area they rate.
   const scaleBox = h('div',{class:'me-scale',role:'group'},scale);
+  const bandRow = h('div',{class:'me-bands','aria-hidden':'true'},BANDS.map(b=>h('span',{'data-band':b.id},
+    h('b',{},b.label),' '+b.min+' to '+b.max)));
   const score = h('strong',{}), question=h('h3',{}), trend=h('p',{class:'me-change',role:'status'});
   // Show the latest matching saved visit or entry beside the current answer. A sample
   // or a missing value must never be labelled as saved.
@@ -130,7 +131,6 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   const samples = live ? [] : examples();
   const sample = !live && button('Try sample history',()=>{
     state.samples=!state.samples;
-    state.kind='pain';
     select('right_knee');
   },{class:'me-link'});
   // Each rating is saved as an entry as soon as it is made (B14); the status says where it is.
@@ -145,9 +145,6 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
       state.area=null;past=null;offset=0;notice.textContent='';paint();return;
     }
     state.area=id;
-    // Only the kinds that make sense for this area are offered (R8-08, R10-07); keep the kind if it still applies.
-    const allowed=kindsFor(body.map,id);
-    if (!allowed.includes(state.kind)) state.kind=allowed[0];
     state.view=map.viewFor(id,state.view);
     past=null;
     offset=0;
@@ -157,7 +154,8 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   function rate(level) {
     if (state.area == null) return;
     const rest=body.pains.filter(p=>!same(p,state));
-    if (level != null) rest.push({area:state.area,kind:state.kind,level});
+    if (level != null && !levelsFor(body.map,state.area).includes(level)) return;
+    if (level != null) rest.push({area:state.area,level});
     body.setPains(rest);
     past=null;
     offset=0;
@@ -166,21 +164,21 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   }
   function history() {
     // Samples are a rehearsal overlay, never inserted into the draft, store or report.
-    const fixtures=(!live && state.samples && state.area==='right_knee' && state.kind==='pain') ? samples : [];
+    const fixtures=(!live && state.samples && state.area==='right_knee') ? samples : [];
     const logs=entries().filter(v=>valueAt(v.pains,state)!=null);
     return readingsFor([...fixtures,...saved,...logs],state,body.map);
   }
-  // The newest saved entry for this area and symptom, when it is the rating now in the draft.
+  // The newest saved entry for this area, when it is the rating now in the draft.
   function latestEntry(series) {
     const entry=body.pains.find(p=>same(p,state));
     const last=series.at(-1);
     return entry && last?.source==='Entry' && last.level===entry.level ? last : null;
   }
-  // The latest saved value of this area and symptom (T-18 point 3): from latest() (saved checks and every entry, a
+  // The latest saved value of this area (T-18 point 3): from latest() (saved checks and every entry, a
   // cleared rating included) when the visit gives it, else from the readings. null when nothing is saved: never 0.
   function savedNow(series) {
     if (latest) {
-      const list=latest().filter(p=>p.kind===state.kind);
+      const list=latest();
       const p=list.find(p=>p.area===state.area) ?? list.find(p=>p.area!==state.area && areasFor(body.map,p.area).includes(state.area));
       return p?.level!=null ? { level:p.level, at:p.at } : null;
     }
@@ -189,39 +187,37 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   }
   const figure=deskFigure(doc,h,map,state,select,views);
   function paint() {
-    const {area,kind,view}=state;
+    const {area,view}=state;
     const series=history(), draft=valueAt(body.pains,state);
     const active=past ? past.level : draft;
     const logged=latestEntry(series);
     const baseline=baselines();
     field.value=area ?? '';
     views.forEach((b,i)=>press(b,['Front','Back','Inside'][i]===view));
-    const allowed=kindsFor(body.map,area);
-    symptoms.forEach((b,i)=>{const k=Object.keys(kinds)[i]; b.hidden=!allowed.includes(k); press(b,k===kind);});
-    scale.forEach((b,i)=>{press(b,i===active);b.disabled=!!past||area==null;});
-    scaleBox.setAttribute('aria-label',area==null ? 'Choose a body area first' : title(area)+', '+kinds[kind].toLowerCase()+', 0 to 10');
-    const values = new Map(body.pains.filter(p=>p.kind===kind).map(p=>[p.area,p.level]));
+    const offered=area==null ? [] : levelsFor(body.map,area), scope=rangeFor(body.map,area);
+    scale.forEach((b,i)=>{press(b,i===active);b.disabled=!!past||!offered.includes(i);b.setAttribute('data-offered',String(area==null||offered.includes(i)));});
+    scaleBox.setAttribute('aria-label',area==null ? 'Choose a body area first' : title(area)+', '+scope.min+' to '+scope.max);
+    const values = new Map(body.pains.map(p=>[p.area,p.level]));
     const references = new Set();
-    if (!past) for (const [id, n] of baseline.get(kind) || []) if (!values.has(id)) {
+    if (!past) for (const [id, n] of baseline) if (!values.has(id)) {
       values.set(id, n);
       references.add(id);
     }
-    // One mark per area carrying its value for the chosen symptom (Dinis, 14 Dec 2026: "those dots above are weird":
+    // One mark per area carrying its one value (Dinis, 14 Dec 2026: "those dots above are weird":
     // the extra symptom marks of PR #23 above each ring were removed; the ring keeps its colour and the dashed ring for
     // the last saved rating).
     figure.render(view,area,past ? new Map([[area,past.level]]) : values,title(area),references);
     linked?.show(past ? null : area, typeof answers === 'function' ? answers() : answers);
     // T-18 point 3: a saved value leads ("Right knee · 3/10 · 12 Dec"), with a smaller "Add a rating" when the draft has
-    // none; only an area with nothing saved says "No rating yet". Pain is the default symptom, so only others are named.
+    // none; only an area with nothing saved says "No rating yet". Each value names its band (B18): "8/10 · Pain".
     const now=area==null || past ? null : savedNow(series);
-    const valueText=n=>(kind==='pain' ? '' : kinds[kind]+' ')+n+'/10';
     const dated=at=>Number.isFinite(Date.parse(at)) ? ' · '+day(at) : '';
-    summary.replaceChildren(area==null ? 'No area chosen' : past ? day(past.at)+' · '+title(area)+' · '+kinds[kind]+' · '+active+'/10' :
-      draft!=null ? title(area)+' · '+(logged ? valueText(draft)+dated(logged.at) : kinds[kind]+' · '+draft+'/10') :
-      now ? title(area)+' · '+valueText(now.level)+dated(now.at) : title(area)+' · '+kinds[kind]+' · No rating yet');
+    summary.replaceChildren(area==null ? 'No area chosen' : past ? day(past.at)+' · '+title(area)+' · '+rated(active) :
+      draft!=null ? title(area)+' · '+rated(draft)+(logged ? dated(logged.at) : '') :
+      now ? title(area)+' · '+rated(now.level)+dated(now.at) : title(area)+' · No rating yet');
     if (area!=null && !past && draft==null && now) summary.append(h('small',{class:'me-add'},'Add a rating'));
     question.textContent=area==null ? 'Tap a body area to rate it.' : past ? past.source+' · '+day(past.at)+(past.source==='Sample'?'':' · '+time(past.at)) :
-      kind==='pain' ? 'How much does it hurt?' : 'How much '+kinds[kind].toLowerCase()+' do you feel?';
+      'How does it feel?';
     score.textContent=active ?? '–';
     // T-18 point 4: the rating just saved is the Latest, and says where it is saved.
     nowLabel.textContent=past ? 'Earlier reading' : logged ? 'Latest' : 'Draft';
@@ -248,7 +244,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
     undoButton.hidden=!undoText;
     if (undoText) undoButton.setAttribute('aria-label','Undo: '+undoText);
     if (sample) {
-      sample.hidden=area!=='right_knee' || kind!=='pain';
+      sample.hidden=area!=='right_knee';
       sample.textContent=state.samples?'Hide sample history':'Try sample history';
     }
     const all=series.concat(logged ? [] : [{source:'Now',level:draft}]);
@@ -290,11 +286,11 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
     div('me-columns',
       div('me-portrait',div('me-views',views,figure.toggle),figure.node,summary),
       div('me-recording',
-        div('me-field',field,div('me-symptoms',symptoms)),
+        div('me-field',field),
         context,
         div('me-heading',question,div('me-score',nowLabel,score,h('span',{},' / 10'),where)),
         savedLabel,
-        scaleBox,div('me-ends','None',h('span',{},'Most intense')),
+        scaleBox,bandRow,
         linked?.root,
         div('me-series',div('me-top',label('Over time'),div('me-page',range,prev,more)),trend,story),
         div('me-actions',record,undoButton,clear,today,load || sample),

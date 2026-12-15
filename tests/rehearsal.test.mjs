@@ -211,15 +211,17 @@ test('Delete chosen checks: they and their entries for where it hurts go; the ot
   assert.deepEqual(await drive.history(), [users[2]]);
 });
 
-test('Where it hurts: on save, only the kinds that make sense for an area (review nit on 3bb2bb7)', async t => {
+test('Where it hurts: on save, only the numbers an area offers (B18, v0.9; was the kinds, review nit on 3bb2bb7)', async t => {
   t.mock.method(globalThis, 'fetch', () => { throw Error('A rehearsal must stay offline'); });
   const demo = createRehearsal();
   const drive = driveStore(demo);
   await drive.signIn(); await drive.grantDrive();
   const [{ response }] = syntheticUsers(questions, 1, 2026);
   await drive.save(response);
-  const kinds = { heart: ['pain'], right_knee: ['pain', 'stiff', 'weak'] };
-  await assert.rejects(drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4, kind: 'stiff' }], areaIds: ['heart', 'right_knee'], kinds }), e => e.code === 'invalid_pain');
-  const ok = await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4, kind: 'pain' }, { area: 'right_knee', level: 6, kind: 'weak' }], areaIds: ['heart', 'right_knee'], kinds });
+  const ranges = { heart: { min: 7, max: 10 }, right_knee: { min: 0, max: 10 } };
+  await assert.rejects(drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 4 }], areaIds: ['heart', 'right_knee'], ranges }), e => e.code === 'invalid_pain');
+  // A kind given is not used: the kind written is the band of the level (6: stiffness).
+  const ok = await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'heart', level: 8 }, { area: 'right_knee', level: 6, kind: 'weak' }], areaIds: ['heart', 'right_knee'], ranges });
   assert.equal(ok.created, 2);
+  assert.deepEqual(ok.pains, [{ area: 'heart', level: 8, kind: 'pain' }, { area: 'right_knee', level: 6, kind: 'stiff' }]);
 });

@@ -1,8 +1,7 @@
 // What the person sees of the change log (plan item B14): a small live save status beside a control, and "Every
 // change", the audit trail of every answer and rating, newest first. The log itself is the API's entry-log.mjs.
-import { formatValue, fromCheck, measureById, formatMeasure, observedAt } from './api.mjs';
+import { formatValue, fromCheck, measureById, formatMeasure, observedAt, entryKey, bandWord } from './api.mjs';
 
-const KIND = { pain: 'Pain', stiff: 'Stiffness', weak: 'Weakness' };
 const SOURCE = { 'digital-me': 'Digital Me', check: 'Saved check', edit: 'Changed answer', import: 'Import', undo: 'Undo' };
 const clock = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const longDay = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -65,7 +64,8 @@ export function changeRows({ entries = [], checks = [], pains = {} }) {
   const all = [...derived, ...entries].map((e, i) => [e, i])
     .sort(([a, i], [b, j]) => Date.parse(a.savedAt) - Date.parse(b.savedAt) || i - j).map(([e]) => e);
   const running = new Map();
-  const key = e => e.kind === 'answer' ? 'answer:' + e.target : e.kind === 'measure' ? 'measure:' + e.target : 'pain:' + e.target + ':' + e.symptom;
+  // One value per answer, measure or body area (v0.9, B18: an area's rating is one, whatever an older row's symptom).
+  const key = entryKey;
   return all.map(e => {
     const from = e.derived ? (running.get(key(e)) ?? null) : (e.previous ?? null);
     running.set(key(e), e.value ?? null);
@@ -73,7 +73,7 @@ export function changeRows({ entries = [], checks = [], pains = {} }) {
   }).reverse();
 }
 
-// The filter for a row: one question ("answer:<id>"), or one body area with every symptom ("area:<id>").
+// The filter for a row: one question ("answer:<id>"), or one body area ("area:<id>").
 const filterOf = e => e.kind === 'answer' ? 'answer:' + e.target : e.kind === 'measure' ? 'measure:' + e.target : 'area:' + e.target;
 
 // "Every change": a filter, the list (newest first) and, with a limit, a link to the whole list.
@@ -82,13 +82,13 @@ const filterOf = e => e.kind === 'answer' ? 'answer:' + e.target : e.kind === 'm
 //   failed: the log could not be read; memory: the rehearsal (kept in this tab only).
 //   skipped: how many rows of the log were left out as not valid entries (entry-log.mjs log.skipped, review HC56-3).
 //   undo(entry): put back the value before this entry, as a new entry. Offered on the newest entry of each answer or
-//   area and symptom, when it is still the latest value.
+//   area, when it is still the latest value.
 export function changeLog(doc, h, { entries, checks, pains, questions, areas, limit = 0, all = null, target = '',
   failed = false, memory = false, live = false, undo = null, skipped = 0 }) {
   const rows = changeRows({ entries, checks, pains });
   const newest = new Set();
-  for (const key of new Set(rows.map(e => e.kind + ':' + e.target + ':' + e.symptom))) {
-    const top = rows.find(e => e.kind + ':' + e.target + ':' + e.symptom === key);
+  for (const key of new Set(rows.map(entryKey))) {
+    const top = rows.find(e => entryKey(e) === key);
     // A measurement (an import) has no undo here: it is a dated reading, not the latest value of an answer.
     if (!top.derived && top.kind !== 'measure' && top.source !== 'check' && (top.from ?? null) !== (top.value ?? null)) newest.add(top);
   }
@@ -97,8 +97,10 @@ export function changeLog(doc, h, { entries, checks, pains, questions, areas, li
   // An answer to a question of the person's own whose wording is not known here (their questions file could not be
   // read just now): named as such, with its value as saved (review HC62-2).
   const what = e => e.kind === 'answer' ? (q(e.target)?.text ?? (/^my-/.test(e.target) ? 'Your own question (' + e.target + ')' : e.target)) : e.kind === 'measure' ? (measureById(e.target)?.label ?? e.target) :
-    area(e.target) + ' · ' + (KIND[e.symptom] ?? e.symptom);
-  const value = (e, v) => v === null || v === undefined ? null : e.kind === 'answer' ? (q(e.target) ? formatValue(q(e.target), v) : String(v)) : v + '/10';
+    area(e.target);
+  // A rating with its band (B18): "8/10, pain".
+  const value = (e, v) => v === null || v === undefined ? null : e.kind === 'answer' ? (q(e.target) ? formatValue(q(e.target), v) : String(v)) :
+    v + '/10, ' + bandWord(v, { lower: true });
   const delta = e => {
     if (e.kind === 'measure') return e.value === null || e.value === undefined ? 'cleared (' + longDay(observedAt(e)) + ')' : [h('b', {}, measureValue(e).replace(/ \(.*$/, '')), measureValue(e).replace(/^[^(]*/, ' ')];
     const to = value(e, e.value), from = value(e, e.from);

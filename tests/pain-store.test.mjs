@@ -93,8 +93,9 @@ test('Pains: none entered writes nothing, and invalid entries are refused before
     await assert.rejects(drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [bad], areaIds }), e => e.code === 'invalid_pain');
   }
   assert.deepEqual(creates, ['Health check responses']);
+  // One per area (v0.9): the first of two ratings of one kind; the kind written is the band of the level (3: stiffness).
   assert.deepEqual(cleanPains([{ area: 'right_knee', level: 3, kind: 'pain' }, { area: 'right_knee', level: 5, kind: 'pain' }], areaIds),
-    [{ area: 'right_knee', level: 3, kind: 'pain' }]);
+    [{ area: 'right_knee', level: 3, kind: 'stiff' }]);
   assert.deepEqual(cleanPains([{ area: 'right_knee', level: 3, kind: 'pain' }, { area: 'left_knee', level: 0, kind: 'pain' }], areaIds).length, 2);
 });
 
@@ -136,12 +137,12 @@ test('Left and right (B5): an entry saved under the old "knees" id still reads, 
   await drive.signIn();
   await drive.grantDrive();
   await drive.save(response);
-  await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'knees', level: 6, kind: 'pain' }], areaIds: ['knees'] });
+  await drive.savePains({ checkId: response.id, savedAt: response.savedAt, pains: [{ area: 'knees', level: 8, kind: 'pain' }], areaIds: ['knees'] });
   await drive.save(other);
   const now = [{ area: 'right_knee', level: 7, kind: 'pain' }];
   assert.deepEqual((await drive.savePains({ checkId: other.id, savedAt: other.savedAt, pains: now, areaIds })).pains, now);
   const listed = await drive.pains();
-  assert.deepEqual(listed[response.id], [{ area: 'knees', level: 6, kind: 'pain' }]);
+  assert.deepEqual(listed[response.id], [{ area: 'knees', level: 8, kind: 'pain' }]);
   assert.deepEqual(listed[other.id], now);
   assert.deepEqual(scores({}, questions, map, listed[other.id]), { right_knee: 0.7 }, 'the new entry colours the right knee only');
 });

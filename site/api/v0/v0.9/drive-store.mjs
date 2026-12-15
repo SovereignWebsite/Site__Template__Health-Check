@@ -614,17 +614,18 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     }),
     // Where it hurts, for a check already saved and read back (pain-store.mjs): written once to the pains
     // spreadsheet with the same data key, then read back and compared. Additive: the answers sheet is not touched.
-    savePains: ({ checkId, savedAt, pains, areaIds, kinds }) => exclusive(async () => {
+    savePains: ({ checkId, savedAt, pains, areaIds, ranges }) => exclusive(async () => {
       requireAccess();
       if (!opened) fail('locked', 'Open or save a response before saving where it hurts.');
-      try { return await painStore.savePains(store, { checkId, savedAt, pains, areaIds, kinds }); }
+      try { return await painStore.savePains(store, { checkId, savedAt, pains, areaIds, ranges }); }
       catch (err) {
         if (err.code === 'conflict') fail('conflict', 'This check already has different entries for where it hurts. Reopen history.');
-        if (err.code === 'invalid_pain') fail('invalid_pain', 'An entry for where it hurts is not valid. Check the area, level and kind.');
+        if (err.code === 'invalid_pain') fail('invalid_pain', 'An entry for where it hurts is not valid. Check the area and the level.');
         throw err;
       }
     }),
-    // { checkId: [{ area, level, kind }] } for the open account, read after history() or save() unlocked it.
+    // { checkId: [{ area, level, kind }] } for the open account, one rating per area (v0.9, kind the band of level),
+    // read after history() or save() unlocked it.
     pains: () => exclusive(async () => {
       requireAccess();
       if (!opened) return {};

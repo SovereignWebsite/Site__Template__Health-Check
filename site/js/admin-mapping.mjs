@@ -47,7 +47,9 @@ function checkAreas(list) {
     if (!a || typeof a !== 'object' || !ID.test(a.id) || seen.has(a.id)) throw new Error('areas: each area needs a new id of lower-case letters, digits and _.');
     seen.add(a.id);
     for (const k of ['label', 'group']) if (typeof a[k] !== 'string' || !a[k].trim() || a[k].length > 60) throw new Error(`areas: ${a.id} needs a ${k} of up to 60 characters.`);
-    if (Object.keys(a).some((k) => !['id', 'label', 'group', 'kinds'].includes(k))) throw new Error(`areas: ${a.id} has an unknown field.`);
+    if (Object.keys(a).some((k) => !['id', 'label', 'group', 'kinds', 'range'].includes(k))) throw new Error(`areas: ${a.id} has an unknown field.`);
+    // range (v0.9, B18): the numbers an area offers on the one 0 to 10 scale, [min, max]. kinds: from an older map, still read.
+    if (a.range !== undefined && (!Array.isArray(a.range) || a.range.length !== 2 || !a.range.every(Number.isInteger) || a.range[0] < 0 || a.range[1] > 10 || a.range[0] > a.range[1])) throw new Error(`areas: ${a.id} has a range other than two whole numbers from 0 to 10, the lower first.`);
     if (a.kinds !== undefined && (!Array.isArray(a.kinds) || !a.kinds.length || a.kinds.some((k) => !['pain', 'stiff', 'weak'].includes(k)) || new Set(a.kinds).size !== a.kinds.length)) throw new Error(`areas: ${a.id} has kinds other than pain, stiff and weak.`);
     return { id: a.id, label: a.label, group: a.group };
   });
@@ -491,8 +493,8 @@ async function start(root) {
   let explorer;
   const effectiveMap = () => {
     const merged = mergeMapping(defaults,override);
-    // The editor only accepts labels and groups. Restore the allowed symptom vocabulary from the template.
-    merged.areas = merged.areas.map(a=>({...a,kinds:mapDoc.areas.find(x=>x.id===a.id)?.kinds}));
+    // The editor only accepts labels and groups. Restore each area's range on the 0 to 10 scale from the template (B18).
+    merged.areas = merged.areas.map(a=>({...a,range:mapDoc.areas.find(x=>x.id===a.id)?.range}));
     return merged;
   };
   function render() { explorer?.update(effectiveMap()); renderMatrix(); renderAreas(); renderLevels(); renderTry(); renderEditor(); renderDiff(); }

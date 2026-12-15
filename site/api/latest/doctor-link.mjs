@@ -6,12 +6,15 @@
 // characters: when the history is longer, the most recent earlier checks that fit go with it (fitPayload says how many). It sits after #, which a browser never sends to any server. Pure functions, no DOM.
 //
 // Payload (compact JSON, short keys): { v: 1, c: [ { t: 'YYYY-MM-DD', a: { questionId: value }, p: [[area, level, kind]] } ] }
-// oldest check first. Encoded as base64url in chunks of 16 joined by '.', so no run of 32 letters and digits reaches
+// oldest check first. From v0.9 (B18) p holds one rating per body area, and its kind is the band of the level
+// (body-score.mjs bandFor: weak 0 to 2, stiff 3 to 6, pain 7 to 10), so a reader from before v0.9 still opens the link;
+// a link made before v0.9 with several kinds for one area is read as one (foldPains: pain, else stiffness, else
+// weakness), its level as it was. Encoded as base64url in chunks of 16 joined by '.', so no run of 32 letters and digits reaches
 // the report (shareSnapshot refuses anything that looks like a recovery phrase or key).
 
 import { getConfig } from './site-config.mjs';
 import { siteOrigin } from './site-origin.mjs';
-import { PAIR_LABELS } from './body-score.mjs';
+import { PAIR_LABELS, bandFor, bandWord, foldPains } from './body-score.mjs';
 import { textAnswerError, normaliseText } from './questionnaire.mjs';
 
 // The site's own doctor view (config.origin, read when called, so configure() reaches it). Replaces v0.1's DOCTOR_URL
@@ -56,7 +59,8 @@ function validValue(q, v) {
 }
 
 // The payload, strictly: version 1, 1 to MAX_CHECKS checks with a real date, known question ids with in-range values,
-// pains on known areas, level 0 to 10, kind pain, stiff or weak. Throws on anything else; returns a fresh copy.
+// pains on known areas, level 0 to 10, kind pain, stiff or weak. Throws on anything else; returns a fresh copy, with
+// each check's pains folded to one per area (foldPains) and each kind the band of its level (v0.9).
 // An old pair code (map.aliases: knees, hips, ...) from a link made before left and right still decodes, unchanged:
 // it says "Knees (both)" in words and colours both sides, as the patient rated it then.
 export function validatePayload(data, questions, map) {
@@ -81,14 +85,11 @@ export function validatePayload(data, questions, map) {
       }
       const p = c.p ?? [];
       if (!Array.isArray(p) || p.length > MAX_PAINS) bad('pains');
-      return {
-        t: c.t, a,
-        p: p.map(e => {
-          if (!Array.isArray(e) || e.length !== 3 || !areas.has(e[0]) || !Number.isInteger(e[1]) || e[1] < 0 || e[1] > 10 ||
-            !KINDS.includes(e[2])) bad('pain entry');
-          return [e[0], e[1], e[2]];
-        }),
-      };
+      for (const e of p) {
+        if (!Array.isArray(e) || e.length !== 3 || !areas.has(e[0]) || !Number.isInteger(e[1]) || e[1] < 0 || e[1] > 10 ||
+          !KINDS.includes(e[2])) bad('pain entry');
+      }
+      return { t: c.t, a, p: foldPains(p.map(([area, level, kind]) => ({ area, level, kind }))).map(e => [e.area, e.level, e.kind]) };
     }),
   };
 }
@@ -106,8 +107,9 @@ export function fitPayload(questions, rows, current, selected, painsById = {}, i
   const at = rows.findIndex(r => r === current || (r.id && r.id === current.id));
   const pick = r => Object.fromEntries(ids.filter(id => r.answers?.[id] !== undefined && r.answers[id] !== null && r.answers[id] !== '')
     .map(id => [id, r.answers[id]]));
-  const painsOf = r => (withPains && r.id ? painsById[r.id] ?? [] : []).filter(e => KINDS.includes(e?.kind))
-    .map(e => [e.area, Math.round(Number(e.level) || 0), e.kind]).slice(0, MAX_PAINS);
+  // One rating per area (v0.9): older separate ratings folded (foldPains), the kind sent the band of the level.
+  const painsOf = r => foldPains((withPains && r.id ? painsById[r.id] ?? [] : []).filter(e => e && (e.kind === undefined || KINDS.includes(e.kind))))
+    .map(e => [e.area, e.level, bandFor(e.level)]).slice(0, MAX_PAINS);
   const entry = (r, t) => { const p = painsOf(r); return { t, a: pick(r), ...(p.length ? { p } : {}) }; };
   const history = (at > 0 ? rows.slice(0, at) : []).map(r => entry(r, day(r.savedAt)))
     .filter(x => x.t && (Object.keys(x.a).length || x.p));
@@ -165,20 +167,21 @@ const PAIRS = {
   ankles_feet: ['left_ankle_foot', 'right_ankle_foot'],
 };
 export const AREA_MAP = { areas: Object.keys(AREA_LABELS).map(id => ({ id, label: AREA_LABELS[id] })), aliases: PAIRS };
-const KIND_WORDS = { pain: 'pain', stiff: 'stiffness', weak: 'weakness' };
+// A rating in words (v0.9): "Lower back 8 of 10 (pain)", the band named from the level.
+export const ratingWords = (areaText, level) => areaText + ' ' + level + ' of 10 (' + bandWord(level, { lower: true }) + ')';
 const longDate = t => new Date(t + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
 
 const areaWords = labels => id => labels[id] ?? (id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' '));
-const painList = (p, label) => p.map(([area, level, kind]) => label(area) + ' ' + KIND_WORDS[kind] + ' ' + level).join(', ');
+const painList = (p, label) => p.map(([area, level]) => ratingWords(label(area), level)).join(', ');
 
 // Each earlier check the payload carries (every check but the last, oldest first), for the review screen to list in
-// full (review HC71-1): { t, date (long form), answers: [[questionId, value]], pains: ['Lower back pain 8', ...] }, with
+// full (review HC71-1): { t, date (long form), answers: [[questionId, value]], pains: ['Lower back 8 of 10 (pain)', ...] }, with
 // the same area words as the current check. labels: area id to its label, as describePayload's.
 export function earlierChecks(data, labels = { ...AREA_LABELS, ...PAIR_LABELS }) {
   const label = areaWords(labels);
   return data.c.slice(0, -1).map(c => ({ t: c.t, date: longDate(c.t), answers: Object.entries(c.a),
-    pains: (c.p ?? []).map(([area, level, kind]) => label(area) + ' ' + KIND_WORDS[kind] + ' ' + level) }));
+    pains: (c.p ?? []).map(([area, level]) => ratingWords(label(area), level)) }));
 }
 
 // What the "Open in Digital Me" link carries, in plain words, from the payload itself (the review screen and the

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { questions, readJSON } from './helpers.mjs';
-import { scores, badness, levelOf, mergeMap, quickSet, kindsFor, areasFor, areaLabel, readableIds } from '../site/api/latest/body-score.mjs';
+import { scores, badness, levelOf, mergeMap, quickSet, kindsFor, areasFor, areaLabel, readableIds, bandFor, bandWord, BANDS, rangeFor,
+  levelsFor, levelAllowed, foldPains } from '../site/api/latest/body-score.mjs';
 import { PAIR_IDS } from '../site/api/latest/pain-store.mjs';
 
 const PAIRS = ['shoulders', 'arms', 'elbows', 'wrists_hands', 'hips', 'knees', 'ankles_feet'];
@@ -19,15 +20,18 @@ test('Body map: the exact shape, every question linked to known areas, every are
     'brain', ...SIDES]) assert.ok(ids.has(id), id);
   for (const id of ['heart', 'lungs', 'stomach', 'liver', 'kidneys', 'brain'])
     assert.equal(map.areas.find(a => a.id === id).group, 'organ');
-  for (const a of map.areas) assert.deepEqual(Object.keys(a).sort(), ['group', 'id', 'kinds', 'label']);
-  // R8-08, R10-07 (Dinis, 13 Dec 2026): organs take pain only; stiffness on joints and the back; weakness on limbs and joints.
-  for (const a of map.areas.filter(a => a.group === 'organ')) assert.deepEqual(a.kinds, ['pain'], a.id);
+  // B18 (v0.9): an area has a label and a group, and a "range" when it uses only part of the 0 to 10 scale.
+  for (const a of map.areas) assert.deepEqual(Object.keys(a).filter(k => k !== 'range').sort(), ['group', 'id', 'label'], a.id);
+  // The head and the organs pain only (7 to 10); the neck and the back stiffness and pain (3 to 10); limbs and joints all.
+  for (const a of map.areas.filter(a => a.group === 'organ')) assert.deepEqual(a.range, [7, 10], a.id);
+  for (const id of ['head', 'chest']) assert.deepEqual(rangeFor(map, id), { min: 7, max: 10 }, id);
+  for (const id of ['neck', 'upper_back', 'lower_back']) assert.deepEqual(rangeFor(map, id), { min: 3, max: 10 }, id);
   for (const side of ['left_', 'right_']) {
-    for (const id of ['knee', 'hip', 'elbow', 'shoulder', 'wrist_hand', 'ankle_foot']) assert.deepEqual(kindsFor(map, side + id), ['pain', 'stiff', 'weak'], side + id);
-    assert.deepEqual(kindsFor(map, side + 'arm'), ['pain', 'weak']);
+    for (const id of ['knee', 'hip', 'elbow', 'shoulder', 'wrist_hand', 'ankle_foot', 'arm']) assert.deepEqual(kindsFor(map, side + id), ['pain', 'stiff', 'weak'], side + id);
   }
   assert.deepEqual(kindsFor(map, 'lower_back'), ['pain', 'stiff']);
-  assert.deepEqual(kindsFor({ areas: [{ id: 'x' }] }, 'x'), ['pain', 'stiff', 'weak'], 'an area without kinds allows all three');
+  assert.deepEqual(kindsFor(map, 'head'), ['pain']);
+  assert.deepEqual(kindsFor({ areas: [{ id: 'x' }] }, 'x'), ['pain', 'stiff', 'weak'], 'an area without a range uses the whole scale');
   const reached = new Set();
   for (const question of questions) {
     const links = map.questions[question.id];
@@ -127,7 +131,7 @@ test('Left and right (B5): 25 areas, no pair id left, each pair split into its t
     assert.match(l.label, /^Left [a-z ]+$/);
     assert.equal(r.label, 'Right' + l.label.slice(4));
     assert.equal(l.group, r.group);
-    assert.deepEqual(l.kinds, r.kinds);
+    assert.deepEqual(l.range, r.range);
     // Every question that reaches one side reaches the other, with the same weight and direction.
     for (const list of Object.values(map.questions)) {
       const a = list.find(x => x.area === l.id), b = list.find(x => x.area === r.id);
@@ -155,4 +159,51 @@ test('Left and right (B5): an older "knees" entry reads and colours both knees; 
   // An older entry and a newer one together: each side takes the higher.
   assert.deepEqual(scores({}, questions, map, [{ area: 'knees', level: 3, kind: 'pain' }, { area: 'right_knee', level: 8, kind: 'pain' }]),
     { left_knee: 0.3, right_knee: 0.8 });
+});
+
+// B18 (Dinis, 14 and 15 Dec 2026): one rating from 0 to 10 per area, read as a spectrum.
+test('B18: bandFor reads 0 to 2 as weakness, 3 to 6 as stiffness and 7 to 10 as pain, and nothing else', () => {
+  const want = ['weak', 'weak', 'weak', 'stiff', 'stiff', 'stiff', 'stiff', 'pain', 'pain', 'pain', 'pain'];
+  for (let n = 0; n <= 10; n++) assert.equal(bandFor(n), want[n], String(n));
+  // The two boundaries.
+  assert.equal(bandFor(2), 'weak'); assert.equal(bandFor(3), 'stiff');
+  assert.equal(bandFor(6), 'stiff'); assert.equal(bandFor(7), 'pain');
+  for (const bad of [-1, 11, 2.5, '3', null, undefined, NaN]) assert.equal(bandFor(bad), null, String(bad));
+  assert.equal(bandWord(2), 'Weakness'); assert.equal(bandWord(3), 'Stiffness'); assert.equal(bandWord(7, { lower: true }), 'pain');
+  assert.equal(bandWord(12), '');
+  assert.deepEqual(BANDS.map(b => [b.id, b.min, b.max]), [['weak', 0, 2], ['stiff', 3, 6], ['pain', 7, 10]]);
+});
+
+test('B18: restricted areas offer only their numbers; a bad or missing range is the whole scale', () => {
+  assert.deepEqual(levelsFor(map, 'head'), [7, 8, 9, 10]);
+  assert.deepEqual(levelsFor(map, 'lower_back'), [3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(levelsFor(map, 'right_knee'), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(levelAllowed(map, 'head', 6), false);
+  assert.equal(levelAllowed(map, 'head', 7), true);
+  assert.equal(levelAllowed(map, 'right_knee', 0), true);
+  assert.equal(levelAllowed(map, 'right_knee', 11), false);
+  assert.deepEqual(rangeFor(map, 'knees'), { min: 0, max: 10 }, 'an old pair id');
+  for (const range of [[5, 2], [-1, 4], [0, 11], [1.5, 3], 'x', [3]]) {
+    assert.deepEqual(rangeFor({ areas: [{ id: 'x', range }] }, 'x'), { min: 0, max: 10 }, JSON.stringify(range));
+  }
+});
+
+test('B18: older separate ratings fold to one per area: pain wins, then stiffness, then weakness, the number as it was', () => {
+  assert.deepEqual(foldPains([
+    { area: 'right_knee', level: 3, kind: 'weak' }, { area: 'right_knee', level: 8, kind: 'stiff' }, { area: 'right_knee', level: 2, kind: 'pain' },
+    { area: 'lower_back', level: 1, kind: 'weak' }, { area: 'lower_back', level: 5, kind: 'stiff' },
+    { area: 'left_elbow', level: 9, kind: 'weak' },
+  ]), [
+    // Pain 2 wins over a stiffness of 8, and reads as 2 on the new scale: weakness.
+    { area: 'right_knee', level: 2, kind: 'weak' },
+    { area: 'lower_back', level: 5, kind: 'stiff' },
+    // A weakness of 9 is 9 on the new scale: pain.
+    { area: 'left_elbow', level: 9, kind: 'pain' },
+  ]);
+  // A new rating has no kind: its own band counts; not a valid level: left out.
+  assert.deepEqual(foldPains([{ area: 'head', level: 8 }, { area: 'neck', level: null }, { area: 'chest', level: 12 }, null]),
+    [{ area: 'head', level: 8, kind: 'pain' }]);
+  // The body map's colours use the one folded value: an older check with pain 2 and stiffness 8 on one knee scores 0.2.
+  const s = scores({}, [], map, [{ area: 'right_knee', level: 2, kind: 'pain' }, { area: 'right_knee', level: 8, kind: 'stiff' }]);
+  assert.equal(s.right_knee, 0.2);
 });

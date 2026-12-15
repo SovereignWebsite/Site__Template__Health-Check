@@ -17,7 +17,7 @@
 //
 //   const log = createEntryLog({ questions, map, label });
 //   log.attach(driveStore.sheet(ENTRY_SHEET, ENTRY_QUESTIONS));  // or memorySheet() in the rehearsal; none: in memory
-//   log.record({ kind: 'pain', target: 'right_knee', symptom: 'pain', value: 4, previous: 6, source: 'digital-me' });
+//   log.record({ kind: 'pain', target: 'right_knee', value: 4, previous: 6, source: 'digital-me' });
 //   log.onStatus(s => ...);   // s.state: 'idle' | 'local' | 'saving' | 'saved' | 'error'
 //   await log.load();         // the entries already saved, then log.list() oldest first; latest(log.list())
 //
@@ -33,7 +33,7 @@
 // that fails too, the error is shown and Retry does the same again. status.moved: how many entries were carried
 // over; status.unreadable: how many earlier spreadsheets could not be read (their rows not in memory are not shown).
 import { validateAnswers, normaliseText, textAnswerError } from './questionnaire.mjs';
-import { kindsFor } from './body-score.mjs';
+import { bandFor, levelAllowed, rangeFor, foldPains } from './body-score.mjs';
 import { MEASURES, measureById, measureValueOk } from './measures.mjs';
 
 export const ENTRY_SHEET = 'entries';
@@ -44,6 +44,9 @@ export const MAX_APPEND = 500;
 export const MAX_RECORD = 5000;
 // undo: an entry that puts back the value before another entry (the log never deletes; Dinis, 14 Dec 2026).
 export const ENTRY_SOURCES = Object.freeze(['digital-me', 'check', 'import', 'edit', 'undo']);
+// The symptom column of a rating (B18, v0.9: one rating per area from 0 to 10). A new rating's symptom is the band of
+// its value (body-score.mjs bandFor), never chosen: the column stays so a reader from before v0.9 still opens the row.
+// Older rows hold the kind the person chose then; they are read as they are, and folded to one per area (latest).
 export const SYMPTOMS = Object.freeze(['pain', 'stiff', 'weak']);
 // The sheet's own columns, after response_id, saved_at and label. Each cell holds a JSON value; optional ones may be empty.
 export const ENTRY_QUESTIONS = Object.freeze([
@@ -73,7 +76,9 @@ function observedTime(v) {
 }
 
 // One entry, checked against the questions and the body map: a known question with a value it accepts, or a body
-// area with a symptom it allows (body-score.mjs kindsFor) and a whole number from 0 to 10. null is "no value" (a
+// area and a whole number from 0 to 10 inside the area's range (body-score.mjs rangeFor; v0.9, B18). A rating's
+// symptom is set here to the band of its value (bandFor), or of the value before for a cleared rating; a symptom given
+// is not used. An undo may put back an older value outside the area's range (a rating from before v0.9). null is "no value" (a
 // cleared rating, or no value before). A measure (v0.4): a measure of the catalogue (measures), a value in its range
 // and on its step, and optionally observedAt, the ISO time the reading was taken (the log stamps savedAt when there is
 // none); only a measure may have an observedAt other than its savedAt. Returns a plain copy with only the entry's own
@@ -112,9 +117,14 @@ export function validateEntry(entry, { questions = [], map = null, measures = ME
     return { kind, target, symptom: null, value: now, previous: before, source, checkId };
   }
   if (!map?.areas?.some(a => a.id === target)) fail(`No body area has the id ${target}.`);
-  if (!kindsFor(map, target).includes(entry.symptom)) fail(`${target}: the symptom must be one of ${kindsFor(map, target).join(', ')}.`);
+  if (present(entry.symptom) && !SYMPTOMS.includes(entry.symptom)) fail(`A rating's symptom must be one of ${SYMPTOMS.join(', ')}.`);
   for (const v of [value, previous]) if (v !== null && !level(v)) fail('A rating is a whole number from 0 to 10.');
-  return { kind, target, symptom: entry.symptom, value, previous, source, checkId };
+  if (value !== null && source !== 'undo' && !levelAllowed(map, target, value)) {
+    const r = rangeFor(map, target);
+    fail(`${target}: a rating is a whole number from ${r.min} to ${r.max}.`);
+  }
+  const symptom = bandFor(value) ?? bandFor(previous) ?? 'pain';
+  return { kind, target, symptom, value, previous, source, checkId };
 }
 
 // A question marked recorded (question-overrides.mjs history, B10): one of the person's own questions, read back from
@@ -134,16 +144,23 @@ function recordedOk(q, v) {
 // The id of a question of the person's own (question-overrides.mjs ADDED_ID).
 const OWN_ID = /^my-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-// A key per thing that has a value: an answer, or an area and symptom.
-export const entryKey = e => e.kind === 'answer' ? 'answer:' + e.target : e.kind === 'measure' ? 'measure:' + e.target : 'pain:' + e.target + ':' + e.symptom;
+// A key per thing that has a value: an answer, a measure, or a body area (v0.9: one rating per area, whatever the
+// symptom of an older row).
+export const entryKey = e => e.kind === 'answer' ? 'answer:' + e.target : e.kind === 'measure' ? 'measure:' + e.target : 'pain:' + e.target;
 const byTime = (a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt);
 // When the value was so: its observedAt (a measurement's own date), or else when it was saved.
 export const observedAt = e => e?.observedAt || e?.savedAt;
 const byObserved = (a, b) => Date.parse(observedAt(a)) - Date.parse(observedAt(b)) || byTime(a, b);
+// Older ratings of one area saved at the same moment (a check's pain, stiffness and weakness): the weakness first and
+// the pain last, so the pain is the one kept (body-score.mjs foldPains has the rule).
+const SYMPTOM_RANK = { weak: 0, stiff: 1, pain: 2 };
+const symptomRank = e => (e.kind === 'pain' ? SYMPTOM_RANK[e.symptom] ?? 2 : 0);
 
 // Fold entries into the latest value of each thing (newest wins: by observedAt, then saved_at; the order given breaks
 // a tie), so a weight imported today for last March does not replace one taken yesterday. A null value (a
-// cleared rating) removes it. "Newest" is by saved_at, which each device stamps from its own clock (review HC54-4): two
+// cleared rating) removes it. A body area has one rating (v0.9, B18): its newest, whatever the symptom of an older
+// row; among older ratings of one area saved at the same moment, pain wins, then stiffness, then weakness. A rating's
+// kind is the band of its level (bandFor): an older stiffness of 8 reads as 8, pain. "Newest" is by saved_at, which each device stamps from its own clock (review HC54-4): two
 // devices with clocks apart can fold in the order their clocks say, not the order the changes were made. saved_at is
 // bound into each encrypted cell of the row (crypto.mjs sealField, enc3), so it cannot be changed in the sheet without
 // the row failing to open; rows saved before (enc2) are not bound to it. -> { answers: { <question id>: { value, at, source } },
@@ -151,7 +168,7 @@ const byObserved = (a, b) => Date.parse(observedAt(a)) - Date.parse(observedAt(b
 //                                  measures: [{ measure, value, at, savedAt, source }] }  (at: the observed time)
 export function latest(entries = []) {
   const now = new Map();
-  for (const e of entries.map((e, i) => [e, i]).sort(([a, i], [b, j]) => byObserved(a, b) || i - j).map(([e]) => e)) {
+  for (const e of entries.map((e, i) => [e, i]).sort(([a, i], [b, j]) => byObserved(a, b) || symptomRank(a) - symptomRank(b) || i - j).map(([e]) => e)) {
     if (e.value === null || e.value === undefined) now.delete(entryKey(e));
     else now.set(entryKey(e), e);
   }
@@ -159,19 +176,19 @@ export function latest(entries = []) {
   for (const e of now.values()) {
     if (e.kind === 'answer') answers[e.target] = { value: e.value, at: e.savedAt, source: e.source };
     else if (e.kind === 'measure') measures.push({ measure: e.target, value: e.value, at: observedAt(e), savedAt: e.savedAt, source: e.source });
-    else pains.push({ area: e.target, kind: e.symptom, level: e.value, at: e.savedAt, source: e.source });
+    else pains.push({ area: e.target, kind: bandFor(e.value) ?? e.symptom, level: e.value, at: e.savedAt, source: e.source });
   }
   return { answers, pains, measures };
 }
 
 // A saved check as entries, for folding checks saved before the log, or never logged, with the log (not stored).
-// pains: the check's entries for where it hurts, [{ area, kind, level }].
+// pains: the check's entries for where it hurts, [{ area, kind, level }], folded to one per area (foldPains).
 export function fromCheck(check, pains = []) {
   const base = { savedAt: check.savedAt, source: 'check', checkId: check.id, previous: null, derived: true };
   return [
     ...Object.entries(check.answers || {}).filter(([, v]) => present(v))
       .map(([target, value]) => ({ ...base, id: check.id + '-' + target, kind: 'answer', target, symptom: null, value })),
-    ...pains.filter(p => p && level(p.level))
+    ...foldPains(pains)
       .map(p => ({ ...base, id: check.id + '-' + p.area + '-' + p.kind, kind: 'pain', target: p.area, symptom: p.kind, value: p.level })),
   ];
 }
@@ -191,12 +208,13 @@ export function fromCheck(check, pains = []) {
 // never two. A 'check' entry whose check is not in checks (deleted, or not read yet) is left out: the check no longer
 // counts (as in the visit's latest values). An entry point: one entry from Digital Me, an edit, an undo or an import,
 // with only its own value: answers { [question]: value } or pains [{ area, kind, level }]. A cleared rating has level
-// null (a point with no reading). source is the entry's source, or 'check'.
+// null (a point with no reading). source is the entry's source, or 'check'. A point has one rating per area (v0.9):
+// a check's older separate ratings are folded (foldPains), and kind is the band of the level.
 //
 // The double point (Dinis, 14 Dec 2026: "A rating tapped and then saved in a check shows twice in Over time, once as
 // the Entry and once as the Visit"). While the person fills in a check, each rating they tap and each answer they give
 // is saved at once as an entry; the check saved a moment later carries the same values. Drawn as they are, each value
-// would be two points a few minutes apart. The rule: for each value a check carries (an answer, or an area, symptom and
+// would be two points a few minutes apart. The rule: for each value a check carries (an answer, or an area and its
 // level), take the most recent entry for that same thing (made in Digital Me, an edit or an undo, not an import) that
 // is before the check, or at most a minute after it (clocks). If its value is the check's value, and it was made in this
 // session (at or after since) or within the same minute as the check (minuteMs either side), and no other check that
@@ -217,12 +235,12 @@ export function timeline(entries = [], checks = [], { pains = {}, since = null, 
     const rated = Array.isArray(pains?.[c.id]) ? pains[c.id] :
       own.filter(e => e.kind === 'pain').map(e => ({ area: e.target, kind: e.symptom, level: e.value }));
     return { id: c.id, kind: 'check', at: c.savedAt, savedAt: c.savedAt, checkId: c.id, source: 'check',
-      answers: c.answers || {}, locked: c.locked || [], pains: rated.filter(p => p && level(p.level)), measures: [], entries: own, folded: [] };
+      answers: c.answers || {}, locked: c.locked || [], pains: foldPains(rated), measures: [], entries: own, folded: [] };
   });
   // What each check carries, by entry key (entryKey): an answer given, or a rating.
   const carried = points.map(p => new Map([
     ...Object.entries(p.answers).filter(([id, v]) => present(v) && !p.locked.includes(id)).map(([id, v]) => ['answer:' + id, v]),
-    ...p.pains.map(r => ['pain:' + r.area + ':' + r.kind, r.level])]));
+    ...p.pains.map(r => ['pain:' + r.area, r.level])]));
   const loose = logged.filter(e => e.source !== 'check');
   const folded = new Set();
   points.forEach((p, n) => {
@@ -244,7 +262,7 @@ export function timeline(entries = [], checks = [], { pains = {}, since = null, 
   const single = loose.filter(e => !folded.has(e)).map(e => ({
     id: e.id, kind: 'entry', at: observedAt(e), savedAt: e.savedAt, checkId: null, source: e.source,
     answers: e.kind === 'answer' ? { [e.target]: e.value ?? null } : {}, locked: [],
-    pains: e.kind === 'pain' ? [{ area: e.target, kind: e.symptom, level: e.value ?? null }] : [],
+    pains: e.kind === 'pain' ? [{ area: e.target, kind: bandFor(e.value) ?? e.symptom, level: e.value ?? null }] : [],
     measures: e.kind === 'measure' ? [{ measure: e.target, value: e.value ?? null }] : [], entries: [e], folded: [] }));
   // Oldest first; at the same moment, a check before an entry.
   const rank = p => (p.kind === 'check' ? 0 : 1);
@@ -294,7 +312,10 @@ export function checkStoredEntry(e, { questions = [], map = null, measures = MEA
   if (e.kind === 'answer' && questions.length && typeof e.target === 'string' && e.target.length <= 48 && OWN_ID.test(e.target) && !questions.some(q => q.id === e.target)) {
     return validateEntry(e, { questions: [{ id: e.target, type: 'any', recorded: true }] });
   }
-  if ((e.kind === 'answer' && questions.length) || (e.kind === 'pain' && map)) return validateEntry(e, { questions, map });
+  if (e.kind === 'answer' && questions.length) return validateEntry(e, { questions, map });
+  // A rating read back (v0.9): a known area, as when it was made; its symptom and levels are checked below as they
+  // were saved, not against the area's range now, so an older pain, stiffness or weakness rating still reads.
+  if (e.kind === 'pain' && map && !map.areas?.some(a => a.id === e.target)) fail(`No body area has the id ${e.target}.`);
   if (!ENTRY_SOURCES.includes(e.source)) fail(`An entry's source must be one of ${ENTRY_SOURCES.join(', ')}.`);
   if (e.checkId !== null && !validId(e.checkId)) fail('A check id is letters, digits, _ or -.');
   if (typeof e.target !== 'string' || !e.target) fail('An entry needs a target.');

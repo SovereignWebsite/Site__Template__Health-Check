@@ -76,10 +76,19 @@ test('entries are checked against the questions and the body map', () => {
   bad({ kind: 'pain', target: 'nowhere', symptom: 'pain', value: 1, source: 'digital-me' });
   bad({ kind: 'pain', target: 'right_knee', symptom: 'pain', value: 11, source: 'digital-me' });
   bad({ kind: 'pain', target: 'right_knee', symptom: 'pain', value: 2.5, source: 'digital-me' });
-  // Only the symptoms the area allows (kindsFor): an organ takes pain only, never stiffness.
-  const organ = map.areas.find(a => Array.isArray(a.kinds) && !a.kinds.includes('stiff'));
-  assert.ok(organ, 'the map has an area without stiffness');
-  bad({ kind: 'pain', target: organ.id, symptom: 'stiff', value: 3, source: 'digital-me' });
+  // B18 (v0.9): only the numbers the area offers (rangeFor): an organ uses 7 to 10, pain only.
+  const organ = map.areas.find(a => a.group === 'organ');
+  assert.deepEqual(organ.range, [7, 10], 'an organ uses pain only');
+  bad({ kind: 'pain', target: organ.id, value: 3, source: 'digital-me' });
+  bad({ kind: 'pain', target: 'right_knee', symptom: 'itch', value: 3, source: 'digital-me' });
+  assert.equal(validateEntry({ kind: 'pain', target: organ.id, value: 7, source: 'digital-me' }, ctx).symptom, 'pain');
+  // The symptom is the band of the value, whatever is given: 0 to 2 weakness, 3 to 6 stiffness, 7 to 10 pain.
+  for (const [value, band] of [[0, 'weak'], [2, 'weak'], [3, 'stiff'], [6, 'stiff'], [7, 'pain'], [10, 'pain']]) {
+    assert.equal(validateEntry({ kind: 'pain', target: 'right_knee', symptom: 'pain', value, source: 'digital-me' }, ctx).symptom, band, String(value));
+  }
+  // A cleared rating takes the band of the value before; an undo may put back an older value outside the range.
+  assert.equal(validateEntry({ kind: 'pain', target: 'right_knee', value: null, previous: 4, source: 'digital-me' }, ctx).symptom, 'stiff');
+  assert.equal(validateEntry({ kind: 'pain', target: organ.id, value: 3, previous: 8, source: 'undo' }, ctx).symptom, 'stiff');
   bad({ kind: 'pain', target: 'right_knee', symptom: 'pain', value: 3, source: 'digital-me', checkId: 'not an id' });
 });
 
@@ -183,11 +192,12 @@ test('latest() folds entries, newest wins and a cleared rating goes; fromCheck()
     { savedAt: at(3), kind: 'pain', target: 'right_knee', symptom: 'pain', value: null, source: 'digital-me' },
     { savedAt: at(4), kind: 'pain', target: 'right_knee', symptom: 'stiff', value: 1, source: 'digital-me' },
   ];
+  // One rating per area (B18): the newest, whatever its symptom; its kind is the band of its level (1: weakness).
   const now = latest(entries);
   assert.deepEqual(now.answers[scale.id], { value: 4, at: at(2), source: 'edit' });
   assert.equal(now.answers[number.id].value, number.min);
   assert.equal(now.answers[number.id].source, 'check');
-  assert.deepEqual(now.pains, [{ area: 'right_knee', kind: 'stiff', level: 1, at: at(4), source: 'digital-me' }]);
+  assert.deepEqual(now.pains, [{ area: 'right_knee', kind: 'weak', level: 1, at: at(4), source: 'digital-me' }]);
   const derived = fromCheck(check);
   assert.ok(derived.every(e => e.derived && e.checkId === 'check-1' && e.source === 'check'));
 });
@@ -236,7 +246,7 @@ test('the entries sheet in Drive: columns, every cell encrypted, one append per 
   assert.deepEqual(back.map(e => e.value), [6, 4, scale.min]);
   assert.deepEqual(back.map(e => e.previous), [null, 6, null]);
   assert.equal(latest(back).pains[0].level, 4);
-  assert.equal(back[0].symptom, 'pain');
+  assert.equal(back[0].symptom, 'stiff', 'a rating of 6 is saved with its band');
   assert.equal(back[2].symptom, null);
 });
 

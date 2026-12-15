@@ -991,11 +991,11 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   assert.equal(find('data-part','left_knee').length,1);
   assert.equal(find('data-part','knees').length,0);
   find('data-part','right_elbow')[0].emit('click');
-  assert.match(screen.textContent,/Right elbow · Pain · No rating yet/);
+  assert.match(screen.textContent,/Right elbow · No rating yet/);
   find('data-part','left_knee')[0].emit('click');
-  assert.match(screen.textContent,/Left knee · Pain · No rating yet/);
+  assert.match(screen.textContent,/Left knee · No rating yet/);
   find('data-part','right_knee')[0].emit('click');
-  assert.match(screen.textContent,/Right knee · Pain · No rating yet/);
+  assert.match(screen.textContent,/Right knee · No rating yet/);
   rate(7);
   assert.match(screen.textContent,/2 points higher than 5\/10/);
   rate(2);
@@ -1006,33 +1006,32 @@ test('Digital Me opens with no rating, distinguishes two adjacent targets, updat
   const older=controls().find(e=>e.attributes.get('aria-label')?.startsWith('Sample '));
   older.emit('click');
   // The strip shows the newest five: samples 6, 8 and 5, then the entries 7 and 2.
-  assert.match(screen.textContent,/Right knee · Pain · 6\/10/);
+  assert.match(screen.textContent,/Right knee · 6\/10 · Stiffness/);
   assert.equal(find('data-intensity','2')[0].disabled,true);
   await tap('Return to now');
   rate(0);
   assert.match(screen.textContent,/2 points lower than 2\/10/);
-  await tap('Stiffness');
-  assert.match(screen.textContent,/Right knee · Stiffness · No rating yet/);
-  await tap('Pain');
-  assert.match(screen.textContent,/Right knee · 0\/10 · \d{1,2} \w{3}/, 'a saved 0 is a value, shown as 0');
+  // B18: no Pain, Stiffness or Weakness switch; one number per area.
+  assert.equal(controls().find(e=>e.tagName==='BUTTON'&&e.textContent==='Stiffness'),undefined);
+  assert.match(screen.textContent,/Right knee · 0\/10 · Weakness · \d{1,2} \w{3}/, 'a saved 0 is a value, shown as 0');
   await tap('Clear rating');
-  assert.match(screen.textContent,/Right knee · Pain · No rating yet/, 'cleared: no rating now, never 0');
+  assert.match(screen.textContent,/Right knee · No rating yet/, 'cleared: no rating now, never 0');
   rate(7);
   await tap('Add information');
-  assert.match(panel.textContent,/Right knee: Pain 7 of 10/);
+  assert.match(panel.textContent,/Right knee: 7 of 10, pain/);
   assert.match(screen.textContent,/Quick check \(9 questions\)/);
   await tap('Back');
   await tap('Hide sample history');
   await tap('Fill with sample answers');
   await tap('Save encrypted check');
   await tap('Open body timeline');
-  assert.match(screen.textContent,/Right knee · 7\/10 · \d{1,2} \w{3}Add a rating/, 'T-18: the saved check leads, with a smaller Add a rating');
+  assert.match(screen.textContent,/Right knee · 7\/10 · Pain · \d{1,2} \w{3}Add a rating/, 'T-18: the saved check leads, with a smaller Add a rating');
   assert.ok(controls().some(el=>/^Visit .*7 of 10$/.test(el.attributes.get('aria-label'))));
   assert.ok(controls().some(el=>/^Entry .*2 of 10$/.test(el.attributes.get('aria-label'))));
   rate(3);
   assert.match(screen.textContent,/4 points lower than 7\/10/);
   await tap('Add information');
-  assert.match(panel.textContent,/Right knee: Pain 3 of 10/);
+  assert.match(panel.textContent,/Right knee: 3 of 10, stiffness/);
   assert.equal(noCalls.mock.callCount(),0);
 });
 
@@ -1072,14 +1071,14 @@ test('Where it hurts: a rating before the first question carries into that check
   await ui.tap('Add information');
   assert.ok(!ui.asked());
   assert.match(ui.screen.textContent,/Quick check/);
-  assert.match(ui.panel.textContent,/Right knee: Pain 6 of 10/);
+  assert.match(ui.panel.textContent,/Right knee: 6 of 10, stiffness/);
 });
 
 test('Quick check retains the knee rating and explains why the mapped energy question was added', async t => {
   const ui = await deskVisit(t);
   await ui.rate(3);
   await ui.tap('Add information');
-  assert.match(ui.panel.textContent, /Reported · Right knee pain 3\/10/);
+  assert.match(ui.panel.textContent, /Reported · Right knee 3\/10, stiffness/);
   assert.match(ui.panel.textContent, /Map · Right knee · Watch/);
   for (let i = 0; i < 6 && !ui.screen.textContent.includes('Where it hurts'); i++) {
     for (const input of ui.screen.controls().filter(el => el.tagName === 'INPUT')) {
@@ -1090,7 +1089,7 @@ test('Quick check retains the knee rating and explains why the mapped energy que
   }
   assert.match(ui.screen.textContent, /Your rating for Right knee added this question.*daily energy without assuming a cause/);
   assert.match(ui.screen.textContent, /How would you rate your energy/);
-  assert.match(ui.panel.textContent, /Reported · Right knee pain 3\/10/);
+  assert.match(ui.panel.textContent, /Reported · Right knee 3\/10, stiffness/);
 });
 
 test('R10-06 and R10-08: once the check starts the map asks for an answer, and the adaptive check-in sits below the questions', async t => {
@@ -1126,7 +1125,7 @@ test('Where it hurts: an abandoned draft asks at New check; Keep keeps and Start
   assert.equal(ui.screen.controls().filter(el=>el.tagName==='BUTTON').map(el=>el.textContent).join('|'),'Keep|Start fresh');
   await ui.tap('Keep');
   assert.match(ui.screen.textContent,/Quick check/);
-  assert.match(ui.panel.textContent,/Right knee: Pain 7 of 10/);
+  assert.match(ui.panel.textContent,/Right knee: 7 of 10, pain/);
   assert.equal(ui.status.textContent,'Kept where it hurts from your last draft.');
   // The kept ratings belong to the draft just begun; leaving it unsaved asks again, here from History.
   await ui.tap('03History');
@@ -1134,7 +1133,7 @@ test('Where it hurts: an abandoned draft asks at New check; Keep keeps and Start
   assert.ok(ui.asked());
   await ui.tap('Start fresh');
   assert.equal(ui.status.textContent,'Started fresh: where it hurts is clear.');
-  assert.doesNotMatch(ui.panel.textContent,/Right knee: Pain/);
+  assert.doesNotMatch(ui.panel.textContent,/Right knee: \d+ of 10/);
   await ui.tap('Add information');
   assert.ok(!ui.asked());
 });
@@ -1149,7 +1148,7 @@ test('Where it hurts: nothing is asked after a verified save', async t => {
   await ui.rate(4);
   await ui.tap('Add information');
   assert.ok(!ui.asked());
-  assert.match(ui.panel.textContent,/Right knee: Pain 4 of 10/);
+  assert.match(ui.panel.textContent,/Right knee: 4 of 10, stiffness/);
 });
 
 // Safari on iPhone and iPad (v0.1.67, "Sign-in was cancelled or could not be verified"): WebKit opens Google's window
@@ -1268,8 +1267,8 @@ test('Visit: delete chosen checks from History, nothing deleted until the box is
 test('Synthetic Sam can update one answer, navigate a partial review and pick a check directly in Sharing', async t => {
   const ui = await visit(t, false, 'http://127.0.0.1:8000', '?example=sam');
   assert.match(ui.screen.textContent,/Latest check/);
-  assert.match(ui.screen.textContent,/Right knee · pain/);
-  assert.match(ui.screen.textContent,/Left knee · pain/);
+  assert.match(ui.screen.textContent,/Right knee · rating/);
+  assert.match(ui.screen.textContent,/Left knee · rating/);
   await ui.click('Sharing');
   await ui.click('Choose check 8');
   // Select all, the history tick (off until Select all or the person ticks it: review HC71-2), then one per answer.
@@ -1331,13 +1330,13 @@ test('Sharing: Select all includes the history and its ratings; the history can 
   assert.ok(past.checked && all.checked);
   await ui.click('Preview report');
   const words = ui.screen.textContent;
-  assert.match(words, /link carries your 18 ticked answers from this check \([^)]*\) and where it hurts: Right knee pain 3, Left knee pain 1; from your 7 earlier checks, the same questions: /);
+  assert.match(words, /link carries your 18 ticked answers from this check \([^)]*\) and where it hurts: Right knee 3 of 10 \(stiffness\), Left knee 1 of 10 \(weakness\); from your 7 earlier checks, the same questions: /);
   // Review HC71-1: each earlier check, with its date, its answers and its ratings, in the words and in the list below.
-  assert.match(words, /\(18 answers; where it hurts: Right knee pain 2, Left knee pain 1\); /, 'the oldest check\'s own ratings');
+  assert.match(words, /\(18 answers; where it hurts: Right knee 2 of 10 \(weakness\), Left knee 1 of 10 \(weakness\)\); /, 'the oldest check\'s own ratings');
   assert.match(words, /What each earlier check in the link carries \(7 checks, oldest first\):/);
   const steps = questions.find(q => q.id === 'steps_estimate');
   assert.ok(words.includes(steps.text + ': ' + formatValue(steps, 9000)), 'the oldest check\'s own answer, with its readable value');
-  assert.ok(words.includes('Where it hurts: Right knee pain 6, Left knee pain 2'), 'the third check\'s ratings');
+  assert.ok(words.includes('Where it hurts: Right knee 6 of 10 (stiffness), Left knee 2 of 10 (weakness)'), 'the third check\'s ratings');
   assert.match(words, /Include your history \(earlier checks\)/);
   assert.match(words, /Include your ratings for where it hurts/);
   const pres = e => e.tagName === 'PRE' ? [e] : (e.children ?? []).flatMap(c => typeof c === 'object' ? pres(c) : []);
@@ -1354,7 +1353,7 @@ test('Sharing: Select all includes the history and its ratings; the history can 
   assert.equal(ui.checks()[0], earlier, 'the same tick, not a redrawn one');
   assert.equal(ui.screen.children[1], heading, 'the step was not redrawn');
   assert.equal(confirmBox.checked, false);
-  assert.match(ui.screen.textContent, /and where it hurts: Right knee pain 3, Left knee pain 1; no earlier checks\. Nothing else\./);
+  assert.match(ui.screen.textContent, /and where it hurts: Right knee 3 of 10 \(stiffness\), Left knee 1 of 10 \(weakness\); no earlier checks\. Nothing else\./);
   assert.doesNotMatch(ui.screen.textContent, /What each earlier check/, 'the list goes with the history');
   ratings.checked = false; await ratings.emit('change');
   assert.match(ui.screen.textContent, /and nothing about where it hurts; no earlier checks\. Nothing else\./);
@@ -1424,11 +1423,11 @@ test('Sharing: the history labels count only the earlier checks that fit in the 
   assert.match(ui.screen.textContent, /so the 5 most recent of your 7 earlier checks go with it/);
 });
 
-for (const [id, expected] of [['jo',/Lower back · pain/],['alex',/Recent results/]]) {
+for (const [id, expected] of [['jo',/Lower back · rating/],['alex',/Recent results/]]) {
   test('The '+id+' profile opens its fictional history without Google', async t => {
     const ui = await visit(t, false, 'http://127.0.0.1:8000','?example='+id);
     assert.match(ui.screen.textContent,expected);
-    if (id==='alex') assert.doesNotMatch(ui.screen.textContent,/Right knee · pain/);
+    if (id==='alex') assert.doesNotMatch(ui.screen.textContent,/Right knee · rating/);
     await ui.click('History');
     assert.ok(ui.find('Refresh history'));
     await ui.click('Refresh history');
@@ -1443,7 +1442,7 @@ test('Review after a verified save keeps a new body rating separate from the old
   await ui.rate(4);
   await ui.tap('02Review');
   assert.match(ui.screen.textContent,/All answers current\. Save a check to share these updates\./);
-  assert.match(ui.screen.textContent,/Right knee · Pain · 4\/10/);
+  assert.match(ui.screen.textContent,/Right knee · 4\/10 · Stiffness/);
   // The answers are the saved check's; the new rating is what a new check would add.
   assert.match(ui.screen.textContent,/with your new body ratings/);
   assert.match(ui.screen.textContent,/Save encrypted check/);
@@ -1570,7 +1569,7 @@ test('Review draws where the person is now: the latest answers and ratings on th
   await ui.tap('Save encrypted check');
   await ui.tap('02Review');
   assert.match(ui.panel.textContent, /Where you are now: your latest answers and ratings\./);
-  assert.match(ui.panel.textContent, /Right knee: [^(]*\(pain 4 of 10\)/);
+  assert.match(ui.panel.textContent, /Right knee: [^(]*\(4 of 10, stiffness\)/);
   assert.doesNotMatch(ui.panel.textContent, /No answers yet/);
 });
 
@@ -2263,7 +2262,7 @@ test('T-18 point 3: an empty account says No entries yet with one Add informatio
   assert.equal(plain.screen.controls().filter(e => e.tagName === 'BUTTON' && e.textContent === 'Add information').length, 1);
   const ui = await deskVisit(t);
   const adds = () => ui.screen.controls().filter(e => e.tagName === 'BUTTON' && e.textContent === 'Add information').length;
-  assert.match(ui.screen.textContent, /Right knee · Pain · No rating yet/);
+  assert.match(ui.screen.textContent, /Right knee · No rating yet/);
   assert.match(ui.screen.textContent, /Your statsNo entries yet/);
   assert.equal(adds(), 1, 'one Add information, beside No entries yet');
   await ui.rate(6);
