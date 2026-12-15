@@ -133,6 +133,9 @@ export function validateEntry(entry, { questions = [], map = null, measures = ME
 // Whether an undo's value outside the area's range was the value of a real earlier rating of that area (HC76-3): an
 // entry of the log (not an undo itself) whose value it is, or whose value before it is with the undo's previous as its
 // value (the entry it undoes).
+// It trusts a stored entry's previous, which validateEntry checks only to be 0 to 10 (review HC77-2): a person could put
+// a value outside the area's range through their own log. Accepted: it is the person's own data and still within 0 to
+// 10; the per-area range is a presentation rule.
 function undoes(earlier, target, value, previous) {
   return Array.isArray(earlier) && earlier.some(e => e && e.kind === 'pain' && e.target === target && e.source !== 'undo' &&
     (e.value === value || (e.previous === value && e.value === previous)));

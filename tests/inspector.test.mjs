@@ -141,14 +141,15 @@ test('R5-07: saved dates read "13 Dec 2026, 06:14" on screen while the stored ce
   await store.saveKey(wrapped);
   store.useKey(key);
   const [first] = syntheticUsers(questions, 1);
-  const savedAt = '2026-12-13T06:14:09.123Z';
+  // 06:14 on 13 Dec in the machine's own time zone (the page shows local time), so the day is 13 Dec everywhere.
+  const savedAt = new Date(2026, 11, 13, 6, 14, 9, 123).toISOString();
   await store.saveResponse({ ...first.response, savedAt });
   const snapshot = await store.inspectStorage();
   const stored = structuredClone(snapshot);
   const responses = await store.listResponses();
   const panel = renderInspector(document(), snapshot, { questions, responses });
   const shown = checkDate(savedAt);
-  assert.match(shown, /^13 Dec 2026, \d\d:\d\d$/);
+  assert.equal(shown, '13 Dec 2026, 06:14');
   const at = snapshot.headers.indexOf('saved_at');
   const cell = () => panel.all('button').find(b => (b.attrs['aria-label'] ?? '').includes(' saved_at '));
   // Spreadsheet: the date in words, never the numeric form; selecting the cell shows the stored value too.

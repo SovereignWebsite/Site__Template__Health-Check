@@ -207,7 +207,8 @@ test('R11-02: fictional samples are named by day only; a saved entry keeps its t
 });
 
 test('The saved shortcut keeps zero, skips gaps, reads one value per area and keeps the editable draft separate', () => {
-  const visit=(day, pains) => ({ at:'2026-11-'+day+'T12:00:00Z', source:'Visit', pains });
+  // Midday in the machine's own time zone: the page shows local dates, so the day is the same in every time zone.
+  const visit=(day, pains) => ({ at:new Date(2026, 10, day, 12).toISOString(), source:'Visit', pains });
   // Folded as the visit folds them (B18): one value per area at each check, whatever kind it was saved as.
   const { root, button }=desk([visit(17,[{area:'knees',kind:'pain',level:0}]),
     visit(18,[{area:'knees',kind:'stiff',level:7}]),visit(19,[])]);
@@ -293,7 +294,8 @@ test('B17: one mark per area, no extra symptom marks above the rings (Dinis, 14 
 // T-18 point 3 (ChatGPT review of the first visit, 14 Dec 2026): "Unrated" read like missing history. A saved value
 // leads, with its date and a smaller "Add a rating"; only an area with nothing saved says "No rating yet"; never 0.
 test('T-18: the editor leads with the latest saved value and its date; only an empty area says No rating yet', () => {
-  const visit = (day, pains) => ({ at: '2026-12-' + day + 'T12:00:00Z', source: 'Visit', pains });
+  // Midday in the machine's own time zone (the page shows local dates).
+  const visit = (day, pains) => ({ at: new Date(2026, 11, day, 12).toISOString(), source: 'Visit', pains });
   const { root, button } = desk([visit(10, [{ area: 'right_knee', kind: 'pain', level: 5 }]),
     visit(12, [{ area: 'right_knee', kind: 'pain', level: 3 }, { area: 'left_knee', kind: 'pain', level: 1 }])]);
   const summary = root.all().find(e => e.getAttribute('class') === 'me-current');
@@ -313,7 +315,7 @@ test('T-18: two entries read Previous entry and Latest, saved in this tab (rehea
   for (const live of [false, true]) {
     const pains = [], log = [];
     const body = { map, pains, setPains(p) {
-      for (const e of p) log.push({ at: new Date(Date.UTC(2026, 11, 14, 9, log.length)).toISOString(), source: 'Entry', pains: [e] });
+      for (const e of p) log.push({ at: new Date(2026, 11, 14, 9, log.length).toISOString(), source: 'Entry', pains: [e] });
       body.pains = p;
     } };
     const root = meDesk(doc, h, { body, state: { area: 'right_knee', view: 'Front' }, saved: [], live, load: null,

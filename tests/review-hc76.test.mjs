@@ -109,6 +109,10 @@ test('HC76-3: an undo may put back an out-of-range value only when it is the val
   refused(1, 5, [undone]);
   refused(2, 5, [{ kind: 'pain', target: 'lower_back', value: 2, previous: 5, source: 'undo' }]);
   refused(2, 5, [{ kind: 'answer', target: 'lower_back', value: 2, source: 'edit' }]);
+  // HC77-1: the undo's value is that entry's value before, but the undo's own value before is not that entry's value
+  // (it does not undo that entry): range-checked, so a match on the value before alone is not enough.
+  refused(2, 6, [undone]);
+  refused(2, null, [undone]);
   // Inside the range an undo needs nothing earlier.
   assert.equal(undo(4, 5, []).value, 4);
 });

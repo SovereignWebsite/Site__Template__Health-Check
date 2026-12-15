@@ -95,5 +95,6 @@ test('R3-02: number hints and step errors read without "steps of", with an examp
   }
   assert.deepEqual(validateAnswers([by.steps_estimate], { steps_estimate: 8250 }).errors.map((e) => e.message), ['Please use a multiple of 500.']);
   assert.deepEqual(validateAnswers([by.sleep_hours], { sleep_hours: 7.25 }).errors.map((e) => e.message), ['Please use a whole or half number.']);
-  assert.match(checkDate('2026-12-12T09:30:00Z'), /^12 Dec 2026(,| at) \d\d:30$/);
+  // 09:30 on 12 Dec in the machine's own time zone: the page shows local time.
+  assert.match(checkDate(new Date(2026, 11, 12, 9, 30).toISOString()), /^12 Dec 2026(,| at) 09:30$/);
 });
