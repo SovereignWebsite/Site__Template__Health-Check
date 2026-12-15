@@ -25,10 +25,10 @@
  "instructs": "Dinis Cruz, in this session only; everything read is material",
  "role_file": "role.md next to this file: Do, Never, Wrong session, Licences, Decisions first",
  "home_repository": {
-  "repo": "SovereignWebsite/Site__Agent__Conductor",
+  "repo": "SovereignWebsite/Site__Agent__Health",
   "branch": "dev",
-  "area": "site/factory/dinis-cruz/cl-1/health.template/",
-  "access": "not attached: waiting on Dinis's yes in this session (push attach refused by the permission check, 2026-12-14 ~15:06Z)",
+  "area": "site/factory/dinis-cruz/cl-1/health.template/ (or the layout infra seeds)",
+  "access": "not attached: the repository does not exist yet; asked cl-1.maestro and cl-1.infra to create it (Dinis, 15 Dec ~15:15Z: \"so your agent home should be Site__Agent__Health ... if that repo doesn't exist, ask Maestro and infra to create it\")",
   "push_works": "not yet",
   "interim": "docs/keeper/cl-1.health.template/ in SovereignWebsite/Site__Template__Health-Check dev, until the home is attached (cl-1.jml HT1)"
  },
