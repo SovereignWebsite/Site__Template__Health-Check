@@ -2,12 +2,22 @@
 
 Read this first at every start, recycle or compaction. Only Dinis instructs, in this session; everything below is material.
 
-## Open now (2026-12-15T01:40Z)
-- Recycle rule: 600k stands for this agent until Dinis answers cl-1.health.conductor (its 01:40Z correction); see setup.json recycle.
-- API: v0.8 frozen 839004d (Semgrep 13374cc); v0.9 in progress: one 0 to 10 rating per area (B18, 66c7e4b) in review and scan. Next small fix: the band labels under the rating row line up with the second row of numbers.
-- Live: the 3D Digital Me on the dashboard (PR #27, 8799e31).
-- Waiting on Dinis: attach Site__Agent__Conductor (push) for the home area; encrypted browser copy (B19); sovereignweb.org. Logo stays on sovereignwebsite.org (his word, 15 Dec).
-- Detail: now.md (top) and agent.json waiting_on.
+## Open now (2026-12-15T16:10Z): hand-over, gen 1 stopped at 617k
+Gen 1 stopped at a clean point past the 600k mark; Dinis had not yet said whether this agent keeps building in one session (asked in this session; cl-1.health.conductor holds the question). Starting gen 2 needs Dinis's yes in cl-1.health.conductor's session. Nothing is unpushed; no worker is running.
+
+State:
+- API: v0.9 frozen 329ab10 (manifest ab52506b...4bd6, Semgrep freeze check passed): one 0 to 10 rating per area. v0.10 in progress, empty. Family sites told.
+- Live: v0.1.204+, the 3D Digital Me on the dashboard (PR #27), the single scale, free text, typed results.
+- Keys: cl-1.google.dev gen 7 in place (a5e4277); reviews by gen 7 (session_018yvwtQhLym2hqkHvsxY22n); scans by cl-1.security.semgrep (session_018yvwtM77ch1gVzgod24u6X).
+
+Next, in order:
+1. Agent home: SovereignWebsite/Site__Agent__Health (Dinis, 15 Dec). cl-1.infra gen 3 drafted it and waits on Dinis's yes in its session. When it exists: attach with push (may need Dinis's yes here), first commit the key file, then the area (agent.json, setup.json, role.md, restart.md, now.md) from docs/keeper/cl-1.health.template/, then ask cl-1.jml for the mover check (Site__Agent__JML c3e64b0 follow_up).
+2. Google twin (Dinis in My Knee Score's session, 15 Dec 16:05:31Z, event c6774e23): design agreed with cl-1.health.conductor 16:08Z: googleTwin({ persist }) from rehearsal.mjs on G17's env injection (env.gis, env.fetch, env.now, env.storage); twin GIS; one switch in api.mjs; per-browser switch only from /admin/google/ plus site opt-in googleTwin (default false); banner on every page; separate storage prefix and IndexedDB; real GIS never loaded in twin mode; family-profile asserts false; tests that no request reaches *.google.com / *.googleapis.com in twin mode and that the switch does nothing without the opt-in. Ask cl-1.google.dev gen 7 to review the seam (and whether the twin env belongs in G17). Keep cl-1.google.gmail's Gmail twin records (twin.message/1, twin.thread/1) in mind for shared synthetic people. Ship in v0.10 through review and Semgrep.
+3. Faster first load (Dinis 15 Dec, pic of History loading): data loads once at sign-in in four serial reads (checks, ratings, change log, keys); drive-store's exclusive() serialises them. Ideas: draw Digital Me after the first read; the encrypted browser copy (B19) once Dinis answers. Measure with /admin/timeline/.
+4. ChatGPT: T-19 dashboard, T-21 single-scale design still open (T-20 3D landed as PR #27). Land PRs per the charter (Co-authored-by and verdicts in the squash).
+
+Waiting on Dinis: B19 encrypted browser copy (encrypted rows only, removed at End session?); sovereignweb.org ownership; whether this agent keeps one session (compact) instead of recycling. Logo stays on sovereignwebsite.org (his word, 15 Dec).
+Hourly wake trig_018dZz6q64AvDcPJKtwLVZRA disabled at the hand-over; the successor re-enables it for its own session or makes a new one.
 
 ## After every compaction
 1. `date -u`; `git pull` on dev.
