@@ -34,7 +34,7 @@ const h = (tag, attrs = {}, ...children) => {
 
 // As the visit does (B14): each rating is saved as an entry at once, and the last one can be undone (a new entry).
 // latest: as the visit's folded().pains, the latest value of each area and symptom (a cleared one is gone).
-function desk(saved = [], { withLatest = true } = {}) {
+function desk(saved = [], { withLatest = true, live = false } = {}) {
   let pains = [], last = null;
   const log = [];
   const put = (area, kind, level, before) => log.push({ at: new Date(Date.now() + log.length).toISOString(), area, kind, level, before });
@@ -56,7 +56,7 @@ function desk(saved = [], { withLatest = true } = {}) {
     for (const e of log) last.set(e.area + '|' + e.kind, { area: e.area, kind: e.kind, level: e.level, at: e.at });
     return [...last.values()].filter(p => p.level != null);
   };
-  const root = meDesk(doc, h, { body, state, saved, live: false, load: null, next: h('button', {}, 'Add information'), entries, undo,
+  const root = meDesk(doc, h, { body, state, saved, live, load: null, next: h('button', {}, 'Add information'), entries, undo,
     ...(withLatest ? { latest } : {}) });
   const button = name => root.all().find(e => e.tagName === 'button' &&
     (e.getAttribute('aria-label') === name || e.textContent === name));
@@ -307,4 +307,45 @@ test('T-18: two entries read Previous entry and Latest, saved in this tab (rehea
     assert.match(root.textContent, live ? /Latest3 \/ 10saved in your Drive/ : /Latest3 \/ 10saved in this tab/);
     assert.doesNotMatch(root.textContent, /Saved entry|Last saved/);
   }
+});
+
+test('3D desk reads saved ratings, keeps edits through rotation and presets, and supports 2D', async t => {
+  const { project } = await import('../site/js/twin-mesh.mjs');
+  const make = doc.createElement, labels = [];
+  t.after(() => { doc.createElement = make; });
+  const previous = globalThis.ImageData, cancel = globalThis.cancelAnimationFrame;
+  t.after(() => { globalThis.ImageData = previous; globalThis.cancelAnimationFrame = cancel; });
+  globalThis.ImageData = class {};
+  globalThis.cancelAnimationFrame = () => {};
+  const ctx = new Proxy({ fillText: v => labels.push(v) }, { get: (o, k) => o[k] ?? (() => {}) });
+  doc.createElement = tag => {
+    const el = make(tag);
+    if (tag === 'canvas') Object.assign(el, { ownerDocument: doc, getContext: () => ctx, setPointerCapture() {},
+      getBoundingClientRect: () => ({ width: 300, height: 470, left: 0, top: 0 }) });
+    return el;
+  };
+  const { root, button, state, log } = desk([{ source: 'Visit', at: '2026-12-12T10:00:00Z',
+    pains: [{ area: 'right_knee', level: 3, kind: 'pain' }] }], { live: true });
+  const change = (label, value, event = 'change') => root.all().find(el =>
+    el.getAttribute('aria-label') === label).handlers.get(event)({ target: { value } });
+  assert.equal(labels.at(-1), '3');
+  button('7 out of 10').click();
+  change('Figure shape', 'female');
+  change('Figure size', 'larger');
+  change('Rotate Digital Me', '236', 'input');
+  assert.equal(state.view, 'Back');
+  button('Front').click();
+  assert.equal(labels.at(-1), '7');
+  button('Switch to 2D').click();
+  assert.equal(state.flat, true);
+  button('Switch to 3D').click();
+  button('0 out of 10').click();
+  assert.equal(labels.at(-1), '0');
+  button('Undo').click();
+  assert.equal(labels.at(-1), '7');
+  const canvas = root.all().find(e => e.tagName === 'canvas');
+  const [clientX, clientY] = project(0, false, 'female', 'larger', 'right_knee').find(p => p.id === 'left_knee').p;
+  for (const type of ['pointerdown', 'pointerup']) canvas.handlers.get(type)({ type, clientX, clientY, pointerId: 1, isPrimary: true, button: 0 });
+  assert.equal(state.area, 'left_knee');
+  assert.equal(log.length, 3);
 });

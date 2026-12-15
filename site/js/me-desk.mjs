@@ -1,3 +1,4 @@
+import { deskFigure } from './desk-figure.mjs';
 import { areaQuestions } from './area-questions.mjs';
 import { kindsFor, areasFor } from './api.mjs';
 import { portrait, intensity } from './me-portrait.mjs';
@@ -89,6 +90,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
     h('option',{value:'',hidden:true},'Choose an area'), body.map.areas.map(a=>h('option',{value:a.id},a.label)));
   const views = ['Front','Back','Inside'].map(v=>button(v,()=>{
     state.view=v;
+    state.angle=v==='Back'?180:0;
     if (map.viewFor(state.area,v)!==v) select({Front:'chest', Back:'lower_back', Inside:'heart'}[v]);
     else paint();
   }));
@@ -139,6 +141,9 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
     [...story.children].find(b=>b.getAttribute?.('aria-pressed')==='true' && !b.disabled)?.focus?.({preventScroll:true});
   }
   function select(id) {
+    if (id == null) {
+      state.area=null;past=null;offset=0;notice.textContent='';paint();return;
+    }
     state.area=id;
     // Only the kinds that make sense for this area are offered (R8-08, R10-07); keep the kind if it still applies.
     const allowed=kindsFor(body.map,id);
@@ -182,6 +187,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
     const p=series.findLast(p=>(p.source==='Visit'||p.source==='Entry') && p.level!=null);
     return p ? { level:p.level, at:p.at } : null;
   }
+  const figure=deskFigure(doc,h,map,state,select,views);
   function paint() {
     const {area,kind,view}=state;
     const series=history(), draft=valueAt(body.pains,state);
@@ -203,7 +209,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
     // One mark per area carrying its value for the chosen symptom (Dinis, 14 Dec 2026: "those dots above are weird":
     // the extra symptom marks of PR #23 above each ring were removed; the ring keeps its colour and the dashed ring for
     // the last saved rating).
-    map.render(view,area,past ? new Map([[area,past.level]]) : values,title(area),references);
+    figure.render(view,area,past ? new Map([[area,past.level]]) : values,title(area),references);
     linked?.show(past ? null : area, typeof answers === 'function' ? answers() : answers);
     // T-18 point 3: a saved value leads ("Right knee · 3/10 · 12 Dec"), with a smaller "Add a rating" when the draft has
     // none; only an area with nothing saved says "No rating yet". Pain is the default symptom, so only others are named.
@@ -282,7 +288,7 @@ export function meDesk(doc, h, { body, state, saved, live, load, next, initialAr
   const root=h('section',{class:'me-desk','aria-label':'Digital Me'},
     div('me-top',div('me-intro',h('h2',{},'Digital Me'),h('p',{class:'me-caption'},'Tap a body area, then choose a number.')),next),
     div('me-columns',
-      div('me-portrait',div('me-views',views),map.figure,summary),
+      div('me-portrait',div('me-views',views,figure.toggle),figure.node,summary),
       div('me-recording',
         div('me-field',field,div('me-symptoms',symptoms)),
         context,
