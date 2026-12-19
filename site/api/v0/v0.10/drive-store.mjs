@@ -1013,3 +1013,7 @@ export function createDriveStore({ clientId = '', questions, env = {}, questionC
     }),
   };
 }
+// API v0.10: the visit's actions are the health store, whatever backend keeps the data (backend.mjs; design
+// 2026-12-19-storage-two-backends.md). createHealthStore is the name from v0.10 on; createDriveStore stays for the
+// sites that call it. Today both make the Google Drive store; the contract's backends follow in later v0.10 branches.
+export const createHealthStore = createDriveStore;
